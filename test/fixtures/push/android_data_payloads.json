@@ -5,8 +5,11 @@
     "body": "edge seam hello",
     "user_id": "<user>",
     "message_id": "<message>",
+    "sender_id": "<sender>",
     "sender": "Ann Sender",
     "chat": "Edge Team",
+    "alert_sound": "1",
+    "alert_vibration": "1",
     "badge": "1"
   },
   "group_sender": {
@@ -17,6 +20,8 @@
     "message_id": "<message>",
     "sender": "Ann Sender",
     "chat": "Edge Team",
+    "alert_sound": "1",
+    "alert_vibration": "1",
     "badge": "1"
   },
   "group_none": {
@@ -25,6 +30,8 @@
     "body": "Yeni mesaj",
     "user_id": "<user>",
     "message_id": "<message>",
+    "alert_sound": "1",
+    "alert_vibration": "1",
     "badge": "1"
   },
   "direct_full": {
@@ -33,6 +40,9 @@
     "body": "edge direct hello",
     "user_id": "<user>",
     "message_id": "<message>",
+    "sender_id": "<sender>",
+    "alert_sound": "1",
+    "alert_vibration": "1",
     "badge": "1"
   }
 }

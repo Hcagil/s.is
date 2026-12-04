@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +14,7 @@ import 'chat_undo_bar.dart';
 import '../domain/message.dart';
 import '../application/chat_controllers.dart';
 import '../application/chat_delete_controller.dart';
+import '../application/chat_list_filter.dart';
 import '../application/chat_selection_controller.dart';
 import '../application/message_opener.dart';
 import '../domain/conversation.dart';
@@ -25,13 +28,30 @@ import '../../../l10n/app_localizations.dart';
 import 'conversation_tile.dart';
 
 /// The member's conversations, newest first, with a picker for starting one.
-class ConversationList extends ConsumerWidget {
+class ConversationList extends ConsumerStatefulWidget {
   const ConversationList({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ConversationList> createState() => _ConversationListState();
+}
+
+class _ConversationListState extends ConsumerState<ConversationList> {
+  final _buttonsKey = GlobalKey();
+  double _buttonsHeight = 0;
+
+  void _measureButtons() {
+    final box = _buttonsKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    if (box.size.height != _buttonsHeight) {
+      setState(() => _buttonsHeight = box.size.height);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final conversations = ref.watch(conversationListProvider);
+    final groupsOnly = ref.watch(chatListGroupsOnlyProvider);
     final hasArchived = ref.watch(
       archivedChatsProvider.select((a) => a.isNotEmpty),
     );
@@ -63,10 +83,23 @@ class ConversationList extends ConsumerWidget {
       StartupMarks.mark('list-rows');
     }
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measureButtons();
+    });
+    // Room under the last row for the floating buttons (they sit 16 px above
+    // the safe area; the Undo bar lifts them by 64).
+    final reserve = selecting
+        ? 0.0
+        : _buttonsHeight +
+              16 +
+              MediaQuery.paddingOf(context).bottom +
+              (undoShowing ? 64 : 0);
+
     return Scaffold(
       body: Column(
         children: [
           const _ListSearchField(),
+          const _FilterChips(),
           Expanded(
             child: !isSearchable(searchQuery)
                 ? switch (conversations) {
@@ -77,13 +110,15 @@ class ConversationList extends ConsumerWidget {
                       ref,
                       value,
                       hasArchived,
+                      groupsOnly,
+                      reserve,
                     ),
                     AsyncError(:final error) => _Failed(
                       reason: failureReason(error),
                       onRetry: () =>
                           ref.read(conversationListProvider.notifier).refresh(),
                     ),
-                    _ => const Center(child: SisLoadingLogo(size: 40)),
+                    _ => const _LateLoadingLogo(),
                   }
                 : const _SearchResults(),
           ),
@@ -95,6 +130,7 @@ class ConversationList extends ConsumerWidget {
           : Padding(
               padding: EdgeInsets.only(bottom: undoShowing ? 64 : 0),
               child: Wrap(
+                key: _buttonsKey,
                 spacing: 12,
                 runSpacing: 12,
                 alignment: WrapAlignment.end,
@@ -128,11 +164,13 @@ Widget _visibleList(
   WidgetRef ref,
   List<Conversation> all,
   bool hasArchived,
+  bool groupsOnly,
+  double bottomPadding,
 ) {
   final l = AppLocalizations.of(context);
   final shown = [
     for (final c in all)
-      if (!c.archived) c,
+      if (!c.archived && (!groupsOnly || c.isGroup)) c,
   ];
   final pinned = [
     for (final c in shown)
@@ -167,7 +205,59 @@ Widget _visibleList(
       _ => const SizedBox.shrink(),
     },
     onRefresh: () => ref.read(conversationListProvider.notifier).refresh(),
+    bottomPadding: bottomPadding,
   );
+}
+
+/// "All" / "Groups" pills above the list. The pick stays while the app lives (see chatListGroupsOnlyProvider); no unread counts on the pills.
+class _FilterChips extends ConsumerWidget {
+  const _FilterChips();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final groupsOnly = ref.watch(chatListGroupsOnlyProvider);
+    final copper = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFC58B68)
+        : const Color(0xFF9A5F3D);
+    Widget chip(Key key, String label, bool selected, bool groups) =>
+        ChoiceChip(
+          key: key,
+          label: Text(label),
+          selected: selected,
+          showCheckmark: false,
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: selected
+                  ? copper.withValues(alpha: 0.5)
+                  : Colors.transparent,
+            ),
+          ),
+          selectedColor: copper.withValues(alpha: 0.25),
+          onSelected: (_) =>
+              ref.read(chatListGroupsOnlyProvider.notifier).set(groups),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Row(
+        children: [
+          chip(
+            const ValueKey('filter-all'),
+            l.listFilterAll,
+            !groupsOnly,
+            false,
+          ),
+          const SizedBox(width: 8),
+          chip(
+            const ValueKey('filter-groups'),
+            l.listFilterGroups,
+            groupsOnly,
+            true,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// "Pinned" / "Chats" above a group of rows, shown only while a chat is
@@ -438,5 +528,41 @@ class _SearchResults extends ConsumerWidget {
     }
     if (cursor < text.length) spans.add(TextSpan(text: text.substring(cursor)));
     return spans;
+  }
+}
+
+/// Nothing for the first 500 ms (no flash), then the loading logo.
+class _LateLoadingLogo extends StatefulWidget {
+  const _LateLoadingLogo();
+
+  @override
+  State<_LateLoadingLogo> createState() => _LateLoadingLogoState();
+}
+
+class _LateLoadingLogoState extends State<_LateLoadingLogo> {
+  Timer? _timer;
+  bool _show = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      setState(() => _show = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_show) {
+      return const Center(child: SisLoadingLogo(size: 40));
+    }
+    return const SizedBox.shrink();
   }
 }

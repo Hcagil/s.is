@@ -245,6 +245,21 @@ class MessagesController extends AsyncNotifier<List<Message>> {
           StartupMarks.mark('chat-push-rows');
         }
       }
+      // Plain pushes saved while the app was closed follow too (the same
+      // line is never shown twice).
+      final owner = ref.read(currentUserIdProvider);
+      if (owner != null) {
+        final pending = [
+          for (final m in await _pendingLines(ref, owner, {
+            for (final s in stored) s.id,
+          }))
+            if (m.conversationId == conversationId) m,
+        ];
+        if (pending.isNotEmpty) {
+          stored = [...stored, ...pending];
+          StartupMarks.mark('chat-push-rows');
+        }
+      }
       if (alive && ref.mounted && stored.isNotEmpty) {
         final queued = ref.read(sendQueueProvider)[conversationId] ?? const [];
         state = AsyncData([
@@ -623,6 +638,27 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     unawaited(
       _fillPreviews(conversationId, () => ref.mounted && epoch == _epoch),
     );
+  }
+
+  /// Most older pages [loadUntil] reads for one quote tap (20 x 50 = 1000 messages).
+  static const _maxQuotePages = 20;
+
+  /// Pages older history in with [loadOlder] until the message [id] is shown.
+  /// true = it is shown; false = the chat's start was reached without it (it
+  /// no longer exists); null = unknown (a read failed or [_maxQuotePages]
+  /// pages passed): the caller leaves the list alone.
+  Future<bool?> loadUntil(String id) async {
+    for (var i = 0; i < _maxQuotePages; i++) {
+      final before = state.value;
+      if (before == null) return null;
+      if (before.any((m) => m.id == id)) return true;
+      if (_noOlder) return false;
+      await loadOlder();
+      final after = state.value;
+      if (!ref.mounted || after == null) return null;
+      if (after.length == before.length && !_noOlder) return null;
+    }
+    return state.value?.any((m) => m.id == id) == true ? true : null;
   }
 
   /// The server page just read for [oldest] (rows at or before it, plus rows

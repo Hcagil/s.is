@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:developer';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/sign_out_wipe.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/domain/session_state.dart';
 import 'admin_drafts.dart';
@@ -20,24 +22,19 @@ final adminOwnerWipeProvider = Provider<void>((ref) {
 
 Future<void> _wipe(Ref ref) async {
   try {
-    if (ref.exists(adminPanelsProvider)) {
-      ref.read(adminPanelsProvider.notifier).lock();
-    }
-  } catch (_) {}
-
-  try {
-    await ref.read(adminPanelsRepositoryProvider).forget();
-  } catch (_) {}
-
-  try {
-    await ref.read(adminSnapshotStoreProvider).clear();
-  } catch (_) {}
-
-  try {
-    await ref.read(adminSeenStoreProvider).clear();
-  } catch (_) {}
-
-  try {
-    await ref.read(adminDraftsProvider).wipe();
-  } catch (_) {}
+    await wipeSignOutKeys([
+      () async {
+        if (ref.exists(adminPanelsProvider)) {
+          ref.read(adminPanelsProvider.notifier).lock();
+        }
+      },
+      () => ref.read(adminPanelsRepositoryProvider).forget(),
+      () => ref.read(adminSnapshotStoreProvider).clear(),
+      () => ref.read(adminSeenStoreProvider).clear(),
+      () => ref.read(adminDraftsProvider).wipe(),
+    ]);
+  } catch (e) {
+    // Fixed words and the error type only, never the message (it could carry a key or id).
+    log('admin wipe failed: ${e.runtimeType}', name: 'sis.adminWipe');
+  }
 }

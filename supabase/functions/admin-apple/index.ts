@@ -2,14 +2,13 @@
 //
 // Called by a database trigger (pg_net) with body {"job_id": "<uuid>"}.
 // The first caller wins: the database decides who gets to dispatch.
-// No JWT needed: the request carries only a job id, the first caller wins.
-//
-// Deployed with --no-verify-jwt: the database trigger is the credential.
+// Deployed with --no-verify-jwt: the shared secret in the x-admin-apple-secret header (Vault, set by the database trigger) is the credential.
 // Request (POST, JSON):
 //   { job_id }
 // Answers { ok: true, dispatched: true } (200) on success,
 // or { ok: true, dispatched: false } (200) if already taken or not pending,
 // or { error: 'method' } (405) if not POST,
+// or { error: 'unauthorized' } (401) if the secret header is missing or wrong,
 // or { error: 'bad_request' } (400) if malformed request,
 // or { error: 'not_configured' } (500) if GITHUB_DISPATCH_TOKEN is missing,
 // or { error: 'dispatch_failed' } (502) if all retries failed.
@@ -25,6 +24,21 @@ const reply = (status: number, body: Record<string, unknown>) =>
 
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return reply(405, { error: 'method' });
+
+  // Caller check: shared secret in header x-admin-apple-secret
+  const secret = Deno.env.get('ADMIN_APPLE_SECRET');
+  const headerSecret = req.headers.get('x-admin-apple-secret');
+  if (!secret || !headerSecret || headerSecret.length !== secret.length) {
+    return reply(401, { error: 'unauthorized' });
+  }
+  // Constant-time compare to prevent timing attacks
+  const encoder = new TextEncoder();
+  const a = encoder.encode(secret);
+  const b = encoder.encode(headerSecret);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) { diff |= a[i] ^ (b[i] ?? 0); }
+  if (diff !== 0) return reply(401, { error: 'unauthorized' });
+
   const text = await req.text().catch(() => '');
   if (text.length > 2000) return reply(400, { error: 'bad_request' });
   let q: Record<string, unknown> | null = null;

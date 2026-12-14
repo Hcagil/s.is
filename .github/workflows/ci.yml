@@ -178,6 +178,9 @@ jobs:
       # local time at all. POSIX form, so no tzdata is needed.
       - name: Test
         run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm -e TZ=JST-9 flutter flutter test
+      # Tests tagged vmservice are skipped by the ordinary run (dart_test.yaml); they need the VM service.
+      - name: Test (VM service)
+        run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm -e TZ=JST-9 flutter flutter test --enable-vmservice --run-skipped --tags vmservice
       # Before the unit tests: the debug build runs processDebugGoogleServices,
       # which needs this file.
       - name: Restore Firebase config

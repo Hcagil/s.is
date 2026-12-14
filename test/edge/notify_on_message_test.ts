@@ -51,6 +51,8 @@ Deno.env.set('FCM_SERVICE_ACCOUNT', JSON.stringify({
 }));
 Deno.env.set('SUPABASE_URL', apiUrl);
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', serviceKey);
+const actionSecret = 'qa-act-edge-01';
+Deno.env.set('ACTION_TOKEN_SECRET', actionSecret);
 
 // Google stood in for; everything else goes to the real stack.
 type Sent = { url: string; message: Record<string, unknown> };
@@ -93,7 +95,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       return Response.json({ error: { code: 401, status: 'UNAUTHENTICATED' } }, { status: 401 });
     }
     const body = JSON.parse(String(init?.body ?? (input as Request).body));
-    sent.push({ url, message: await checkActions(body.message) });
+    sent.push({ url, message: Deno.env.get('ACTION_TOKEN_SECRET') ? await checkActions(body.message) : body.message });
     return Response.json({ name: `projects/sis-test/messages/${sent.length}` });
   }
   return realFetch(input, init);
@@ -116,8 +118,9 @@ async function checkActions(message: Record<string, unknown>) {
     assertEquals(new URL(String(data.thumb_url)).host.toLowerCase(), new URL(String(data.action_url)).host.toLowerCase(),
       `thumb_url and action_url on one host: ${raw}`);
   }
-  const claims = await verifyActionToken(String(data.action_token), serviceKey);
+  const claims = await verifyActionToken(String(data.action_token), actionSecret);
   assert(claims, `action_token does not verify: ${raw}`);
+  assertEquals(await verifyActionToken(String(data.action_token), serviceKey), null, `the service-role key no longer signs tokens: ${raw}`);
   const now = Math.floor(Date.now() / 1000);
   // 4b Group J: decided per chat, from the database: a chat that ever held a
   // locked message (conversations.encrypted_at) signs mark_read only, whatever
@@ -1727,6 +1730,32 @@ Deno.test({
         await tx`delete from app_private.device_tokens where user_id in ${sql(ids)}`;
         await tx`delete from app_private.allowlist where email in ${sql(people.map((x) => x.email))}`;
       }).catch(() => {});
+    }
+  },
+});
+
+Deno.test({
+  name: 'notify secret: ACTION_TOKEN_SECRET unset or empty -> the push is still sent, without action_token',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const g = await groupOf(1);
+    const saved = Deno.env.get('ACTION_TOKEN_SECRET');
+    try {
+      for (const value of [undefined, '']) {
+        if (value === undefined) Deno.env.delete('ACTION_TOKEN_SECRET');
+        else Deno.env.set('ACTION_TOKEN_SECRET', value);
+        const res = await deliver(await g.message());
+        assertEquals(res.status, 204);
+        assertEquals(sent.length, 1, `one push for ${JSON.stringify(value)}`);
+        const data = sent[0].message.data as Record<string, unknown>;
+        assert(typeof data.conversation_id === 'string', 'the push is a normal message push');
+        assert(!('action_token' in data), `no action_token for ${JSON.stringify(value)}: ${JSON.stringify(data)}`);
+      }
+    } finally {
+      if (saved === undefined) Deno.env.delete('ACTION_TOKEN_SECRET');
+      else Deno.env.set('ACTION_TOKEN_SECRET', saved);
+      await g.cleanup();
     }
   },
 });

@@ -391,6 +391,29 @@ jobs:
         if: steps.sweeper.outcome == 'failure'
         run: echo "::warning::Storage sweeper deploy or secret step failed; the sweeper secret may be out of sync until the next release."
 
+      # admin-apple caller secret: shared by the dispatch trigger (Vault) and the function; new every release, never printed. Optional like the sweeper: a failure must not block the Play upload. The function secret is set first, then Vault (the old function ignores the header, so the order is safe).
+      - name: Rotate the admin-apple caller secret
+        id: apple_secret
+        continue-on-error: true
+        run: |
+          # Function secret first: if that fails, stop with Vault untouched. If the Vault write then fails, put the old value back so the trigger and the function still agree. Neither value is ever printed.
+          OLD=$(supabase db query --linked -o json "select decrypted_secret as v from vault.decrypted_secrets where name = 'apple_secret'" | jq -r '[.. | objects | .v? // empty] | first // empty')
+          if [ -n "$OLD" ]; then echo "::add-mask::$OLD"; fi
+          APPLE_SECRET=$(openssl rand -hex 32)
+          echo "::add-mask::$APPLE_SECRET"
+          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ADMIN_APPLE_SECRET="$APPLE_SECRET"
+          if ! { supabase db query --linked "select vault.update_secret(id, '$APPLE_SECRET') from vault.secrets where name = 'apple_secret'" && supabase db query --linked "select vault.create_secret('$APPLE_SECRET', 'apple_secret') where not exists (select 1 from vault.secrets where name = 'apple_secret')"; }; then
+            if [ -n "$OLD" ]; then supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ADMIN_APPLE_SECRET="$OLD"; fi
+            exit 1
+          fi
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+
+      - name: Warn when the admin-apple secret rotation failed
+        if: steps.apple_secret.outcome == 'failure'
+        run: echo "::warning::admin-apple secret rotation failed; Apple tester jobs may not dispatch until the next release."
+
       # The push sender, and notification-action, the endpoint its notification
       # buttons call (the push carries a signed token instead of a session).
       # Deployed before the trigger learns its URL, so the
@@ -402,6 +425,16 @@ jobs:
       - name: Deploy the push sender
         run: |
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" FCM_SERVICE_ACCOUNT="$FCM_SERVICE_ACCOUNT" GITHUB_REPOSITORY_ID="$REPO_ID"
+          # notification buttons: the token key, an edge-function secret used for nothing else. Made once, not every release, so tokens in pushes already sent keep working across releases. If the list call fails nothing is made (a warning is printed): a new key would void the tokens of the last hour.
+          if SECRET_NAMES=$(supabase secrets list --project-ref "$SUPABASE_PROJECT_REF"); then
+            if ! grep -qw 'ACTION_TOKEN_SECRET' <<< "$SECRET_NAMES"; then
+              ACTION_SECRET=$(openssl rand -hex 32)
+              echo "::add-mask::$ACTION_SECRET"
+              supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ACTION_TOKEN_SECRET="$ACTION_SECRET"
+            fi
+          else
+            echo "::warning::Could not list the function secrets; the notification button key was not checked."
+          fi
           supabase functions deploy notification-action --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
           supabase functions deploy notify-on-message --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
           supabase functions deploy admin-apple --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api

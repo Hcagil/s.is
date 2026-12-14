@@ -20,6 +20,7 @@ const serviceKey = Deno.env.get('SUPABASE_TEST_SERVICE_KEY') ?? '';
 if (!serviceKey) throw new Error('SUPABASE_TEST_SERVICE_KEY is not set (the stack\'s SECRET_KEY)');
 Deno.env.set('SUPABASE_URL', apiUrl);
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', serviceKey);
+Deno.env.set('ACTION_TOKEN_SECRET', 'qa-act-edge-01');
 
 const handlers: ((req: Request) => Response | Promise<Response>)[] = [];
 (globalThis as Record<string, unknown>).EdgeRuntime = { waitUntil: () => {} };

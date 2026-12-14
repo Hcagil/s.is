@@ -119,10 +119,18 @@ jobs:
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: |
-            .ci-cache
+            .ci-cache/pub
+            .ci-cache/m2
             .dart_tool/hooks_runner/shared/sqlite3
-          key: flutter-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'docker/Dockerfile') }}
-          restore-keys: flutter-${{ runner.os }}-
+          key: pubm2-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'docker/Dockerfile') }}
+          restore-keys: pubm2-${{ runner.os }}-
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .ci-cache/gradle
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Restore the Rust codegen tools
         id: cargo-tools
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -194,6 +202,13 @@ jobs:
             flutter sh -c 'keytool -genkeypair -noprompt -keystore /tmp/ci.jks -alias ci \
                 -storepass throwaway -keypass throwaway -keyalg RSA -keysize 2048 -validity 1 -dname CN=ci \
               && flutter build appbundle --release'
+      # Saved even when the build fails: a run that died on a Maven 429 keeps what it already downloaded, so the next run asks Maven for less.
+      - name: Save Gradle cache
+        if: always() && steps.gradle-cache.outcome == 'success' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .ci-cache/gradle
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
 
   database:
     name: Database checks

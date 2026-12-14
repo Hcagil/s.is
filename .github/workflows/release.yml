@@ -288,6 +288,15 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+      - name: Prepare Gradle cache directory
+        run: mkdir -p .ci-cache/pub .ci-cache/gradle .ci-cache/m2
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .ci-cache/gradle
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Build signed AAB
         env:
           ANDROID_UPLOAD_KEYSTORE: /workspace/.private/upload-keystore.jks
@@ -297,7 +306,7 @@ jobs:
           # Optional: empty means the app uses OpenStreetMap; the build never fails on it.
           MAPS_API_KEY_ANDROID: ${{ secrets.MAPS_API_KEY_ANDROID }}
         run: |
-          docker compose run --rm -T \
+          docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm -T \
             -e ANDROID_UPLOAD_KEYSTORE -e ANDROID_UPLOAD_KEY_ALIAS -e ANDROID_UPLOAD_STORE_PASSWORD -e ANDROID_UPLOAD_KEY_PASSWORD -e MAPS_API_KEY_ANDROID \
             flutter flutter build appbundle --release \
               --build-number=${{ needs.scope.outputs.code }} --build-name=${{ needs.scope.outputs.name }} \
@@ -305,6 +314,13 @@ jobs:
               --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ vars.SUPABASE_PUBLISHABLE_KEY }} \
               --dart-define=GOOGLE_WEB_CLIENT_ID=${{ vars.GOOGLE_WEB_CLIENT_ID }} \
               --dart-define=MAPS_API_KEY="$MAPS_API_KEY_ANDROID"
+      # Saved even when the build fails: a run that died on a Maven 429 keeps what it already downloaded.
+      - name: Save Gradle cache
+        if: always() && steps.gradle-cache.outcome == 'success' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .ci-cache/gradle
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
       - name: Guard (the test app and its sign-in never ship)
         run: tool/check_release_clean.sh build/app/outputs/bundle/release/app-release.aab
       - name: Install Supabase CLI

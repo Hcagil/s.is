@@ -3,9 +3,11 @@
 //
 // Stateless and signed: `v1.<payload>.<signature>`, payload and signature
 // base64url, the signature an HMAC-SHA256 over a fixed label plus the payload.
-// The key is the project's service-role key, which only the edge runtime
-// holds: no new secret to provision, and rotating that key voids every
-// outstanding token (they live an hour at most, so that costs nothing).
+// The key is ACTION_TOKEN_SECRET, an edge-function secret used for nothing else.
+// During the rollout of that secret, tokens signed with the old key (the
+// service-role key) still verify: callers pass [new, old] to verifyActionToken.
+// Old-key tokens live one hour at most; drop the old key from the callers one
+// release after.
 //
 // Claims:
 //   u  the member the push was for (user id)
@@ -50,7 +52,7 @@ export async function signActionToken(claims: ActionClaims, secret: string): Pro
 /** The claims of a genuine, unexpired token, or null. Never throws. */
 export async function verifyActionToken(
   token: unknown,
-  secret: string,
+  secrets: string | string[],
   nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<ActionClaims | null> {
   try {
@@ -58,12 +60,19 @@ export async function verifyActionToken(
     const [version, payload, sig, extra] = token.split('.');
     if (version !== 'v1' || !payload || !sig || extra !== undefined) return null;
     // crypto.subtle.verify compares in constant time.
-    const ok = await crypto.subtle.verify(
-      'HMAC',
-      await hmacKey(secret, 'verify'),
-      unb64url(sig),
-      enc.encode(LABEL + payload),
-    );
+    let ok = false;
+    for (const secret of [secrets].flat()) {
+      if (!secret) continue;
+      if (await crypto.subtle.verify(
+        'HMAC',
+        await hmacKey(secret, 'verify'),
+        unb64url(sig),
+        enc.encode(LABEL + payload),
+      )) {
+        ok = true;
+        break;
+      }
+    }
     if (!ok) return null;
     const c = JSON.parse(new TextDecoder().decode(unb64url(payload)));
     if (

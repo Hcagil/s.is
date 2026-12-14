@@ -367,7 +367,7 @@ jobs:
         if: steps.sweeper.outcome == 'failure'
         run: echo "::warning::Storage sweeper deploy or secret step failed; the sweeper secret may be out of sync until the next release."
 
-      # admin-apple caller secret: shared by the dispatch trigger (Vault) and the function; new every release, never printed. Optional like the sweeper: a failure must not block the Play upload. Vault first (the old function ignores the header), then the function secret.
+      # admin-apple caller secret: shared by the dispatch trigger (Vault) and the function; new every release, never printed. Optional like the sweeper: a failure must not block the Play upload. The function secret is set first, then Vault (the old function ignores the header, so the order is safe).
       - name: Rotate the admin-apple caller secret
         id: apple_secret
         continue-on-error: true

@@ -295,8 +295,13 @@ jobs:
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: .ci-cache/gradle
-          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ runner.os }}-
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}
+          restore-keys: |
+            gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}-
+            gradle-${{ runner.os }}-
+      # Gradle refuses to repair a transforms workspace that lacks its metadata file; recomputing costs ~1-2 min.
+      - name: Drop Gradle transforms cache
+        run: rm -rf .ci-cache/gradle/caches/*/transforms
       - name: Build signed AAB
         env:
           ANDROID_UPLOAD_KEYSTORE: /workspace/.private/upload-keystore.jks
@@ -314,13 +319,16 @@ jobs:
               --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ vars.SUPABASE_PUBLISHABLE_KEY }} \
               --dart-define=GOOGLE_WEB_CLIENT_ID=${{ vars.GOOGLE_WEB_CLIENT_ID }} \
               --dart-define=MAPS_API_KEY="$MAPS_API_KEY_ANDROID"
+      - name: Drop half-written Gradle transforms before saving
+        if: always() && steps.gradle-cache.outcome == 'success'
+        run: rm -rf .ci-cache/gradle/caches/*/transforms
       # Saved even when the build fails: a run that died on a Maven 429 keeps what it already downloaded.
       - name: Save Gradle cache
-        if: always() && steps.gradle-cache.outcome == 'success' && steps.gradle-cache.outputs.cache-hit != 'true'
+        if: always() && steps.gradle-cache.outcome == 'success'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: .ci-cache/gradle
-          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}
       - name: Guard (the test app and its sign-in never ship)
         run: tool/check_release_clean.sh build/app/outputs/bundle/release/app-release.aab
       - name: Install Supabase CLI

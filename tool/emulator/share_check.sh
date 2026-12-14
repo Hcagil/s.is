@@ -26,9 +26,14 @@ emu_start \
 # Put the image into the media store (proven)
 adbe push /srv/pic.png /sdcard/Pictures/sis-share.png >/dev/null
 adbe shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/sis-share.png" >/dev/null
-for i in {1..10}; do
+MID=""
+# a cold boot can take 20+ s to scan the file; poll up to 90 s and re-send the scan request every 10 s.
+for i in {1..90}; do
   MID=$(adbe shell "content query --uri content://media/external/images/media --projection _id --where \"_display_name='sis-share.png'\"" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
   [[ -n "$MID" ]] && break
+  if (( i % 10 == 0 )); then
+    adbe shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/sis-share.png" >/dev/null
+  fi
   sleep 1
 done
 if [[ -z "$MID" ]]; then

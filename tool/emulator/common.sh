@@ -21,9 +21,19 @@ emu_start() {
     echo "emulator did not boot in 300 s" >&2
     return 1
   fi
-  docker exec "$EMU_NAME" adb root >/dev/null
-  docker exec "$EMU_NAME" adb wait-for-device
-  docker exec "$EMU_NAME" sh -c 'sleep 2'
+  timeout 60 docker exec "$EMU_NAME" sh -c 'until [ "$(adb shell getprop init.svc.bootanim 2>/dev/null | tr -d "\r")" = stopped ]; do sleep 1; done' || true
+  # adbd restarts after adb root and drops the link for a moment; retry until the shell is root. Worst case about 10 x 64 s.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    timeout 30 docker exec "$EMU_NAME" adb wait-for-device || true
+    docker exec "$EMU_NAME" adb root >/dev/null 2>&1 || true
+    sleep 2
+    timeout 30 docker exec "$EMU_NAME" adb wait-for-device || true
+    if docker exec "$EMU_NAME" adb shell id 2>/dev/null | grep -q 'uid=0'; then
+      return 0
+    fi
+  done
+  echo "FAIL emulator: adb root" >&2
+  return 1
 }
 
 emu_stop() {

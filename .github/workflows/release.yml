@@ -372,11 +372,16 @@ jobs:
         id: apple_secret
         continue-on-error: true
         run: |
+          # Function secret first: if that fails, stop with Vault untouched. If the Vault write then fails, put the old value back so the trigger and the function still agree. Neither value is ever printed.
+          OLD=$(supabase db query --linked -o json "select decrypted_secret as v from vault.decrypted_secrets where name = 'apple_secret'" | jq -r '[.. | objects | .v? // empty] | first // empty')
+          if [ -n "$OLD" ]; then echo "::add-mask::$OLD"; fi
           APPLE_SECRET=$(openssl rand -hex 32)
           echo "::add-mask::$APPLE_SECRET"
-          supabase db query --linked "select vault.update_secret(id, '$APPLE_SECRET') from vault.secrets where name = 'apple_secret'"
-          supabase db query --linked "select vault.create_secret('$APPLE_SECRET', 'apple_secret') where not exists (select 1 from vault.secrets where name = 'apple_secret')"
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ADMIN_APPLE_SECRET="$APPLE_SECRET"
+          if ! { supabase db query --linked "select vault.update_secret(id, '$APPLE_SECRET') from vault.secrets where name = 'apple_secret'" && supabase db query --linked "select vault.create_secret('$APPLE_SECRET', 'apple_secret') where not exists (select 1 from vault.secrets where name = 'apple_secret')"; }; then
+            if [ -n "$OLD" ]; then supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ADMIN_APPLE_SECRET="$OLD"; fi
+            exit 1
+          fi
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}

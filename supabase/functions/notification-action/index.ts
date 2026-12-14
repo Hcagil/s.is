@@ -22,7 +22,6 @@
 //   409 id_in_use     the reply id already belongs to a different message
 //   429 rate_limited  20 actions per member per minute
 //   500 failed        anything else (safe to retry)
-//   500 not_configured ACTION_TOKEN_SECRET not set
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { verifyActionToken } from '../_shared/action_token.ts';
 
@@ -62,9 +61,9 @@ Deno.serve(async (req: Request) => {
 
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const actionSecret = Deno.env.get('ACTION_TOKEN_SECRET');
-  if (!actionSecret) return reply(500, { error: 'not_configured' });
-  // New key first; the service-role key still verifies tokens sent before the rollout (they expire within an hour).
-  const claims = await verifyActionToken(token, [actionSecret, key]);
+  // New key first; the service-role key still verifies tokens sent before the rollout (they expire within an hour). With no ACTION_TOKEN_SECRET (never created) only the service-role key is tried, so those tokens keep working.
+  if (!actionSecret) console.warn('ACTION_TOKEN_SECRET not set: only old-key tokens verify');
+  const claims = await verifyActionToken(token, actionSecret ? [actionSecret, key] : [key]);
   if (!claims || claims.c.toLowerCase() !== conversation.toLowerCase() || !claims.a.includes(action)) {
     return reply(403, { error: 'not_permitted' });
   }

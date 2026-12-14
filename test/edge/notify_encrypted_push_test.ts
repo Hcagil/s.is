@@ -51,6 +51,8 @@ Deno.env.set('FCM_SERVICE_ACCOUNT', JSON.stringify({
 }));
 Deno.env.set('SUPABASE_URL', apiUrl);
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', serviceKey);
+const actionSecret = 'qa-act-edge-01';
+Deno.env.set('ACTION_TOKEN_SECRET', actionSecret);
 
 // ---- the fake Google ------------------------------------------------------
 type Attempt = { auth: string; raw: string; message: Record<string, unknown> };
@@ -257,7 +259,7 @@ for (const preview of ['sender', 'none'] as const) {
 // mark_read only, also for a row with no ciphertext in it. A plain chat keeps
 // Reply. A failed read of the chat row counts as encrypted.
 const scopeOf = async (a: Attempt) => {
-  const claims = await verifyActionToken(data(a).action_token, serviceKey);
+  const claims = await verifyActionToken(data(a).action_token, actionSecret);
   assert(claims, `the token verifies: ${a.raw}`);
   return claims;
 };

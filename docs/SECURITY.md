@@ -509,10 +509,21 @@ background isolate, the iOS notification handler), so `notify-on-message`
 signs a short-lived action token into the push and `notification-action`
 (deployed `--no-verify-jwt`) is the only thing that accepts it.
 
-- Token: `v1.<payload>.<signature>`, HMAC-SHA256 with the service-role key.
-  Claims: user, conversation, sha256 of that device's push token, allowed
-  actions, expiry (one hour). Rotating the service-role key voids every
-  outstanding token, which is the intended revocation.
+- Token: `v1.<payload>.<signature>`, HMAC-SHA256 with `ACTION_TOKEN_SECRET`,
+  an edge-function secret used for nothing else (made once by release.yml,
+  never printed). Claims: user, conversation, sha256 of that device's push
+  token, allowed actions, expiry (one hour). Rotating `ACTION_TOKEN_SECRET`
+  is the intended revocation, but it voids every outstanding token only once
+  the fallback below is removed. Until then `notification-action` also accepts
+  tokens signed with the old key (the service-role key), so pushes sent
+  before the rollout keep working; they expire within an hour. The fallback
+  is removed in a follow-up change (tracked); until it is, a leaked or
+  rotated `ACTION_TOKEN_SECRET` does not stop old-key tokens.
+- `admin-apple` (deployed `--no-verify-jwt`) takes only calls that carry the
+  header `x-admin-apple-secret`, compared in constant time with
+  `ADMIN_APPLE_SECRET`; the dispatch trigger reads the same value from Vault
+  (`apple_secret`). release.yml makes it new every release and never
+  prints it.
 - The function checks signature, expiry, that the token's conversation is the
   request's, and that the action is in the token. It then calls
   `notification_action(...)` (service role only), which acts as the member:

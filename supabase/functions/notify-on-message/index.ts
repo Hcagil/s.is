@@ -199,7 +199,7 @@ async function send(id: string): Promise<void> {
   // notification-action with a token made here, per recipient and device; see
   // _shared/action_token.ts. Both keys ride in the data block, which builds
   // that do not know the buttons ignore.
-  const actionKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const actionKey = Deno.env.get('ACTION_TOKEN_SECRET');
   const actionUrl = `${Deno.env.get('SUPABASE_URL')!}/functions/v1/notification-action`;
 
   // A chat that ever held a locked message (conversations.encrypted_at, kept after deletes) never gets a reply scope, whatever this message is: decided per chat, not per message. A failed lookup counts as encrypted.
@@ -231,6 +231,7 @@ async function send(id: string): Promise<void> {
       // buttons only; the push itself still goes out.
       let actionData: Record<string, string> = {};
       try {
+        if (!actionKey) throw new Error('ACTION_TOKEN_SECRET missing');
         actionData = {
           action_token: await signActionToken({
             u: t.user_id,

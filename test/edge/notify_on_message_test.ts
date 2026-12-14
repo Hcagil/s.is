@@ -51,6 +51,8 @@ Deno.env.set('FCM_SERVICE_ACCOUNT', JSON.stringify({
 }));
 Deno.env.set('SUPABASE_URL', apiUrl);
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', serviceKey);
+const actionSecret = 'qa-act-edge-01';
+Deno.env.set('ACTION_TOKEN_SECRET', actionSecret);
 
 // Google stood in for; everything else goes to the real stack.
 type Sent = { url: string; message: Record<string, unknown> };
@@ -116,7 +118,7 @@ async function checkActions(message: Record<string, unknown>) {
     assertEquals(new URL(String(data.thumb_url)).host.toLowerCase(), new URL(String(data.action_url)).host.toLowerCase(),
       `thumb_url and action_url on one host: ${raw}`);
   }
-  const claims = await verifyActionToken(String(data.action_token), serviceKey);
+  const claims = await verifyActionToken(String(data.action_token), actionSecret);
   assert(claims, `action_token does not verify: ${raw}`);
   const now = Math.floor(Date.now() / 1000);
   // 4b Group J: decided per chat, from the database: a chat that ever held a

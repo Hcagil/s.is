@@ -122,7 +122,28 @@ Deno.test({
 
 Deno.test({
   ...opts,
-  name: 'action secret: secret UNSET -> 500 not_configured for both actionSecret and serviceKey tokens, zero calls',
+  name: 'action secret: secret UNSET -> service-key token still works (200, one rpc call)',
+  async fn() {
+    calls.length = 0;
+    Deno.env.delete('ACTION_TOKEN_SECRET');
+    const token = await mint(serviceKey);
+    const { status, json } = await post({
+      token,
+      conversation_id: conv,
+      action: 'mark_read',
+    });
+    assertEquals(status, 200);
+    assertEquals(json, { ok: true });
+    assertEquals(
+      calls.filter((u) => u.includes('rpc/notification_action')).length,
+      1,
+    );
+  },
+});
+
+Deno.test({
+  ...opts,
+  name: 'action secret: secret UNSET -> actionSecret token and an unrelated-key token are refused (403 not_permitted, zero rpc calls, never 500)',
   async fn() {
     calls.length = 0;
     Deno.env.delete('ACTION_TOKEN_SECRET');
@@ -132,19 +153,50 @@ Deno.test({
       conversation_id: conv,
       action: 'mark_read',
     });
-    assertEquals(s1, 500);
-    assertEquals(j1, { error: 'not_configured' });
+    assertEquals(s1, 403);
+    assertEquals(j1, { error: 'not_permitted' });
 
-    const token2 = await mint(serviceKey);
+    const token2 = await mint('qa-unrelated-key-0003');
     const { status: s2, json: j2 } = await post({
       token: token2,
       conversation_id: conv,
       action: 'mark_read',
     });
-    assertEquals(s2, 500);
-    assertEquals(j2, { error: 'not_configured' });
+    assertEquals(s2, 403);
+    assertEquals(j2, { error: 'not_permitted' });
 
     assertEquals(calls.length, 0);
+  },
+});
+
+Deno.test({
+  ...opts,
+  name: 'action secret: secret EMPTY string behaves like unset',
+  async fn() {
+    calls.length = 0;
+    Deno.env.set('ACTION_TOKEN_SECRET', '');
+    const token1 = await mint(serviceKey);
+    const { status: s1, json: j1 } = await post({
+      token: token1,
+      conversation_id: conv,
+      action: 'mark_read',
+    });
+    assertEquals(s1, 200);
+    assertEquals(j1, { ok: true });
+
+    const token2 = await mint(actionSecret);
+    const { status: s2, json: j2 } = await post({
+      token: token2,
+      conversation_id: conv,
+      action: 'mark_read',
+    });
+    assertEquals(s2, 403);
+    assertEquals(j2, { error: 'not_permitted' });
+
+    assertEquals(
+      calls.filter((u) => u.includes('rpc/notification_action')).length,
+      1,
+    );
   },
 });
 

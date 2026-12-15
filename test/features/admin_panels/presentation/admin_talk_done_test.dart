@@ -229,7 +229,7 @@ void main() {
       await openConv(tester, 'c1');
       final doneBtn = find.descendant(
         of: doneButton,
-        matching: find.text(l.adminDone),
+        matching: find.text(l.adminTalkMarkDone),
       );
       expect(doneBtn, findsOneWidget);
       await tester.tap(doneBtn);
@@ -274,7 +274,7 @@ void main() {
     await openTalk(tester);
     await openConv(tester, 'c1');
     await tester.tap(
-      find.descendant(of: doneButton, matching: find.text(l.adminDone)),
+      find.descendant(of: doneButton, matching: find.text(l.adminTalkMarkDone)),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -283,7 +283,7 @@ void main() {
     await tester.pumpAndSettle();
     final doneBtn = find.descendant(
       of: doneButton,
-      matching: find.text(l.adminDone),
+      matching: find.text(l.adminTalkMarkDone),
     );
     expect(doneBtn, findsOneWidget);
   });
@@ -317,7 +317,7 @@ void main() {
     await openTalk(tester);
     await openConv(tester, 'c1');
     await tester.tap(
-      find.descendant(of: doneButton, matching: find.text(l.adminDone)),
+      find.descendant(of: doneButton, matching: find.text(l.adminTalkMarkDone)),
     );
     await tester.pumpAndSettle();
     // simulate rejection
@@ -335,7 +335,7 @@ void main() {
     await tester.pumpAndSettle();
     final doneBtn = find.descendant(
       of: doneButton,
-      matching: find.text(l.adminDone),
+      matching: find.text(l.adminTalkMarkDone),
     );
     expect(doneBtn, findsOneWidget);
   });

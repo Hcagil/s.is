@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/controls.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
@@ -268,10 +269,9 @@ class _SwitchRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    return SwitchListTile(
+    return SisSwitchTile(
       key: ValueKey('admin-dash-switch-$switchKey'),
-      contentPadding: EdgeInsets.zero,
-      title: Text(title),
+      title: title,
       value: value,
       onChanged: (on) async {
         final f = await ref

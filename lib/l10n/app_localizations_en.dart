@@ -2828,6 +2828,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminTalkUnpinFailed => 'Could not unpin. Try again.';
 
   @override
+  String get adminTalkReopen => 'Reopen';
+
+  @override
+  String get adminTalkDoneFailed => 'Could not mark it done. Try again.';
+
+  @override
+  String get adminTalkReopenFailed => 'Could not reopen it. Try again.';
+
+  @override
+  String get adminSwitchFailed => 'Could not change it. Try again.';
+
+  @override
+  String get adminDashEco => 'Eco Mode';
+
+  @override
+  String get adminDashFocus => 'Focus';
+
+  @override
+  String get adminDashUltra => 'Ultra Focus';
+
+  @override
+  String adminTalkDoneSection(int count) {
+    return 'Done ($count)';
+  }
+
+  @override
   String get adminRecommended => 'Recommended';
 
   @override

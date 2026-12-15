@@ -2801,6 +2801,33 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminTalkUnpinFailed => 'Sabitleme kaldırılamadı. Tekrar deneyin.';
 
   @override
+  String get adminTalkReopen => 'Yeniden aç';
+
+  @override
+  String get adminTalkDoneFailed =>
+      'Bitti olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get adminTalkReopenFailed => 'Yeniden açılamadı. Tekrar deneyin.';
+
+  @override
+  String get adminSwitchFailed => 'Değiştirilemedi. Tekrar deneyin.';
+
+  @override
+  String get adminDashEco => 'Eko Modu';
+
+  @override
+  String get adminDashFocus => 'Odak';
+
+  @override
+  String get adminDashUltra => 'Ultra Odak';
+
+  @override
+  String adminTalkDoneSection(int count) {
+    return 'Bitti ($count)';
+  }
+
+  @override
   String get adminRecommended => 'Önerilen';
 
   @override

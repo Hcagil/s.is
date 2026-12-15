@@ -348,6 +348,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       clearFailure: true,
     );
     _dropConfirmedPins(snap);
+    _dropConfirmedCmds(snap);
 
     // A complete snapshot is the truth: drafts of items that are gone are dropped.
     // Only when unlocked: background count mode must not decrypt the drafts.
@@ -365,6 +366,31 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     await _ensureSeen();
     if (!ref.mounted || _lockCount != lockedAt) return;
     if (!has || gap) await _resync();
+  }
+
+  /// Drops the Done and switch choices the snapshot [snap] now shows (or whose conversation is gone).
+  void _dropConfirmedCmds(AdminSnapshot snap) {
+    if (state.cmdOverride.isEmpty) return;
+    final d = snap.dashboard;
+    final left = {...state.cmdOverride}
+      ..removeWhere((key, on) {
+        if (key.startsWith('done:')) {
+          final id = key.substring(5);
+          final c = snap.conversations.where((c) => c.id == id).firstOrNull;
+          return c == null || c.isDone == on;
+        }
+        final mode = d?.focusMode;
+        final feed = switch (key) {
+          'switch:eco' => d?.ecoOn,
+          'switch:focus' => mode == null ? null : mode == 'focus',
+          'switch:ultra' => mode == null ? null : mode == 'ultra',
+          _ => null,
+        };
+        return feed == on;
+      });
+    if (left.length != state.cmdOverride.length) {
+      state = state.copyWith(cmdOverride: left);
+    }
   }
 
   /// Drops the pin choices the snapshot [snap] now shows (or whose conversation is gone).
@@ -413,6 +439,16 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         if (answer.kind == 'pin' && answer.conv != null) {
           state = state.copyWith(
             pinOverride: {...state.pinOverride}..remove(answer.conv),
+          );
+        }
+        final cmdKey = switch (answer.kind) {
+          'done' => 'done:${answer.conv}',
+          'switch' => 'switch:${answer.message['switch']}',
+          _ => null,
+        };
+        if (cmdKey != null) {
+          state = state.copyWith(
+            cmdOverride: {...state.cmdOverride}..remove(cmdKey),
           );
         }
         if (target != null) {
@@ -625,6 +661,35 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     return f;
   }
+
+  /// Sends one command whose target state the owner sees at once ([key] in cmdOverride); a failed send puts it back. Null = sent, else why not.
+  Future<Failure?> _sendCmd(
+    String key,
+    bool on,
+    Map<String, Object?> message,
+  ) async {
+    final lockedAt = _lockCount;
+    state = state.copyWith(cmdOverride: {...state.cmdOverride, key: on});
+    final f = await _send({'answer_id': _newAnswerId(), ...message});
+    if (f != null && ref.mounted && _lockCount == lockedAt) {
+      state = state.copyWith(cmdOverride: {...state.cmdOverride}..remove(key));
+    }
+    return f;
+  }
+
+  /// Closes ([done] true) or reopens ([done] false) [conv] on the computer (the target state, never a toggle). Null = sent, else why not.
+  Future<Failure?> setConversationDone(String conv, bool done) => _sendCmd(
+    'done:$conv',
+    done,
+    {'kind': 'done', 'conv': conv, 'done': done},
+  );
+
+  /// Turns the computer switch [name] (eco, focus or ultra) on or off (the target state, never a toggle). Null = sent, else why not.
+  Future<Failure?> setSwitch(String name, bool on) => _sendCmd(
+    'switch:$name',
+    on,
+    {'kind': 'switch', 'switch': name, 'on': on},
+  );
 
   /// Sends the owner's answer to one question; the card then shows as waiting.
   Future<Failure?> answerQuestion(String id, String answer) {

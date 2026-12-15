@@ -185,12 +185,20 @@ final class AdminDashboard {
   /// True when the computer status is missing or older than 5 minutes.
   final bool stale;
 
+  /// Focus mode: 'normal', 'focus' or 'ultra'; null when the computer did not send it.
+  final String? focusMode;
+
+  /// Eco mode: true = on, false = off, null when the computer did not send it.
+  final bool? ecoOn;
+
   const AdminDashboard({
     required this.working,
     required this.sessions,
     this.usage = const [],
     this.stale = false,
     this.at,
+    this.focusMode,
+    this.ecoOn,
   });
 
   /// Builds an [AdminDashboard] from the exported fields; never throws.
@@ -224,12 +232,23 @@ final class AdminDashboard {
         for (final e in limitsRaw) ?AdminRateLimit.tryParse(e),
     ];
 
+    final focusRaw = f['focus'];
+    final focusWord = focusRaw is Map ? focusRaw['mode'] : null;
+    final ecoRaw = f['eco'];
+    final ecoWord = ecoRaw is Map ? ecoRaw['mode'] : null;
+
     return AdminDashboard(
       working: working,
       sessions: sessions,
       usage: usage,
       stale: f['stale'] == true,
       at: f['at'] is num ? (f['at'] as num).toInt() : null,
+      focusMode:
+          focusWord is String &&
+              const {'normal', 'focus', 'ultra'}.contains(focusWord)
+          ? focusWord
+          : null,
+      ecoOn: ecoWord == 'on' ? true : (ecoWord == 'off' ? false : null),
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/loading.dart';
+import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
@@ -42,7 +43,11 @@ class AdminDashboardView extends ConsumerWidget {
       );
     }
     if (d == null ||
-        (d.working.isEmpty && d.sessions.isEmpty && d.usage.isEmpty)) {
+        (d.working.isEmpty &&
+            d.sessions.isEmpty &&
+            d.usage.isEmpty &&
+            d.ecoOn == null &&
+            d.focusMode == null)) {
       return Center(child: Text(l.adminDashEmpty));
     }
 
@@ -50,6 +55,24 @@ class AdminDashboardView extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       children: [
+        if (d.ecoOn != null)
+          _SwitchRow(
+            switchKey: 'eco',
+            title: l.adminDashEco,
+            value: s.switchOn('eco', d.ecoOn) ?? false,
+          ),
+        if (d.focusMode != null) ...[
+          _SwitchRow(
+            switchKey: 'focus',
+            title: l.adminDashFocus,
+            value: s.switchOn('focus', d.focusMode == 'focus') ?? false,
+          ),
+          _SwitchRow(
+            switchKey: 'ultra',
+            title: l.adminDashUltra,
+            value: s.switchOn('ultra', d.focusMode == 'ultra') ?? false,
+          ),
+        ],
         if (d.working.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
@@ -226,6 +249,38 @@ class _TasksLeftTileState extends State<_TasksLeftTile> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// One on/off switch for a computer mode; sends the target state, never a toggle.
+class _SwitchRow extends ConsumerWidget {
+  const _SwitchRow({
+    required this.switchKey,
+    required this.title,
+    required this.value,
+  });
+
+  final String switchKey;
+  final String title;
+  final bool value;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    return SwitchListTile(
+      key: ValueKey('admin-dash-switch-$switchKey'),
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      value: value,
+      onChanged: (on) async {
+        final f = await ref
+            .read(adminPanelsProvider.notifier)
+            .setSwitch(switchKey, on);
+        if (f != null && context.mounted) {
+          showSisNotice(context, l.adminSwitchFailed, isError: true);
+        }
+      },
     );
   }
 }

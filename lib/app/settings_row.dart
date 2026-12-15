@@ -14,6 +14,7 @@ class SisSettingsRow extends StatelessWidget {
     this.fullSubtitle = false,
     this.onTap,
     this.iconColor,
+    this.valueColor,
     this.showArrow = true,
   });
 
@@ -26,6 +27,9 @@ class SisSettingsRow extends StatelessWidget {
   final bool fullSubtitle;
   final VoidCallback? onTap;
   final Color? iconColor;
+
+  /// Colour of [value]; null = muted.
+  final Color? valueColor;
   final bool showArrow;
 
   @override
@@ -80,7 +84,7 @@ class SisSettingsRow extends StatelessWidget {
                       value!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: style?.copyWith(color: t.muted),
+                      style: style?.copyWith(color: valueColor ?? t.muted),
                     ),
                   ),
                 if (showArrow) ...[

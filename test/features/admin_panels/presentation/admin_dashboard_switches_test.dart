@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sis/app/controls.dart';
 import 'package:sis/app/theme.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/domain/admin_answer.dart';
@@ -136,7 +137,7 @@ void main() {
     await _pump(tester, container);
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<SisSwitchTile>(
             find.byKey(const ValueKey('admin-dash-switch-eco')),
           )
           .value,
@@ -144,7 +145,7 @@ void main() {
     );
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<SisSwitchTile>(
             find.byKey(const ValueKey('admin-dash-switch-focus')),
           )
           .value,
@@ -152,7 +153,7 @@ void main() {
     );
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<SisSwitchTile>(
             find.byKey(const ValueKey('admin-dash-switch-ultra')),
           )
           .value,
@@ -172,7 +173,7 @@ void main() {
     await _pump(tester, container);
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<SisSwitchTile>(
             find.byKey(const ValueKey('admin-dash-switch-eco')),
           )
           .value,
@@ -180,7 +181,7 @@ void main() {
     );
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<SisSwitchTile>(
             find.byKey(const ValueKey('admin-dash-switch-focus')),
           )
           .value,
@@ -188,7 +189,7 @@ void main() {
     );
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<SisSwitchTile>(
             find.byKey(const ValueKey('admin-dash-switch-ultra')),
           )
           .value,
@@ -207,7 +208,7 @@ void main() {
     await _pump(tester, container);
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<SisSwitchTile>(
             find.byKey(const ValueKey('admin-dash-switch-focus')),
           )
           .value,
@@ -215,7 +216,7 @@ void main() {
     );
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<SisSwitchTile>(
             find.byKey(const ValueKey('admin-dash-switch-ultra')),
           )
           .value,
@@ -244,7 +245,7 @@ void main() {
     expect(sent['switch'], 'eco');
     expect(sent['on'], true);
     expect(sent.containsKey('answer_id'), true);
-    expect(tester.widget<SwitchListTile>(ecoFinder).value, isTrue);
+    expect(tester.widget<SisSwitchTile>(ecoFinder).value, isTrue);
   });
 
   testWidgets('tapping eco while on sends on false', (tester) async {
@@ -265,7 +266,7 @@ void main() {
     expect(sent['kind'], 'switch');
     expect(sent['switch'], 'eco');
     expect(sent['on'], false);
-    expect(tester.widget<SwitchListTile>(ecoFinder).value, isFalse);
+    expect(tester.widget<SisSwitchTile>(ecoFinder).value, isFalse);
   });
 
   testWidgets('tapping ultra sends on true', (tester) async {
@@ -286,7 +287,7 @@ void main() {
     expect(sent['kind'], 'switch');
     expect(sent['switch'], 'ultra');
     expect(sent['on'], true);
-    expect(tester.widget<SwitchListTile>(ultraFinder).value, isTrue);
+    expect(tester.widget<SisSwitchTile>(ultraFinder).value, isTrue);
   });
 
   testWidgets('tapping focus while on sends on false', (tester) async {
@@ -307,7 +308,7 @@ void main() {
     expect(sent['kind'], 'switch');
     expect(sent['switch'], 'focus');
     expect(sent['on'], false);
-    expect(tester.widget<SwitchListTile>(focusFinder).value, isFalse);
+    expect(tester.widget<SisSwitchTile>(focusFinder).value, isFalse);
   });
 
   testWidgets('send failure shows the notice and the switch goes back', (
@@ -333,7 +334,7 @@ void main() {
     expect(find.text(l.adminSwitchFailed), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(ecoFinder).value, isFalse);
+    expect(tester.widget<SisSwitchTile>(ecoFinder).value, isFalse);
   });
 
   testWidgets('computer rejection puts the switch back', (tester) async {
@@ -361,7 +362,7 @@ void main() {
     ];
     await container.read(adminPanelsProvider.notifier).refresh();
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(ecoFinder).value, isFalse);
+    expect(tester.widget<SisSwitchTile>(ecoFinder).value, isFalse);
   });
 
   testWidgets('stale dashboard shows only the offline text, no switches', (

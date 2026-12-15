@@ -4916,6 +4916,54 @@ abstract class AppLocalizations {
   /// **'Could not unpin. Try again.'**
   String get adminTalkUnpinFailed;
 
+  /// Admin panels Talk done button
+  ///
+  /// In en, this message translates to:
+  /// **'Reopen'**
+  String get adminTalkReopen;
+
+  /// Admin panels Talk done text
+  ///
+  /// In en, this message translates to:
+  /// **'Could not mark as done. Try again.'**
+  String get adminTalkDoneFailed;
+
+  /// Admin panels Talk done text
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reopen. Try again.'**
+  String get adminTalkReopenFailed;
+
+  /// Admin dashboard switch text
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the mode. Try again.'**
+  String get adminSwitchFailed;
+
+  /// Admin dashboard switch name
+  ///
+  /// In en, this message translates to:
+  /// **'Eco Mode'**
+  String get adminDashEco;
+
+  /// Admin dashboard switch name
+  ///
+  /// In en, this message translates to:
+  /// **'Focus'**
+  String get adminDashFocus;
+
+  /// Admin dashboard switch name
+  ///
+  /// In en, this message translates to:
+  /// **'Ultra Focus'**
+  String get adminDashUltra;
+
+  /// Admin panels Talk: heading of the list of finished conversations
+  ///
+  /// In en, this message translates to:
+  /// **'Done ({count})'**
+  String adminTalkDoneSection(int count);
+
   /// Admin panels screen text
   ///
   /// In en, this message translates to:
@@ -4927,6 +4975,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Other (write your own answer)'**
   String get adminOther;
+
+  /// Admin panels Talk: button that marks a conversation as done
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as done'**
+  String get adminTalkMarkDone;
 
   /// Admin panels screen text
   ///

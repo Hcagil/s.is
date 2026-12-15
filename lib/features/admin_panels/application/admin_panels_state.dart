@@ -58,6 +58,7 @@ final class AdminPanelsState {
     this.conn = AdminConn.connecting,
     this.readUpto = const {},
     this.pinOverride = const {},
+    this.cmdOverride = const {},
   });
 
   final AdminGate gate;
@@ -97,14 +98,24 @@ final class AdminPanelsState {
   /// Per conversation id: the pin state the owner just chose on this phone, until a snapshot confirms it.
   final Map<String, bool> pinOverride;
 
+  /// Per command key ('done:conv-id', 'switch:eco', 'switch:focus', 'switch:ultra'): the state the owner just chose on this phone, until a snapshot confirms it.
+  final Map<String, bool> cmdOverride;
+
   /// Whether [c] shows as pinned: the owner's fresh choice first, else the computer's value.
   bool isPinned(AdminConversation c) => pinOverride[c.id] ?? c.isPinned;
+
+  /// Whether [c] shows as Done: the owner's fresh choice first, else the computer's value.
+  bool isDone(AdminConversation c) => cmdOverride['done:${c.id}'] ?? c.isDone;
+
+  /// The switch [name] (eco, focus, ultra): the owner's fresh choice first, else the computer's value [feed] (null = not sent).
+  bool? switchOn(String name, bool? feed) =>
+      cmdOverride['switch:$name'] ?? feed;
 
   /// The Talk list order: pinned block first, earliest pinned first (a pin with no time yet goes last in the block); the rest keep the snapshot order.
   List<AdminConversation> get talkOrder {
     final pinned = [
       for (final c in snapshot.conversations)
-        if (isPinned(c)) c,
+        if (isPinned(c) && !isDone(c)) c,
     ];
     // Stable: equal times (and the not-yet-timed ones, 0 -> last) keep snapshot order.
     final idx = {for (final (i, c) in pinned.indexed) c.id: i};
@@ -116,7 +127,7 @@ final class AdminPanelsState {
     return [
       ...pinned,
       for (final c in snapshot.conversations)
-        if (!isPinned(c)) c,
+        if (!isPinned(c) && !isDone(c)) c,
     ];
   }
 
@@ -137,6 +148,12 @@ final class AdminPanelsState {
   /// How many items are new on each tab (keys talk, questions, tasks).
   Map<String, int> get newCounts => adminNewCounts(snapshot, seen, readUpto);
 
+  /// The Done list, in snapshot order.
+  List<AdminConversation> get doneList => [
+    for (final c in snapshot.conversations)
+      if (isDone(c)) c,
+  ];
+
   AdminPanelsState copyWith({
     AdminGate? gate,
     AdminStatus? link,
@@ -152,6 +169,7 @@ final class AdminPanelsState {
     AdminConn? conn,
     Map<String, int>? readUpto,
     Map<String, bool>? pinOverride,
+    Map<String, bool>? cmdOverride,
     bool clearSeen = false,
     bool clearFailure = false,
   }) {
@@ -170,6 +188,7 @@ final class AdminPanelsState {
       conn: conn ?? this.conn,
       readUpto: readUpto ?? this.readUpto,
       pinOverride: pinOverride ?? this.pinOverride,
+      cmdOverride: cmdOverride ?? this.cmdOverride,
     );
   }
 }

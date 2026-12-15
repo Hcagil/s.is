@@ -2805,13 +2805,13 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminTalkDoneFailed =>
-      'Bitti olarak işaretlenemedi. Tekrar deneyin.';
+      'Tamamlandı olarak işaretlenemedi. Tekrar deneyin.';
 
   @override
   String get adminTalkReopenFailed => 'Yeniden açılamadı. Tekrar deneyin.';
 
   @override
-  String get adminSwitchFailed => 'Değiştirilemedi. Tekrar deneyin.';
+  String get adminSwitchFailed => 'Mod değiştirilemedi. Tekrar deneyin.';
 
   @override
   String get adminDashEco => 'Eko Modu';
@@ -2824,7 +2824,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminTalkDoneSection(int count) {
-    return 'Bitti ($count)';
+    return 'Tamamlananlar ($count)';
   }
 
   @override
@@ -2832,6 +2832,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminOther => 'Diğer (kendi yanıtınızı yazın)';
+
+  @override
+  String get adminTalkMarkDone => 'Tamamla';
 
   @override
   String get adminDone => 'Bitti';

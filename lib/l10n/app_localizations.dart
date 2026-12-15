@@ -4925,19 +4925,19 @@ abstract class AppLocalizations {
   /// Admin panels Talk done text
   ///
   /// In en, this message translates to:
-  /// **'Could not mark it done. Try again.'**
+  /// **'Could not mark as done. Try again.'**
   String get adminTalkDoneFailed;
 
   /// Admin panels Talk done text
   ///
   /// In en, this message translates to:
-  /// **'Could not reopen it. Try again.'**
+  /// **'Could not reopen. Try again.'**
   String get adminTalkReopenFailed;
 
   /// Admin dashboard switch text
   ///
   /// In en, this message translates to:
-  /// **'Could not change it. Try again.'**
+  /// **'Could not change the mode. Try again.'**
   String get adminSwitchFailed;
 
   /// Admin dashboard switch name
@@ -4975,6 +4975,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Other (write your own answer)'**
   String get adminOther;
+
+  /// Admin panels Talk: button that marks a conversation as done
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as done'**
+  String get adminTalkMarkDone;
 
   /// Admin panels screen text
   ///

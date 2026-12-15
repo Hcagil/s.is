@@ -2831,13 +2831,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminTalkReopen => 'Reopen';
 
   @override
-  String get adminTalkDoneFailed => 'Could not mark it done. Try again.';
+  String get adminTalkDoneFailed => 'Could not mark as done. Try again.';
 
   @override
-  String get adminTalkReopenFailed => 'Could not reopen it. Try again.';
+  String get adminTalkReopenFailed => 'Could not reopen. Try again.';
 
   @override
-  String get adminSwitchFailed => 'Could not change it. Try again.';
+  String get adminSwitchFailed => 'Could not change the mode. Try again.';
 
   @override
   String get adminDashEco => 'Eco Mode';
@@ -2858,6 +2858,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminOther => 'Other (write your own answer)';
+
+  @override
+  String get adminTalkMarkDone => 'Mark as done';
 
   @override
   String get adminDone => 'Done';

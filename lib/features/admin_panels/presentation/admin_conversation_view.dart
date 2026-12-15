@@ -59,7 +59,9 @@ class AdminConversationView extends ConsumerWidget {
                         ? Icons.undo_rounded
                         : Icons.check_circle_outline_rounded,
                   ),
-                  label: Text(s.isDone(c) ? l.adminTalkReopen : l.adminDone),
+                  label: Text(
+                    s.isDone(c) ? l.adminTalkReopen : l.adminTalkMarkDone,
+                  ),
                   onPressed: () async {
                     final done = s.isDone(c);
                     final f = await ref

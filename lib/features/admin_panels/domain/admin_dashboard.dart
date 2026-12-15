@@ -190,6 +190,7 @@ final class AdminDashboard {
     required this.sessions,
     this.usage = const [],
     this.stale = false,
+    this.at,
   });
 
   /// Builds an [AdminDashboard] from the exported fields; never throws.
@@ -228,8 +229,12 @@ final class AdminDashboard {
       sessions: sessions,
       usage: usage,
       stale: f['stale'] == true,
+      at: f['at'] is num ? (f['at'] as num).toInt() : null,
     );
   }
+
+  /// When the computer made this status, in seconds since epoch, or null.
+  final int? at;
 
   /// What works now (sessions and workers).
   final List<AdminWorkEntry> working;

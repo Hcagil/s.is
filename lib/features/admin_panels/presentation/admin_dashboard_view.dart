@@ -28,7 +28,10 @@ class AdminDashboardView extends ConsumerWidget {
     }
 
     final d = s.snapshot.dashboard;
-    if (d != null && d.stale) {
+    // 300 s = the computer's own stale limit (one number, one meaning).
+    final nowSec =
+        ref.read(adminClockProvider)().millisecondsSinceEpoch ~/ 1000;
+    if (d != null && (d.stale || (d.at != null && nowSec - d.at! > 300))) {
       return Center(
         child: Text(
           l.adminDashboardStale,

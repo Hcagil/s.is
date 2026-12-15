@@ -148,11 +148,15 @@ final class AdminPanelsState {
   /// How many items are new on each tab (keys talk, questions, tasks).
   Map<String, int> get newCounts => adminNewCounts(snapshot, seen, readUpto);
 
-  /// The Done list, in snapshot order.
-  List<AdminConversation> get doneList => [
-    for (final c in snapshot.conversations)
-      if (isDone(c)) c,
-  ];
+  /// The Done list, newest done first (the computer's Done box order); a fresh local choice (doneAt 0) counts as newest.
+  List<AdminConversation> get doneList {
+    final done = [
+      for (final c in snapshot.conversations)
+        if (isDone(c)) c,
+    ];
+    int key(AdminConversation c) => c.doneAt > 0 ? c.doneAt : 1 << 62;
+    return done..sort((a, b) => key(b).compareTo(key(a)));
+  }
 
   AdminPanelsState copyWith({
     AdminGate? gate,

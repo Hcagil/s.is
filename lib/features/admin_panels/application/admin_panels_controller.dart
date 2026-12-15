@@ -280,6 +280,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final results = <AdminAnswerResult>[];
     for (final row in rows) {
       if (row.id > _lastId) _lastId = row.id;
+      // Defence only: the fetch is already per epoch, so this never fires today.
       if (row.epoch != epoch) continue;
 
       // A replay or a repeat is refused, row by row.
@@ -320,6 +321,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
 
     if (replayed && applied == 0) {
+      // No saved snapshot to replay onto: fetch a fresh one instead of locking the owner out.
+      if (!has) {
+        await _resync();
+        return;
+      }
       state = state.copyWith(failure: const DeniedFailure());
       return;
     }

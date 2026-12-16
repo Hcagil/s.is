@@ -74,6 +74,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
           child: convs.isEmpty
               ? Center(child: Text(l.adminTalkEmpty))
               : ListView(
+                  key: const PageStorageKey('admin-talk-list'),
                   children: [
                     for (final c in s.talkOrder) _tile(c, s),
                     if (s.doneList.isNotEmpty) ...[

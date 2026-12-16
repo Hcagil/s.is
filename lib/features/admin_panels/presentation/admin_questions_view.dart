@@ -121,6 +121,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       children: [
         Expanded(
           child: ListView(
+            key: const PageStorageKey('admin-questions-list'),
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: _groups(list, s, topId),
           ),

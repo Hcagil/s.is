@@ -3113,6 +3113,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminTalkTruncated => 'Only the latest messages are shown here.';
 
   @override
+  String get adminTalkHistoryLoading => 'Loading older messages…';
+
+  @override
+  String get adminTalkOlderMissing => 'Older messages are not available.';
+
+  @override
+  String get adminQuestionTalkInBox => 'Talk in the Box';
+
+  @override
+  String get adminQuestionTalkFailed =>
+      'Could not start the conversation. Try again.';
+
+  @override
   String get adminAnswerSending => 'Sending';
 
   @override

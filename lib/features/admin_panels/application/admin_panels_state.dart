@@ -59,6 +59,7 @@ final class AdminPanelsState {
     this.readUpto = const {},
     this.pinOverride = const {},
     this.cmdOverride = const {},
+    this.histPending = const {},
   });
 
   final AdminGate gate;
@@ -100,6 +101,9 @@ final class AdminPanelsState {
 
   /// Per command key ('done:conv-id', 'switch:eco', 'switch:focus', 'switch:ultra'): the state the owner just chose on this phone, until a snapshot confirms it.
   final Map<String, bool> cmdOverride;
+
+  /// Conversation ids whose full history was asked from the computer and has not arrived yet (the conversation shows a loading line).
+  final Set<String> histPending;
 
   /// Whether [c] shows as pinned: the owner's fresh choice first, else the computer's value.
   bool isPinned(AdminConversation c) => pinOverride[c.id] ?? c.isPinned;
@@ -174,6 +178,7 @@ final class AdminPanelsState {
     Map<String, int>? readUpto,
     Map<String, bool>? pinOverride,
     Map<String, bool>? cmdOverride,
+    Set<String>? histPending,
     bool clearSeen = false,
     bool clearFailure = false,
   }) {
@@ -193,6 +198,7 @@ final class AdminPanelsState {
       readUpto: readUpto ?? this.readUpto,
       pinOverride: pinOverride ?? this.pinOverride,
       cmdOverride: cmdOverride ?? this.cmdOverride,
+      histPending: histPending ?? this.histPending,
     );
   }
 }

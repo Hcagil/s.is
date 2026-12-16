@@ -126,6 +126,9 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                         .read(adminPanelsProvider.notifier)
                         .markConversationRead(c, c.mat),
                   );
+                  unawaited(
+                    ref.read(adminPanelsProvider.notifier).requestHistory(c.id),
+                  );
                   setState(() => _open = c.id);
                 },
               ),

@@ -91,6 +91,7 @@ void main() {
       'unread': false,
       'waiting': 0,
       'conv': true,
+      'hist_at': 1,
       if (pinnedAt > 0) 'pinned_at': pinnedAt,
     },
   );

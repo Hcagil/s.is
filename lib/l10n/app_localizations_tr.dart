@@ -3091,7 +3091,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminTalkHistoryLoading => 'Eski mesajlar yükleniyor…';
 
   @override
-  String get adminTalkOlderMissing => 'Daha eski mesajlar alınamadı.';
+  String get adminTalkOlderMissing => 'Eski mesajlar burada gösterilemiyor.';
 
   @override
   String get adminQuestionTalkInBox => 'Kutuda konuş';

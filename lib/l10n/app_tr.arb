@@ -918,7 +918,7 @@
   "adminUnlockRetry": "Kilidi aç",
   "adminTalkTruncated": "Burada yalnızca son mesajlar gösteriliyor.",
   "adminTalkHistoryLoading": "Eski mesajlar yükleniyor…",
-  "adminTalkOlderMissing": "Daha eski mesajlar alınamadı.",
+  "adminTalkOlderMissing": "Eski mesajlar burada gösterilemiyor.",
   "adminQuestionTalkInBox": "Kutuda konuş",
   "adminQuestionTalkFailed": "Konuşma başlatılamadı. Tekrar deneyin.",
   "adminAnswerSending": "Gönderiliyor",

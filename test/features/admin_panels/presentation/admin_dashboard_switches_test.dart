@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sis/app/controls.dart';
 import 'package:sis/app/theme.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/domain/admin_answer.dart';
@@ -137,26 +136,26 @@ void main() {
     await _pump(tester, container);
     expect(
       tester
-          .widget<SisSwitchTile>(
+          .widget<ChoiceChip>(
             find.byKey(const ValueKey('admin-dash-switch-eco')),
           )
-          .value,
+          .selected,
       isTrue,
     );
     expect(
       tester
-          .widget<SisSwitchTile>(
+          .widget<ChoiceChip>(
             find.byKey(const ValueKey('admin-dash-switch-focus')),
           )
-          .value,
+          .selected,
       isTrue,
     );
     expect(
       tester
-          .widget<SisSwitchTile>(
+          .widget<ChoiceChip>(
             find.byKey(const ValueKey('admin-dash-switch-ultra')),
           )
-          .value,
+          .selected,
       isFalse,
     );
   });
@@ -173,26 +172,26 @@ void main() {
     await _pump(tester, container);
     expect(
       tester
-          .widget<SisSwitchTile>(
+          .widget<ChoiceChip>(
             find.byKey(const ValueKey('admin-dash-switch-eco')),
           )
-          .value,
+          .selected,
       isFalse,
     );
     expect(
       tester
-          .widget<SisSwitchTile>(
+          .widget<ChoiceChip>(
             find.byKey(const ValueKey('admin-dash-switch-focus')),
           )
-          .value,
+          .selected,
       isFalse,
     );
     expect(
       tester
-          .widget<SisSwitchTile>(
+          .widget<ChoiceChip>(
             find.byKey(const ValueKey('admin-dash-switch-ultra')),
           )
-          .value,
+          .selected,
       isTrue,
     );
   });
@@ -208,18 +207,18 @@ void main() {
     await _pump(tester, container);
     expect(
       tester
-          .widget<SisSwitchTile>(
+          .widget<ChoiceChip>(
             find.byKey(const ValueKey('admin-dash-switch-focus')),
           )
-          .value,
+          .selected,
       isFalse,
     );
     expect(
       tester
-          .widget<SisSwitchTile>(
+          .widget<ChoiceChip>(
             find.byKey(const ValueKey('admin-dash-switch-ultra')),
           )
-          .value,
+          .selected,
       isFalse,
     );
   });
@@ -245,7 +244,7 @@ void main() {
     expect(sent['switch'], 'eco');
     expect(sent['on'], true);
     expect(sent.containsKey('answer_id'), true);
-    expect(tester.widget<SisSwitchTile>(ecoFinder).value, isTrue);
+    expect(tester.widget<ChoiceChip>(ecoFinder).selected, isTrue);
   });
 
   testWidgets('tapping eco while on sends on false', (tester) async {
@@ -266,7 +265,7 @@ void main() {
     expect(sent['kind'], 'switch');
     expect(sent['switch'], 'eco');
     expect(sent['on'], false);
-    expect(tester.widget<SisSwitchTile>(ecoFinder).value, isFalse);
+    expect(tester.widget<ChoiceChip>(ecoFinder).selected, isFalse);
   });
 
   testWidgets('tapping ultra sends on true', (tester) async {
@@ -287,7 +286,7 @@ void main() {
     expect(sent['kind'], 'switch');
     expect(sent['switch'], 'ultra');
     expect(sent['on'], true);
-    expect(tester.widget<SisSwitchTile>(ultraFinder).value, isTrue);
+    expect(tester.widget<ChoiceChip>(ultraFinder).selected, isTrue);
   });
 
   testWidgets('tapping focus while on sends on false', (tester) async {
@@ -308,7 +307,7 @@ void main() {
     expect(sent['kind'], 'switch');
     expect(sent['switch'], 'focus');
     expect(sent['on'], false);
-    expect(tester.widget<SisSwitchTile>(focusFinder).value, isFalse);
+    expect(tester.widget<ChoiceChip>(focusFinder).selected, isFalse);
   });
 
   testWidgets('send failure shows the notice and the switch goes back', (
@@ -334,7 +333,7 @@ void main() {
     expect(find.text(l.adminSwitchFailed), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(tester.widget<SisSwitchTile>(ecoFinder).value, isFalse);
+    expect(tester.widget<ChoiceChip>(ecoFinder).selected, isFalse);
   });
 
   testWidgets('computer rejection puts the switch back', (tester) async {
@@ -362,7 +361,7 @@ void main() {
     ];
     await container.read(adminPanelsProvider.notifier).refresh();
     await tester.pumpAndSettle();
-    expect(tester.widget<SisSwitchTile>(ecoFinder).value, isFalse);
+    expect(tester.widget<ChoiceChip>(ecoFinder).selected, isFalse);
   });
 
   testWidgets('stale dashboard shows only the offline text, no switches', (
@@ -385,5 +384,37 @@ void main() {
     expect(find.byKey(const ValueKey('admin-dash-switch-eco')), findsNothing);
     expect(find.byKey(const ValueKey('admin-dash-switch-focus')), findsNothing);
     expect(find.byKey(const ValueKey('admin-dash-switch-ultra')), findsNothing);
+  });
+
+  testWidgets('the three chips sit in one row in the order Focus, Ultra, Eco', (
+    tester,
+  ) async {
+    await prepareDashboard({
+      'eco': {'mode': 'off'},
+      'focus': {'mode': 'normal'},
+      'working': [],
+      'sessions': [],
+      'at': t,
+    });
+    nowSec = t;
+    await _pump(tester, container);
+
+    final focusFinder = find.byKey(const ValueKey('admin-dash-switch-focus'));
+    final ultraFinder = find.byKey(const ValueKey('admin-dash-switch-ultra'));
+    final ecoFinder = find.byKey(const ValueKey('admin-dash-switch-eco'));
+
+    final focusPos = tester.getTopLeft(focusFinder);
+    final ultraPos = tester.getTopLeft(ultraFinder);
+    final ecoPos = tester.getTopLeft(ecoFinder);
+
+    expect(focusPos.dx, lessThan(ultraPos.dx));
+    expect(ultraPos.dx, lessThan(ecoPos.dx));
+
+    final focusDy = tester.getCenter(focusFinder).dy;
+    final ultraDy = tester.getCenter(ultraFinder).dy;
+    final ecoDy = tester.getCenter(ecoFinder).dy;
+
+    expect((focusDy - ultraDy).abs(), lessThanOrEqualTo(1.0));
+    expect((focusDy - ecoDy).abs(), lessThanOrEqualTo(1.0));
   });
 }

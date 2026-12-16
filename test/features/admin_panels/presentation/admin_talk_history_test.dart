@@ -80,24 +80,30 @@ void main() {
   }
 
   /// Helper to create a conversation item.
-  AdminItem convItem(String id, {int? histAt, int? histN, bool? full}) =>
-      AdminItem(
-        id: 'c:$id',
-        kind: 'talk',
-        seq: 1,
-        removed: false,
-        fields: {
-          'id': id,
-          'topic': 'Topic $id',
-          'at': 1000,
-          'unread': false,
-          'waiting': 0,
-          'conv': true,
-          'hist_at': ?histAt,
-          'hist_n': ?histN,
-          'full': ?full,
-        },
-      );
+  AdminItem convItem(
+    String id, {
+    int? histAt,
+    int? histN,
+    bool? full,
+    int? n,
+  }) => AdminItem(
+    id: 'c:$id',
+    kind: 'talk',
+    seq: 1,
+    removed: false,
+    fields: {
+      'id': id,
+      'topic': 'Topic $id',
+      'at': 1000,
+      'unread': false,
+      'waiting': 0,
+      'conv': true,
+      'hist_at': ?histAt,
+      'hist_n': ?histN,
+      'full': ?full,
+      'n': ?n,
+    },
+  );
 
   /// Helper to create a talk message item.
   AdminItem talkMsg(String conv, String id, {int seq = 2}) => AdminItem(
@@ -305,5 +311,32 @@ void main() {
     ], n: 3);
     expect(find.text('hello mold'), findsOneWidget);
     expect(find.text('hello mnew'), findsOneWidget);
+  });
+
+  scene('truncated hint shows when n is above the messages held', (
+    tester,
+  ) async {
+    await prepareInitial([
+      convItem('c1', histAt: 5, histN: 1, full: true, n: 3),
+      talkMsg('c1', 'm1', seq: 2),
+    ]);
+    await _pump(tester, container);
+    await openTalk(tester);
+    await openConv(tester, 'c1');
+    expect(trunc, findsOneWidget);
+    expect(older, findsNothing);
+    expect(loading, findsNothing);
+  });
+
+  scene('no truncated hint when n equals the messages held', (tester) async {
+    await prepareInitial([
+      convItem('c1', histAt: 5, histN: 2, full: true, n: 2),
+      talkMsg('c1', 'm1', seq: 2),
+      talkMsg('c1', 'm2', seq: 3),
+    ]);
+    await _pump(tester, container);
+    await openTalk(tester);
+    await openConv(tester, 'c1');
+    expect(trunc, findsNothing);
   });
 }

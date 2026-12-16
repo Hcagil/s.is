@@ -89,6 +89,7 @@ void main() {
       'unread': unread,
       'waiting': 0,
       'conv': true,
+      'hist_at': 1,
       'seen': ?(mat == null ? null : (seen ?? 0)),
       'mat': ?mat,
     },

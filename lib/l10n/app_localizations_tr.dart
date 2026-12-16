@@ -3088,6 +3088,19 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminTalkTruncated => 'Burada yalnızca son mesajlar gösteriliyor.';
 
   @override
+  String get adminTalkHistoryLoading => 'Eski mesajlar yükleniyor…';
+
+  @override
+  String get adminTalkOlderMissing => 'Eski mesajlar burada gösterilemiyor.';
+
+  @override
+  String get adminQuestionTalkInBox => 'Talk in the Box';
+
+  @override
+  String get adminQuestionTalkFailed =>
+      'Konuşma başlatılamadı. Tekrar deneyin.';
+
+  @override
   String get adminAnswerSending => 'Gönderiliyor';
 
   @override

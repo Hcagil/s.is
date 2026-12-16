@@ -156,7 +156,31 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  scene('9 capped at 8192 characters', (tester) async {
+  scene('9a exactly 3000 characters are kept', (tester) async {
+    container = makeContainer(spy);
+    await _mount(tester, container, conv: 'c1');
+    final box = find.byKey(const ValueKey('admin-talk-input'));
+    await tester.enterText(box, 'z' * 3000);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    final tf = tester.widget<TextField>(box);
+    expect(tf.controller!.text.length, 3000);
+    expect(spy.saved['talk:c1']!.length, 3000);
+  });
+
+  scene('9b 3001 characters are cut to 3000', (tester) async {
+    container = makeContainer(spy);
+    await _mount(tester, container, conv: 'c1');
+    final box = find.byKey(const ValueKey('admin-talk-input'));
+    await tester.enterText(box, 'z' * 3001);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    final tf = tester.widget<TextField>(box);
+    expect(tf.controller!.text.length, 3000);
+    expect(spy.saved['talk:c1']!.length, 3000);
+  });
+
+  scene('9 capped at 3000 characters', (tester) async {
     container = makeContainer(spy);
     await _mount(tester, container, conv: 'c1');
     final box = find.byKey(const ValueKey('admin-talk-input'));
@@ -165,7 +189,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
     final tf = tester.widget<TextField>(box);
-    expect(tf.controller!.text.length, 8192);
-    expect(spy.saved['talk:c1']!.length, 8192);
+    expect(tf.controller!.text.length, 3000);
+    expect(spy.saved['talk:c1']!.length, 3000);
   });
 }

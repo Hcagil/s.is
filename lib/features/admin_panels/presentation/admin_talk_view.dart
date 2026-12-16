@@ -74,6 +74,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
           child: convs.isEmpty
               ? Center(child: Text(l.adminTalkEmpty))
               : ListView(
+                  key: const PageStorageKey('admin-talk-list'),
                   children: [
                     for (final c in s.talkOrder) _tile(c, s),
                     if (s.doneList.isNotEmpty) ...[
@@ -124,6 +125,9 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                     ref
                         .read(adminPanelsProvider.notifier)
                         .markConversationRead(c, c.mat),
+                  );
+                  unawaited(
+                    ref.read(adminPanelsProvider.notifier).requestHistory(c.id),
                   );
                   setState(() => _open = c.id);
                 },

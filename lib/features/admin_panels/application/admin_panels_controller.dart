@@ -56,6 +56,9 @@ final adminClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 /// An answer with no result after this long shows as 'not sent yet'.
 const adminAnswerWait = Duration(minutes: 3);
 
+/// The loading line of a conversation history gives up after this long (the computer may be off).
+const adminHistWait = Duration(seconds: 30);
+
 /// The panels' state; it is dropped when the screen is left.
 final adminPanelsProvider =
     NotifierProvider.autoDispose<AdminPanelsController, AdminPanelsState>(
@@ -98,6 +101,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// Read marks not sent yet (conversation id -> upto); re-sent one per poll tick, cleared on success.
   final Map<String, int> _pendingRead = {};
+
+  /// Per conversation with a history request pending: the hist_at it carried when asked (the answer is newer), and the timer that gives up waiting.
+  final Map<String, int> _histBase = {};
+  final Map<String, Timer> _histTimers = {};
 
   /// When the last up message went out (the server allows 60 sends per hour); a new send restarts the fast-poll window.
   DateTime? _lastSendAt;
@@ -280,6 +287,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final results = <AdminAnswerResult>[];
     for (final row in rows) {
       if (row.id > _lastId) _lastId = row.id;
+      // Defence only: the fetch is already per epoch, so this never fires today.
       if (row.epoch != epoch) continue;
 
       // A replay or a repeat is refused, row by row.
@@ -304,7 +312,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           results.addAll(part.results);
           final done = _assembler.addPart(part);
           if (done != null) {
-            snap = done;
+            // A resync carries only the last 200 messages: keep the older ones already stored.
+            snap = done.keepOlderMessages(snap);
             has = true;
             completed = true;
             gap = false;
@@ -320,6 +329,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
 
     if (replayed && applied == 0) {
+      // No saved snapshot to replay onto: fetch a fresh one instead of locking the owner out.
+      if (!has) {
+        await _resync();
+        return;
+      }
       state = state.copyWith(failure: const DeniedFailure());
       return;
     }
@@ -346,6 +360,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       hasSnapshot: has,
       syncing: completed ? false : state.syncing,
       clearFailure: true,
+      histPending: _histStillPending(snap),
     );
     _dropConfirmedPins(snap);
     _dropConfirmedCmds(snap);
@@ -711,6 +726,51 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     });
   }
 
+  /// Asks the computer for the whole history of [conv]: not while one request is pending, not when the computer already answered (hist_at set). The conversation shows a loading line until the answer arrives or [adminHistWait] passes. Null = sent or nothing to ask, else why not.
+  Future<Failure?> requestHistory(String conv) async {
+    if (state.histPending.contains(conv)) return null;
+    final c = state.snapshot.conversations
+        .where((c) => c.id == conv)
+        .firstOrNull;
+    if (c == null || c.histAt > 0) return null;
+    _histBase[conv] = c.histAt;
+    state = state.copyWith(histPending: {...state.histPending, conv});
+    _histTimers[conv] = Timer(adminHistWait, () => _histDone(conv));
+    final f = await _send({
+      'answer_id': _newAnswerId(),
+      'kind': 'history',
+      'conv': conv,
+    });
+    if (f != null) _histDone(conv);
+    return f;
+  }
+
+  void _histDone(String conv) {
+    _histTimers.remove(conv)?.cancel();
+    _histBase.remove(conv);
+    if (ref.mounted) {
+      state = state.copyWith(histPending: {...state.histPending}..remove(conv));
+    }
+  }
+
+  /// The pending history requests that [snap] has not answered yet (an answer carries a newer hist_at than when asked).
+  Set<String> _histStillPending(AdminSnapshot snap) {
+    if (state.histPending.isEmpty) return state.histPending;
+    final left = {...state.histPending};
+    for (final c in snap.conversations) {
+      if (left.contains(c.id) && c.histAt > (_histBase[c.id] ?? 0)) {
+        left.remove(c.id);
+        _histTimers.remove(c.id)?.cancel();
+        _histBase.remove(c.id);
+      }
+    }
+    return left;
+  }
+
+  /// "Talk in the Box": the computer opens a conversation about the manager question [id]; it arrives on the feed. Null = sent, else why not.
+  Future<Failure?> talkAboutQuestion(String id) =>
+      _send({'answer_id': _newAnswerId(), 'kind': 'talk_about', 'id': id});
+
   /// One message from the owner to the manager, into [conv] when one is open.
   Future<Failure?> sendTalk(String text, {String? conv}) => _send({
     'answer_id': _newAnswerId(),
@@ -867,6 +927,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _foreground = false;
     _screen = false;
     _bg = false;
+    for (final t in _histTimers.values) {
+      t.cancel();
+    }
+    _histTimers.clear();
     _syncPush();
   }
 }

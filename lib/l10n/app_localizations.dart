@@ -5408,6 +5408,30 @@ abstract class AppLocalizations {
   /// **'Only the latest messages are shown here.'**
   String get adminTalkTruncated;
 
+  /// Admin panels Talk: loading line while the computer sends a conversation's older messages
+  ///
+  /// In en, this message translates to:
+  /// **'Loading older messages…'**
+  String get adminTalkHistoryLoading;
+
+  /// Admin panels Talk: hint when the computer could not send the whole conversation
+  ///
+  /// In en, this message translates to:
+  /// **'Older messages are not available.'**
+  String get adminTalkOlderMissing;
+
+  /// Admin panels Questions: button that opens a Talk conversation about the question
+  ///
+  /// In en, this message translates to:
+  /// **'Talk in the Box'**
+  String get adminQuestionTalkInBox;
+
+  /// Admin panels Questions: notice when Talk in the Box was not sent
+  ///
+  /// In en, this message translates to:
+  /// **'Could not start the conversation. Try again.'**
+  String get adminQuestionTalkFailed;
+
   /// Admin panels screen text
   ///
   /// In en, this message translates to:

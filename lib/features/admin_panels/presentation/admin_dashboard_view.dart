@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../../app/controls.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
@@ -56,24 +55,38 @@ class AdminDashboardView extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       children: [
-        if (d.ecoOn != null)
-          _SwitchRow(
-            switchKey: 'eco',
-            title: l.adminDashEco,
-            value: s.switchOn('eco', d.ecoOn) ?? false,
+        if (d.ecoOn != null || d.focusMode != null)
+          Row(
+            children: [
+              if (d.focusMode != null) ...[
+                Expanded(
+                  child: _SwitchRow(
+                    switchKey: 'focus',
+                    title: l.adminDashFocus,
+                    value: s.switchOn('focus', d.focusMode == 'focus') ?? false,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _SwitchRow(
+                    switchKey: 'ultra',
+                    title: l.adminDashUltra,
+                    value: s.switchOn('ultra', d.focusMode == 'ultra') ?? false,
+                  ),
+                ),
+              ],
+              if (d.focusMode != null && d.ecoOn != null)
+                const SizedBox(width: 8),
+              if (d.ecoOn != null)
+                Expanded(
+                  child: _SwitchRow(
+                    switchKey: 'eco',
+                    title: l.adminDashEco,
+                    value: s.switchOn('eco', d.ecoOn) ?? false,
+                  ),
+                ),
+            ],
           ),
-        if (d.focusMode != null) ...[
-          _SwitchRow(
-            switchKey: 'focus',
-            title: l.adminDashFocus,
-            value: s.switchOn('focus', d.focusMode == 'focus') ?? false,
-          ),
-          _SwitchRow(
-            switchKey: 'ultra',
-            title: l.adminDashUltra,
-            value: s.switchOn('ultra', d.focusMode == 'ultra') ?? false,
-          ),
-        ],
         if (d.working.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
@@ -269,14 +282,23 @@ class _SwitchRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    return SisSwitchTile(
+    return ChoiceChip(
       key: ValueKey('admin-dash-switch-$switchKey'),
-      title: title,
-      value: value,
-      onChanged: (on) async {
+      label: SizedBox(
+        width: double.infinity,
+        child: Text(
+          title,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      selected: value,
+      showCheckmark: false,
+      onSelected: (_) async {
         final f = await ref
             .read(adminPanelsProvider.notifier)
-            .setSwitch(switchKey, on);
+            .setSwitch(switchKey, !value);
         if (f != null && context.mounted) {
           showSisNotice(context, l.adminSwitchFailed, isError: true);
         }

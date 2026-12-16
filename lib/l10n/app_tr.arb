@@ -919,7 +919,7 @@
   "adminTalkTruncated": "Burada yalnızca son mesajlar gösteriliyor.",
   "adminTalkHistoryLoading": "Eski mesajlar yükleniyor…",
   "adminTalkOlderMissing": "Eski mesajlar burada gösterilemiyor.",
-  "adminQuestionTalkInBox": "Kutuda konuş",
+  "adminQuestionTalkInBox": "Talk in the Box",
   "adminQuestionTalkFailed": "Konuşma başlatılamadı. Tekrar deneyin.",
   "adminAnswerSending": "Gönderiliyor",
   "adminAnswerNotSent": "Gönderilemedi",

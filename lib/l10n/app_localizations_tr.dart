@@ -3094,7 +3094,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminTalkOlderMissing => 'Eski mesajlar burada gösterilemiyor.';
 
   @override
-  String get adminQuestionTalkInBox => 'Kutuda konuş';
+  String get adminQuestionTalkInBox => 'Talk in the Box';
 
   @override
   String get adminQuestionTalkFailed =>

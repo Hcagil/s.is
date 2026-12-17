@@ -126,6 +126,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Helper to open the long-press menu of a conversation.
+  Future<void> openMenu(WidgetTester tester, String id) async {
+    await tester.longPress(tileOf(id));
+    await tester.pumpAndSettle();
+  }
+
   /// Helper to open a conversation.
   Future<void> openConv(WidgetTester tester, String id) async {
     await tester.tap(tileOf(id));
@@ -222,12 +228,12 @@ void main() {
   });
 
   scene(
-    'Done button in the conversation sends done true and turns into Reopen',
+    'Done item in the long-press menu sends done true and turns into Reopen',
     (tester) async {
       await prepareInitial([convItem('c1')]);
       await _pump(tester, container);
       await openTalk(tester);
-      await openConv(tester, 'c1');
+      await openMenu(tester, 'c1');
       final doneBtn = find.descendant(
         of: doneButton,
         matching: find.text(l.adminTalkMarkDone),
@@ -241,6 +247,10 @@ void main() {
       expect(sent['conv'], 'c1');
       expect(sent['done'], true);
       expect(sent.containsKey('answer_id'), true);
+      expect(tileOf('c1'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('admin-done-header')));
+      await tester.pumpAndSettle();
+      await openMenu(tester, 'c1');
       final reopenBtn = find.descendant(
         of: doneButton,
         matching: find.text(l.adminTalkReopen),
@@ -255,7 +265,7 @@ void main() {
     await openTalk(tester);
     await tester.tap(find.byKey(const ValueKey('admin-done-header')));
     await tester.pumpAndSettle();
-    await openConv(tester, 'c1');
+    await openMenu(tester, 'c1');
     final reopenBtn = find.descendant(
       of: doneButton,
       matching: find.text(l.adminTalkReopen),
@@ -273,7 +283,7 @@ void main() {
     await prepareInitial([convItem('c1')]);
     await _pump(tester, container);
     await openTalk(tester);
-    await openConv(tester, 'c1');
+    await openMenu(tester, 'c1');
     await tester.tap(
       find.descendant(of: doneButton, matching: find.text(l.adminTalkMarkDone)),
     );
@@ -282,6 +292,7 @@ void main() {
     expect(find.text(l.adminTalkDoneFailed), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
+    await openMenu(tester, 'c1');
     final doneBtn = find.descendant(
       of: doneButton,
       matching: find.text(l.adminTalkMarkDone),
@@ -296,7 +307,7 @@ void main() {
     await openTalk(tester);
     await tester.tap(find.byKey(const ValueKey('admin-done-header')));
     await tester.pumpAndSettle();
-    await openConv(tester, 'c1');
+    await openMenu(tester, 'c1');
     await tester.tap(
       find.descendant(of: doneButton, matching: find.text(l.adminTalkReopen)),
     );
@@ -305,6 +316,7 @@ void main() {
     expect(find.text(l.adminTalkReopenFailed), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
+    await openMenu(tester, 'c1');
     final reopenBtn = find.descendant(
       of: doneButton,
       matching: find.text(l.adminTalkReopen),
@@ -316,7 +328,7 @@ void main() {
     await prepareInitial([convItem('c1')]);
     await _pump(tester, container);
     await openTalk(tester);
-    await openConv(tester, 'c1');
+    await openMenu(tester, 'c1');
     await tester.tap(
       find.descendant(of: doneButton, matching: find.text(l.adminTalkMarkDone)),
     );
@@ -334,6 +346,7 @@ void main() {
     ];
     await container.read(adminPanelsProvider.notifier).refresh();
     await tester.pumpAndSettle();
+    await openMenu(tester, 'c1');
     final doneBtn = find.descendant(
       of: doneButton,
       matching: find.text(l.adminTalkMarkDone),
@@ -350,5 +363,46 @@ void main() {
     expect(find.byKey(const ValueKey('admin-done-header')), findsNothing);
     expect(tileOf('c1'), findsOneWidget);
     expect(tileOf('c2'), findsOneWidget);
+  });
+
+  scene(
+    'menu shows Reopen for a done conversation and Unpin for a pinned one',
+    (tester) async {
+      await prepareInitial([
+        convItem('c1', doneAt: 500),
+        convItem('c2', pinnedAt: 100),
+      ]);
+      await _pump(tester, container);
+      await openTalk(tester);
+      await tester.tap(find.byKey(const ValueKey('admin-done-header')));
+      await tester.pumpAndSettle();
+      await openMenu(tester, 'c1');
+      expect(
+        find.descendant(of: doneButton, matching: find.text(l.adminTalkReopen)),
+        findsOneWidget,
+      );
+      await tester.tapAt(const Offset(1, 1));
+      await tester.pumpAndSettle();
+      await openMenu(tester, 'c2');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('admin-conv-pin')),
+          matching: find.text('Unpin'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  scene('short tap opens the conversation without Done button or menu', (
+    tester,
+  ) async {
+    await prepareInitial([convItem('c1')]);
+    await _pump(tester, container);
+    await openTalk(tester);
+    await openConv(tester, 'c1');
+    expect(find.byKey(const ValueKey('admin-talk-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('admin-conv-menu')), findsNothing);
+    expect(doneButton, findsNothing);
   });
 }

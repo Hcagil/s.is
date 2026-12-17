@@ -184,5 +184,38 @@ eqv m12-code "$code" 1
 has m12-exp "EXPECTED BREAK v1.0.101+101"
 has m12-fail "FAIL v1.0.120+120"
 
+
+# m13
+mkrepo 101 120; mkstub
+# get current branch name
+m=$(git -C "$tmp/r" rev-parse --abbrev-ref HEAD)
+# create side branch at v1.0.101+101
+git -C "$tmp/r" checkout -q -b side v1.0.101+101
+# add migration on side
+addmig 20260101000000_a.sql "-- no marker"
+# go back to main, commit unrelated
+git -C "$tmp/r" checkout -q "$m"
+git -C "$tmp/r" commit --allow-empty -qm unrelated
+# merge main into side without commit
+git -C "$tmp/r" checkout -q side
+git -C "$tmp/r" merge "$m" --no-commit --no-ff -q >/dev/null 2>&1 || true
+# rename migration file and write MARK
+git -C "$tmp/r" mv supabase/migrations/20260101000000_a.sql supabase/migrations/20260101000002_a.sql
+printf '%s\n' "$MARK" > "$tmp/r/supabase/migrations/20260101000002_a.sql"
+git -C "$tmp/r" add -A
+git -C "$tmp/r" commit -qm merge
+# one more commit and tag
+git -C "$tmp/r" commit --allow-empty -qm later
+git -C "$tmp/r" tag v1.0.130+130
+git -C "$tmp/r" commit --allow-empty -qm head
+# set expected outputs
+setout v1.0.101+101 1 "$(efail x_test.dart)"
+setout v1.0.130+130 1 "$(efail x_test.dart)"
+# run test
+run OLD_APP_MIN=1
+eqv m13-code "$code" 1
+has m13-t "EXPECTED BREAK v1.0.101+101"
+has m13-late "FAIL v1.0.130+130"
+
 [ "$fails" -eq 0 ] || { echo "old_app_break_test: $fails failed"; exit 1; }
 echo "old_app_break_test: OK"

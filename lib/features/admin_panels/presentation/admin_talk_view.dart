@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
+import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/presentation/conversation_tile.dart' show FadeDivider;
+import '../../chat/presentation/message_menu_card.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../domain/admin_models.dart';
@@ -119,26 +121,31 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
         Row(
           children: [
             Expanded(
-              child: SisSettingsRow(
-                icon: unread
-                    ? Icons.mark_chat_unread_outlined
-                    : Icons.chat_bubble_outline_rounded,
-                iconColor: unread ? t.brand : null,
-                title: c.topic,
-                value: c.waiting > 0 ? '${c.waiting}' : null,
-                // The waiting count is yellow (the same amber as the shell dot).
-                valueColor: adminWorkDotColors['shell'],
-                onTap: () {
-                  unawaited(
-                    ref
-                        .read(adminPanelsProvider.notifier)
-                        .markConversationRead(c, c.mat),
-                  );
-                  unawaited(
-                    ref.read(adminPanelsProvider.notifier).requestHistory(c.id),
-                  );
-                  setState(() => _open = c.id);
-                },
+              child: Builder(
+                builder: (rowCtx) => SisSettingsRow(
+                  onLongPress: () => _openMenu(rowCtx, c, s),
+                  icon: unread
+                      ? Icons.mark_chat_unread_outlined
+                      : Icons.chat_bubble_outline_rounded,
+                  iconColor: unread ? t.brand : null,
+                  title: c.topic,
+                  value: c.waiting > 0 ? '${c.waiting}' : null,
+                  // The waiting count is yellow (the same amber as the shell dot).
+                  valueColor: adminWorkDotColors['shell'],
+                  onTap: () {
+                    unawaited(
+                      ref
+                          .read(adminPanelsProvider.notifier)
+                          .markConversationRead(c, c.mat),
+                    );
+                    unawaited(
+                      ref
+                          .read(adminPanelsProvider.notifier)
+                          .requestHistory(c.id),
+                    );
+                    setState(() => _open = c.id);
+                  },
+                ),
               ),
             ),
             if (s.isPinned(c) && !s.isDone(c))
@@ -157,5 +164,52 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
         const FadeDivider(),
       ],
     );
+  }
+
+  Future<void> _openMenu(
+    BuildContext rowCtx,
+    AdminConversation c,
+    AdminPanelsState s,
+  ) async {
+    final l = AppLocalizations.of(context);
+    final box = rowCtx.findRenderObject() as RenderBox;
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final pinned = s.isPinned(c);
+    final done = s.isDone(c);
+    final value = await showMenuCard<String>(
+      rowCtx,
+      anchor: anchor,
+      cardKey: const ValueKey('admin-conv-menu'),
+      actions: [
+        MenuCardAction<String>(
+          value: 'pin',
+          keyId: 'pin',
+          rowKey: const ValueKey('admin-conv-pin'),
+          icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
+          label: pinned ? l.adminTalkUnpin : l.adminTalkPin,
+        ),
+        MenuCardAction<String>(
+          value: 'done',
+          keyId: 'done',
+          rowKey: const ValueKey('admin-conv-done'),
+          icon: done ? Icons.undo_rounded : Icons.check_circle_outline_rounded,
+          label: done ? l.adminTalkReopen : l.adminTalkMarkDone,
+        ),
+      ],
+    );
+    if (value == null || !mounted) return;
+    final notifier = ref.read(adminPanelsProvider.notifier);
+    final f = value == 'pin'
+        ? await notifier.setConversationPinned(c.id, !pinned)
+        : await notifier.setConversationDone(c.id, !done);
+    if (f != null && mounted) {
+      showSisNotice(
+        context,
+        value == 'pin'
+            ? (pinned ? l.adminTalkUnpinFailed : l.adminTalkPinFailed)
+            : (done ? l.adminTalkReopenFailed : l.adminTalkDoneFailed),
+        isError: true,
+      );
+    }
   }
 }

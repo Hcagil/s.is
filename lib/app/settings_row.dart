@@ -13,6 +13,7 @@ class SisSettingsRow extends StatelessWidget {
     this.subtitle,
     this.fullSubtitle = false,
     this.onTap,
+    this.onLongPress,
     this.iconColor,
     this.valueColor,
     this.showArrow = true,
@@ -26,6 +27,7 @@ class SisSettingsRow extends StatelessWidget {
   /// When true the subtitle is not cut and uses bodyMedium.
   final bool fullSubtitle;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final Color? iconColor;
 
   /// Colour of [value]; null = muted.
@@ -41,6 +43,7 @@ class SisSettingsRow extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(SisTokens.settingsRowRadius),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(

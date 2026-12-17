@@ -29,6 +29,17 @@ class AdminFileRow extends ConsumerWidget {
     final size = fileSizeLabel(entry.size);
     final showText = entry.name.isNotEmpty;
 
+    final status = switch (entry.state) {
+      AdminFileState.sending => l.adminAnswerSending,
+      AdminFileState.sent => l.deliverySent,
+      AdminFileState.failed =>
+        mine ? l.adminTalkFileNotSent : l.adminTalkFileDownloadFailed,
+      AdminFileState.receiving => l.adminTalkFileDownloading,
+      AdminFileState.ready => l.adminTalkFileTapToOpen,
+      AdminFileState.expired => l.adminTalkFileExpired,
+      AdminFileState.updateNeeded => l.adminTalkFileUpdateNeeded,
+    };
+
     Widget leading;
     switch (entry.state) {
       case AdminFileState.sending:
@@ -108,38 +119,58 @@ class AdminFileRow extends ConsumerWidget {
           color: bg,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: InkWell(
+        child: Semantics(
+          label: entry.name.isEmpty ? status : '${entry.name}, $status',
+          button: true,
+          excludeSemantics: true,
           onTap: onTap,
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: 12),
-              if (showText)
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        entry.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: fg,
-                          fontWeight: FontWeight.w600,
+          child: InkWell(
+            onTap: onTap,
+            child: Row(
+              children: [
+                leading,
+                const SizedBox(width: 12),
+                if (showText)
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          entry.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: fg,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      Text(
-                        '$size · $type',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: fg.withValues(alpha: 0.7),
+                        Text(
+                          '$size · $type',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: fg.withValues(alpha: 0.7),
+                          ),
                         ),
-                      ),
-                    ],
+                        Text(
+                          status,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: fg.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: Text(
+                      status,
+                      style: TextStyle(color: fg, fontWeight: FontWeight.w600),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

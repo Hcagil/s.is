@@ -193,6 +193,7 @@ abstract interface class AdminFileTransfer {
   /// Downloads, verifies and decrypts [p] (a down pointer) per the spec order; Ok = path of the plaintext copy in the app-private folder, and the server copy is then deleted (best effort). Err otherwise; temp files are removed.
   Future<Result<String>> receive(
     AdminFilePointer p, {
+    required String? bridgeUid,
     void Function(double fraction)? onProgress,
   });
 

@@ -11,6 +11,7 @@ import '../../chat/application/chat_controllers.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
+import '../domain/admin_file_rules.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({super.key, this.conv});
@@ -63,7 +64,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
               IconButton(
                 key: const ValueKey('admin-talk-attach'),
                 icon: const Icon(Icons.attach_file_rounded),
-                tooltip: l.attachFile,
+                tooltip: l.adminTalkAttach,
                 onPressed: _busy ? null : _attach,
               ),
               Expanded(
@@ -89,6 +90,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
               IconButton(
                 key: const ValueKey('admin-talk-send'),
                 icon: const Icon(Icons.send_rounded),
+                tooltip: l.commonSend,
                 onPressed: _busy ? null : _send,
               ),
             ],
@@ -103,7 +105,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final pick = await ref.read(deviceFilesProvider).pick();
     if (!mounted) return;
     final files = ref.read(adminFilesProvider.notifier);
+    var tooBig = 0;
     for (final f in pick.files) {
+      if (f.size > adminFileMaxBytes) {
+        tooBig++;
+        continue;
+      }
       unawaited(
         files.send(
           path: f.path,
@@ -112,6 +119,13 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
           size: f.size,
           conv: widget.conv,
         ),
+      );
+    }
+    if (tooBig > 0) {
+      showSisNotice(
+        context,
+        AppLocalizations.of(context).adminTalkFileTooBig(tooBig),
+        isError: true,
       );
     }
   }

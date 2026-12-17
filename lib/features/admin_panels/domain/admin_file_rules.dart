@@ -69,6 +69,13 @@ bool adminFileUuidOk(String uid) {
   return true;
 }
 
+/// The whole rule for a down pointer's [path]: [bridgeUid] (read only from the sealed snapshot) must be known, a lowercase uuid and not [ownUid] (the phone's own uid, when known), and [path] must be exactly `<bridgeUid>/<32 lowercase hex>`.
+bool adminDownPathOk(String path, {String? bridgeUid, String? ownUid}) {
+  if (bridgeUid == null || !adminFileUuidOk(bridgeUid)) return false;
+  if (bridgeUid == ownUid) return false;
+  return adminFilePathOk(path, bridgeUid);
+}
+
 /// A name safe to show: removes ASCII control chars (<0x20, 0x7f), C1 controls (0x80-0x9f), '/' and '\', and the direction marks U+200E U+200F U+202A..U+202E U+2066..U+2069; trims spaces; cuts to at most 255 UTF-8 bytes without splitting a character. May return ''.
 String adminFileDisplayName(String raw) {
   final buffer = StringBuffer();

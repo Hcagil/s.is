@@ -103,6 +103,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   @override
   Future<Result<String>> receive(
     AdminFilePointer p, {
+    required String? bridgeUid,
     void Function(double fraction)? onProgress,
   }) async {
     try {
@@ -117,10 +118,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         return Err(NetworkFailure.localized((s) => s.failFileUnavailable));
       }
 
-      final senderUid = p.path.split('/').first;
-      if (!adminFileUuidOk(senderUid) ||
-          !adminFilePathOk(p.path, senderUid) ||
-          senderUid == uid) {
+      if (!adminDownPathOk(p.path, bridgeUid: bridgeUid, ownUid: uid)) {
         return const Err(NotAllowedFailure());
       }
 

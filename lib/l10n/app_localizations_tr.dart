@@ -1723,6 +1723,41 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String adminTalkFileTooBig(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dosya 25 MB\'ı aşıyor ve gönderilmedi.',
+      one: '1 dosya 25 MB\'ı aşıyor ve gönderilmedi.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get adminTalkFileNotSent =>
+      'Gönderilemedi. Tekrar denemek için dokunun.';
+
+  @override
+  String get adminTalkFileDownloading => 'İndiriliyor';
+
+  @override
+  String get adminTalkFileDownloadFailed =>
+      'İndirilemedi. Tekrar denemek için dokunun.';
+
+  @override
+  String get adminTalkFileTapToOpen => 'Açmak için dokunun';
+
+  @override
+  String get adminTalkFileExpired => 'Süresi doldu. Dosyalar 7 gün saklanır.';
+
+  @override
+  String get adminTalkFileUpdateNeeded =>
+      'Bu dosyayı görüntülemek için SIS\'i güncelleyin';
+
+  @override
+  String get adminTalkAttach => 'Dosya gönder';
+
+  @override
   String get fileCannotOpen =>
       'Bu telefonda bu dosyayı açabilen bir uygulama yok.';
 

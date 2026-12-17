@@ -159,7 +159,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     return null;
   }
 
-  Future<void> ingest(List<AdminItem> items) async {
+  /// [bridgeUid] comes from the sealed snapshot only; a file whose path is not under it is dropped, and with no [bridgeUid] (old computer) files need an update.
+  Future<void> ingest(List<AdminItem> items, {String? bridgeUid}) async {
     final now = ref.read(adminClockProvider)();
     final added = <AdminFileEntry>[];
     for (final item in items) {
@@ -168,7 +169,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           added.any((e) => e.id == item.id)) {
         continue;
       }
-      if (AdminFilePointer.isNewerVersion(item.fields)) {
+      if (bridgeUid == null || AdminFilePointer.isNewerVersion(item.fields)) {
         added.add(
           AdminFileEntry(
             id: item.id,
@@ -182,7 +183,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         continue;
       }
       final p = AdminFilePointer.tryParse(item.fields, AdminFileDir.down);
-      if (p == null) continue;
+      if (p == null || !adminDownPathOk(p.path, bridgeUid: bridgeUid)) continue;
       final exp = adminFileExpiry(p.exp, now);
       if (exp == AdminFileExp.tooFar) continue;
       if (exp == AdminFileExp.expired) {
@@ -248,6 +249,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           .read(adminFileTransferProvider)
           .receive(
             p,
+            bridgeUid: ref
+                .read(adminPanelsProvider)
+                .snapshot
+                .dashboard
+                ?.bridgeUid,
             onProgress: (f) => _set(id, (x) => x.copyWith(progress: f)),
           );
       switch (r) {

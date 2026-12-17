@@ -361,7 +361,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     if (!ref.mounted || _lockCount != lockedAt) return;
     if (files.isNotEmpty) {
-      unawaited(ref.read(adminFilesProvider.notifier).ingest(files));
+      unawaited(
+        ref
+            .read(adminFilesProvider.notifier)
+            .ingest(files, bridgeUid: snap.dashboard?.bridgeUid),
+      );
     }
 
     _applyResults(results);

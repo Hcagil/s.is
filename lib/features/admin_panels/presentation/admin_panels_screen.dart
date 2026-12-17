@@ -124,7 +124,10 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
           ),
           AdminGate.ready => switch (_index) {
             1 => const AdminTalkView(key: ValueKey('admin-panel-0')),
-            2 => const AdminQuestionsView(key: ValueKey('admin-panel-1')),
+            2 => AdminQuestionsView(
+              key: const ValueKey('admin-panel-1'),
+              onOpenTalk: () => setState(() => _index = 1),
+            ),
             3 => const AdminTasksView(key: ValueKey('admin-panel-2')),
             4 => const AdminCardsView(key: ValueKey('admin-panel-4')),
             _ => const AdminDashboardView(key: ValueKey('admin-panel-3')),

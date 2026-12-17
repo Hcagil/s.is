@@ -44,6 +44,7 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
     const groups = ['M', 'C', 'S'];
 
     return ListView(
+      key: const PageStorageKey('admin-tasks-list'),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       children: [for (final group in groups) ..._buildGroup(tasks, group, l)],
     );

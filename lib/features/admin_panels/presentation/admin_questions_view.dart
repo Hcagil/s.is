@@ -17,7 +17,10 @@ import 'admin_question_group_header.dart';
 import 'admin_answer_status.dart';
 
 class AdminQuestionsView extends ConsumerStatefulWidget {
-  const AdminQuestionsView({super.key});
+  const AdminQuestionsView({super.key, this.onOpenTalk});
+
+  /// Called after "Talk in the Box" was sent: the screen switches to the Talk tab.
+  final VoidCallback? onOpenTalk;
 
   @override
   ConsumerState<AdminQuestionsView> createState() => _AdminQuestionsViewState();
@@ -29,6 +32,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   final Map<String, int> _sel = {};
   final Map<String, TextEditingController> _ctl = {};
   bool _sending = false;
+  final _talking = <String>{}; // questions with a talk_about waiting
   final Set<String> _open = {};
   final Set<String> _closed = {};
   final Set<String> _gOpen = {};
@@ -121,6 +125,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       children: [
         Expanded(
           child: ListView(
+            key: const PageStorageKey('admin-questions-list'),
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: _groups(list, s, topId),
           ),
@@ -211,6 +216,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       AdminQuestionCard(
         key: ValueKey('admin-question-${q.id}'),
         question: q,
+        onTalk: _managerQuestion.hasMatch(q.id) ? () => _talk(q.id) : null,
         waiting: !sending && (q.waiting || s.sentQuestions.contains(q.id)),
         selected: _sel[q.id] ?? -1,
         expanded: on,
@@ -235,6 +241,27 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       if (a != null && (a.status != AdminAnswerStatus.sending || !q.waiting))
         AdminAnswerStatusLine(key: ValueKey('admin-answer-${q.id}'), answer: a),
     ];
+  }
+
+  // Only the manager's questions (Q-M-00060); the computer refuses the others.
+  static final _managerQuestion = RegExp(r'^Q-M-\d{5}$');
+
+  Future<void> _talk(String id) async {
+    if (!_talking.add(id)) return;
+    final ok = await ref
+        .read(adminPanelsProvider.notifier)
+        .talkAboutQuestion(id);
+    _talking.remove(id);
+    if (!mounted) return;
+    if (!ok) {
+      showSisNotice(
+        context,
+        AppLocalizations.of(context).adminQuestionTalkFailed,
+        isError: true,
+      );
+      return;
+    }
+    widget.onOpenTalk?.call();
   }
 
   Future<void> _send(List<AdminQuestion> ready) async {

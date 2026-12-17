@@ -30,7 +30,7 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
 
   Failure _asFailure(Object e) => switch (e) {
     PostgrestException(:final code) when code == 'RLMT1' =>
-      const SearchLimitFailure(),
+      NetworkFailure.localized((s) => s.adminRate),
     PostgrestException(:final code) when code == '42501' =>
       const DeniedFailure(),
     _ => readableFailure(e),

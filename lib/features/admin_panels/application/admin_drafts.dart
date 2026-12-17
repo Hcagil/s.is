@@ -10,7 +10,7 @@ final adminDraftStoreProvider = Provider<AdminDraftStore>(
 );
 
 /// Longest saved draft in characters, like the up-message limit.
-const adminDraftMax = 8192;
+const adminDraftMax = 3000;
 
 /// Typing waits this long before the draft is written.
 const adminDraftDebounce = Duration(milliseconds: 500);

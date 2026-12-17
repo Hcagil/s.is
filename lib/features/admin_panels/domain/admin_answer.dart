@@ -36,12 +36,16 @@ final class AdminAnswerResult {
     required this.upSeq,
     required this.ok,
     this.code,
+    this.conv,
   });
 
   final int epoch;
   final int upSeq;
   final bool ok;
   final AdminAnswerCode? code;
+
+  /// The conversation id the computer opened, only when ok.
+  final String? conv;
 }
 
 /// Parses the decoded "results" list of an answer response; never throws.
@@ -62,6 +66,7 @@ List<AdminAnswerResult> parseAnswerResults(Object? raw) {
         upSeq: upSeq,
         ok: ok,
         code: ok ? null : AdminAnswerCode.parse(entry['code']),
+        conv: ok && entry['conv'] is String ? entry['conv'] as String : null,
       ),
     );
   }
@@ -80,6 +85,7 @@ final class AdminAnswer {
     required this.sentAt,
     this.status = AdminAnswerStatus.sending,
     this.code,
+    this.resultConv,
   });
 
   final int epoch;
@@ -88,6 +94,9 @@ final class AdminAnswer {
   final DateTime sentAt;
   final AdminAnswerStatus status;
   final AdminAnswerCode? code;
+
+  /// The conversation the computer opened for this answer (an ok result).
+  final String? resultConv;
 
   String get kind => message['kind'] as String? ?? '';
 
@@ -100,7 +109,11 @@ final class AdminAnswer {
 
   String? get conv => message['conv'] as String?;
 
-  AdminAnswer copyWith({AdminAnswerStatus? status, AdminAnswerCode? code}) {
+  AdminAnswer copyWith({
+    AdminAnswerStatus? status,
+    AdminAnswerCode? code,
+    String? resultConv,
+  }) {
     return AdminAnswer(
       epoch: epoch,
       upSeq: upSeq,
@@ -108,6 +121,7 @@ final class AdminAnswer {
       sentAt: sentAt,
       status: status ?? this.status,
       code: code ?? this.code,
+      resultConv: resultConv ?? this.resultConv,
     );
   }
 }

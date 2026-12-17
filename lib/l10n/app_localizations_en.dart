@@ -2828,10 +2828,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminTalkUnpinFailed => 'Could not unpin. Try again.';
 
   @override
+  String get adminTalkReopen => 'Reopen';
+
+  @override
+  String get adminTalkDoneFailed => 'Could not mark as done. Try again.';
+
+  @override
+  String get adminTalkReopenFailed => 'Could not reopen. Try again.';
+
+  @override
+  String get adminSwitchFailed => 'Could not change the mode. Try again.';
+
+  @override
+  String get adminDashEco => 'Eco Mode';
+
+  @override
+  String get adminDashFocus => 'Focus';
+
+  @override
+  String get adminDashUltra => 'Ultra Focus';
+
+  @override
+  String adminTalkDoneSection(int count) {
+    return 'Done ($count)';
+  }
+
+  @override
   String get adminRecommended => 'Recommended';
 
   @override
   String get adminOther => 'Other (write your own answer)';
+
+  @override
+  String get adminTalkMarkDone => 'Mark as done';
 
   @override
   String get adminDone => 'Done';
@@ -3082,6 +3111,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminTalkTruncated => 'Only the latest messages are shown here.';
+
+  @override
+  String get adminTalkHistoryLoading => 'Loading older messages…';
+
+  @override
+  String get adminTalkOlderMissing => 'Older messages are not available.';
+
+  @override
+  String get adminQuestionTalkInBox => 'Talk in the Box';
+
+  @override
+  String get adminQuestionTalkFailed =>
+      'Could not start the conversation. Try again.';
 
   @override
   String get adminAnswerSending => 'Sending';

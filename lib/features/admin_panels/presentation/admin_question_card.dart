@@ -18,7 +18,11 @@ class AdminQuestionCard extends StatelessWidget {
     required this.onTextChanged,
     required this.expanded,
     required this.onToggle,
+    this.onTalk,
   });
+
+  /// "Talk in the Box": shown only when set (the caller sets it for manager questions).
+  final VoidCallback? onTalk;
 
   final AdminQuestion question;
   final bool waiting;
@@ -67,6 +71,15 @@ class AdminQuestionCard extends StatelessWidget {
               AppLocalizations.of(context).adminQuestionFromLabel(conv),
               key: ValueKey('admin-question-conv-${question.id}'),
               style: TextStyle(color: t.muted),
+            ),
+          if (onTalk != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: ValueKey('admin-question-talk-${question.id}'),
+                onPressed: onTalk,
+                child: Text(l.adminQuestionTalkInBox),
+              ),
             ),
           if (expanded && question.ctx.isNotEmpty)
             Text(question.ctx, style: TextStyle(color: t.muted)),

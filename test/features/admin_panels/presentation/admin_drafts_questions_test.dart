@@ -151,7 +151,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  scene('7 the box is capped at 8192 characters', (tester) async {
+  scene('7 the box is capped at 3000 characters', (tester) async {
     container = await boot(tester, spy, [textQ('Q-1')]);
     final box = find.byKey(const ValueKey('admin-question-text-Q-1'));
     final long = 'x' * 9000;
@@ -159,8 +159,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
     final tf = tester.widget<TextField>(box);
-    expect(tf.controller!.text.length, 8192);
-    expect(spy.saved['q:Q-1']!.length, 8192);
+    expect(tf.controller!.text.length, 3000);
+    expect(spy.saved['q:Q-1']!.length, 3000);
   });
 
   scene('8 blank text removes the draft', (tester) async {

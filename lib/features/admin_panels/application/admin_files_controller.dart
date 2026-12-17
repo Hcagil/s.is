@@ -238,9 +238,13 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   Future<void> wipe() async {
     _gen++;
+    final old = state;
+    state = const [];
+    _mime.clear();
+    _running.clear();
     try {
       final transfer = ref.read(adminFileTransferProvider);
-      for (final entry in state) {
+      for (final entry in old) {
         if (entry.srcPath != null) await transfer.deleteFile(entry.srcPath!);
         if (entry.localPath != null) {
           await transfer.deleteFile(entry.localPath!);
@@ -248,9 +252,6 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       }
       await transfer.wipe();
       await ref.read(adminFileStoreProvider).clear();
-      state = const [];
-      _mime.clear();
-      _running.clear();
     } catch (_) {}
   }
 

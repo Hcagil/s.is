@@ -9,6 +9,7 @@ final class AdminKeys {
     required this.public,
     this.pinned,
     this.published = false,
+    this.ownerSet = false,
     this.pinnedEpoch = 0,
     this.upEpoch = 0,
     this.upSeq = 0,
@@ -28,6 +29,9 @@ final class AdminKeys {
   /// This public key was sent to the server.
   final bool published;
 
+  /// The server was told (since the owner_uid version) who owns this key: set_phone_key ran once for it.
+  final bool ownerSet;
+
   /// The server epoch when the code was confirmed.
   final int pinnedEpoch;
 
@@ -46,6 +50,7 @@ final class AdminKeys {
   AdminKeys copyWith({
     List<int>? pinned,
     bool? published,
+    bool? ownerSet,
     int? pinnedEpoch,
     int? upEpoch,
     int? upSeq,
@@ -57,6 +62,7 @@ final class AdminKeys {
       public: public,
       pinned: pinned ?? this.pinned,
       published: published ?? this.published,
+      ownerSet: ownerSet ?? this.ownerSet,
       pinnedEpoch: pinnedEpoch ?? this.pinnedEpoch,
       upEpoch: upEpoch ?? this.upEpoch,
       upSeq: upSeq ?? this.upSeq,
@@ -71,6 +77,7 @@ final class AdminKeys {
       public: public,
       pinned: null,
       published: published,
+      ownerSet: ownerSet,
       pinnedEpoch: 0,
       upEpoch: upEpoch,
       upSeq: upSeq,
@@ -133,6 +140,7 @@ final class AdminKeyStore {
         public: public,
         pinned: pinned,
         published: published,
+        ownerSet: json['os'] == true,
         pinnedEpoch: pinnedEpoch,
         upEpoch: upEpoch,
         upSeq: upSeq,
@@ -153,6 +161,7 @@ final class AdminKeyStore {
       'pk': base64Encode(keys.public),
       'pin': keys.pinned != null ? base64Encode(keys.pinned!) : null,
       'pub': keys.published,
+      'os': keys.ownerSet,
       'pe': keys.pinnedEpoch,
       'ue': keys.upEpoch,
       'us': keys.upSeq,

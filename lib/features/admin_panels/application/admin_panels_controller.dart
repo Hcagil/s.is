@@ -249,6 +249,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           // Background count mode never changes the gate: the screen does.
           if (state.gate == AdminGate.checking &&
               (s == null || s.phase != AdminLinkPhase.linked)) {
+            await ref.read(adminFilesProvider.notifier).wipe();
             return;
           }
           if (s == null || s.phase != AdminLinkPhase.linked) {
@@ -257,8 +258,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             return;
           }
           if (_epoch != null && _epoch != s.epoch) {
-            unawaited(ref.read(adminFilesProvider.notifier).wipe());
             _resetSync();
+            await ref.read(adminFilesProvider.notifier).wipe();
+            if (!ref.mounted || _lockCount != lockedAt) return;
           }
           _epoch = s.epoch;
           if (state.gate == AdminGate.checking) {
@@ -558,7 +560,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final lockedAt = _lockCount;
     final store = ref.read(adminSnapshotStoreProvider);
     final saved = await store.load();
-    if (!ref.mounted || _lockCount != lockedAt || saved == null) return;
+    if (!ref.mounted || _lockCount != lockedAt) return;
+    if (saved == null) return;
     if (saved.epoch != epoch) {
       await store.clear();
       await ref.read(adminSeenStoreProvider).clear();

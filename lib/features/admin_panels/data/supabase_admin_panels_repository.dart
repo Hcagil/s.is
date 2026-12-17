@@ -64,7 +64,22 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
       case Ok(:final value):
         if (value == null) return const Ok(null);
         try {
-          final k = await _keys.load();
+          var k = await _keys.load();
+          // Already-linked owners: tell the server once (same key, idempotent) so owner_uid fills.
+          if (k != null &&
+              k.published &&
+              !k.ownerSet &&
+              sameBytes(value.phonePub, k.public)) {
+            try {
+              await _client.rpc(
+                'admin_view_set_phone_key',
+                params: {'p_pub': byteaParam(k.public)},
+              );
+              // Re-read: a send may have moved the counters during the call.
+              k = (await _keys.load() ?? k).copyWith(ownerSet: true);
+              await _keys.save(k);
+            } catch (_) {} // tried again at the next status
+          }
           final computer = value.computerPub;
           final phase = linkPhase(
             ownKeyOnServer:
@@ -118,6 +133,7 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
             await _keys.save(
               k.withoutPin().copyWith(
                 published: true,
+                ownerSet: true,
                 upEpoch: epoch,
                 upSeq: 0,
                 downEpoch: epoch,

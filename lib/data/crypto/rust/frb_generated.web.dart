@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/admin_file_crypto.dart';
 import 'api/admin_view_crypto.dart';
 import 'api/olm.dart';
 
@@ -82,6 +83,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String dco_decode_String(dynamic raw);
+
+  @protected
+  AdminFileSealed dco_decode_admin_file_sealed(dynamic raw);
 
   @protected
   AdminViewKeyPair dco_decode_admin_view_key_pair(dynamic raw);
@@ -175,6 +179,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AdminFileSealed sse_decode_admin_file_sealed(SseDeserializer deserializer);
 
   @protected
   AdminViewKeyPair sse_decode_admin_view_key_pair(SseDeserializer deserializer);
@@ -281,6 +288,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_admin_file_sealed(
+    AdminFileSealed self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_admin_view_key_pair(

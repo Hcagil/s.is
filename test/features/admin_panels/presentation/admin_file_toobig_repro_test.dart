@@ -6,7 +6,7 @@ import 'package:sis/l10n/app_localizations.dart';
 import '../../../support/file_fakes.dart';
 import 'admin_file_harness.dart';
 
-// Red on purpose: the too-big notice is not shown (picks == 1, no SisNotice).
+// Too-big notice (B, C) and the attach gate (L9).
 void main() {
   final l = lookupAppLocalizations(const Locale('en'));
 
@@ -20,6 +20,7 @@ void main() {
     expect(h.devices.picks, 1);
     expect(find.text(l.adminTalkFileTooBig(3)), findsOneWidget);
     expect(h.transfer.uploads, isEmpty);
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('C too-big 1', (tester) async {
@@ -33,6 +34,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text(l.adminTalkFileTooBig(1)), findsOneWidget);
     expect(find.text(l.adminTalkFileTooBig(3)), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
   });
 
   // L9 repro: red until the attach button is disabled without a bridge uid.

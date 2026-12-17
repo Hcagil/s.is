@@ -23,9 +23,9 @@ String shieldGlobs(String text) {
   );
 }
 
-/// Only web and mail links may be opened from markdown.
+/// Only web links may be opened from markdown.
 bool isSafeMarkdownLink(Uri uri) {
-  return const {'http', 'https', 'mailto'}.contains(uri.scheme);
+  return const {'http', 'https'}.contains(uri.scheme);
 }
 
 /// Renders chat markdown with the app colours. Images are never loaded;

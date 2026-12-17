@@ -1,0 +1,304 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/failure.dart';
+import '../../../data/failures.dart';
+import '../../../data/crypto/rust/api/admin_file_crypto.dart';
+import '../domain/admin_file.dart';
+import '../domain/admin_file_entry.dart';
+import '../domain/admin_file_rules.dart';
+
+/// [AdminFileTransfer] backed by Supabase storage for admin files.
+final class SupabaseAdminFileTransfer implements AdminFileTransfer {
+  SupabaseAdminFileTransfer(
+    this._client, {
+    Future<Directory> Function()? root,
+    http.Client Function()? httpClient,
+    DateTime Function()? clock,
+  }) : _root = root ?? getApplicationSupportDirectory,
+       _httpClient = httpClient ?? http.Client.new,
+       _clock = clock ?? DateTime.now;
+
+  final SupabaseClient _client;
+  final Future<Directory> Function() _root;
+  final http.Client Function() _httpClient;
+  final DateTime Function() _clock;
+
+  @override
+  Future<Result<AdminFilePointer>> upload({
+    required String srcPath,
+    required String name,
+    required String mime,
+    String? conv,
+    String? text,
+    void Function(double fraction)? onProgress,
+  }) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return const Err(DeniedFailure());
+
+    late final int size;
+    try {
+      size = await File(srcPath).length();
+    } catch (e) {
+      return Err(readableFailure(e));
+    }
+
+    if (size > adminFileMaxBytes) return const Err(NotAllowedFailure());
+
+    final key = _randomBytes(32);
+    final objectPath = '$uid/${_hex(16)}';
+
+    final tmpDir = await _dir('tmp');
+    final tmpPath = '${tmpDir.path}/${_hex(16)}.up';
+    final tmp = File(tmpPath);
+
+    AdminFileSealed sealed;
+    try {
+      sealed = await adminFileEncrypt(
+        srcPath: srcPath,
+        dstPath: tmpPath,
+        key: key,
+        dir: AdminFileDir.up.aad,
+      );
+    } catch (e) {
+      return Err(readableFailure(e));
+    }
+
+    if (sealed.csize.toInt() != adminFileCsize(size)) {
+      await deleteFile(tmpPath);
+      return const Err(NotAllowedFailure());
+    }
+
+    try {
+      await _uploadAdminFile(tmp, objectPath, onProgress);
+    } catch (e) {
+      return Err(readableFailure(e));
+    } finally {
+      await deleteFile(tmpPath);
+    }
+
+    final shown = adminFileDisplayName(name);
+    return Ok(
+      AdminFilePointer(
+        dir: AdminFileDir.up,
+        path: objectPath,
+        key: base64Encode(key),
+        size: size,
+        csize: adminFileCsize(size),
+        digest: sealed.digest,
+        name: shown.isEmpty ? 'file' : shown,
+        mime: mime.isEmpty ? 'application/octet-stream' : mime,
+        exp: _clock().millisecondsSinceEpoch ~/ 1000 + adminFileLife.inSeconds,
+        conv: conv,
+        text: text,
+      ),
+    );
+  }
+
+  @override
+  Future<Result<String>> receive(
+    AdminFilePointer p, {
+    void Function(double fraction)? onProgress,
+  }) async {
+    try {
+      final uid = _client.auth.currentUser?.id;
+      if (uid == null) return const Err(DeniedFailure());
+
+      final key = p.keyBytes;
+      if (key == null) return const Err(NotAllowedFailure());
+
+      if (p.dir != AdminFileDir.down) return const Err(NotAllowedFailure());
+      if (adminFileExpiry(p.exp, _clock()) != AdminFileExp.ok) {
+        return Err(NetworkFailure.localized((s) => s.failFileUnavailable));
+      }
+
+      final senderUid = p.path.split('/').first;
+      if (!adminFileUuidOk(senderUid) ||
+          !adminFilePathOk(p.path, senderUid) ||
+          senderUid == uid) {
+        return const Err(NotAllowedFailure());
+      }
+
+      final client = _httpClient();
+      final tmpDir = await _dir('tmp');
+      final tmpPath = '${tmpDir.path}/${_hex(16)}.dl';
+      final tmp = File(tmpPath);
+      final sink = tmp.openWrite();
+      var received = 0;
+      String? dest;
+
+      try {
+        final request = http.Request(
+          'GET',
+          Uri.parse(
+            '${_client.storage.url}/object/authenticated/admin-files/${p.path}',
+          ),
+        );
+        request.headers.addAll(_client.storage.headers);
+        request.headers['Authorization'] =
+            'Bearer ${_client.auth.currentSession?.accessToken ?? ''}';
+
+        final response = await client.send(request);
+        if (response.statusCode != 200) {
+          try {
+            await sink.close();
+          } catch (_) {}
+          await deleteFile(tmpPath);
+          return Err(NetworkFailure.localized((s) => s.failFileUnavailable));
+        }
+
+        if (response.contentLength != null &&
+            response.contentLength! > p.csize) {
+          await sink.close();
+          await deleteFile(tmpPath);
+          return const Err(NotAllowedFailure());
+        }
+
+        await for (final chunk in response.stream) {
+          received += chunk.length;
+          if (received > p.csize) {
+            await sink.close();
+            await deleteFile(tmpPath);
+            return const Err(NotAllowedFailure());
+          }
+          sink.add(chunk);
+          if (p.csize > 0 && onProgress != null) {
+            onProgress(received / p.csize);
+          }
+        }
+        await sink.close();
+
+        if (received != p.csize) {
+          await deleteFile(tmpPath);
+          return const Err(NotAllowedFailure());
+        }
+
+        final inDir = await _dir('in');
+        final target = '${inDir.path}/${_hex(16)}${adminFileExtension(p.name)}';
+        dest = target;
+        final actualSize = await adminFileDecrypt(
+          srcPath: tmpPath,
+          dstPath: target,
+          key: key,
+          dir: AdminFileDir.down.aad,
+          csize: BigInt.from(p.csize),
+          digest: p.digest,
+        );
+
+        if (actualSize.toInt() != p.size) {
+          await deleteFile(target);
+          await deleteFile(tmpPath);
+          return const Err(NotAllowedFailure());
+        }
+
+        await deleteFile(tmpPath);
+        await deleteObject(p.path);
+        return Ok(target);
+      } catch (e) {
+        // Not awaited: a close inside a catch must never hang (check_pattern rule 4).
+        sink.close().ignore();
+        await deleteFile(tmpPath);
+        final d = dest;
+        if (d != null) await deleteFile(d);
+        return Err(readableFailure(e));
+      } finally {
+        client.close();
+      }
+    } catch (e) {
+      return Err(readableFailure(e));
+    }
+  }
+
+  @override
+  Future<void> deleteObject(String path) async {
+    try {
+      await _client.storage.from('admin-files').remove([path]);
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> deleteFile(String path) async {
+    try {
+      await File(path).delete();
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> wipe() async {
+    try {
+      final root = await _root();
+      final dir = Directory('${root.path}/admin_files');
+      if (await dir.exists()) {
+        await dir.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _uploadAdminFile(
+    File file,
+    String path,
+    void Function(double fraction)? onProgress,
+  ) async {
+    final client = _httpClient();
+    try {
+      final total = await file.length();
+      var sent = 0;
+      final request =
+          http.MultipartRequest(
+              'POST',
+              Uri.parse('${_client.storage.url}/object/admin-files/$path'),
+            )
+            ..headers.addAll(_client.storage.headers)
+            ..headers['Authorization'] =
+                'Bearer ${_client.auth.currentSession?.accessToken ?? ''}'
+            ..headers['x-upsert'] = 'false'
+            ..files.add(
+              http.MultipartFile(
+                '',
+                file.openRead().map((chunk) {
+                  sent += chunk.length;
+                  if (total > 0) onProgress?.call(sent / total);
+                  return chunk;
+                }),
+                total,
+                filename: 'blob',
+              ),
+            );
+      final response = await http.Response.fromStream(
+        await client.send(request),
+      );
+      if (response.statusCode >= 200 && response.statusCode < 300) return;
+      throw StorageException(
+        'Upload failed',
+        statusCode: '${response.statusCode}',
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Directory> _dir(String sub) async {
+    final root = await _root();
+    final dir = Directory('${root.path}/admin_files/$sub');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  List<int> _randomBytes(int n) {
+    final r = Random.secure();
+    return List<int>.generate(n, (_) => r.nextInt(256));
+  }
+
+  String _hex(int n) {
+    return _randomBytes(n)
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+}

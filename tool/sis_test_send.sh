@@ -31,8 +31,9 @@ case "$cmd" in
     need_state
     url=$(state url); anon=$(state anon_key); cd "$ROOT"
     # The test app never uses Google sign-in, so the web client id only has to be non-empty.
+    # High build number: the server's oldest-allowed-build gate (app_config.min_supported_build) blocks build 1.
     LOCAL_UID=$(id -u) LOCAL_GID=$(id -g) docker compose run --rm -T -e SIS_TEST_APP=1 flutter \
-      flutter build apk --debug --dart-define=SIS_TEST_LOGIN=true \
+      flutter build apk --debug --build-number=99999 --dart-define=SIS_TEST_LOGIN=true \
       "--dart-define=SUPABASE_URL=$url" "--dart-define=SUPABASE_PUBLISHABLE_KEY=$anon" \
       "--dart-define=GOOGLE_WEB_CLIENT_ID=${SIS_GOOGLE_WEB_CLIENT_ID:-unused-no-google-sign-in}"
     ;;

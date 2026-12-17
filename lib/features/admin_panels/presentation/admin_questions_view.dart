@@ -32,6 +32,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   final Map<String, int> _sel = {};
   final Map<String, TextEditingController> _ctl = {};
   bool _sending = false;
+  final _talking = <String>{}; // questions with a talk_about waiting
   final Set<String> _open = {};
   final Set<String> _closed = {};
   final Set<String> _gOpen = {};
@@ -246,9 +247,11 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   static final _managerQuestion = RegExp(r'^Q-M-\d{5}$');
 
   Future<void> _talk(String id) async {
+    if (!_talking.add(id)) return;
     final ok = await ref
         .read(adminPanelsProvider.notifier)
         .talkAboutQuestion(id);
+    _talking.remove(id);
     if (!mounted) return;
     if (!ok) {
       showSisNotice(

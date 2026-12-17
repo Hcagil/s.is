@@ -175,4 +175,42 @@ void main() {
     ]);
     expect(st().talkOpenConv, isNull);
   });
+
+  // NEW TEST 1
+  testWidgets(
+    'a slow ok row with conv before adminTalkWait still returns true',
+    (WidgetTester t) async {
+      await prepare();
+      final f = ctrl.talkAboutQuestion('Q-M-00012');
+      await t.pump(); // send
+      await t.pump(const Duration(seconds: 10)); // delay before result
+      await deliver([
+        AdminAnswerResult(epoch: 1, upSeq: 1, ok: true, conv: 'c-89'),
+      ]);
+      expect(await f, isTrue);
+      expect(st().talkOpenConv, 'c-89');
+      await t.pump(adminTalkWait + const Duration(seconds: 1)); // timer drain
+    },
+  );
+
+  // NEW TEST 2
+  testWidgets(
+    'another send result first, then own ok row with conv, returns true with that conv',
+    (WidgetTester t) async {
+      await prepare();
+      final f = ctrl.talkAboutQuestion('Q-M-00012');
+      await t.pump(); // send
+      await t.pump(const Duration(seconds: 2)); // early other result
+      await deliver([
+        AdminAnswerResult(epoch: 1, upSeq: 2, ok: true, conv: 'c-99'),
+      ]);
+      await t.pump(const Duration(seconds: 8)); // wait for own result
+      await deliver([
+        AdminAnswerResult(epoch: 1, upSeq: 1, ok: true, conv: 'c-89'),
+      ]);
+      expect(await f, isTrue);
+      expect(st().talkOpenConv, 'c-89');
+      await t.pump(adminTalkWait + const Duration(seconds: 1)); // timer drain
+    },
+  );
 }

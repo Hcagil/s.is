@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sis/data/crypto/rust/api/admin_file_crypto.dart';
@@ -68,19 +69,16 @@ class FakeRustApi implements RustLibApi {
 class FakeAuth implements GoTrueClient {
   @override
   User? get currentUser => User(
-        id: ownUid,
-        appMetadata: const {},
-        userMetadata: const {},
-        aud: 'authenticated',
-        createdAt: '2026-01-01T00:00:00Z',
-      );
+    id: ownUid,
+    appMetadata: const {},
+    userMetadata: const {},
+    aud: 'authenticated',
+    createdAt: '2026-01-01T00:00:00Z',
+  );
 
   @override
-  Session? get currentSession => Session(
-        accessToken: 'tok',
-        tokenType: 'bearer',
-        user: currentUser!,
-      );
+  Session? get currentSession =>
+      Session(accessToken: 'tok', tokenType: 'bearer', user: currentUser!);
 
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
@@ -92,7 +90,9 @@ class FakeBucket implements StorageFileApi {
 
   @override
   Future<List<FileObject>> remove(List<String> paths) async {
-    for (final p in paths) events.add('remove:$p');
+    for (final p in paths) {
+      events.add('remove:$p');
+    }
     return <FileObject>[];
   }
 
@@ -162,11 +162,7 @@ class Rig {
   List<String> files(Directory d) =>
       d.existsSync() ? d.listSync().map((e) => e.path).toList() : <String>[];
 
-  AdminFilePointer pointer({
-    int size = 100,
-    String? uid,
-    String? hex,
-  }) =>
+  AdminFilePointer pointer({int size = 100, String? uid, String? hex}) =>
       AdminFilePointer(
         dir: AdminFileDir.down,
         path: '${uid ?? bridgeUid}/${hex ?? 'ab' * 16}',

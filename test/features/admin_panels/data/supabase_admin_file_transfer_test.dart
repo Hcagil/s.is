@@ -1,10 +1,11 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
-import 'package:sis/data/failures.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
 import 'package:sis/features/admin_panels/domain/admin_file.dart';
+
 import '../../../support/admin_transfer_rig.dart';
 
 void main() {

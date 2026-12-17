@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -149,13 +148,10 @@ void main() {
   test('S3 duplicate id in one batch', () async {
     start();
     await seedBridge();
-    await ctrl.ingest(
-      [
-        fileItem('f1', testPointer()),
-        fileItem('f1', testPointer()),
-      ],
-      bridgeUid: bridge,
-    );
+    await ctrl.ingest([
+      fileItem('f1', testPointer()),
+      fileItem('f1', testPointer()),
+    ], bridgeUid: bridge);
     await pump();
 
     expect(entries().length, 1);
@@ -169,10 +165,7 @@ void main() {
     await pump();
     expect(entries().single.state, AdminFileState.updateNeeded);
 
-    await ctrl.ingest(
-      [fileItem('f1', testPointer(), v: 2)],
-      bridgeUid: bridge,
-    );
+    await ctrl.ingest([fileItem('f1', testPointer(), v: 2)], bridgeUid: bridge);
     await pump();
 
     expect(entries().single.state, AdminFileState.updateNeeded);

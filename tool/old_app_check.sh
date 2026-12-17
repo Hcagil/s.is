@@ -193,7 +193,7 @@ break_markers() {
   local f
   while IFS= read -r f; do
     local commit
-    commit=$(git log --no-renames --diff-filter=A --format=%H -- "$f" | tail -n 1)
+    commit=$(git log -m --first-parent --no-renames --diff-filter=A --format=%H -- "$f" | tail -n 1)
     [ -z "$commit" ] && commit="$OLD_APP_HEAD"
     while IFS= read -r name; do
       echo "$name $commit"

@@ -30,7 +30,7 @@ JSON object, UTF-8, put in a sealed item (up: at most 8241 wire bytes; down:
 | `digest` | string | lowercase hex SHA-256 of the whole ciphertext object. |
 | `name` | string | plaintext file name, 1..255 UTF-8 bytes. Display only, never a path (see 5). |
 | `mime` | string | plaintext media type, e.g. `application/pdf`; `application/octet-stream` when unknown. Display only. |
-| `exp` | int | unix seconds = upload time + 7 days. A receiver does not fetch after `exp`. |
+| `exp` | int | unix seconds = upload time + 7 days. A receiver does not fetch after `exp`, and refuses an `exp` later than now + 7 days + 5 minutes (clock skew). |
 | `conv` | string, optional | the Talk conversation id the file belongs to. Plain, but only inside the sealed item. |
 | `text` | string, optional | caption. |
 
@@ -58,7 +58,7 @@ is never held in memory:
   bytes except the last.
 
 Receiver, in this order, never skipping a step:
-1. Check `exp`, `size`, `csize` limits and the `csize` formula above.
+1. Check `exp` (not past, not beyond now + 7 days + 5 minutes), `size`, `csize` limits and the `csize` formula above.
 2. Download to a temporary file in a private folder (mode 600), stop if more than
    `csize` bytes arrive, require exactly `csize`.
 3. SHA-256 the object (while downloading) and compare with `digest`
@@ -88,8 +88,14 @@ Upload (sender, with its own session): encrypt, `POST` to Storage at
 pointer as a sealed item. Upload first, pointer second: a pointer never refers
 to a missing object. If the pointer send fails, the sender deletes the object.
 
-Download (receiver, with its own session): create a signed URL or read via
-`/storage/v1/object/authenticated/admin-files/<path>`, then section 2. After
+Every attempt, including a retry after a failure, uses a new per-file key and a
+new random path; a key or path is never reused.
+
+Download (receiver, with its own session): only `GET
+/storage/v1/object/authenticated/admin-files/<path>` with the session token. No
+signed URLs (they carry no session and would sit in logs). Before any fetch or
+delete the receiver checks `path` matches `^<uuid>/[0-9a-f]{32}$` and the uuid
+equals the expected sender (the other side's uid for this admin-view link). Then section 2. After
 success: `DELETE` the object (Storage API, policy allows owner and bridge to
 delete in this bucket). Deleting is best effort; if it fails the 7-day sweep
 removes it.
@@ -103,9 +109,12 @@ the object; a file that is past `exp` is shown as "expired" and nothing is fetch
   name of the receiving app (for example a random id plus a sanitised
   extension), never `name` joined to a folder. Strip path separators, control
   characters and direction marks for display; cap at 255 bytes.
-- The computer bridge writes files into one private folder (mode 600, folder 700), never
+- The computer bridge writes files into one private folder (mode 600, folder 700)
+  with create-new and no-follow-symlink writes (`O_CREAT|O_EXCL|O_NOFOLLOW`), never
   executes them, keeps a size and count cap, and does not open them.
 - Never put `key`, `name`, `mime` or `conv` in a plain column, log line, path or
   error message.
 - The phone wipes downloaded files and any pending pointers on admin-view sign-out
-  or unlink.
+  or unlink. On unlink the computer does the same: it wipes the private folder,
+  its pending file pointers and its own pending uploads (best-effort delete of
+  those objects in the bucket).

@@ -20,14 +20,22 @@ end $$;
 revoke all on function app_private.admin_files_upload_ok(text, text) from public, anon;
 grant execute on function app_private.admin_files_upload_ok(text, text) to authenticated;
 
+-- one definer check: the bridge's own helper is not callable by authenticated, so policies call this wrapper
+create function app_private.can_use_admin_files() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (app_private.has_app_access() and app_private.is_owner()) or app_private.is_admin_view_bridge()
+$$;
+revoke all on function app_private.can_use_admin_files() from public, anon;
+grant execute on function app_private.can_use_admin_files() to authenticated;
+
 create policy admin_files_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'admin-files' and (select app_private.has_app_access()) and ((select app_private.is_owner()) or (select app_private.is_admin_view_bridge())) and owner_id = (select auth.uid())::text and app_private.admin_files_upload_ok(name, metadata->>'mimetype'));
+  with check (bucket_id = 'admin-files' and (select app_private.can_use_admin_files()) and owner_id = (select auth.uid())::text and app_private.admin_files_upload_ok(name, metadata->>'mimetype'));
 
 create policy admin_files_select on storage.objects for select to authenticated
-  using (bucket_id = 'admin-files' and (select app_private.has_app_access()) and ((select app_private.is_owner()) or (select app_private.is_admin_view_bridge())));
+  using (bucket_id = 'admin-files' and (select app_private.can_use_admin_files()));
 
 create policy admin_files_delete on storage.objects for delete to authenticated
-  using (bucket_id = 'admin-files' and (select app_private.has_app_access()) and ((select app_private.is_owner()) or (select app_private.is_admin_view_bridge())));
+  using (bucket_id = 'admin-files' and (select app_private.can_use_admin_files()));
 
 create function app_private.queue_admin_files_expired(batch int default 500) returns int language plpgsql security definer set search_path = '' as $$
 declare n int;

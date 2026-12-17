@@ -1,6 +1,9 @@
 begin;
 select plan(27);
 
+-- storage.objects has a trigger that refuses direct DELETE unless this is set; RLS still decides which rows a delete reaches.
+set local storage.allow_delete_query = 'true';
+
 -- FIXTURE
 create or replace function test_as(uid uuid, sid text) returns void language plpgsql as $$
 begin

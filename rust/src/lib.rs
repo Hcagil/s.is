@@ -7,3 +7,9 @@ mod peek_reaction_tests;
 mod admin_view_crypto_tests;
 #[cfg(test)]
 mod admin_view_pad_tests;
+#[cfg(test)]
+mod admin_file_crypto_tests;
+#[cfg(test)]
+mod admin_file_crypto_tamper_tests;
+#[cfg(test)]
+mod admin_file_crypto_path_tests;

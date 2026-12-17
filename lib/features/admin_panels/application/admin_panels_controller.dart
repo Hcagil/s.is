@@ -15,6 +15,7 @@ import '../domain/admin_seen_store.dart';
 import '../domain/admin_snapshot.dart';
 import '../domain/admin_snapshot_store.dart';
 import 'admin_drafts.dart';
+import 'admin_files_controller.dart';
 import 'admin_panels_state.dart';
 
 /// The repository for the owner-only panels (set in main).
@@ -290,6 +291,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     var applied = 0;
 
     final results = <AdminAnswerResult>[];
+    final files = <AdminItem>[];
     for (final row in rows) {
       if (row.id > _lastId) _lastId = row.id;
       // Defence only: the fetch is already per epoch, so this never fires today.
@@ -315,6 +317,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       switch (row.message) {
         case final AdminSnapshotPart part:
           results.addAll(part.results);
+          files.addAll(part.files);
           final done = _assembler.addPart(part);
           if (done != null) {
             // A resync carries only the last 200 messages: keep the older ones already stored.
@@ -325,6 +328,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           }
         case final AdminDelta d:
           results.addAll(d.results);
+          files.addAll(d.files);
           if (has && d.cursor > snap.cursor) {
             snap = snap.withDelta(d.items, d.cursor);
           }
@@ -356,6 +360,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           );
     }
     if (!ref.mounted || _lockCount != lockedAt) return;
+    if (files.isNotEmpty) {
+      unawaited(ref.read(adminFilesProvider.notifier).ingest(files));
+    }
 
     _applyResults(results);
     _expireAnswers();
@@ -602,7 +609,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       'a${ref.read(adminClockProvider)().microsecondsSinceEpoch}-${_answerCounter++}';
 
   /// Sends one up message; null = sent, else why not.
-  Future<Failure?> _send(Map<String, Object?> message) async {
+  Future<Failure?> _send(
+    Map<String, Object?> message, {
+    bool track = true,
+  }) async {
     final repo = ref.read(adminPanelsRepositoryProvider);
     final r = await repo.send(message);
     // A refused sequence number made the repository forget the key: show the Link screen again.
@@ -613,7 +623,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       case Ok(value: final sent):
         if (ref.mounted) {
           _lastSendAt = ref.read(adminClockProvider)();
-          _track(message, sent);
+          if (track) _track(message, sent);
           _schedule(); // switch to the fast rate now
         }
         return null;
@@ -821,6 +831,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     'conv': ?conv,
   });
 
+  /// Sends one file pointer sealed like any up message. Never tracked in the answers list: the pointer holds the file key, and a retry must seal a NEW pointer (new key, new path).
+  Future<Failure?> sendFilePointer(Map<String, Object?> pointer) =>
+      _send({'answer_id': _newAnswerId(), ...pointer}, track: false);
+
   /// Sends an answer again with a NEW sequence number (the same answer id, so the computer applies it once). [asNewConversation] drops the conversation: the text starts a new one.
   Future<Failure?> retryAnswer(
     AdminAnswer old, {
@@ -865,6 +879,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           if (!ref.mounted || _lockCount != lockedAt) return;
           await refresh();
         } else {
+          if (state.gate == AdminGate.ready) {
+            unawaited(ref.read(adminFilesProvider.notifier).wipe());
+          }
           _resetSync();
           state = state.copyWith(
             gate: AdminGate.link,

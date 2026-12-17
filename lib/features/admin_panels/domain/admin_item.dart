@@ -66,6 +66,7 @@ final class AdminSnapshotPart extends AdminDown {
     required this.truncated,
     required this.items,
     this.results = const [],
+    this.files = const [],
   });
   final String id;
   final int part;
@@ -76,6 +77,9 @@ final class AdminSnapshotPart extends AdminDown {
 
   /// Answer results (part 1 only).
   final List<AdminAnswerResult> results;
+
+  /// Items of kind 'file', kept apart from [items] on purpose (they hold a key).
+  final List<AdminItem> files;
 }
 
 /// A change since the last cursor: {"t":"items","cursor":N,"items":[...]}.
@@ -84,10 +88,14 @@ final class AdminDelta extends AdminDown {
     required this.cursor,
     required this.items,
     this.results = const [],
+    this.files = const [],
   });
   final int cursor;
   final List<AdminItem> items;
   final List<AdminAnswerResult> results;
+
+  /// Items of kind 'file', kept apart from [items] on purpose (they hold a key).
+  final List<AdminItem> files;
 }
 
 /// Reads one decrypted message. Never throws: bad JSON, an unknown "t", or a wrong shape gives null.
@@ -106,22 +114,26 @@ AdminDown? parseDown(String json) {
       if (part is! int || parts is! int) return null;
       if (part < 1 || parts < 1 || part > parts || parts > 1000) return null;
       final cursor = root['cursor'];
+      final parsed = _parseItems(root['items']);
       return AdminSnapshotPart(
         id: id,
         part: part,
         parts: parts,
         cursor: cursor is int ? cursor : 0,
         truncated: root['truncated'] == true,
-        items: _parseItems(root['items']),
+        items: parsed.where((i) => i.kind != 'file').toList(),
+        files: parsed.where((i) => i.kind == 'file').toList(),
         results: parseAnswerResults(root['results']),
       );
     }
 
     if (t == 'items') {
       final cursor = root['cursor'];
+      final parsed = _parseItems(root['items']);
       return AdminDelta(
         cursor: cursor is int ? cursor : 0,
-        items: _parseItems(root['items']),
+        items: parsed.where((i) => i.kind != 'file').toList(),
+        files: parsed.where((i) => i.kind == 'file').toList(),
         results: parseAnswerResults(root['results']),
       );
     }

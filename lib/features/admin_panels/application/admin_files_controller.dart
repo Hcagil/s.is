@@ -1,0 +1,273 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/failure.dart';
+import '../domain/admin_file.dart';
+import '../domain/admin_file_entry.dart';
+import '../domain/admin_file_rules.dart';
+import '../domain/admin_item.dart';
+import 'admin_panels_controller.dart';
+
+final adminFileTransferProvider = Provider<AdminFileTransfer>(
+  (_) => throw UnimplementedError('override in main'),
+);
+final adminFileStoreProvider = Provider<AdminFileStore>(
+  (_) => MemoryAdminFileStore(),
+);
+final adminFilesProvider =
+    NotifierProvider<AdminFilesController, List<AdminFileEntry>>(
+      AdminFilesController.new,
+    );
+
+class AdminFilesController extends Notifier<List<AdminFileEntry>> {
+  final Map<String, String> _mime = {};
+  final Set<String> _running = {};
+
+  @override
+  List<AdminFileEntry> build() {
+    unawaited(_load());
+    return const [];
+  }
+
+  Future<void> _load() async {
+    final saved = await ref.read(adminFileStoreProvider).load();
+    if (!ref.mounted) return;
+    final now = ref.read(adminClockProvider)();
+    state = [
+      for (final e in saved..sort((a, b) => a.at.compareTo(b.at)))
+        (e.pointer != null &&
+                adminFileExpiry(e.pointer!.exp, now) == AdminFileExp.expired)
+            ? e.copyWith(state: AdminFileState.expired, clearPointer: true)
+            : e,
+    ];
+    await _persist();
+    for (final e in [...state]) {
+      if (e.dir == AdminFileDir.down &&
+          e.pointer != null &&
+          (e.state == AdminFileState.receiving ||
+              e.state == AdminFileState.failed)) {
+        await _download(e.id);
+      }
+    }
+  }
+
+  void _set(String id, AdminFileEntry Function(AdminFileEntry) f) {
+    if (!ref.mounted) return;
+    state = [for (final e in state) e.id == id ? f(e) : e];
+  }
+
+  Future<void> _persist() async {
+    if (!ref.mounted) return;
+    await ref.read(adminFileStoreProvider).save(state);
+  }
+
+  Future<Failure?> send({
+    required String path,
+    required String name,
+    required String mime,
+    required int size,
+    String? conv,
+  }) async {
+    if (size > adminFileMaxBytes) {
+      return const NotAllowedFailure();
+    }
+    final now = ref.read(adminClockProvider)();
+    final id = 'u${now.microsecondsSinceEpoch}';
+    final entry = AdminFileEntry(
+      id: id,
+      dir: AdminFileDir.up,
+      name: name,
+      size: size,
+      state: AdminFileState.sending,
+      at: now.millisecondsSinceEpoch,
+      conv: conv,
+      srcPath: path,
+    );
+    state = [...state, entry];
+    _mime[id] = mime;
+    await _persist();
+    return await _upload(id);
+  }
+
+  Future<Failure?> _upload(String id) async {
+    final entry = state.where((e) => e.id == id).firstOrNull;
+    if (entry == null) return const NotAllowedFailure();
+    if (entry.srcPath == null) return const NotAllowedFailure();
+
+    _set(id, (e) => e.copyWith(state: AdminFileState.sending, progress: 0));
+
+    final transfer = ref.read(adminFileTransferProvider);
+    final r = await transfer.upload(
+      srcPath: entry.srcPath!,
+      name: entry.name,
+      mime: _mime[id] ?? 'application/octet-stream',
+      conv: entry.conv,
+      onProgress: (f) => _set(id, (e) => e.copyWith(progress: f)),
+    );
+
+    switch (r) {
+      case Err(:final failure):
+        _set(
+          id,
+          (e) => e.copyWith(state: AdminFileState.failed, clearProgress: true),
+        );
+        await _persist();
+        return failure;
+      case Ok(:final value):
+        final f = await ref
+            .read(adminPanelsProvider.notifier)
+            .sendFilePointer(value.toJson());
+        if (f != null) {
+          await transfer.deleteObject(value.path);
+          _set(id, (e) => e.copyWith(state: AdminFileState.failed));
+          await _persist();
+          return f;
+        }
+        _set(
+          id,
+          (e) => e.copyWith(
+            state: AdminFileState.sent,
+            clearProgress: true,
+            clearSrcPath: true,
+          ),
+        );
+        await transfer.deleteFile(entry.srcPath!);
+        await _persist();
+        return null;
+    }
+  }
+
+  Future<Failure?> retry(String id) async {
+    final entry = state.where((e) => e.id == id).firstOrNull;
+    if (entry == null) return null;
+    if (entry.dir == AdminFileDir.up &&
+        entry.state == AdminFileState.failed &&
+        entry.srcPath != null) {
+      return await _upload(id);
+    }
+    if (entry.dir == AdminFileDir.down &&
+        entry.state == AdminFileState.failed &&
+        entry.pointer != null) {
+      _set(id, (e) => e.copyWith(state: AdminFileState.receiving));
+      unawaited(_download(id));
+      return null;
+    }
+    return null;
+  }
+
+  Future<void> ingest(List<AdminItem> items) async {
+    final now = ref.read(adminClockProvider)();
+    final added = <AdminFileEntry>[];
+    for (final item in items) {
+      if (item.kind != 'file' || item.removed) continue;
+      if (state.any((e) => e.id == item.id) ||
+          added.any((e) => e.id == item.id)) {
+        continue;
+      }
+      if (AdminFilePointer.isNewerVersion(item.fields)) {
+        added.add(
+          AdminFileEntry(
+            id: item.id,
+            dir: AdminFileDir.down,
+            name: '',
+            size: 0,
+            state: AdminFileState.updateNeeded,
+            at: now.millisecondsSinceEpoch,
+          ),
+        );
+        continue;
+      }
+      final p = AdminFilePointer.tryParse(item.fields, AdminFileDir.down);
+      if (p == null) continue;
+      final exp = adminFileExpiry(p.exp, now);
+      if (exp == AdminFileExp.tooFar) continue;
+      if (exp == AdminFileExp.expired) {
+        added.add(
+          AdminFileEntry(
+            id: item.id,
+            dir: AdminFileDir.down,
+            name: p.name,
+            size: p.size,
+            state: AdminFileState.expired,
+            at: now.millisecondsSinceEpoch,
+            conv: p.conv,
+          ),
+        );
+      } else {
+        added.add(
+          AdminFileEntry(
+            id: item.id,
+            dir: AdminFileDir.down,
+            name: p.name,
+            size: p.size,
+            state: AdminFileState.receiving,
+            at: now.millisecondsSinceEpoch,
+            conv: p.conv,
+            pointer: p,
+          ),
+        );
+      }
+    }
+    if (added.isEmpty) return;
+    state = [...state, ...added];
+    await _persist();
+    for (final e in added) {
+      if (e.state == AdminFileState.receiving) await _download(e.id);
+    }
+  }
+
+  Future<void> wipe() async {
+    try {
+      final transfer = ref.read(adminFileTransferProvider);
+      for (final entry in state) {
+        if (entry.srcPath != null) await transfer.deleteFile(entry.srcPath!);
+        if (entry.localPath != null) {
+          await transfer.deleteFile(entry.localPath!);
+        }
+      }
+      await transfer.wipe();
+      await ref.read(adminFileStoreProvider).clear();
+      state = const [];
+      _mime.clear();
+      _running.clear();
+    } catch (_) {}
+  }
+
+  Future<void> _download(String id) async {
+    if (!_running.add(id)) return;
+    try {
+      final e = state.where((x) => x.id == id).firstOrNull;
+      final p = e?.pointer;
+      if (e == null || p == null) return;
+      _set(id, (x) => x.copyWith(state: AdminFileState.receiving, progress: 0));
+      final r = await ref
+          .read(adminFileTransferProvider)
+          .receive(
+            p,
+            onProgress: (f) => _set(id, (x) => x.copyWith(progress: f)),
+          );
+      switch (r) {
+        case Ok(:final value):
+          _set(
+            id,
+            (x) => x.copyWith(
+              state: AdminFileState.ready,
+              localPath: value,
+              clearPointer: true,
+              clearProgress: true,
+            ),
+          );
+        case Err():
+          _set(
+            id,
+            (x) =>
+                x.copyWith(state: AdminFileState.failed, clearProgress: true),
+          );
+      }
+      await _persist();
+    } finally {
+      _running.remove(id);
+    }
+  }
+}

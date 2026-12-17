@@ -67,7 +67,7 @@ void main() {
   });
 
   test('FALSE: hex 33 chars', () {
-    final longHex = hex + '0';
+    final longHex = '${hex}0';
     expect(
       adminDownPathOk('$bridge/$longHex', bridgeUid: bridge, ownUid: own),
       isFalse,
@@ -83,7 +83,7 @@ void main() {
   });
 
   test('FALSE: hex with a non-hex char', () {
-    final badHex = hex.substring(0, 31) + 'g';
+    final badHex = '${hex.substring(0, 31)}g';
     expect(
       adminDownPathOk('$bridge/$badHex', bridgeUid: bridge, ownUid: own),
       isFalse,

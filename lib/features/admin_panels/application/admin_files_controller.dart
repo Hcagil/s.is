@@ -105,6 +105,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
     _set(id, (e) => e.copyWith(state: AdminFileState.sending, progress: 0));
 
+    final gen = _gen;
     final transfer = ref.read(adminFileTransferProvider);
     final r = await transfer.upload(
       srcPath: entry.srcPath!,
@@ -113,6 +114,15 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       conv: entry.conv,
       onProgress: (f) => _set(id, (e) => e.copyWith(progress: f)),
     );
+
+    if (gen != _gen) {
+      if (r case Ok(:final value)) {
+        try {
+          await transfer.deleteObject(value.path);
+        } catch (_) {}
+      }
+      return const NotAllowedFailure();
+    }
 
     switch (r) {
       case Err(:final failure):
@@ -242,17 +252,33 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     state = const [];
     _mime.clear();
     _running.clear();
-    try {
-      final transfer = ref.read(adminFileTransferProvider);
-      for (final entry in old) {
-        if (entry.srcPath != null) await transfer.deleteFile(entry.srcPath!);
-        if (entry.localPath != null) {
-          await transfer.deleteFile(entry.localPath!);
-        }
+    Object? firstError;
+    StackTrace? firstStack;
+    Future<void> step(Future<void> Function() f) async {
+      try {
+        await f();
+      } catch (e, s) {
+        firstError ??= e;
+        firstStack ??= s;
       }
-      await transfer.wipe();
-      await ref.read(adminFileStoreProvider).clear();
-    } catch (_) {}
+    }
+
+    for (final entry in old) {
+      if (entry.srcPath != null) {
+        await step(
+          () => ref.read(adminFileTransferProvider).deleteFile(entry.srcPath!),
+        );
+      }
+      if (entry.localPath != null) {
+        await step(
+          () =>
+              ref.read(adminFileTransferProvider).deleteFile(entry.localPath!),
+        );
+      }
+    }
+    await step(() => ref.read(adminFileTransferProvider).wipe());
+    await step(() => ref.read(adminFileStoreProvider).clear());
+    if (firstError != null) Error.throwWithStackTrace(firstError!, firstStack!);
   }
 
   Future<void> _download(String id) async {

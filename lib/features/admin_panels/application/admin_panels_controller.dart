@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as dev;
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -249,7 +250,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           // Background count mode never changes the gate: the screen does.
           if (state.gate == AdminGate.checking &&
               (s == null || s.phase != AdminLinkPhase.linked)) {
-            await ref.read(adminFilesProvider.notifier).wipe();
+            await _wipeFiles();
             return;
           }
           if (s == null || s.phase != AdminLinkPhase.linked) {
@@ -259,7 +260,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           }
           if (_epoch != null && _epoch != s.epoch) {
             _resetSync();
-            await ref.read(adminFilesProvider.notifier).wipe();
+            await _wipeFiles();
             if (!ref.mounted || _lockCount != lockedAt) return;
           }
           _epoch = s.epoch;
@@ -539,6 +540,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// Forgets everything fetched so far (the link changed).
+  Future<void> _wipeFiles() async {
+    try {
+      await ref.read(adminFilesProvider.notifier).wipe();
+    } catch (e) {
+      // Error type only, never the message.
+      dev.log(
+        'admin files wipe failed: ${e.runtimeType}',
+        name: 'sis.adminWipe',
+      );
+    }
+  }
+
   void _resetSync() {
     _lastId = 0;
     _sessionSeq = null;
@@ -565,7 +578,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     if (saved.epoch != epoch) {
       await store.clear();
       await ref.read(adminSeenStoreProvider).clear();
-      unawaited(ref.read(adminFilesProvider.notifier).wipe());
+      unawaited(_wipeFiles());
       return;
     }
     _epoch = epoch;
@@ -890,7 +903,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           if (!ref.mounted || _lockCount != lockedAt) return;
           await refresh();
         } else {
-          unawaited(ref.read(adminFilesProvider.notifier).wipe());
+          unawaited(_wipeFiles());
           _resetSync();
           state = state.copyWith(
             gate: AdminGate.link,

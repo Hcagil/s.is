@@ -151,10 +151,11 @@ void main() {
   testWidgets('image builds no Image widget and shows alt text', (
     tester,
   ) async {
-    await pump(tester, '![x](https://example.test/a.png)');
+    await pump(tester, '![pic](https://example.test/a.png)');
     expect(find.byType(Image), findsNothing);
     final text = allText(tester);
-    expect(text, contains('x'));
+    expect(text, contains('pic'));
+    expect(text, isNot(contains('example.test')));
   });
 
   testWidgets('image with empty alt shows nothing', (tester) async {

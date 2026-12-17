@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/data/crypto/rust/api/admin_file_crypto.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
@@ -73,7 +74,11 @@ void main() {
           final plain = File('${tempDir.path}/plain.bin')
             ..writeAsBytesSync(_plaintext(n));
           await adminFileEncrypt(
-              srcPath: plain.path, dstPath: src.path, key: key, dir: dir);
+            srcPath: plain.path,
+            dstPath: src.path,
+            key: key,
+            dir: dir,
+          );
         }
 
         final outSize = await adminFileDecrypt(

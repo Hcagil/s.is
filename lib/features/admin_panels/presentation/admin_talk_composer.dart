@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../chat/application/chat_controllers.dart';
 import '../application/admin_drafts.dart';
+import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
@@ -58,6 +60,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
           child: Row(
             children: [
+              IconButton(
+                key: const ValueKey('admin-talk-attach'),
+                icon: const Icon(Icons.attach_file_rounded),
+                tooltip: l.attachFile,
+                onPressed: _busy ? null : _attach,
+              ),
               Expanded(
                 child: TextField(
                   key: const ValueKey('admin-talk-input'),
@@ -88,6 +96,24 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         ),
       ),
     );
+  }
+
+  /// Picks files and sends each one (the file row in the conversation shows progress, failure and retry; a file over 25 MB is refused by the controller before any upload).
+  Future<void> _attach() async {
+    final pick = await ref.read(deviceFilesProvider).pick();
+    if (!mounted) return;
+    final files = ref.read(adminFilesProvider.notifier);
+    for (final f in pick.files) {
+      unawaited(
+        files.send(
+          path: f.path,
+          name: f.name,
+          mime: f.mime,
+          size: f.size,
+          conv: widget.conv,
+        ),
+      );
+    }
   }
 
   Future<void> _send() async {

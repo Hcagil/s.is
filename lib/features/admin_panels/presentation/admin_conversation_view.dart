@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_talk_composer.dart';
 import 'admin_answer_status.dart';
+import 'admin_file_row.dart';
 
 class AdminConversationView extends ConsumerWidget {
   const AdminConversationView({
@@ -27,6 +29,10 @@ class AdminConversationView extends ConsumerWidget {
     final t = SisBrand.of(context);
 
     final msgs = s.snapshot.messages.where((m) => m.conv == conv).toList();
+    final files = ref
+        .watch(adminFilesProvider)
+        .where((f) => f.conv == conv)
+        .toList();
     final c = s.snapshot.conversations.where((c) => c.id == conv).firstOrNull;
 
     final loading = s.histPending.contains(conv);
@@ -35,6 +41,20 @@ class AdminConversationView extends ConsumerWidget {
     final short = c != null && c.n > 0
         ? msgs.length < c.n
         : s.snapshot.truncated;
+
+    // Messages carry seconds; a file row carries milliseconds.
+    final rows = <(int, Widget)>[
+      for (final m in msgs)
+        (
+          m.at,
+          _Bubble(
+            key: ValueKey('admin-msg-${m.id}'),
+            text: m.text,
+            mine: m.from == 'owner',
+          ),
+        ),
+      for (final f in files) (f.at ~/ 1000, AdminFileRow(entry: f)),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
 
     return Column(
       children: [
@@ -139,14 +159,7 @@ class AdminConversationView extends ConsumerWidget {
           child: ListView(
             reverse: true,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            children: [
-              for (final m in msgs.reversed)
-                _Bubble(
-                  key: ValueKey('admin-msg-${m.id}'),
-                  text: m.text,
-                  mine: m.from == 'owner',
-                ),
-            ],
+            children: [for (final r in rows) r.$2],
           ),
         ),
         if (s.latestAnswer('talk', id: conv) case final a?)

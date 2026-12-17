@@ -34,12 +34,15 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final saved = await ref.read(adminFileStoreProvider).load();
     if (!ref.mounted) return;
     final now = ref.read(adminClockProvider)();
+    // Entries added while the store was loading (an early ingest or send) stay.
+    final fresh = state.where((c) => !saved.any((s) => s.id == c.id)).toList();
     state = [
       for (final e in saved..sort((a, b) => a.at.compareTo(b.at)))
         (e.pointer != null &&
                 adminFileExpiry(e.pointer!.exp, now) == AdminFileExp.expired)
             ? e.copyWith(state: AdminFileState.expired, clearPointer: true)
             : e,
+      ...fresh,
     ];
     await _persist();
     for (final e in [...state]) {

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
 
@@ -8,12 +7,10 @@ void main() {
     final okChars = ['0', '9', 'a', 'f'];
     final badChars = ['/', ':', '`', 'g', 'G', 'A'];
     for (final c in okChars) {
-      expect(adminFileUuidOk('$base$c'), isTrue,
-          reason: '$base$c');
+      expect(adminFileUuidOk('$base$c'), isTrue, reason: '$base$c');
     }
     for (final c in badChars) {
-      expect(adminFileUuidOk('$base$c'), isFalse,
-          reason: '$base$c');
+      expect(adminFileUuidOk('$base$c'), isFalse, reason: '$base$c');
     }
   });
 
@@ -26,17 +23,16 @@ void main() {
       'a\u009fb': 'ab',
       'a b': 'a b',
       'a b': 'a b',
-      'a‪b': 'ab',
-      'a‮b': 'ab',
+      'a\u202Ab': 'ab',
+      'a\u202Eb': 'ab',
       'a b': 'a b',
       'a⁥b': 'a⁥b',
-      'a⁦b': 'ab',
-      'a⁩b': 'ab',
+      'a\u2066b': 'ab',
+      'a\u2069b': 'ab',
       'a⁪b': 'a⁪b',
     };
     for (final entry in pairs.entries) {
-      expect(adminFileDisplayName(entry.key), entry.value,
-          reason: entry.key);
+      expect(adminFileDisplayName(entry.key), entry.value, reason: entry.key);
     }
   });
 
@@ -56,8 +52,7 @@ void main() {
       a251g: a251g,
     };
     for (final entry in pairs.entries) {
-      expect(adminFileDisplayName(entry.key), entry.value,
-          reason: entry.key);
+      expect(adminFileDisplayName(entry.key), entry.value, reason: entry.key);
     }
   });
 
@@ -79,8 +74,7 @@ void main() {
       'a.': '',
     };
     for (final entry in pairs.entries) {
-      expect(adminFileExtension(entry.key), entry.value,
-          reason: entry.key);
+      expect(adminFileExtension(entry.key), entry.value, reason: entry.key);
     }
   });
 }

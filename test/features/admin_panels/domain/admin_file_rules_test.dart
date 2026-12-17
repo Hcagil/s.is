@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
 
@@ -113,13 +114,19 @@ void main() {
       expect(adminFilePathOk('$bridgeUid/$hex', ownUid), isFalse);
     });
     test('hex 31 chars', () {
-      expect(adminFilePathOk('$bridgeUid/${hex.substring(0, 31)}', bridgeUid), isFalse);
+      expect(
+        adminFilePathOk('$bridgeUid/${hex.substring(0, 31)}', bridgeUid),
+        isFalse,
+      );
     });
     test('hex 33 chars', () {
-      expect(adminFilePathOk('$bridgeUid/${hex + "0"}', bridgeUid), isFalse);
+      expect(adminFilePathOk('$bridgeUid/${hex}0', bridgeUid), isFalse);
     });
     test('hex uppercase', () {
-      expect(adminFilePathOk('$bridgeUid/${hex.toUpperCase()}', bridgeUid), isFalse);
+      expect(
+        adminFilePathOk('$bridgeUid/${hex.toUpperCase()}', bridgeUid),
+        isFalse,
+      );
     });
     test('extra segment', () {
       expect(adminFilePathOk('$bridgeUid/$hex/x', bridgeUid), isFalse);
@@ -143,7 +150,7 @@ void main() {
       expect(adminFileDisplayName('\u0000x\u0007y'), 'xy');
     });
     test('remove direction marks', () {
-      expect(adminFileDisplayName('‮name.txt'), 'name.txt');
+      expect(adminFileDisplayName('\u202Ename.txt'), 'name.txt');
       expect(adminFileDisplayName('ok‏name'), 'okname');
     });
     test('trim to 255 bytes', () {

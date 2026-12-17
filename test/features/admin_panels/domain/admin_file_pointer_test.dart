@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/domain/admin_file.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
@@ -138,13 +139,16 @@ void main() {
         'digest',
         'name',
         'mime',
-        'exp'
+        'exp',
       ];
       for (final key in requiredKeys) {
         final j = validJson();
         j.remove(key);
-        expect(AdminFilePointer.tryParse(j, AdminFileDir.down), isNull,
-            reason: 'missing $key');
+        expect(
+          AdminFilePointer.tryParse(j, AdminFileDir.down),
+          isNull,
+          reason: 'missing $key',
+        );
       }
     });
 

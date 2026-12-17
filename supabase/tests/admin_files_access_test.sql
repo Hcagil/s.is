@@ -1,5 +1,5 @@
 begin;
-select plan(27);
+select plan(33);
 
 -- storage.objects has a trigger that refuses direct DELETE unless this is set; RLS still decides which rows a delete reaches.
 set local storage.allow_delete_query = 'true';
@@ -130,6 +130,38 @@ select test_as('00000000-0000-0000-0000-0000000a1003','a1000000-0000-0000-0000-0
 select is(try_exec($$delete from storage.objects where name='00000000-0000-0000-0000-0000000a1001/'||md5('o1')$$), 'ok:1', 'Bridge deletes owner''s object');
 reset role;
 select is((select count(*) from storage.objects where bucket_id='admin-files'), 0::bigint, 'All objects deleted');
+
+-- NEG1 owner with no active session is refused
+reset role;
+insert into auth.sessions (id,user_id,created_at,updated_at) values ('a1000000-0000-0000-0000-000000000007','00000000-0000-0000-0000-0000000a1001', now(), now());
+select test_as('00000000-0000-0000-0000-0000000a1001','a1000000-0000-0000-0000-000000000007');
+select is(try_exec($$insert into storage.objects(bucket_id,name,owner_id,metadata) values ('admin-files','00000000-0000-0000-0000-0000000a1001/'||md5('s1'),'00000000-0000-0000-0000-0000000a1001','{"size":3,"mimetype":"application/octet-stream"}'::jsonb)$$), 'err:42501', 'Owner with a session that was never activated cannot insert');
+
+-- NEG2 owner off the allowlist is refused; control: back on the list it works
+reset role;
+delete from app_private.allowlist where email = 'own@mail.test';
+select test_as('00000000-0000-0000-0000-0000000a1001','a1000000-0000-0000-0000-000000000001');
+select is(try_exec($$insert into storage.objects(bucket_id,name,owner_id,metadata) values ('admin-files','00000000-0000-0000-0000-0000000a1001/'||md5('r1'),'00000000-0000-0000-0000-0000000a1001','{"size":3,"mimetype":"application/octet-stream"}'::jsonb)$$), 'err:42501', 'Owner removed from the allowlist cannot insert');
+reset role;
+insert into app_private.allowlist(email) values ('own@mail.test');
+select test_as('00000000-0000-0000-0000-0000000a1001','a1000000-0000-0000-0000-000000000001');
+select is(try_exec($$insert into storage.objects(bucket_id,name,owner_id,metadata) values ('admin-files','00000000-0000-0000-0000-0000000a1001/'||md5('r2'),'00000000-0000-0000-0000-0000000a1001','{"size":3,"mimetype":"application/octet-stream"}'::jsonb)$$), 'ok:1', 'Owner back on the allowlist can insert again');
+
+-- NEG3 bridge off the allowlist is refused
+reset role;
+delete from app_private.allowlist where email = 'brg@mail.test';
+select test_as('00000000-0000-0000-0000-0000000a1003','a1000000-0000-0000-0000-000000000003');
+select is(try_exec($$insert into storage.objects(bucket_id,name,owner_id,metadata) values ('admin-files','00000000-0000-0000-0000-0000000a1003/'||md5('r3'),'00000000-0000-0000-0000-0000000a1003','{"size":3,"mimetype":"application/octet-stream"}'::jsonb)$$), 'err:42501', 'Bridge removed from the allowlist cannot insert');
+reset role;
+insert into app_private.allowlist(email) values ('brg@mail.test');
+select test_as('00000000-0000-0000-0000-0000000a1003','a1000000-0000-0000-0000-000000000003');
+select is(try_exec($$insert into storage.objects(bucket_id,name,owner_id,metadata) values ('admin-files','00000000-0000-0000-0000-0000000a1003/'||md5('r4'),'00000000-0000-0000-0000-0000000a1003','{"size":3,"mimetype":"application/octet-stream"}'::jsonb)$$), 'ok:1', 'Bridge back on the allowlist can insert again');
+
+-- NEG4 unlinked bridge is refused
+reset role;
+delete from app_private.admin_view_bridge where user_id = '00000000-0000-0000-0000-0000000a1003';
+select test_as('00000000-0000-0000-0000-0000000a1003','a1000000-0000-0000-0000-000000000003');
+select is(try_exec($$insert into storage.objects(bucket_id,name,owner_id,metadata) values ('admin-files','00000000-0000-0000-0000-0000000a1003/'||md5('r5'),'00000000-0000-0000-0000-0000000a1003','{"size":3,"mimetype":"application/octet-stream"}'::jsonb)$$), 'err:42501', 'Unlinked bridge cannot insert');
 
 select * from finish();
 rollback;

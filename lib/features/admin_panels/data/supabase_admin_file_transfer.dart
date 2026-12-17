@@ -42,10 +42,11 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     if (uid == null) return const Err(DeniedFailure());
 
     late final int size;
+    // The error text can hold the file name, so never log or show it.
     try {
       size = await File(srcPath).length();
-    } catch (e) {
-      return Err(readableFailure(e));
+    } catch (_) {
+      return const Err(NotAllowedFailure());
     }
 
     if (size > adminFileMaxBytes) return const Err(NotAllowedFailure());
@@ -178,10 +179,11 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
 
         final inDir = await _dir('in');
         final target = '${inDir.path}/${_hex(16)}${adminFileExtension(p.name)}';
-        dest = target;
+        final part = '${tmpDir.path}/${_hex(16)}.part';
+        dest = part;
         final actualSize = await adminFileDecrypt(
           srcPath: tmpPath,
-          dstPath: target,
+          dstPath: part,
           key: key,
           dir: AdminFileDir.down.aad,
           csize: BigInt.from(p.csize),
@@ -189,11 +191,13 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         );
 
         if (actualSize.toInt() != p.size) {
-          await deleteFile(target);
+          await deleteFile(part);
           await deleteFile(tmpPath);
           return const Err(NotAllowedFailure());
         }
 
+        await File(part).rename(target);
+        dest = target;
         await deleteFile(tmpPath);
         await deleteObject(p.path);
         return Ok(target);

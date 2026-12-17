@@ -53,6 +53,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
+    // An old desk (no bridge uid) cannot take files: the object would wait for the sweep.
+    final hasBridge = ref.watch(
+      adminPanelsProvider.select(
+        (s) => s.snapshot.dashboard?.bridgeUid != null,
+      ),
+    );
     return Material(
       color: t.surface,
       child: SafeArea(
@@ -65,7 +71,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                 key: const ValueKey('admin-talk-attach'),
                 icon: const Icon(Icons.attach_file_rounded),
                 tooltip: l.adminTalkAttach,
-                onPressed: _busy ? null : _attach,
+                onPressed: _busy || !hasBridge ? null : _attach,
               ),
               Expanded(
                 child: TextField(
@@ -105,7 +111,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final pick = await ref.read(deviceFilesProvider).pick();
     if (!mounted) return;
     final files = ref.read(adminFilesProvider.notifier);
-    var tooBig = 0;
+    var tooBig = pick.tooBig;
     for (final f in pick.files) {
       if (f.size > adminFileMaxBytes) {
         tooBig++;

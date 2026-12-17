@@ -23,6 +23,8 @@ final adminFilesProvider =
 class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<String, String> _mime = {};
   final Set<String> _running = {};
+  // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
+  int _gen = 0;
 
   @override
   List<AdminFileEntry> build() {
@@ -31,8 +33,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   Future<void> _load() async {
+    final gen = _gen;
     final saved = await ref.read(adminFileStoreProvider).load();
-    if (!ref.mounted) return;
+    if (!ref.mounted || gen != _gen) return;
     final now = ref.read(adminClockProvider)();
     // Entries added while the store was loading (an early ingest or send) stay.
     final fresh = state.where((c) => !saved.any((s) => s.id == c.id)).toList();
@@ -45,7 +48,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       ...fresh,
     ];
     await _persist();
+    if (gen != _gen) return;
     for (final e in [...state]) {
+      if (gen != _gen) return;
       if (e.dir == AdminFileDir.down &&
           e.pointer != null &&
           (e.state == AdminFileState.receiving ||
@@ -165,8 +170,14 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final added = <AdminFileEntry>[];
     for (final item in items) {
       if (item.kind != 'file' || item.removed) continue;
-      if (state.any((e) => e.id == item.id) ||
-          added.any((e) => e.id == item.id)) {
+      final old = state.where((e) => e.id == item.id).firstOrNull;
+      // An update-needed entry (the pointer came before the bridge uid) is replaced by a later, valid pointer.
+      final replace =
+          old != null &&
+          old.state == AdminFileState.updateNeeded &&
+          bridgeUid != null &&
+          !AdminFilePointer.isNewerVersion(item.fields);
+      if ((old != null && !replace) || added.any((e) => e.id == item.id)) {
         continue;
       }
       if (bridgeUid == null || AdminFilePointer.isNewerVersion(item.fields)) {
@@ -214,7 +225,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       }
     }
     if (added.isEmpty) return;
-    state = [...state, ...added];
+    state = [
+      for (final e in state)
+        if (!added.any((a) => a.id == e.id)) e,
+      ...added,
+    ];
     await _persist();
     for (final e in added) {
       if (e.state == AdminFileState.receiving) await _download(e.id);
@@ -222,6 +237,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   Future<void> wipe() async {
+    _gen++;
     try {
       final transfer = ref.read(adminFileTransferProvider);
       for (final entry in state) {
@@ -240,6 +256,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   Future<void> _download(String id) async {
     if (!_running.add(id)) return;
+    final gen = _gen;
     try {
       final e = state.where((x) => x.id == id).firstOrNull;
       final p = e?.pointer;
@@ -256,6 +273,13 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
                 ?.bridgeUid,
             onProgress: (f) => _set(id, (x) => x.copyWith(progress: f)),
           );
+      if (gen != _gen) {
+        // A wipe ran while the file was coming in: the plaintext must not stay.
+        if (r case Ok(:final value)) {
+          await ref.read(adminFileTransferProvider).deleteFile(value);
+        }
+        return;
+      }
       switch (r) {
         case Ok(:final value):
           _set(

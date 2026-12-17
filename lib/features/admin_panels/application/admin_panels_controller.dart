@@ -256,7 +256,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             await _apply(st);
             return;
           }
-          if (_epoch != null && _epoch != s.epoch) _resetSync();
+          if (_epoch != null && _epoch != s.epoch) {
+            unawaited(ref.read(adminFilesProvider.notifier).wipe());
+            _resetSync();
+          }
           _epoch = s.epoch;
           if (state.gate == AdminGate.checking) {
             await _loadSaved(s.epoch);
@@ -559,6 +562,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     if (saved.epoch != epoch) {
       await store.clear();
       await ref.read(adminSeenStoreProvider).clear();
+      unawaited(ref.read(adminFilesProvider.notifier).wipe());
       return;
     }
     _epoch = epoch;
@@ -883,9 +887,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           if (!ref.mounted || _lockCount != lockedAt) return;
           await refresh();
         } else {
-          if (state.gate == AdminGate.ready) {
-            unawaited(ref.read(adminFilesProvider.notifier).wipe());
-          }
+          unawaited(ref.read(adminFilesProvider.notifier).wipe());
           _resetSync();
           state = state.copyWith(
             gate: AdminGate.link,

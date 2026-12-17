@@ -246,11 +246,11 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   static final _managerQuestion = RegExp(r'^Q-M-\d{5}$');
 
   Future<void> _talk(String id) async {
-    final f = await ref
+    final ok = await ref
         .read(adminPanelsProvider.notifier)
         .talkAboutQuestion(id);
     if (!mounted) return;
-    if (f != null) {
+    if (!ok) {
       showSisNotice(
         context,
         AppLocalizations.of(context).adminQuestionTalkFailed,

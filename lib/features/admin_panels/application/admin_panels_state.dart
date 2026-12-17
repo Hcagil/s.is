@@ -60,6 +60,7 @@ final class AdminPanelsState {
     this.pinOverride = const {},
     this.cmdOverride = const {},
     this.histPending = const {},
+    this.talkOpenConv,
   });
 
   final AdminGate gate;
@@ -104,6 +105,9 @@ final class AdminPanelsState {
 
   /// Conversation ids whose full history was asked from the computer and has not arrived yet (the conversation shows a loading line).
   final Set<String> histPending;
+
+  /// A conversation the Talk tab should open as soon as it is in the feed (set by "Talk in the Box").
+  final String? talkOpenConv;
 
   /// Whether [c] shows as pinned: the owner's fresh choice first, else the computer's value.
   bool isPinned(AdminConversation c) => pinOverride[c.id] ?? c.isPinned;
@@ -179,6 +183,8 @@ final class AdminPanelsState {
     Map<String, bool>? pinOverride,
     Map<String, bool>? cmdOverride,
     Set<String>? histPending,
+    String? talkOpenConv,
+    bool clearTalkOpenConv = false,
     bool clearSeen = false,
     bool clearFailure = false,
   }) {
@@ -199,6 +205,9 @@ final class AdminPanelsState {
       pinOverride: pinOverride ?? this.pinOverride,
       cmdOverride: cmdOverride ?? this.cmdOverride,
       histPending: histPending ?? this.histPending,
+      talkOpenConv: clearTalkOpenConv
+          ? null
+          : (talkOpenConv ?? this.talkOpenConv),
     );
   }
 }

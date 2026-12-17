@@ -59,6 +59,9 @@ const adminAnswerWait = Duration(minutes: 3);
 /// The loading line of a conversation history gives up after this long (the computer may be off).
 const adminHistWait = Duration(seconds: 30);
 
+/// How long "Talk in the Box" waits for the computer's result, and how long the phone then waits for the new conversation to arrive in the feed.
+const adminTalkWait = Duration(seconds: 30);
+
 /// The panels' state; it is dropped when the screen is left.
 final adminPanelsProvider =
     NotifierProvider.autoDispose<AdminPanelsController, AdminPanelsState>(
@@ -105,6 +108,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Per conversation with a history request pending: the hist_at it carried when asked (the answer is newer), and the timer that gives up waiting.
   final Map<String, int> _histBase = {};
   final Map<String, Timer> _histTimers = {};
+  final Map<String, Completer<void>> _talkWaiters = {};
+  Timer? _talkOpenTimer;
 
   /// When the last up message went out (the server allows 60 sends per hour); a new send restarts the fast-poll window.
   DateTime? _lastSendAt;
@@ -439,7 +444,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       final answer = answers[i];
       final target = answer.targetId;
       if (result.ok) {
-        answers[i] = answer.copyWith(status: AdminAnswerStatus.sent);
+        answers[i] = answer.copyWith(
+          status: AdminAnswerStatus.sent,
+          resultConv: result.conv,
+        );
         if (target != null && answer.kind == 'question') {
           questions = {...questions, target};
         }
@@ -477,6 +485,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       sentQuestions: questions,
       decidedTasks: tasks,
     );
+    for (final a in answers) {
+      final w = _talkWaiters[a.message['answer_id']];
+      if (a.status != AdminAnswerStatus.sending &&
+          w != null &&
+          !w.isCompleted) {
+        w.complete();
+      }
+    }
   }
 
   /// Marks the answers with no result after adminAnswerWait as not sent yet.
@@ -767,9 +783,35 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     return left;
   }
 
-  /// "Talk in the Box": the computer opens a conversation about the manager question [id]; it arrives on the feed. Null = sent, else why not.
-  Future<Failure?> talkAboutQuestion(String id) =>
-      _send({'answer_id': _newAnswerId(), 'kind': 'talk_about', 'id': id});
+  /// "Talk in the Box": asks the computer to open the conversation about the manager question [id] and waits up to [adminTalkWait] for its result. True = the computer said ok (when it names a conversation, [AdminPanelsState.talkOpenConv] is set so the Talk tab opens it); false = not sent, refused or no result in time.
+  Future<bool> talkAboutQuestion(String id) async {
+    final aid = _newAnswerId();
+    final done = Completer<void>();
+    _talkWaiters[aid] = done;
+    final f = await _send({'answer_id': aid, 'kind': 'talk_about', 'id': id});
+    if (f == null) await done.future.timeout(adminTalkWait, onTimeout: () {});
+    _talkWaiters.remove(aid);
+    if (f != null || !ref.mounted) return false;
+    final a = state.answers
+        .where((a) => a.message['answer_id'] == aid)
+        .firstOrNull;
+    if (a == null || a.status != AdminAnswerStatus.sent) return false;
+    final conv = a.resultConv;
+    if (conv != null) {
+      state = state.copyWith(talkOpenConv: conv);
+      _talkOpenTimer?.cancel();
+      _talkOpenTimer = Timer(adminTalkWait, clearTalkOpen);
+    }
+    return true;
+  }
+
+  /// The Talk tab opened [AdminPanelsState.talkOpenConv] (or gave up): forget it.
+  void clearTalkOpen() {
+    _talkOpenTimer?.cancel();
+    if (ref.mounted && state.talkOpenConv != null) {
+      state = state.copyWith(clearTalkOpenConv: true);
+    }
+  }
 
   /// One message from the owner to the manager, into [conv] when one is open.
   Future<Failure?> sendTalk(String text, {String? conv}) => _send({

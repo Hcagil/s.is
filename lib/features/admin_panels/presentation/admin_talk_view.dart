@@ -41,6 +41,14 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
 
     final convs = s.snapshot.conversations;
 
+    final want = s.talkOpenConv;
+    if (want != null && convs.any((c) => c.id == want)) {
+      _open = want;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(adminPanelsProvider.notifier).clearTalkOpen();
+      });
+    }
+
     if (_open != null) {
       final c = convs.where((c) => c.id == _open).firstOrNull;
       if (c != null) {

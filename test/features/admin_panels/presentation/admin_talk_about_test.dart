@@ -137,6 +137,17 @@ void main() {
       .whereType<String>()
       .toSet();
 
+  int nextRow = 2;
+  Future<void> deliver(WidgetTester t, List<AdminAnswerResult> results) async {
+    final id = nextRow++;
+    repo.fetchQueue = [
+      [deltaRow(id, id, cursor: 10 + id, results: results)],
+    ];
+    await container.read(adminPanelsProvider.notifier).refresh();
+    await t.pump();
+    await t.pumpAndSettle();
+  }
+
   for (final id in [
     'Q-M-123',
     'Q-M-123456',
@@ -174,12 +185,13 @@ void main() {
       await tester.ensureVisible(btn);
     }
     await tester.tap(btn);
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(repo.sent.length, 1);
     final sent = repo.sent.first;
     expect(sent['kind'], 'talk_about');
     expect(sent['id'], 'Q-M-00012');
     expect(sent.containsKey('answer_id'), true);
+    await tester.pump(adminTalkWait + const Duration(seconds: 10));
   });
 
   scene('a successful Talk in the Box switches to the Talk tab', (
@@ -189,10 +201,15 @@ void main() {
     await _pump(tester, container);
     await tapTab(tester, 'Questions');
     await tester.tap(talkBtn('Q-M-00012'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    // before the result row arrives the app stays on Questions
+    expect(talkBtn('Q-M-00012'), findsOneWidget);
+    expect(find.byKey(const ValueKey('admin-conv-tile-c1')), findsNothing);
+    await deliver(tester, [okResult(1, 1)]);
     expect(find.byKey(const ValueKey('admin-bottom-bar')), findsOneWidget);
     expect(talkBtn('Q-M-00012'), findsNothing);
     expect(find.byKey(const ValueKey('admin-conv-tile-c1')), findsOneWidget);
+    await tester.pump(adminTalkWait + const Duration(seconds: 1));
   });
 
   scene('a failed Talk in the Box shows a notice and stays on Questions', (

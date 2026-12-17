@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
@@ -36,10 +37,7 @@ class AdminCardDetail extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              SelectableText(
-                card.oneLiner,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
+              SisMarkdown(card.oneLiner, selectable: true),
               _typeStateLine(context, card, l),
               if (card.applies != null)
                 _field(context, l.adminCardApplies, card.applies!),
@@ -84,7 +82,7 @@ Widget _field(BuildContext context, String label, String body) {
       children: [
         Text(label, style: TextStyle(color: SisBrand.of(context).muted)),
         const SizedBox(height: 4),
-        SelectableText(body),
+        SisMarkdown(body, selectable: true),
       ],
     ),
   );

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
@@ -54,60 +53,6 @@ class AdminConversationView extends ConsumerWidget {
             ),
           ],
         ),
-        if (c != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              children: [
-                TextButton.icon(
-                  key: const ValueKey('admin-conv-done'),
-                  icon: Icon(
-                    s.isDone(c)
-                        ? Icons.undo_rounded
-                        : Icons.check_circle_outline_rounded,
-                  ),
-                  label: Text(
-                    s.isDone(c) ? l.adminTalkReopen : l.adminTalkMarkDone,
-                  ),
-                  onPressed: () async {
-                    final done = s.isDone(c);
-                    final f = await ref
-                        .read(adminPanelsProvider.notifier)
-                        .setConversationDone(conv, !done);
-                    if (f != null && context.mounted) {
-                      showSisNotice(
-                        context,
-                        done ? l.adminTalkReopenFailed : l.adminTalkDoneFailed,
-                        isError: true,
-                      );
-                    }
-                  },
-                ),
-                TextButton.icon(
-                  key: const ValueKey('admin-conv-pin'),
-                  icon: Icon(
-                    s.isPinned(c) ? Icons.push_pin : Icons.push_pin_outlined,
-                  ),
-                  label: Text(
-                    s.isPinned(c) ? l.adminTalkUnpin : l.adminTalkPin,
-                  ),
-                  onPressed: () async {
-                    final pinned = s.isPinned(c);
-                    final f = await ref
-                        .read(adminPanelsProvider.notifier)
-                        .setConversationPinned(conv, !pinned);
-                    if (f != null && context.mounted) {
-                      showSisNotice(
-                        context,
-                        pinned ? l.adminTalkUnpinFailed : l.adminTalkPinFailed,
-                        isError: true,
-                      );
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
         if (loading)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

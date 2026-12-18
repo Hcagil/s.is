@@ -350,6 +350,7 @@ jobs:
       - name: Deploy the sales function
         id: sales
         continue-on-error: true
+        shell: bash
         run: |
           supabase functions deploy sales-total --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
           # One random secret shared by the database trigger (Vault) and the function; new every release, never printed.
@@ -358,10 +359,12 @@ jobs:
           OLD=$(supabase db query --linked -o json "select decrypted_secret as v from vault.decrypted_secrets where name = 'job_secret'" | jq -r '[.. | objects | .v? // empty] | first // empty')
           if [ -n "$OLD" ]; then echo "::add-mask::$OLD"; fi
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" JOB_SHARED_SECRET="$JOB_SECRET"
-          if ! { supabase db query --linked "select vault.update_secret(id, '$JOB_SECRET') from vault.secrets where name = 'job_secret'" && supabase db query --linked "select vault.create_secret('$JOB_SECRET', 'job_secret') where not exists (select 1 from vault.secrets where name = 'job_secret')"; }; then
+          # Restore the old function secret only if the Vault update did not commit; after it commits, Vault holds the new value and the function must keep it.
+          if ! supabase db query --linked "select vault.update_secret(id, '$JOB_SECRET') from vault.secrets where name = 'job_secret'"; then
             if [ -n "$OLD" ]; then supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" JOB_SHARED_SECRET="$OLD"; fi
             exit 1
           fi
+          supabase db query --linked "select vault.create_secret('$JOB_SECRET', 'job_secret') where not exists (select 1 from vault.secrets where name = 'job_secret')"
           supabase db query --linked "select vault.create_secret('https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/sales-total', 'job_url') where not exists (select 1 from vault.secrets where name = 'job_url')"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -388,6 +391,7 @@ jobs:
       - name: Deploy the storage sweeper
         id: sweeper
         continue-on-error: true
+        shell: bash
         run: |
           supabase functions deploy storage-sweeper --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
           # one random secret shared by the database job (Vault) and the function; new every release, never printed.
@@ -396,10 +400,12 @@ jobs:
           OLD=$(supabase db query --linked -o json "select decrypted_secret as v from vault.decrypted_secrets where name = 'sweeper_secret'" | jq -r '[.. | objects | .v? // empty] | first // empty')
           if [ -n "$OLD" ]; then echo "::add-mask::$OLD"; fi
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" STORAGE_SWEEPER_SECRET="$SWEEPER_SECRET"
-          if ! { supabase db query --linked "select vault.update_secret(id, '$SWEEPER_SECRET') from vault.secrets where name = 'sweeper_secret'" && supabase db query --linked "select vault.create_secret('$SWEEPER_SECRET', 'sweeper_secret') where not exists (select 1 from vault.secrets where name = 'sweeper_secret')"; }; then
+          # Restore the old function secret only if the Vault update did not commit; after it commits, Vault holds the new value and the function must keep it.
+          if ! supabase db query --linked "select vault.update_secret(id, '$SWEEPER_SECRET') from vault.secrets where name = 'sweeper_secret'"; then
             if [ -n "$OLD" ]; then supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" STORAGE_SWEEPER_SECRET="$OLD"; fi
             exit 1
           fi
+          supabase db query --linked "select vault.create_secret('$SWEEPER_SECRET', 'sweeper_secret') where not exists (select 1 from vault.secrets where name = 'sweeper_secret')"
           supabase db query --linked "select vault.create_secret('https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/storage-sweeper', 'sweeper_url') where not exists (select 1 from vault.secrets where name = 'sweeper_url')"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -413,6 +419,7 @@ jobs:
       - name: Rotate the admin-apple caller secret
         id: apple_secret
         continue-on-error: true
+        shell: bash
         run: |
           # Function secret first: if that fails, stop with Vault untouched. If the Vault write then fails, put the old value back so the trigger and the function still agree. Neither value is ever printed.
           OLD=$(supabase db query --linked -o json "select decrypted_secret as v from vault.decrypted_secrets where name = 'apple_secret'" | jq -r '[.. | objects | .v? // empty] | first // empty')
@@ -420,10 +427,12 @@ jobs:
           APPLE_SECRET=$(openssl rand -hex 32)
           echo "::add-mask::$APPLE_SECRET"
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ADMIN_APPLE_SECRET="$APPLE_SECRET"
-          if ! { supabase db query --linked "select vault.update_secret(id, '$APPLE_SECRET') from vault.secrets where name = 'apple_secret'" && supabase db query --linked "select vault.create_secret('$APPLE_SECRET', 'apple_secret') where not exists (select 1 from vault.secrets where name = 'apple_secret')"; }; then
+          # Restore the old function secret only if the Vault update did not commit; after it commits, Vault holds the new value and the function must keep it.
+          if ! supabase db query --linked "select vault.update_secret(id, '$APPLE_SECRET') from vault.secrets where name = 'apple_secret'"; then
             if [ -n "$OLD" ]; then supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ADMIN_APPLE_SECRET="$OLD"; fi
             exit 1
           fi
+          supabase db query --linked "select vault.create_secret('$APPLE_SECRET', 'apple_secret') where not exists (select 1 from vault.secrets where name = 'apple_secret')"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}

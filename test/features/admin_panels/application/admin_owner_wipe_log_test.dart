@@ -15,12 +15,14 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:sis/features/admin_panels/application/admin_owner_wipe.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/application/admin_drafts.dart';
+import 'package:sis/features/admin_panels/application/admin_files_controller.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 
 import '../../../support/spy_admin_draft_store.dart';
 import './admin_fakes.dart';
+import './admin_file_fakes.dart';
 
 const me = Member(userId: 'u1', displayName: 'Maya');
 
@@ -53,6 +55,7 @@ Future<ProviderContainer> scope(
     adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
     adminSnapshotStoreProvider.overrideWithValue(snap),
     adminSeenStoreProvider.overrideWithValue(seen),
+    adminFileTransferProvider.overrideWithValue(FakeAdminFileTransfer()),
   ];
   if (drafts != null) {
     overrides.add(adminDraftStoreProvider.overrideWithValue(drafts));

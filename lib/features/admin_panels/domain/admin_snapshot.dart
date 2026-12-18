@@ -23,10 +23,21 @@ final class AdminSnapshot {
     final map = <String, AdminItem>{};
     for (final item in items) {
       if (item.removed) continue;
-      map[item.id] = item;
+      map[item.id] = _noKey(item);
     }
     return AdminSnapshot._(map, cursor, truncated);
   }
+
+  /// A file pointer's key stays in secure storage only: it never enters the kept or saved snapshot.
+  static AdminItem _noKey(AdminItem i) => i.kind != 'file'
+      ? i
+      : AdminItem(
+          id: i.id,
+          kind: i.kind,
+          seq: i.seq,
+          removed: i.removed,
+          fields: {...i.fields}..remove('key'),
+        );
 
   /// Applies a delta to this snapshot.
   AdminSnapshot withDelta(List<AdminItem> items, int newCursor) {
@@ -35,7 +46,7 @@ final class AdminSnapshot {
       if (item.removed) {
         map.remove(item.id);
       } else {
-        map[item.id] = item;
+        map[item.id] = _noKey(item);
       }
     }
     return AdminSnapshot._(map, newCursor, truncated);

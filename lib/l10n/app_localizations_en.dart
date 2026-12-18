@@ -1748,6 +1748,39 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String adminTalkFileTooBig(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files are over 25 MB and were not sent.',
+      one: '1 file is over 25 MB and was not sent.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get adminTalkFileNotSent => 'Not sent. Tap to try again.';
+
+  @override
+  String get adminTalkFileDownloading => 'Downloading';
+
+  @override
+  String get adminTalkFileDownloadFailed =>
+      'Download failed. Tap to try again.';
+
+  @override
+  String get adminTalkFileTapToOpen => 'Tap to open';
+
+  @override
+  String get adminTalkFileExpired => 'Expired. Files are kept for 7 days.';
+
+  @override
+  String get adminTalkFileUpdateNeeded => 'Update SIS to view this file';
+
+  @override
+  String get adminTalkAttach => 'Send files';
+
+  @override
   String get fileCannotOpen => 'No app on this phone can open this file.';
 
   @override

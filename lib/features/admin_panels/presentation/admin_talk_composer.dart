@@ -7,8 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../chat/application/chat_controllers.dart';
 import '../application/admin_drafts.dart';
+import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
+import '../domain/admin_file_rules.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({super.key, this.conv});
@@ -50,6 +53,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
+    // An old desk (no bridge uid) cannot take files: the object would wait for the sweep.
+    final hasBridge = ref.watch(
+      adminPanelsProvider.select(
+        (s) => s.snapshot.dashboard?.bridgeUid != null,
+      ),
+    );
     return Material(
       color: t.surface,
       child: SafeArea(
@@ -58,6 +67,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
           child: Row(
             children: [
+              IconButton(
+                key: const ValueKey('admin-talk-attach'),
+                icon: const Icon(Icons.attach_file_rounded),
+                tooltip: l.adminTalkAttach,
+                onPressed: _busy || !hasBridge ? null : _attach,
+              ),
               Expanded(
                 child: TextField(
                   key: const ValueKey('admin-talk-input'),
@@ -81,6 +96,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
               IconButton(
                 key: const ValueKey('admin-talk-send'),
                 icon: const Icon(Icons.send_rounded),
+                tooltip: l.commonSend,
                 onPressed: _busy ? null : _send,
               ),
             ],
@@ -88,6 +104,36 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         ),
       ),
     );
+  }
+
+  /// Picks files and sends each one (the file row in the conversation shows progress, failure and retry; a file over 25 MB is refused by the controller before any upload).
+  Future<void> _attach() async {
+    final pick = await ref.read(deviceFilesProvider).pick();
+    if (!mounted) return;
+    final files = ref.read(adminFilesProvider.notifier);
+    var tooBig = pick.tooBig;
+    for (final f in pick.files) {
+      if (f.size > adminFileMaxBytes) {
+        tooBig++;
+        continue;
+      }
+      unawaited(
+        files.send(
+          path: f.path,
+          name: f.name,
+          mime: f.mime,
+          size: f.size,
+          conv: widget.conv,
+        ),
+      );
+    }
+    if (tooBig > 0) {
+      showSisNotice(
+        context,
+        AppLocalizations.of(context).adminTalkFileTooBig(tooBig),
+        isError: true,
+      );
+    }
   }
 
   Future<void> _send() async {

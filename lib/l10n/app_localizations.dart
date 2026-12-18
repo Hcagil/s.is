@@ -3074,6 +3074,54 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 file is over 50 MB and was not sent.} other{{count} files are over 50 MB and were not sent.}}'**
   String fileTooBig(int count);
 
+  /// Notice after picking files over 25 MB in an admin Talk
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file is over 25 MB and was not sent.} other{{count} files are over 25 MB and were not sent.}}'**
+  String adminTalkFileTooBig(int count);
+
+  /// Admin file row: upload failed, tap retries
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. Tap to try again.'**
+  String get adminTalkFileNotSent;
+
+  /// Admin file row: received file is downloading
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading'**
+  String get adminTalkFileDownloading;
+
+  /// Admin file row: download failed, tap retries
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed. Tap to try again.'**
+  String get adminTalkFileDownloadFailed;
+
+  /// Admin file row: ready file, tap opens it
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to open'**
+  String get adminTalkFileTapToOpen;
+
+  /// Admin file row: file older than 7 days
+  ///
+  /// In en, this message translates to:
+  /// **'Expired. Files are kept for 7 days.'**
+  String get adminTalkFileExpired;
+
+  /// Admin file row: file needs a newer app
+  ///
+  /// In en, this message translates to:
+  /// **'Update SIS to view this file'**
+  String get adminTalkFileUpdateNeeded;
+
+  /// Admin Talk paper-clip button name
+  ///
+  /// In en, this message translates to:
+  /// **'Send files'**
+  String get adminTalkAttach;
+
   /// Notice when a file cannot be opened
   ///
   /// In en, this message translates to:

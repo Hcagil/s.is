@@ -171,7 +171,7 @@ void main() {
   });
 
   test('13 helpers', () async {
-    expect(adminDraftMax, 8192);
+    expect(adminDraftMax, 3000);
     expect(adminDraftDebounce, const Duration(milliseconds: 500));
     expect(adminTalkDraftKey(null), 'talk:new');
     expect(adminTalkDraftKey('conv'), 'talk:conv');

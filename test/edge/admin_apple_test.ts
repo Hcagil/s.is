@@ -24,6 +24,7 @@ if (!serviceKey) throw new Error('SUPABASE_TEST_SERVICE_KEY is not set (the stac
 const dispatchToken = 'qa-dispatch-' + crypto.randomUUID();
 Deno.env.set('SUPABASE_URL', apiUrl);
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', serviceKey);
+Deno.env.set('ADMIN_APPLE_SECRET', 'qa-apple-edge-1');
 Deno.env.set('GITHUB_DISPATCH_TOKEN', dispatchToken);
 
 // GitHub, faked at fetch: each call takes the next scripted answer.
@@ -88,7 +89,8 @@ async function call(body: string | null, method = 'POST') {
   (globalThis as any).setTimeout = fastTimeout;
   try {
     const res = await fn(new Request(`${apiUrl}/functions/v1/admin-apple`, {
-      method, headers: { 'content-type': 'application/json' }, body: method === 'POST' ? body : undefined,
+      method, headers: { 'content-type': 'application/json', 'x-admin-apple-secret': 'qa-apple-edge-1' },
+      body: method === 'POST' ? body : undefined,
     }));
     return { status: res.status, text: await res.text() };
   } finally {

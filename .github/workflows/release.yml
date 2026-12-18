@@ -163,6 +163,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build Supabase tooling image
         run: docker compose build supabase
+      - name: Prepare cache directories
+        run: mkdir -p .ci-cache/pub .ci-cache/gradle .ci-cache/m2
       - name: Install Supabase CLI
         uses: supabase/setup-cli@46f7f98c7f948ad727d22c1e67fab04c223a0520 # v3
         with: { version: 2.117.0 }
@@ -175,6 +177,8 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: |
+          # The Supabase container runs as root and leaves supabase/.temp root-owned; link runs as the runner user and must write there.
+          [ ! -e supabase/.temp ] || sudo chown -R "$(id -u):$(id -g)" supabase/.temp
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
           # -o csv: a header line, then the value.
           min=$(supabase db query --linked -o csv "select min_supported_build from public.app_config where id = 1" 2>/dev/null | tail -n 1)
@@ -284,6 +288,20 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+      - name: Prepare Gradle cache directory
+        run: mkdir -p .ci-cache/pub .ci-cache/gradle .ci-cache/m2
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .ci-cache/gradle
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}-
+            gradle-${{ runner.os }}-
+      # Gradle refuses to repair a transforms workspace that lacks its metadata file; recomputing costs ~1-2 min.
+      - name: Drop Gradle transforms cache
+        run: rm -rf .ci-cache/gradle/caches/*/transforms
       - name: Build signed AAB
         env:
           ANDROID_UPLOAD_KEYSTORE: /workspace/.private/upload-keystore.jks
@@ -293,7 +311,7 @@ jobs:
           # Optional: empty means the app uses OpenStreetMap; the build never fails on it.
           MAPS_API_KEY_ANDROID: ${{ secrets.MAPS_API_KEY_ANDROID }}
         run: |
-          docker compose run --rm -T \
+          docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm -T \
             -e ANDROID_UPLOAD_KEYSTORE -e ANDROID_UPLOAD_KEY_ALIAS -e ANDROID_UPLOAD_STORE_PASSWORD -e ANDROID_UPLOAD_KEY_PASSWORD -e MAPS_API_KEY_ANDROID \
             flutter flutter build appbundle --release \
               --build-number=${{ needs.scope.outputs.code }} --build-name=${{ needs.scope.outputs.name }} \
@@ -301,6 +319,16 @@ jobs:
               --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ vars.SUPABASE_PUBLISHABLE_KEY }} \
               --dart-define=GOOGLE_WEB_CLIENT_ID=${{ vars.GOOGLE_WEB_CLIENT_ID }} \
               --dart-define=MAPS_API_KEY="$MAPS_API_KEY_ANDROID"
+      - name: Drop half-written Gradle transforms before saving
+        if: always() && steps.gradle-cache.outcome == 'success'
+        run: rm -rf .ci-cache/gradle/caches/*/transforms
+      # Saved even when the build fails: a run that died on a Maven 429 keeps what it already downloaded.
+      - name: Save Gradle cache
+        if: always() && steps.gradle-cache.outcome == 'success' && (github.event_name != 'pull_request' || failure())
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .ci-cache/gradle
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Guard (the test app and its sign-in never ship)
         run: tool/check_release_clean.sh build/app/outputs/bundle/release/app-release.aab
       - name: Install Supabase CLI
@@ -363,6 +391,29 @@ jobs:
         if: steps.sweeper.outcome == 'failure'
         run: echo "::warning::Storage sweeper deploy or secret step failed; the sweeper secret may be out of sync until the next release."
 
+      # admin-apple caller secret: shared by the dispatch trigger (Vault) and the function; new every release, never printed. Optional like the sweeper: a failure must not block the Play upload. The function secret is set first, then Vault (the old function ignores the header, so the order is safe).
+      - name: Rotate the admin-apple caller secret
+        id: apple_secret
+        continue-on-error: true
+        run: |
+          # Function secret first: if that fails, stop with Vault untouched. If the Vault write then fails, put the old value back so the trigger and the function still agree. Neither value is ever printed.
+          OLD=$(supabase db query --linked -o json "select decrypted_secret as v from vault.decrypted_secrets where name = 'apple_secret'" | jq -r '[.. | objects | .v? // empty] | first // empty')
+          if [ -n "$OLD" ]; then echo "::add-mask::$OLD"; fi
+          APPLE_SECRET=$(openssl rand -hex 32)
+          echo "::add-mask::$APPLE_SECRET"
+          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ADMIN_APPLE_SECRET="$APPLE_SECRET"
+          if ! { supabase db query --linked "select vault.update_secret(id, '$APPLE_SECRET') from vault.secrets where name = 'apple_secret'" && supabase db query --linked "select vault.create_secret('$APPLE_SECRET', 'apple_secret') where not exists (select 1 from vault.secrets where name = 'apple_secret')"; }; then
+            if [ -n "$OLD" ]; then supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ADMIN_APPLE_SECRET="$OLD"; fi
+            exit 1
+          fi
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+
+      - name: Warn when the admin-apple secret rotation failed
+        if: steps.apple_secret.outcome == 'failure'
+        run: echo "::warning::admin-apple secret rotation failed; Apple tester jobs may not dispatch until the next release."
+
       # The push sender, and notification-action, the endpoint its notification
       # buttons call (the push carries a signed token instead of a session).
       # Deployed before the trigger learns its URL, so the
@@ -374,6 +425,16 @@ jobs:
       - name: Deploy the push sender
         run: |
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" FCM_SERVICE_ACCOUNT="$FCM_SERVICE_ACCOUNT" GITHUB_REPOSITORY_ID="$REPO_ID"
+          # notification buttons: the token key, an edge-function secret used for nothing else. Made once, not every release, so tokens in pushes already sent keep working across releases. If the list call fails nothing is made (a warning is printed): a new key would void the tokens of the last hour.
+          if SECRET_NAMES=$(supabase secrets list --project-ref "$SUPABASE_PROJECT_REF"); then
+            if ! grep -qw 'ACTION_TOKEN_SECRET' <<< "$SECRET_NAMES"; then
+              ACTION_SECRET=$(openssl rand -hex 32)
+              echo "::add-mask::$ACTION_SECRET"
+              supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" ACTION_TOKEN_SECRET="$ACTION_SECRET"
+            fi
+          else
+            echo "::warning::Could not list the function secrets; the notification button key was not checked."
+          fi
           supabase functions deploy notification-action --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
           supabase functions deploy notify-on-message --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
           supabase functions deploy admin-apple --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api

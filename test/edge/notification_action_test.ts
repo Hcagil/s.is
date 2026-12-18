@@ -41,6 +41,7 @@ Deno.env.set('FCM_SERVICE_ACCOUNT', JSON.stringify({
 }));
 Deno.env.set('SUPABASE_URL', apiUrl);
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', serviceKey);
+Deno.env.set('ACTION_TOKEN_SECRET', 'qa-act-edge-01');
 
 const sent: Record<string, unknown>[] = [];
 // When set, the next RPC call to notification_action answers with this instead
@@ -397,7 +398,7 @@ Deno.test({
     assert(toAnn, `ann was sent a push: ${JSON.stringify(sent)}`);
     const data = toAnn.data as Record<string, string>;
     assertEquals(data.encrypted, 'true', 'fixture: an encrypted push');
-    const claims = await verifyActionToken(data.action_token, serviceKey);
+    const claims = await verifyActionToken(data.action_token, 'qa-act-edge-01');
     assertEquals(claims?.a, ['mark_read'], 'the encrypted push signs mark_read only');
 
     const replyId = crypto.randomUUID();
@@ -456,7 +457,7 @@ Deno.test({
     const data = toIvy.data as Record<string, string>;
     assert(data.encrypted !== 'true', 'fixture: the message itself is plain');
     assertEquals((toIvy.apns as any)?.payload?.aps?.category, 'SIS_MESSAGE_LOCKED');
-    assertEquals((await verifyActionToken(data.action_token, serviceKey))?.a, ['mark_read']);
+    assertEquals((await verifyActionToken(data.action_token, 'qa-act-edge-01'))?.a, ['mark_read']);
   },
 });
 

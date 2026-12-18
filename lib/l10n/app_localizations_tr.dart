@@ -2801,10 +2801,40 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminTalkUnpinFailed => 'Sabitleme kaldırılamadı. Tekrar deneyin.';
 
   @override
+  String get adminTalkReopen => 'Yeniden aç';
+
+  @override
+  String get adminTalkDoneFailed =>
+      'Tamamlandı olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get adminTalkReopenFailed => 'Yeniden açılamadı. Tekrar deneyin.';
+
+  @override
+  String get adminSwitchFailed => 'Mod değiştirilemedi. Tekrar deneyin.';
+
+  @override
+  String get adminDashEco => 'Eko Modu';
+
+  @override
+  String get adminDashFocus => 'Odak';
+
+  @override
+  String get adminDashUltra => 'Ultra Odak';
+
+  @override
+  String adminTalkDoneSection(int count) {
+    return 'Tamamlananlar ($count)';
+  }
+
+  @override
   String get adminRecommended => 'Önerilen';
 
   @override
   String get adminOther => 'Diğer (kendi yanıtınızı yazın)';
+
+  @override
+  String get adminTalkMarkDone => 'Tamamla';
 
   @override
   String get adminDone => 'Bitti';
@@ -3056,6 +3086,19 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminTalkTruncated => 'Burada yalnızca son mesajlar gösteriliyor.';
+
+  @override
+  String get adminTalkHistoryLoading => 'Eski mesajlar yükleniyor…';
+
+  @override
+  String get adminTalkOlderMissing => 'Eski mesajlar burada gösterilemiyor.';
+
+  @override
+  String get adminQuestionTalkInBox => 'Talk in the Box';
+
+  @override
+  String get adminQuestionTalkFailed =>
+      'Konuşma başlatılamadı. Tekrar deneyin.';
 
   @override
   String get adminAnswerSending => 'Gönderiliyor';

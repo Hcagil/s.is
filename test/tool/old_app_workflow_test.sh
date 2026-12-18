@@ -139,5 +139,24 @@ for blk in "$raise_block" "$own"; do
   grep -qF 'where id = 1 and min_supported_build < $RAISE_TO' <<<"$blk" || fail "w17: a raise path lacks the guarded update"
 done
 
+# w18: supabase/.temp is re-owned to the runner before supabase link
+prod=$(step_block old_app "Read the production minimum")
+grep -qF '[ ! -e supabase/.temp ] || sudo chown -R "$(id -u):$(id -g)" supabase/.temp' <<<"$prod" || fail "w18: read step does not re-own supabase/.temp"
+chown_line=$(grep -n -F 'sudo chown -R' <<<"$prod" | head -1 | cut -d: -f1 || true)
+link_line=$(grep -n -F 'supabase link' <<<"$prod" | head -1 | cut -d: -f1 || true)
+{ [[ -n "$chown_line" && -n "$link_line" ]] && [ "$chown_line" -lt "$link_line" ]; } || fail "w18: supabase/.temp is not re-owned before supabase link"
+
+# w19: cache directories exist before the CLI install and the first container run
+cache=$(step_block old_app "Prepare cache directories")
+[[ -n "$cache" ]] || fail "w19: no step 'Prepare cache directories' in old_app"
+for want in 'mkdir -p' '.ci-cache/pub' '.ci-cache/gradle' '.ci-cache/m2'; do
+  grep -qF -- "$want" <<<"$cache" || fail "w19: cache step lacks $want"
+done
+jb=$(job_block old_app)
+c_line=$(grep -n -F -x -- "      - name: Prepare cache directories" <<<"$jb" | cut -d: -f1 || true)
+i_line=$(grep -n -F -x -- "      - name: Install Supabase CLI" <<<"$jb" | cut -d: -f1 || true)
+s_line=$(grep -n -F -x -- "      - name: Start Supabase and replay migrations" <<<"$jb" | cut -d: -f1 || true)
+{ [[ -n "$c_line" && -n "$i_line" && -n "$s_line" ]] && [ "$c_line" -lt "$i_line" ] && [ "$c_line" -lt "$s_line" ]; } || fail "w19: cache directories are not created before the Supabase CLI install and the first container run"
+
 [ "$fails" -eq 0 ] || { echo "old_app_workflow_test: $fails failed"; exit 1; }
 echo "old_app_workflow_test: OK"

@@ -26,6 +26,14 @@ class AdminConversationView extends ConsumerWidget {
     final t = SisBrand.of(context);
 
     final msgs = s.snapshot.messages.where((m) => m.conv == conv).toList();
+    final c = s.snapshot.conversations.where((c) => c.id == conv).firstOrNull;
+
+    final loading = s.histPending.contains(conv);
+    // One hint: the computer said it could not send the whole conversation, else fewer messages than the conversation has (an old computer sends no count: the global flag).
+    final older = c != null && c.full == false;
+    final short = c != null && c.n > 0
+        ? msgs.length < c.n
+        : s.snapshot.truncated;
 
     return Column(
       children: [
@@ -45,7 +53,25 @@ class AdminConversationView extends ConsumerWidget {
             ),
           ],
         ),
-        if (s.snapshot.truncated)
+        if (loading)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              l.adminTalkHistoryLoading,
+              key: const ValueKey('admin-talk-history-loading'),
+              style: TextStyle(color: t.muted),
+            ),
+          )
+        else if (older)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              l.adminTalkOlderMissing,
+              key: const ValueKey('admin-talk-older-missing'),
+              style: TextStyle(color: t.muted),
+            ),
+          )
+        else if (short)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(

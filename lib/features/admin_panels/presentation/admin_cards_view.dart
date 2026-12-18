@@ -120,6 +120,7 @@ class _AdminCardsViewState extends ConsumerState<AdminCardsView> {
           child: shown.isEmpty
               ? Center(child: Text(l.adminCardsNoMatch))
               : ListView(
+                  key: const PageStorageKey('admin-cards-list'),
                   children: [
                     for (final c in shown)
                       Column(

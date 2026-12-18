@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/loading.dart';
+import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
@@ -28,7 +29,10 @@ class AdminDashboardView extends ConsumerWidget {
     }
 
     final d = s.snapshot.dashboard;
-    if (d != null && d.stale) {
+    // 300 s = the computer's own stale limit (one number, one meaning).
+    final nowSec =
+        ref.read(adminClockProvider)().millisecondsSinceEpoch ~/ 1000;
+    if (d != null && (d.stale || (d.at != null && nowSec - d.at! > 300))) {
       return Center(
         child: Text(
           l.adminDashboardStale,
@@ -39,7 +43,11 @@ class AdminDashboardView extends ConsumerWidget {
       );
     }
     if (d == null ||
-        (d.working.isEmpty && d.sessions.isEmpty && d.usage.isEmpty)) {
+        (d.working.isEmpty &&
+            d.sessions.isEmpty &&
+            d.usage.isEmpty &&
+            d.ecoOn == null &&
+            d.focusMode == null)) {
       return Center(child: Text(l.adminDashEmpty));
     }
 
@@ -47,6 +55,38 @@ class AdminDashboardView extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       children: [
+        if (d.ecoOn != null || d.focusMode != null)
+          Row(
+            children: [
+              if (d.focusMode != null) ...[
+                Expanded(
+                  child: _SwitchRow(
+                    switchKey: 'focus',
+                    title: l.adminDashFocus,
+                    value: s.switchOn('focus', d.focusMode == 'focus') ?? false,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _SwitchRow(
+                    switchKey: 'ultra',
+                    title: l.adminDashUltra,
+                    value: s.switchOn('ultra', d.focusMode == 'ultra') ?? false,
+                  ),
+                ),
+              ],
+              if (d.focusMode != null && d.ecoOn != null)
+                const SizedBox(width: 8),
+              if (d.ecoOn != null)
+                Expanded(
+                  child: _SwitchRow(
+                    switchKey: 'eco',
+                    title: l.adminDashEco,
+                    value: s.switchOn('eco', d.ecoOn) ?? false,
+                  ),
+                ),
+            ],
+          ),
         if (d.working.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
@@ -223,6 +263,46 @@ class _TasksLeftTileState extends State<_TasksLeftTile> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// One on/off switch for a computer mode; sends the target state, never a toggle.
+class _SwitchRow extends ConsumerWidget {
+  const _SwitchRow({
+    required this.switchKey,
+    required this.title,
+    required this.value,
+  });
+
+  final String switchKey;
+  final String title;
+  final bool value;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    return ChoiceChip(
+      key: ValueKey('admin-dash-switch-$switchKey'),
+      label: SizedBox(
+        width: double.infinity,
+        child: Text(
+          title,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      selected: value,
+      showCheckmark: false,
+      onSelected: (_) async {
+        final f = await ref
+            .read(adminPanelsProvider.notifier)
+            .setSwitch(switchKey, !value);
+        if (f != null && context.mounted) {
+          showSisNotice(context, l.adminSwitchFailed, isError: true);
+        }
+      },
     );
   }
 }

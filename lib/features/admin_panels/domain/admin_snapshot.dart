@@ -82,6 +82,18 @@ final class AdminSnapshot {
     return list;
   }
 
+  /// Returns this snapshot plus the Talk messages of [old] that this one no longer carries (a resync holds only the last 200 messages per conversation). Only messages of conversations that still exist here are kept.
+  AdminSnapshot keepOlderMessages(AdminSnapshot old) {
+    final convIds = {for (final c in conversations) c.id};
+    final map = Map<String, AdminItem>.of(_items);
+    for (final item in old._items.values) {
+      if (item.kind != 'talk' || item.fields['conv'] is! String) continue;
+      if (!convIds.contains(item.fields['conv'])) continue;
+      map.putIfAbsent(item.id, () => item);
+    }
+    return AdminSnapshot._(map, cursor, truncated);
+  }
+
   /// The dashboard item, if present.
   AdminDashboard? get dashboard {
     final item = _items['dashboard'];

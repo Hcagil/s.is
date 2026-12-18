@@ -91,15 +91,13 @@ void main() {
       'unread': false,
       'waiting': 0,
       'conv': true,
+      'hist_at': 1,
       if (pinnedAt > 0) 'pinned_at': pinnedAt,
     },
   );
 
   /// Finder for the conversation tile.
   Finder tile = find.byKey(const ValueKey('admin-conv-tile-c1'));
-
-  /// Finder for the pin menu item.
-  Finder pinMenuItem = find.byKey(const ValueKey('admin-conv-pin-c1'));
 
   /// Finder for the pin mark.
   Finder pinMark = find.byKey(const ValueKey('admin-conv-pinmark-c1'));
@@ -122,20 +120,34 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Helper to open a conversation (short tap).
+  Future<void> openConv(WidgetTester tester) async {
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
+
+  /// Helper to open the long-press menu.
+  Future<void> openMenu(WidgetTester tester) async {
+    await tester.longPress(tile);
+    await tester.pumpAndSettle();
+  }
+
+  /// Finder for the pin button inside the menu.
+  Finder pinButton = find.byKey(const ValueKey('admin-conv-pin'));
+
   scene(
-    'long press shows Pin; tapping it sends a pin note and shows the mark at once',
+    'Pin button inside the menu sends a pin note and the mark shows at once',
     (tester) async {
       await prepareInitial([convItem()]);
       await _pump(tester, container);
       await openTalk(tester);
       expect(pinMark, findsNothing);
-      await tester.longPress(tile);
-      await tester.pumpAndSettle();
+      await openMenu(tester);
       expect(
-        find.descendant(of: pinMenuItem, matching: find.text('Pin')),
+        find.descendant(of: pinButton, matching: find.text('Pin')),
         findsOneWidget,
       );
-      await tester.tap(pinMenuItem);
+      await tester.tap(pinButton);
       await tester.pumpAndSettle();
       expect(repo.sent.length, 1);
       final sent = repo.sent.first;
@@ -143,6 +155,7 @@ void main() {
       expect(sent['conv'], 'c1');
       expect(sent['pinned'], true);
       expect(sent.containsKey('answer_id'), true);
+      await tester.pumpAndSettle();
       expect(pinMark, findsOneWidget);
     },
   );
@@ -154,15 +167,15 @@ void main() {
       await _pump(tester, container);
       await openTalk(tester);
       expect(pinMark, findsOneWidget);
-      await tester.longPress(tile);
-      await tester.pumpAndSettle();
+      await openMenu(tester);
       expect(
-        find.descendant(of: pinMenuItem, matching: find.text('Unpin')),
+        find.descendant(of: pinButton, matching: find.text('Unpin')),
         findsOneWidget,
       );
-      await tester.tap(pinMenuItem);
+      await tester.tap(pinButton);
       await tester.pumpAndSettle();
       expect(repo.sent.last['pinned'], false);
+      await tester.pumpAndSettle();
       expect(pinMark, findsNothing);
     },
   );
@@ -172,13 +185,13 @@ void main() {
     await prepareInitial([convItem()]);
     await _pump(tester, container);
     await openTalk(tester);
-    await tester.longPress(tile);
-    await tester.pumpAndSettle();
-    await tester.tap(pinMenuItem);
+    await openMenu(tester);
+    await tester.tap(pinButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Could not pin. Try again.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     expect(pinMark, findsNothing);
   });
@@ -188,13 +201,13 @@ void main() {
     await prepareInitial([convItem(pinnedAt: 100)]);
     await _pump(tester, container);
     await openTalk(tester);
-    await tester.longPress(tile);
-    await tester.pumpAndSettle();
-    await tester.tap(pinMenuItem);
+    await openMenu(tester);
+    await tester.tap(pinButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Could not unpin. Try again.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     expect(pinMark, findsOneWidget);
   });
@@ -203,9 +216,8 @@ void main() {
     await prepareInitial([convItem()]);
     await _pump(tester, container);
     await openTalk(tester);
-    await tester.longPress(tile);
-    await tester.pumpAndSettle();
-    await tester.tap(pinMenuItem);
+    await openMenu(tester);
+    await tester.tap(pinButton);
     await tester.pumpAndSettle();
     // simulate rejection
     repo.fetchQueue = [
@@ -220,6 +232,7 @@ void main() {
     ];
     await container.read(adminPanelsProvider.notifier).refresh();
     await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
     expect(pinMark, findsNothing);
     expect(find.text('Could not pin. Try again.'), findsNothing);
   });
@@ -233,4 +246,28 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Pinned')), findsOneWidget);
     handle.dispose();
   });
+
+  scene('long-press opens the menu, not the conversation', (tester) async {
+    await prepareInitial([convItem()]);
+    await _pump(tester, container);
+    await openTalk(tester);
+    await openMenu(tester);
+    expect(find.byKey(const ValueKey('admin-conv-menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('admin-talk-back')), findsNothing);
+    expect(repo.sent, isEmpty);
+  });
+
+  scene(
+    'short tap opens the conversation, not the menu and the conversation has no Pin or Done buttons',
+    (tester) async {
+      await prepareInitial([convItem()]);
+      await _pump(tester, container);
+      await openTalk(tester);
+      await openConv(tester);
+      expect(find.byKey(const ValueKey('admin-talk-back')), findsOneWidget);
+      expect(find.byKey(const ValueKey('admin-conv-menu')), findsNothing);
+      expect(pinButton, findsNothing);
+      expect(find.byKey(const ValueKey('admin-conv-done')), findsNothing);
+    },
+  );
 }

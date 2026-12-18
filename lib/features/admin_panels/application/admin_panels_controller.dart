@@ -56,6 +56,12 @@ final adminClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 /// An answer with no result after this long shows as 'not sent yet'.
 const adminAnswerWait = Duration(minutes: 3);
 
+/// The loading line of a conversation history gives up after this long (the computer may be off).
+const adminHistWait = Duration(seconds: 30);
+
+/// How long "Talk in the Box" waits for the computer's result, and how long the phone then waits for the new conversation to arrive in the feed.
+const adminTalkWait = Duration(seconds: 30);
+
 /// The panels' state; it is dropped when the screen is left.
 final adminPanelsProvider =
     NotifierProvider.autoDispose<AdminPanelsController, AdminPanelsState>(
@@ -98,6 +104,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// Read marks not sent yet (conversation id -> upto); re-sent one per poll tick, cleared on success.
   final Map<String, int> _pendingRead = {};
+
+  /// Per conversation with a history request pending: the hist_at it carried when asked (the answer is newer), and the timer that gives up waiting.
+  final Map<String, int> _histBase = {};
+  final Map<String, Timer> _histTimers = {};
+  final Map<String, Completer<void>> _talkWaiters = {};
+  Timer? _talkOpenTimer;
 
   /// When the last up message went out (the server allows 60 sends per hour); a new send restarts the fast-poll window.
   DateTime? _lastSendAt;
@@ -280,6 +292,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final results = <AdminAnswerResult>[];
     for (final row in rows) {
       if (row.id > _lastId) _lastId = row.id;
+      // Defence only: the fetch is already per epoch, so this never fires today.
       if (row.epoch != epoch) continue;
 
       // A replay or a repeat is refused, row by row.
@@ -304,7 +317,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           results.addAll(part.results);
           final done = _assembler.addPart(part);
           if (done != null) {
-            snap = done;
+            // A resync carries only the last 200 messages: keep the older ones already stored.
+            snap = done.keepOlderMessages(snap);
             has = true;
             completed = true;
             gap = false;
@@ -320,6 +334,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
 
     if (replayed && applied == 0) {
+      // No saved snapshot to replay onto: fetch a fresh one instead of locking the owner out.
+      if (!has) {
+        await _resync();
+        return;
+      }
       state = state.copyWith(failure: const DeniedFailure());
       return;
     }
@@ -346,8 +365,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       hasSnapshot: has,
       syncing: completed ? false : state.syncing,
       clearFailure: true,
+      histPending: _histStillPending(snap),
     );
     _dropConfirmedPins(snap);
+    _dropConfirmedCmds(snap);
 
     // A complete snapshot is the truth: drafts of items that are gone are dropped.
     // Only when unlocked: background count mode must not decrypt the drafts.
@@ -365,6 +386,31 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     await _ensureSeen();
     if (!ref.mounted || _lockCount != lockedAt) return;
     if (!has || gap) await _resync();
+  }
+
+  /// Drops the Done and switch choices the snapshot [snap] now shows (or whose conversation is gone).
+  void _dropConfirmedCmds(AdminSnapshot snap) {
+    if (state.cmdOverride.isEmpty) return;
+    final d = snap.dashboard;
+    final left = {...state.cmdOverride}
+      ..removeWhere((key, on) {
+        if (key.startsWith('done:')) {
+          final id = key.substring(5);
+          final c = snap.conversations.where((c) => c.id == id).firstOrNull;
+          return c == null || c.isDone == on;
+        }
+        final mode = d?.focusMode;
+        final feed = switch (key) {
+          'switch:eco' => d?.ecoOn,
+          'switch:focus' => mode == null ? null : mode == 'focus',
+          'switch:ultra' => mode == null ? null : mode == 'ultra',
+          _ => null,
+        };
+        return feed == on;
+      });
+    if (left.length != state.cmdOverride.length) {
+      state = state.copyWith(cmdOverride: left);
+    }
   }
 
   /// Drops the pin choices the snapshot [snap] now shows (or whose conversation is gone).
@@ -398,7 +444,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       final answer = answers[i];
       final target = answer.targetId;
       if (result.ok) {
-        answers[i] = answer.copyWith(status: AdminAnswerStatus.sent);
+        answers[i] = answer.copyWith(
+          status: AdminAnswerStatus.sent,
+          resultConv: result.conv,
+        );
         if (target != null && answer.kind == 'question') {
           questions = {...questions, target};
         }
@@ -415,6 +464,16 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             pinOverride: {...state.pinOverride}..remove(answer.conv),
           );
         }
+        final cmdKey = switch (answer.kind) {
+          'done' => 'done:${answer.conv}',
+          'switch' => 'switch:${answer.message['switch']}',
+          _ => null,
+        };
+        if (cmdKey != null) {
+          state = state.copyWith(
+            cmdOverride: {...state.cmdOverride}..remove(cmdKey),
+          );
+        }
         if (target != null) {
           questions = {...questions}..remove(target);
           tasks = {...tasks}..remove(target);
@@ -426,6 +485,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       sentQuestions: questions,
       decidedTasks: tasks,
     );
+    for (final a in answers) {
+      final w = _talkWaiters[a.message['answer_id']];
+      if (a.status != AdminAnswerStatus.sending &&
+          w != null &&
+          !w.isCompleted) {
+        w.complete();
+      }
+    }
   }
 
   /// Marks the answers with no result after adminAnswerWait as not sent yet.
@@ -626,6 +693,35 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     return f;
   }
 
+  /// Sends one command whose target state the owner sees at once ([key] in cmdOverride); a failed send puts it back. Null = sent, else why not.
+  Future<Failure?> _sendCmd(
+    String key,
+    bool on,
+    Map<String, Object?> message,
+  ) async {
+    final lockedAt = _lockCount;
+    state = state.copyWith(cmdOverride: {...state.cmdOverride, key: on});
+    final f = await _send({'answer_id': _newAnswerId(), ...message});
+    if (f != null && ref.mounted && _lockCount == lockedAt) {
+      state = state.copyWith(cmdOverride: {...state.cmdOverride}..remove(key));
+    }
+    return f;
+  }
+
+  /// Closes ([done] true) or reopens ([done] false) [conv] on the computer (the target state, never a toggle). Null = sent, else why not.
+  Future<Failure?> setConversationDone(String conv, bool done) => _sendCmd(
+    'done:$conv',
+    done,
+    {'kind': 'done', 'conv': conv, 'done': done},
+  );
+
+  /// Turns the computer switch [name] (eco, focus or ultra) on or off (the target state, never a toggle). Null = sent, else why not.
+  Future<Failure?> setSwitch(String name, bool on) => _sendCmd(
+    'switch:$name',
+    on,
+    {'kind': 'switch', 'switch': name, 'on': on},
+  );
+
   /// Sends the owner's answer to one question; the card then shows as waiting.
   Future<Failure?> answerQuestion(String id, String answer) {
     return _send({
@@ -644,6 +740,77 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       'id': id,
       'decision': go ? 'go' : 'discard',
     });
+  }
+
+  /// Asks the computer for the whole history of [conv]: not while one request is pending, not when the computer already answered (hist_at set). The conversation shows a loading line until the answer arrives or [adminHistWait] passes. Null = sent or nothing to ask, else why not.
+  Future<Failure?> requestHistory(String conv) async {
+    if (state.histPending.contains(conv)) return null;
+    final c = state.snapshot.conversations
+        .where((c) => c.id == conv)
+        .firstOrNull;
+    if (c == null || c.histAt > 0) return null;
+    _histBase[conv] = c.histAt;
+    state = state.copyWith(histPending: {...state.histPending, conv});
+    _histTimers[conv] = Timer(adminHistWait, () => _histDone(conv));
+    final f = await _send({
+      'answer_id': _newAnswerId(),
+      'kind': 'history',
+      'conv': conv,
+    });
+    if (f != null) _histDone(conv);
+    return f;
+  }
+
+  void _histDone(String conv) {
+    _histTimers.remove(conv)?.cancel();
+    _histBase.remove(conv);
+    if (ref.mounted) {
+      state = state.copyWith(histPending: {...state.histPending}..remove(conv));
+    }
+  }
+
+  /// The pending history requests that [snap] has not answered yet (an answer carries a newer hist_at than when asked).
+  Set<String> _histStillPending(AdminSnapshot snap) {
+    if (state.histPending.isEmpty) return state.histPending;
+    final left = {...state.histPending};
+    for (final c in snap.conversations) {
+      if (left.contains(c.id) && c.histAt > (_histBase[c.id] ?? 0)) {
+        left.remove(c.id);
+        _histTimers.remove(c.id)?.cancel();
+        _histBase.remove(c.id);
+      }
+    }
+    return left;
+  }
+
+  /// "Talk in the Box": asks the computer to open the conversation about the manager question [id] and waits up to [adminTalkWait] for its result. True = the computer said ok (when it names a conversation, [AdminPanelsState.talkOpenConv] is set so the Talk tab opens it); false = not sent, refused or no result in time.
+  Future<bool> talkAboutQuestion(String id) async {
+    final aid = _newAnswerId();
+    final done = Completer<void>();
+    _talkWaiters[aid] = done;
+    final f = await _send({'answer_id': aid, 'kind': 'talk_about', 'id': id});
+    if (f == null) await done.future.timeout(adminTalkWait, onTimeout: () {});
+    _talkWaiters.remove(aid);
+    if (f != null || !ref.mounted) return false;
+    final a = state.answers
+        .where((a) => a.message['answer_id'] == aid)
+        .firstOrNull;
+    if (a == null || a.status != AdminAnswerStatus.sent) return false;
+    final conv = a.resultConv;
+    if (conv != null) {
+      state = state.copyWith(talkOpenConv: conv);
+      _talkOpenTimer?.cancel();
+      _talkOpenTimer = Timer(adminTalkWait, clearTalkOpen);
+    }
+    return true;
+  }
+
+  /// The Talk tab opened [AdminPanelsState.talkOpenConv] (or gave up): forget it.
+  void clearTalkOpen() {
+    _talkOpenTimer?.cancel();
+    if (ref.mounted && state.talkOpenConv != null) {
+      state = state.copyWith(clearTalkOpenConv: true);
+    }
   }
 
   /// One message from the owner to the manager, into [conv] when one is open.
@@ -802,6 +969,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _foreground = false;
     _screen = false;
     _bg = false;
+    for (final t in _histTimers.values) {
+      t.cancel();
+    }
+    _histTimers.clear();
     _syncPush();
   }
 }

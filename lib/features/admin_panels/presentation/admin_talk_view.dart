@@ -9,11 +9,14 @@ import '../../../app/settings_row.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/presentation/conversation_tile.dart' show FadeDivider;
+import '../../chat/presentation/message_menu_card.dart';
 import '../application/admin_panels_controller.dart';
+import '../application/admin_panels_state.dart';
 import '../domain/admin_models.dart';
 import 'admin_conversation_view.dart';
 import 'admin_talk_composer.dart';
 import 'admin_answer_status.dart';
+import 'admin_work_colors.dart';
 
 class AdminTalkView extends ConsumerStatefulWidget {
   const AdminTalkView({super.key});
@@ -24,12 +27,12 @@ class AdminTalkView extends ConsumerStatefulWidget {
 
 class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
   String? _open;
+  bool _showDone = false;
 
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(adminPanelsProvider);
     final l = AppLocalizations.of(context);
-    final t = SisBrand.of(context);
 
     if (!s.hasSnapshot) {
       return const Align(
@@ -39,6 +42,14 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
     }
 
     final convs = s.snapshot.conversations;
+
+    final want = s.talkOpenConv;
+    if (want != null && convs.any((c) => c.id == want)) {
+      _open = want;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(adminPanelsProvider.notifier).clearTalkOpen();
+      });
+    }
 
     if (_open != null) {
       final c = convs.where((c) => c.id == _open).firstOrNull;
@@ -73,56 +84,23 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
           child: convs.isEmpty
               ? Center(child: Text(l.adminTalkEmpty))
               : ListView(
+                  key: const PageStorageKey('admin-talk-list'),
                   children: [
-                    for (final c in s.talkOrder)
-                      Column(
-                        key: ValueKey('admin-conv-tile-${c.id}'),
-                        children: [
-                          GestureDetector(
-                            onLongPress: () => _openPinMenu(c, s.isPinned(c)),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: SisSettingsRow(
-                                    icon: c.isUnread(s.readUpto[c.id] ?? 0)
-                                        ? Icons.mark_chat_unread_outlined
-                                        : Icons.chat_bubble_outline_rounded,
-                                    iconColor: c.isUnread(s.readUpto[c.id] ?? 0)
-                                        ? t.brand
-                                        : null,
-                                    title: c.topic,
-                                    value: c.waiting > 0
-                                        ? '${c.waiting}'
-                                        : null,
-                                    onTap: () {
-                                      unawaited(
-                                        ref
-                                            .read(adminPanelsProvider.notifier)
-                                            .markConversationRead(c, c.mat),
-                                      );
-                                      setState(() => _open = c.id);
-                                    },
-                                  ),
-                                ),
-                                if (s.isPinned(c))
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 16),
-                                    child: Icon(
-                                      Icons.push_pin,
-                                      key: ValueKey(
-                                        'admin-conv-pinmark-${c.id}',
-                                      ),
-                                      size: 16,
-                                      color: t.muted,
-                                      semanticLabel: l.adminTalkPinned,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const FadeDivider(),
-                        ],
+                    for (final c in s.talkOrder) _tile(c, s),
+                    if (s.doneList.isNotEmpty) ...[
+                      SisSettingsRow(
+                        key: const ValueKey('admin-done-header'),
+                        icon: _showDone
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        title: l.adminTalkDoneSection(s.doneList.length),
+                        showArrow: false,
+                        onTap: () => setState(() => _showDone = !_showDone),
                       ),
+                      const FadeDivider(),
+                      if (_showDone)
+                        for (final c in s.doneList) _tile(c, s),
+                    ],
                   ],
                 ),
         ),
@@ -133,27 +111,103 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
     );
   }
 
-  Future<void> _openPinMenu(AdminConversation c, bool pinned) async {
+  Widget _tile(AdminConversation c, AdminPanelsState s) {
     final l = AppLocalizations.of(context);
-    final choose = await showModalBottomSheet<bool>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: ListTile(
-          key: ValueKey('admin-conv-pin-${c.id}'),
-          leading: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
-          title: Text(pinned ? l.adminTalkUnpin : l.adminTalkPin),
-          onTap: () => Navigator.of(ctx).pop(!pinned),
+    final t = SisBrand.of(context);
+    final unread = c.isUnread(s.readUpto[c.id] ?? 0);
+    return Column(
+      key: ValueKey('admin-conv-tile-${c.id}'),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Builder(
+                builder: (rowCtx) => SisSettingsRow(
+                  onLongPress: () => _openMenu(rowCtx, c, s),
+                  icon: unread
+                      ? Icons.mark_chat_unread_outlined
+                      : Icons.chat_bubble_outline_rounded,
+                  iconColor: unread ? t.brand : null,
+                  title: c.topic,
+                  value: c.waiting > 0 ? '${c.waiting}' : null,
+                  // The waiting count is yellow (the same amber as the shell dot).
+                  valueColor: adminWorkDotColors['shell'],
+                  onTap: () {
+                    unawaited(
+                      ref
+                          .read(adminPanelsProvider.notifier)
+                          .markConversationRead(c, c.mat),
+                    );
+                    unawaited(
+                      ref
+                          .read(adminPanelsProvider.notifier)
+                          .requestHistory(c.id),
+                    );
+                    setState(() => _open = c.id);
+                  },
+                ),
+              ),
+            ),
+            if (s.isPinned(c) && !s.isDone(c))
+              Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Icon(
+                  Icons.push_pin,
+                  key: ValueKey('admin-conv-pinmark-${c.id}'),
+                  size: 16,
+                  color: t.muted,
+                  semanticLabel: l.adminTalkPinned,
+                ),
+              ),
+          ],
         ),
-      ),
+        const FadeDivider(),
+      ],
     );
-    if (choose == null || !mounted) return;
-    final f = await ref
-        .read(adminPanelsProvider.notifier)
-        .setConversationPinned(c.id, choose);
+  }
+
+  Future<void> _openMenu(
+    BuildContext rowCtx,
+    AdminConversation c,
+    AdminPanelsState s,
+  ) async {
+    final l = AppLocalizations.of(context);
+    final box = rowCtx.findRenderObject() as RenderBox;
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final pinned = s.isPinned(c);
+    final done = s.isDone(c);
+    final value = await showMenuCard<String>(
+      rowCtx,
+      anchor: anchor,
+      cardKey: const ValueKey('admin-conv-menu'),
+      actions: [
+        MenuCardAction<String>(
+          value: 'pin',
+          keyId: 'pin',
+          rowKey: const ValueKey('admin-conv-pin'),
+          icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
+          label: pinned ? l.adminTalkUnpin : l.adminTalkPin,
+        ),
+        MenuCardAction<String>(
+          value: 'done',
+          keyId: 'done',
+          rowKey: const ValueKey('admin-conv-done'),
+          icon: done ? Icons.undo_rounded : Icons.check_circle_outline_rounded,
+          label: done ? l.adminTalkReopen : l.adminTalkMarkDone,
+        ),
+      ],
+    );
+    if (value == null || !mounted) return;
+    final notifier = ref.read(adminPanelsProvider.notifier);
+    final f = value == 'pin'
+        ? await notifier.setConversationPinned(c.id, !pinned)
+        : await notifier.setConversationDone(c.id, !done);
     if (f != null && mounted) {
       showSisNotice(
         context,
-        choose ? l.adminTalkPinFailed : l.adminTalkUnpinFailed,
+        value == 'pin'
+            ? (pinned ? l.adminTalkUnpinFailed : l.adminTalkPinFailed)
+            : (done ? l.adminTalkReopenFailed : l.adminTalkDoneFailed),
         isError: true,
       );
     }

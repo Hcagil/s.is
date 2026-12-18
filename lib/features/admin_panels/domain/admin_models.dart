@@ -169,6 +169,11 @@ final class AdminConversation {
     this.seen = 0,
     this.mat = 0,
     this.pinnedAt = 0,
+    this.doneAt = 0,
+    this.n = 0,
+    this.histAt = 0,
+    this.histN = 0,
+    this.full,
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -188,6 +193,11 @@ final class AdminConversation {
       seen: f['seen'] is int ? f['seen'] as int : 0,
       mat: f['mat'] is int ? f['mat'] as int : 0,
       pinnedAt: f['pinned_at'] is int ? f['pinned_at'] as int : 0,
+      doneAt: f['done_at'] is int ? f['done_at'] as int : 0,
+      n: f['n'] is int ? f['n'] as int : 0,
+      histAt: f['hist_at'] is int ? f['hist_at'] as int : 0,
+      histN: f['hist_n'] is int ? f['hist_n'] as int : 0,
+      full: f['full'] is bool ? f['full'] as bool : null,
     );
   }
 
@@ -215,8 +225,26 @@ final class AdminConversation {
   /// Seconds since the epoch when the conversation was pinned (computer value); 0 = not pinned.
   final int pinnedAt;
 
+  /// Seconds since the epoch when the owner closed the conversation with Done (computer value); 0 = not done.
+  final int doneAt;
+
+  /// How many messages the computer says the conversation has (0 = unknown).
+  final int n;
+
+  /// When the computer got the history request (computer seconds); 0 = never asked or expired.
+  final int histAt;
+
+  /// How many of this conversation's messages the computer sent for the history request.
+  final int histN;
+
+  /// true = the whole conversation was sent, false = only the newest [histN]; null = no history answer.
+  final bool? full;
+
   /// Whether the conversation is pinned.
   bool get isPinned => pinnedAt > 0;
+
+  /// Whether the conversation is in the Done list.
+  bool get isDone => doneAt > 0;
 
   /// Whether the conversation is unread, given what this phone read ([readUpto]). An old computer sends neither [seen] nor [mat]: then the old [unread] bool decides.
   bool isUnread(int readUpto) => seen == 0 && mat == 0

@@ -1,3 +1,5 @@
+import 'admin_file_rules.dart';
+
 /// Session data for one desk session.
 final class AdminSession {
   const AdminSession({
@@ -188,6 +190,9 @@ final class AdminDashboard {
   /// Focus mode: 'normal', 'focus' or 'ultra'; null when the computer did not send it.
   final String? focusMode;
 
+  /// The computer's own uid from the sealed snapshot (the only trusted source for file paths); null for an old computer.
+  final String? bridgeUid;
+
   /// Eco mode: true = on, false = off, null when the computer did not send it.
   final bool? ecoOn;
 
@@ -199,6 +204,7 @@ final class AdminDashboard {
     this.at,
     this.focusMode,
     this.ecoOn,
+    this.bridgeUid,
   });
 
   /// Builds an [AdminDashboard] from the exported fields; never throws.
@@ -249,6 +255,11 @@ final class AdminDashboard {
           ? focusWord
           : null,
       ecoOn: ecoWord == 'on' ? true : (ecoWord == 'off' ? false : null),
+      bridgeUid:
+          f['bridge_uid'] is String &&
+              adminFileUuidOk(f['bridge_uid'] as String)
+          ? f['bridge_uid'] as String
+          : null,
     );
   }
 

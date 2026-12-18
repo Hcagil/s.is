@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1129313075;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1925560295;
 
 // Section: executor
 
@@ -1057,6 +1057,100 @@ fn wire__crate__api__olm__OlmSession_session_id_impl(
         },
     )
 }
+fn wire__crate__api__admin_file_crypto__admin_file_decrypt_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "admin_file_decrypt",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_src_path = <String>::sse_decode(&mut deserializer);
+            let api_dst_path = <String>::sse_decode(&mut deserializer);
+            let api_key = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_dir = <u8>::sse_decode(&mut deserializer);
+            let api_csize = <u64>::sse_decode(&mut deserializer);
+            let api_digest = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::admin_file_crypto::admin_file_decrypt(
+                            api_src_path,
+                            api_dst_path,
+                            api_key,
+                            api_dir,
+                            api_csize,
+                            api_digest,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__admin_file_crypto__admin_file_encrypt_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "admin_file_encrypt",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_src_path = <String>::sse_decode(&mut deserializer);
+            let api_dst_path = <String>::sse_decode(&mut deserializer);
+            let api_key = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_dir = <u8>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::admin_file_crypto::admin_file_encrypt(
+                            api_src_path,
+                            api_dst_path,
+                            api_key,
+                            api_dir,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__admin_view_crypto__admin_view_code_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1391,6 +1485,18 @@ impl SseDecode for String {
     }
 }
 
+impl SseDecode for crate::api::admin_file_crypto::AdminFileSealed {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_csize = <u64>::sse_decode(deserializer);
+        let mut var_digest = <String>::sse_decode(deserializer);
+        return crate::api::admin_file_crypto::AdminFileSealed {
+            csize: var_csize,
+            digest: var_digest,
+        };
+    }
+}
+
 impl SseDecode for crate::api::admin_view_crypto::AdminViewKeyPair {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1518,7 +1624,19 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        28 => wire__crate__api__olm__init_app_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__admin_file_crypto__admin_file_decrypt_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        24 => wire__crate__api__admin_file_crypto__admin_file_encrypt_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        30 => wire__crate__api__olm__init_app_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1591,27 +1709,27 @@ fn pde_ffi_dispatcher_sync_impl(
         20 => wire__crate__api__olm__OlmSession_from_pickle_impl(ptr, rust_vec_len, data_len),
         21 => wire__crate__api__olm__OlmSession_pickle_impl(ptr, rust_vec_len, data_len),
         22 => wire__crate__api__olm__OlmSession_session_id_impl(ptr, rust_vec_len, data_len),
-        23 => {
+        25 => {
             wire__crate__api__admin_view_crypto__admin_view_code_impl(ptr, rust_vec_len, data_len)
         }
-        24 => wire__crate__api__admin_view_crypto__admin_view_generate_keypair_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        25 => {
-            wire__crate__api__admin_view_crypto__admin_view_open_impl(ptr, rust_vec_len, data_len)
-        }
-        26 => wire__crate__api__admin_view_crypto__admin_view_public_key_impl(
+        26 => wire__crate__api__admin_view_crypto__admin_view_generate_keypair_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
         27 => {
+            wire__crate__api__admin_view_crypto__admin_view_open_impl(ptr, rust_vec_len, data_len)
+        }
+        28 => wire__crate__api__admin_view_crypto__admin_view_public_key_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        29 => {
             wire__crate__api__admin_view_crypto__admin_view_seal_impl(ptr, rust_vec_len, data_len)
         }
-        29 => wire__crate__api__olm__olm_pre_key_session_id_impl(ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__olm__olm_verify_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__olm__olm_pre_key_session_id_impl(ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__olm__olm_verify_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1648,6 +1766,27 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<OlmSession>> for OlmSession {
     }
 }
 
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::admin_file_crypto::AdminFileSealed {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.csize.into_into_dart().into_dart(),
+            self.digest.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::admin_file_crypto::AdminFileSealed
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::admin_file_crypto::AdminFileSealed>
+    for crate::api::admin_file_crypto::AdminFileSealed
+{
+    fn into_into_dart(self) -> crate::api::admin_file_crypto::AdminFileSealed {
+        self
+    }
+}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::admin_view_crypto::AdminViewKeyPair {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -1749,6 +1888,14 @@ impl SseEncode for String {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.into_bytes(), serializer);
+    }
+}
+
+impl SseEncode for crate::api::admin_file_crypto::AdminFileSealed {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u64>::sse_encode(self.csize, serializer);
+        <String>::sse_encode(self.digest, serializer);
     }
 }
 

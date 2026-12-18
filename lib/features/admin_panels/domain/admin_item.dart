@@ -66,6 +66,7 @@ final class AdminSnapshotPart extends AdminDown {
     required this.truncated,
     required this.items,
     this.results = const [],
+    this.files = const [],
   });
   final String id;
   final int part;
@@ -76,6 +77,9 @@ final class AdminSnapshotPart extends AdminDown {
 
   /// Answer results (part 1 only).
   final List<AdminAnswerResult> results;
+
+  /// Items of kind 'file', kept apart from [items] on purpose (they hold a key).
+  final List<AdminItem> files;
 }
 
 /// A change since the last cursor: {"t":"items","cursor":N,"items":[...]}.
@@ -84,10 +88,14 @@ final class AdminDelta extends AdminDown {
     required this.cursor,
     required this.items,
     this.results = const [],
+    this.files = const [],
   });
   final int cursor;
   final List<AdminItem> items;
   final List<AdminAnswerResult> results;
+
+  /// Items of kind 'file', kept apart from [items] on purpose (they hold a key).
+  final List<AdminItem> files;
 }
 
 /// Reads one decrypted message. Never throws: bad JSON, an unknown "t", or a wrong shape gives null.
@@ -106,22 +114,30 @@ AdminDown? parseDown(String json) {
       if (part is! int || parts is! int) return null;
       if (part < 1 || parts < 1 || part > parts || parts > 1000) return null;
       final cursor = root['cursor'];
+      final (parsedItems, parsedFiles) = _splitFiles(
+        _parseItems(root['items']),
+      );
       return AdminSnapshotPart(
         id: id,
         part: part,
         parts: parts,
         cursor: cursor is int ? cursor : 0,
         truncated: root['truncated'] == true,
-        items: _parseItems(root['items']),
+        items: parsedItems,
+        files: parsedFiles,
         results: parseAnswerResults(root['results']),
       );
     }
 
     if (t == 'items') {
       final cursor = root['cursor'];
+      final (parsedItems, parsedFiles) = _splitFiles(
+        _parseItems(root['items']),
+      );
       return AdminDelta(
         cursor: cursor is int ? cursor : 0,
-        items: _parseItems(root['items']),
+        items: parsedItems,
+        files: parsedFiles,
         results: parseAnswerResults(root['results']),
       );
     }
@@ -157,4 +173,43 @@ List<AdminItem> _parseItems(Object? raw) {
     );
   }
   return result;
+}
+
+/// (items, files) of [parsed], with every file pointer taken out. A pointer holds the file key, so it must never reach the stored snapshot: an item of kind 'file' goes to files whole; a talk item with a Map in fields['file'] stays in items WITHOUT that field, and its pointer goes to files as an item of kind 'file' with the talk item's id (the talk item's `conv` is added to the pointer map when the pointer has no `conv`).
+(List<AdminItem>, List<AdminItem>) _splitFiles(List<AdminItem> parsed) {
+  final items = <AdminItem>[];
+  final files = <AdminItem>[];
+  for (final item in parsed) {
+    final pointer = item.fields['file'];
+    if (item.kind == 'file') {
+      files.add(item);
+    } else if (item.kind == 'talk' && pointer is Map) {
+      final rest = Map<String, Object?>.from(item.fields)..remove('file');
+      items.add(
+        AdminItem(
+          id: item.id,
+          kind: item.kind,
+          seq: item.seq,
+          removed: item.removed,
+          fields: rest,
+        ),
+      );
+      final p = Map<String, Object?>.from(pointer);
+      if (p['conv'] is! String && rest['conv'] is String) {
+        p['conv'] = rest['conv'];
+      }
+      files.add(
+        AdminItem(
+          id: item.id,
+          kind: 'file',
+          seq: item.seq,
+          removed: item.removed,
+          fields: p,
+        ),
+      );
+    } else {
+      items.add(item);
+    }
+  }
+  return (items, files);
 }

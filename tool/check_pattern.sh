@@ -71,5 +71,7 @@ if [ "$nwords" -gt 0 ]; then
   elif [ "${PRIVATE_EXPECTED:-}" = 1 ]; then
     report "private word guard cannot find its base commit"
   fi
+else
+  echo 'private-word list not here, skipped'
 fi
 if [ -s "$FAILFLAG" ]; then exit 1; fi; echo "pattern: OK"

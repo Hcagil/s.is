@@ -26,7 +26,7 @@ jobs:
   # A quiet release (only Admin Panels changes, see tool/release_kind.sh) waits for the end of the clock hour,
   # so merges of the same hour go out as one build. `scope` re-picks the newest green commit after the wait.
   # The `release` group queues other runs behind this one, and a newer pending run replaces an older pending
-  # one (GitHub concurrency docs).
+  # one (GitHub concurrency docs). A manual (urgent) run waiting in the queue ends the wait early.
   hold:
     # Main only: a manual run started on another branch is refused.
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
@@ -52,8 +52,14 @@ jobs:
           kind=$(tool/release_kind.sh "$prev" "$sha" 2>/dev/null) || exit 0
           [ "$kind" = quiet=true ] || exit 0
           wait=$(( 3600 - $(date +%s) % 3600 ))
-          echo "Quiet change: waiting $wait s for the end of the hour."
-          sleep "$wait"
+          echo "Quiet change: waiting up to $wait s for the end of the hour."
+          end=$(( $(date +%s) + wait ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            # An urgent manual run waits as pending/queued/waiting; let it go first.
+            urgent=$(gh run list --workflow release.yml --event workflow_dispatch --limit 10 --json status --jq '[.[] | select(.status == "pending" or .status == "queued" or .status == "waiting")] | length') || urgent=0
+            if [ "${urgent:-0}" -gt 0 ]; then echo "An urgent manual release is waiting: not holding."; break; fi
+            sleep 30
+          done
   scope:
     # Main only: a manual run started on another branch is refused.
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
@@ -342,19 +348,27 @@ jobs:
       # The sales function is optional: a failure here must never block the Play upload.
       # It goes out before the schema: the new database code calls it, and nothing calls it until the push below.
       - name: Deploy the sales function
+        id: sales
         continue-on-error: true
         run: |
           supabase functions deploy sales-total --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
           # One random secret shared by the database trigger (Vault) and the function; new every release, never printed.
           JOB_SECRET=$(openssl rand -hex 32)
           echo "::add-mask::$JOB_SECRET"
+          OLD=$(supabase db query --linked -o json "select decrypted_secret as v from vault.decrypted_secrets where name = 'job_secret'" | jq -r '[.. | objects | .v? // empty] | first // empty')
+          if [ -n "$OLD" ]; then echo "::add-mask::$OLD"; fi
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" JOB_SHARED_SECRET="$JOB_SECRET"
-          supabase db query --linked "delete from vault.secrets where name = 'job_secret'"
-          supabase db query --linked "select vault.create_secret('$JOB_SECRET', 'job_secret') is not null"
+          if ! { supabase db query --linked "select vault.update_secret(id, '$JOB_SECRET') from vault.secrets where name = 'job_secret'" && supabase db query --linked "select vault.create_secret('$JOB_SECRET', 'job_secret') where not exists (select 1 from vault.secrets where name = 'job_secret')"; }; then
+            if [ -n "$OLD" ]; then supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" JOB_SHARED_SECRET="$OLD"; fi
+            exit 1
+          fi
           supabase db query --linked "select vault.create_secret('https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/sales-total', 'job_url') where not exists (select 1 from vault.secrets where name = 'job_url')"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      - name: Warn when the sales function setup failed
+        if: steps.sales.outcome == 'failure'
+        run: echo "::warning::Sales function deploy or secret step failed; the sales secret may be out of sync until the next release."
       - name: Apply database migrations (schema goes forward before the app)
         run: supabase db push
         env:
@@ -379,9 +393,13 @@ jobs:
           # one random secret shared by the database job (Vault) and the function; new every release, never printed.
           SWEEPER_SECRET=$(openssl rand -hex 32)
           echo "::add-mask::$SWEEPER_SECRET"
+          OLD=$(supabase db query --linked -o json "select decrypted_secret as v from vault.decrypted_secrets where name = 'sweeper_secret'" | jq -r '[.. | objects | .v? // empty] | first // empty')
+          if [ -n "$OLD" ]; then echo "::add-mask::$OLD"; fi
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" STORAGE_SWEEPER_SECRET="$SWEEPER_SECRET"
-          supabase db query --linked "delete from vault.secrets where name = 'sweeper_secret'"
-          supabase db query --linked "select vault.create_secret('$SWEEPER_SECRET', 'sweeper_secret') is not null"
+          if ! { supabase db query --linked "select vault.update_secret(id, '$SWEEPER_SECRET') from vault.secrets where name = 'sweeper_secret'" && supabase db query --linked "select vault.create_secret('$SWEEPER_SECRET', 'sweeper_secret') where not exists (select 1 from vault.secrets where name = 'sweeper_secret')"; }; then
+            if [ -n "$OLD" ]; then supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" STORAGE_SWEEPER_SECRET="$OLD"; fi
+            exit 1
+          fi
           supabase db query --linked "select vault.create_secret('https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/storage-sweeper', 'sweeper_url') where not exists (select 1 from vault.secrets where name = 'sweeper_url')"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -516,6 +534,9 @@ jobs:
           b64=$(printf '%s' "$note" | base64 -w0)
           echo "b64=$b64" >> "$GITHUB_OUTPUT"
           supabase db query --linked "insert into public.release_notes(build, note) values ($BUILD, convert_from(decode('$b64', 'base64'), 'utf8')) on conflict (build) do nothing"
+      - name: Warn when the What's new note failed
+        if: steps.note.outcome == 'failure'
+        run: echo "::warning::The What's new note failed; this build has no note (empty TestFlight note, no release_notes row)."
       - name: Tag and publish release notes
         # The release title ends with (quiet) for a quiet release; the daily guard in `scope` ignores those.
         env:
@@ -622,6 +643,7 @@ jobs:
     needs: [scope, ios, publish]
     if: ${{ !cancelled() && needs.ios.result == 'success' }}
     runs-on: ubuntu-24.04
+    environment: ios-release
     timeout-minutes: 75
     permissions:
       contents: read

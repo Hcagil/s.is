@@ -525,10 +525,10 @@ jobs:
           echo "::error::video prep test: stuck after the Xcode build in all $attempts attempts"
           exit 1
 
-  # Signing proof on the pull request: the same signed archive + export the
+  # Signing proof on main: the same signed archive + export the
   # Release workflow uploads (.github/workflows/ios-ipa.yml), without the
-  # upload. Same-repository pull requests only: a fork's run has no secrets,
-  # and Dependabot's secrets are a separate store.
+  # upload. Main only: the signing keys live in the ios-release environment
+  # (main-only), so a pull request never gets them; the unsigned "iOS build" job above stays the PR check.
   ios-signed:
     name: iOS signed build
     needs: changes
@@ -540,7 +540,7 @@ jobs:
       build-number: ${{ github.run_number }}
       build-name: 0.0.0
       upload: false
-      enabled: ${{ needs.changes.outputs.app == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+      enabled: ${{ needs.changes.outputs.app == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     secrets:
       APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
       APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}

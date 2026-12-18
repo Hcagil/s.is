@@ -64,6 +64,7 @@ jobs:
     # macos-26: its default Xcode is 26.x; App Store Connect refuses anything
     # built with an older iOS SDK.
     runs-on: macos-26
+    environment: ios-release
     timeout-minutes: 60
     env:
       KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}

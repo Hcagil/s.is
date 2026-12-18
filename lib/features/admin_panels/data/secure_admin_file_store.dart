@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../../core/failure.dart';
 import '../domain/admin_file_entry.dart';
 
 /// Admin panel files in the platform's secure storage (Keystore / Keychain), in their own entry.
@@ -54,13 +55,17 @@ final class SecureAdminFileStore implements AdminFileStore {
           'e': [for (final e in entries) e.toJson()],
         }),
       );
-    } catch (_) {}
+    } catch (_) {
+      throw const SessionStoreFailure();
+    }
   }
 
   @override
   Future<void> clear() async {
     try {
       await _storage.delete(key: _name);
-    } catch (_) {}
+    } catch (_) {
+      throw const SessionStoreFailure();
+    }
   }
 }

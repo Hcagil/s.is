@@ -71,7 +71,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     }
 
     if (sealed.csize.toInt() != adminFileCsize(size)) {
-      await deleteFile(tmpPath);
+      await _quiet(deleteFile(tmpPath));
       return const Err(NotAllowedFailure());
     }
 
@@ -80,7 +80,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     } catch (e) {
       return Err(readableFailure(e));
     } finally {
-      await deleteFile(tmpPath);
+      await _quiet(deleteFile(tmpPath));
     }
 
     final shown = adminFileDisplayName(name);
@@ -147,14 +147,14 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
           try {
             await sink.close();
           } catch (_) {}
-          await deleteFile(tmpPath);
+          await _quiet(deleteFile(tmpPath));
           return Err(NetworkFailure.localized((s) => s.failFileUnavailable));
         }
 
         if (response.contentLength != null &&
             response.contentLength! > p.csize) {
           await sink.close();
-          await deleteFile(tmpPath);
+          await _quiet(deleteFile(tmpPath));
           return const Err(NotAllowedFailure());
         }
 
@@ -162,7 +162,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
           received += chunk.length;
           if (received > p.csize) {
             await sink.close();
-            await deleteFile(tmpPath);
+            await _quiet(deleteFile(tmpPath));
             return const Err(NotAllowedFailure());
           }
           sink.add(chunk);
@@ -173,7 +173,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         await sink.close();
 
         if (received != p.csize) {
-          await deleteFile(tmpPath);
+          await _quiet(deleteFile(tmpPath));
           return const Err(NotAllowedFailure());
         }
 
@@ -191,22 +191,22 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         );
 
         if (actualSize.toInt() != p.size) {
-          await deleteFile(part);
-          await deleteFile(tmpPath);
+          await _quiet(deleteFile(part));
+          await _quiet(deleteFile(tmpPath));
           return const Err(NotAllowedFailure());
         }
 
         await File(part).rename(target);
         dest = target;
-        await deleteFile(tmpPath);
-        await deleteObject(p.path);
+        await _quiet(deleteFile(tmpPath));
+        await _quiet(deleteObject(p.path));
         return Ok(target);
       } catch (e) {
         // Not awaited: a close inside a catch must never hang (check_pattern rule 4).
         sink.close().ignore();
-        await deleteFile(tmpPath);
+        await _quiet(deleteFile(tmpPath));
         final d = dest;
-        if (d != null) await deleteFile(d);
+        if (d != null) await _quiet(deleteFile(d));
         return Err(readableFailure(e));
       } finally {
         client.close();
@@ -216,18 +216,23 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     }
   }
 
+  // Errors carry paths and keys: never keep or log them, only the Failure type.
   @override
   Future<void> deleteObject(String path) async {
     try {
       await _client.storage.from('admin-files').remove([path]);
-    } catch (_) {}
+    } catch (_) {
+      throw NetworkFailure.localized((s) => s.failFileUnavailable);
+    }
   }
 
   @override
   Future<void> deleteFile(String path) async {
     try {
       await File(path).delete();
-    } catch (_) {}
+    } catch (_) {
+      throw const SessionStoreFailure();
+    }
   }
 
   @override
@@ -238,6 +243,15 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
       if (await dir.exists()) {
         await dir.delete(recursive: true);
       }
+    } catch (_) {
+      throw const SessionStoreFailure();
+    }
+  }
+
+  /// Best-effort cleanup inside upload and receive: a failed delete must not change their result.
+  Future<void> _quiet(Future<void> step) async {
+    try {
+      await step;
     } catch (_) {}
   }
 

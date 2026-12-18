@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as dev;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -67,7 +68,19 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   Future<void> _persist() async {
     if (!ref.mounted) return;
-    await ref.read(adminFileStoreProvider).save(state);
+    await _quiet(() => ref.read(adminFileStoreProvider).save(state), 'save');
+  }
+
+  /// Best-effort step: logs the error type only, never the message (it can hold paths).
+  Future<void> _quiet(Future<void> Function() f, String what) async {
+    try {
+      await f();
+    } catch (e) {
+      dev.log(
+        'admin files $what failed: ${e.runtimeType}',
+        name: 'sis.adminFiles',
+      );
+    }
   }
 
   Future<Failure?> send({
@@ -137,7 +150,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             .read(adminPanelsProvider.notifier)
             .sendFilePointer(value.toJson());
         if (f != null) {
-          await transfer.deleteObject(value.path);
+          await _quiet(() => transfer.deleteObject(value.path), 'delete');
           _set(id, (e) => e.copyWith(state: AdminFileState.failed));
           await _persist();
           return f;
@@ -150,7 +163,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             clearSrcPath: true,
           ),
         );
-        await transfer.deleteFile(entry.srcPath!);
+        await _quiet(() => transfer.deleteFile(entry.srcPath!), 'delete');
         await _persist();
         return null;
     }
@@ -303,7 +316,10 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       if (gen != _gen) {
         // A wipe ran while the file was coming in: the plaintext must not stay.
         if (r case Ok(:final value)) {
-          await ref.read(adminFileTransferProvider).deleteFile(value);
+          await _quiet(
+            () => ref.read(adminFileTransferProvider).deleteFile(value),
+            'delete',
+          );
         }
         return;
       }

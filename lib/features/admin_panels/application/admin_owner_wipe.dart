@@ -7,6 +7,7 @@ import '../../../core/sign_out_wipe.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/domain/session_state.dart';
 import 'admin_drafts.dart';
+import 'admin_files_controller.dart';
 import 'admin_panels_controller.dart';
 
 /// Wipes what the admin panels keep on this phone when the session ends, like attachmentCacheOwnerProvider.
@@ -32,6 +33,7 @@ Future<void> _wipe(Ref ref) async {
       () => ref.read(adminSnapshotStoreProvider).clear(),
       () => ref.read(adminSeenStoreProvider).clear(),
       () => ref.read(adminDraftsProvider).wipe(),
+      () => ref.read(adminFilesProvider.notifier).wipe(),
     ]);
   } catch (e) {
     // Fixed words and the error type only, never the message (it could carry a key or id).

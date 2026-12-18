@@ -1,0 +1,208 @@
+import '../../../core/failure.dart';
+import 'admin_file.dart';
+import 'admin_file_rules.dart';
+
+enum AdminFileState {
+  sending,
+  sent,
+  failed,
+  receiving,
+  ready,
+  expired,
+  updateNeeded,
+}
+
+/// One file row of a Talk conversation (either direction).
+final class AdminFileEntry {
+  const AdminFileEntry({
+    required this.id,
+    required this.dir,
+    required this.name,
+    required this.size,
+    required this.state,
+    required this.at,
+    this.conv,
+    this.srcPath,
+    this.pointer,
+    this.localPath,
+    this.progress,
+  });
+
+  /// Up: client-made id; down: the item id.
+  final String id;
+  final AdminFileDir dir;
+
+  /// Display name only.
+  final String name;
+
+  /// Plaintext bytes.
+  final int size;
+  final AdminFileState state;
+
+  /// Ms since epoch when this phone first saw or made it (ordering).
+  final int at;
+  final String? conv;
+
+  /// Up only: the picked copy kept until sent, so a retry can seal it again.
+  final String? srcPath;
+
+  /// Down only, while the file is not yet received (holds the key).
+  final AdminFilePointer? pointer;
+
+  /// Down only, once ready.
+  final String? localPath;
+
+  /// 0..1 while sending/receiving, NOT persisted.
+  final double? progress;
+
+  AdminFileEntry copyWith({
+    AdminFileState? state,
+    double? progress,
+    String? localPath,
+    String? srcPath,
+    bool clearPointer = false,
+    bool clearSrcPath = false,
+    bool clearProgress = false,
+  }) {
+    return AdminFileEntry(
+      id: id,
+      dir: dir,
+      name: name,
+      size: size,
+      state: state ?? this.state,
+      at: at,
+      conv: conv,
+      srcPath: clearSrcPath ? null : (srcPath ?? this.srcPath),
+      pointer: clearPointer ? null : pointer,
+      localPath: localPath ?? this.localPath,
+      progress: clearProgress ? null : (progress ?? this.progress),
+    );
+  }
+
+  /// For the store. Includes `ptr` only when dir is down and a pointer is held; never progress.
+  Map<String, Object?> toJson() {
+    final map = <String, Object?>{
+      'id': id,
+      'dir': dir.wire,
+      'name': name,
+      'size': size,
+      'state': state.name,
+      'at': at,
+    };
+    if (conv != null) map['conv'] = conv;
+    if (srcPath != null) map['src'] = srcPath;
+    if (dir == AdminFileDir.down && pointer != null) {
+      map['ptr'] = pointer!.toJson();
+    }
+    if (localPath != null) map['path'] = localPath;
+    return map;
+  }
+
+  /// Never throws: null when a required field is missing or wrong-typed or the state name/dir is unknown. An up entry saved as sending loads as failed.
+  static AdminFileEntry? fromJson(Map<String, Object?> j) {
+    final id = j['id'];
+    final dirWire = j['dir'];
+    final name = j['name'];
+    final size = j['size'];
+    final stateName = j['state'];
+    final at = j['at'];
+    if (id is! String ||
+        dirWire is! String ||
+        name is! String ||
+        size is! int ||
+        stateName is! String ||
+        at is! int) {
+      return null;
+    }
+    final dir = AdminFileDir.values.where((d) => d.wire == dirWire).firstOrNull;
+    var state = AdminFileState.values
+        .where((s) => s.name == stateName)
+        .firstOrNull;
+    if (dir == null || state == null) return null;
+    if (dir == AdminFileDir.up &&
+        (state == AdminFileState.sending ||
+            state == AdminFileState.receiving)) {
+      state = AdminFileState.failed;
+    }
+
+    AdminFilePointer? pointer;
+    final ptr = j['ptr'];
+    if (dir == AdminFileDir.down && ptr != null) {
+      if (ptr is! Map) return null;
+      pointer = AdminFilePointer.tryParse(
+        Map<String, Object?>.from(ptr),
+        AdminFileDir.down,
+      );
+      if (pointer == null) return null;
+    }
+
+    final conv = j['conv'];
+    final src = j['src'];
+    final path = j['path'];
+    return AdminFileEntry(
+      id: id,
+      dir: dir,
+      name: name,
+      size: size,
+      state: state,
+      at: at,
+      conv: conv is String ? conv : null,
+      srcPath: src is String ? src : null,
+      pointer: pointer,
+      localPath: path is String ? path : null,
+    );
+  }
+}
+
+/// Pending file rows kept on the phone (encrypted store: the pointer holds the key). Never throws.
+abstract interface class AdminFileStore {
+  Future<List<AdminFileEntry>> load();
+
+  /// An empty list removes the entry.
+  Future<void> save(List<AdminFileEntry> entries);
+  Future<void> clear();
+}
+
+/// Keeps the rows in memory only (the default until main replaces it).
+final class MemoryAdminFileStore implements AdminFileStore {
+  List<AdminFileEntry> _entries = [];
+
+  @override
+  Future<List<AdminFileEntry>> load() async => List.of(_entries);
+
+  @override
+  Future<void> save(List<AdminFileEntry> entries) async =>
+      _entries = List.of(entries);
+
+  @override
+  Future<void> clear() async => _entries = [];
+}
+
+/// The bytes of file sending and receiving. Never throws; failures come back as Err.
+abstract interface class AdminFileTransfer {
+  /// Seals [srcPath] with a NEW random key and uploads it to a NEW random path (every call, retries included); returns the pointer to send. Err when the file is over adminFileMaxBytes (NotAllowedFailure), unreadable, or the upload fails. [conv] and [text] go into the pointer.
+  Future<Result<AdminFilePointer>> upload({
+    required String srcPath,
+    required String name,
+    required String mime,
+    String? conv,
+    String? text,
+    void Function(double fraction)? onProgress,
+  });
+
+  /// Downloads, verifies and decrypts [p] (a down pointer) per the spec order; Ok = path of the plaintext copy in the app-private folder, and the server copy is then deleted (best effort). Err otherwise; temp files are removed.
+  Future<Result<String>> receive(
+    AdminFilePointer p, {
+    required String? bridgeUid,
+    void Function(double fraction)? onProgress,
+  });
+
+  /// Best-effort delete of the server object [path] (when a pointer could not be sent).
+  Future<void> deleteObject(String path);
+
+  /// Best-effort delete of the local file [path].
+  Future<void> deleteFile(String path);
+
+  /// Deletes every received file and every temp file this transfer made.
+  Future<void> wipe();
+}

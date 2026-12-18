@@ -7,7 +7,7 @@ begin;
 
 -- 1. Insert both emails into app_private.allowlist(email) on conflict do nothing.
 insert into app_private.allowlist(email)
-values ('avowner@sis.test'), ('avbridge@sis.test')
+values ('avowner@sis.test'), ('avbridge@sis.test'), ('avmember@sis.test')
 on conflict do nothing;
 
 -- 2. Insert both users into auth.users and auth.identities exactly like the template
@@ -32,7 +32,8 @@ select '00000000-0000-0000-0000-000000000000',
        ''
   from (values
           ('a0e10000-0000-0000-0000-0000000a0e01'::uuid, 'avowner@sis.test', 'Av Owner'),
-          ('a0e10000-0000-0000-0000-0000000a0e02'::uuid, 'avbridge@sis.test', 'Av Bridge')
+          ('a0e10000-0000-0000-0000-0000000a0e02'::uuid, 'avbridge@sis.test', 'Av Bridge'),
+          ('a0e10000-0000-0000-0000-0000000a0e03'::uuid, 'avmember@sis.test', 'Av Member')
         ) u(id, email, name)
 on conflict (id) do nothing;
 
@@ -45,7 +46,7 @@ select gen_random_uuid(),
        now(),
        now()
   from auth.users u
- where u.id in ('a0e10000-0000-0000-0000-0000000a0e01', 'a0e10000-0000-0000-0000-0000000a0e02')
+ where u.id in ('a0e10000-0000-0000-0000-0000000a0e01', 'a0e10000-0000-0000-0000-0000000a0e02', 'a0e10000-0000-0000-0000-0000000a0e03')
 on conflict do nothing;
 
 -- 3. Insert into app_private.owners(user_id) values (owner id) on conflict do nothing

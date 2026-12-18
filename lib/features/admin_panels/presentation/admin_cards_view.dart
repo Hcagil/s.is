@@ -133,6 +133,7 @@ class _AdminCardsViewState extends ConsumerState<AdminCardsView> {
                             iconColor: c.state == 'proposed' ? t.brand : null,
                             title: c.id,
                             subtitle: c.oneLiner,
+                            markdownSubtitle: true,
                             value: c.state == 'proposed'
                                 ? l.adminCardsProposed
                                 : l.adminCardsActive,

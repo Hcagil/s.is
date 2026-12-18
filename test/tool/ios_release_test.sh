@@ -285,7 +285,7 @@ grep -nE 'needs\.ios\.outputs|CERTIFICATE_ID|PROFILE_ID' "$tmp/distribute" && fa
 if grep -n 'set -x\|xtrace' "$tmp/distribute"; then fail "tracing would print the key"; fi
 
 # ---- ci.yml ----------------------------------------------------------------
-# 4 ios-signed: pull requests from this repository, not Dependabot, app changes; no upload.
+# 4 ios-signed: push to main with app changes only, never a pull request (signing keys are locked to main); no upload.
 # The caller has no job-level if (a skipped caller leaves the required check
 # missing on docs-only PRs); the condition goes in as `enabled`.
 [ "$(key "$tmp/ios-signed" needs)" = changes ] || fail "ios-signed must need changes"
@@ -293,10 +293,10 @@ if grep -n 'set -x\|xtrace' "$tmp/distribute"; then fail "tracing would print th
 signed_en=$(with "$tmp/ios-signed" enabled)
 [[ "$signed_en" == '${{ '*' }}' ]] || fail "ios-signed enabled must be one \${{ }} expression: [$signed_en]"
 signed_if=${signed_en#'${{ '}; signed_if=$(norm "${signed_if%' }}'}")
-for clause in "needs.changes.outputs.app == 'true'" "github.event_name == 'pull_request'" \
-  "github.event.pull_request.head.repo.full_name == github.repository" "github.event.pull_request.user.login != 'dependabot[bot]'"; do
+for clause in "needs.changes.outputs.app == 'true'" "github.event_name == 'push'" "github.ref == 'refs/heads/main'"; do
   [[ " $signed_if " == *" $clause "* ]] || fail "ios-signed enabled lacks [$clause]: [$signed_if]"
 done
+[[ "$signed_if" != *pull_request* ]] || fail "ios-signed must not run on pull_request (the signing keys are locked to main): [$signed_if]"
 [[ "$signed_if" != *"github.actor"* ]] || fail "ios-signed enabled must not use github.actor (a re-run by a human is not Dependabot): [$signed_if]"
 [[ "$signed_if" != *"||"* ]] || fail "ios-signed enabled must be a pure conjunction: [$signed_if]"
 [ "$(key "$tmp/ios-signed" uses)" = ./.github/workflows/ios-ipa.yml ] || fail "ios-signed does not call ios-ipa.yml"

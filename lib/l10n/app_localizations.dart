@@ -4958,6 +4958,36 @@ abstract class AppLocalizations {
   /// **'Could not pin. Try again.'**
   String get adminTalkPinFailed;
 
+  /// Admin panels Talk rename text
+  ///
+  /// In en, this message translates to:
+  /// **'Rename conversation'**
+  String get adminTalkRenameTitle;
+
+  /// Admin panels Talk rename text
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation name'**
+  String get adminTalkRenameHint;
+
+  /// Admin panels Talk rename text
+  ///
+  /// In en, this message translates to:
+  /// **'Write the name on one line'**
+  String get adminTalkRenameOneLine;
+
+  /// Admin panels Talk rename text
+  ///
+  /// In en, this message translates to:
+  /// **'Name not changed. Your computer did not accept it.'**
+  String get adminTalkRenameRejected;
+
+  /// Admin panels Talk rename text
+  ///
+  /// In en, this message translates to:
+  /// **'Could not rename. Try again.'**
+  String get adminTalkRenameFailed;
+
   /// Admin panels Talk pin text
   ///
   /// In en, this message translates to:

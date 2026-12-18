@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'sis_markdown.dart';
 import 'theme.dart';
 
 /// The one settings row: icon, name, optional value, arrow. Tighter padding
@@ -12,6 +13,7 @@ class SisSettingsRow extends StatelessWidget {
     this.value,
     this.subtitle,
     this.fullSubtitle = false,
+    this.markdownSubtitle = false,
     this.onTap,
     this.onLongPress,
     this.iconColor,
@@ -23,6 +25,9 @@ class SisSettingsRow extends StatelessWidget {
   final String title;
   final String? value;
   final String? subtitle;
+
+  /// When true the subtitle is drawn as markdown (full length, muted colour).
+  final bool markdownSubtitle;
 
   /// When true the subtitle is not cut and uses bodyMedium.
   final bool fullSubtitle;
@@ -59,22 +64,24 @@ class SisSettingsRow extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(title, style: style),
-                            Text(
-                              subtitle!,
-                              maxLines: fullSubtitle ? null : 2,
-                              overflow: fullSubtitle
-                                  ? TextOverflow.clip
-                                  : TextOverflow.ellipsis,
-                              style:
-                                  (fullSubtitle
-                                          ? Theme.of(context)
-                                                .textTheme
-                                                .bodyMedium
-                                          : Theme.of(context)
-                                                .textTheme
-                                                .bodySmall)
-                                      ?.copyWith(color: t.muted),
-                            ),
+                            markdownSubtitle
+                                ? SisMarkdown(subtitle!, color: t.muted)
+                                : Text(
+                                    subtitle!,
+                                    maxLines: fullSubtitle ? null : 2,
+                                    overflow: fullSubtitle
+                                        ? TextOverflow.clip
+                                        : TextOverflow.ellipsis,
+                                    style:
+                                        (fullSubtitle
+                                                ? Theme.of(context)
+                                                      .textTheme
+                                                      .bodyMedium
+                                                : Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall)
+                                            ?.copyWith(color: t.muted),
+                                  ),
                           ],
                         ),
                 ),

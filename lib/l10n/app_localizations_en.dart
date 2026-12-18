@@ -2858,6 +2858,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminTalkPinFailed => 'Could not pin. Try again.';
 
   @override
+  String get adminTalkRenameTitle => 'Rename conversation';
+
+  @override
+  String get adminTalkRenameHint => 'Conversation name';
+
+  @override
+  String get adminTalkRenameOneLine => 'Write the name on one line';
+
+  @override
+  String get adminTalkRenameRejected =>
+      'Name not changed. Your computer did not accept it.';
+
+  @override
+  String get adminTalkRenameFailed => 'Could not rename. Try again.';
+
+  @override
   String get adminTalkUnpinFailed => 'Could not unpin. Try again.';
 
   @override

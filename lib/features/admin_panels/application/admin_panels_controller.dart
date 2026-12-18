@@ -749,6 +749,32 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     {'kind': 'done', 'conv': conv, 'done': done},
   );
 
+  /// Renames [conv] on the computer to [title] (already trimmed and checked by the caller). Sends {kind: conv_rename, conv, title}, then waits up to [adminTalkWait] for the computer's result. failure = could not send; refused = the computer said no (code); both null = ok or no result in time (the new title arrives with the next snapshot).
+  Future<({Failure? failure, AdminAnswerCode? refused})> renameConversation(
+    String conv,
+    String title,
+  ) async {
+    final aid = _newAnswerId();
+    final done = Completer<void>();
+    _talkWaiters[aid] = done;
+    final f = await _send({
+      'answer_id': aid,
+      'kind': 'conv_rename',
+      'conv': conv,
+      'title': title,
+    });
+    if (f == null) await done.future.timeout(adminTalkWait, onTimeout: () {});
+    _talkWaiters.remove(aid);
+    if (f != null || !ref.mounted) return (failure: f, refused: null);
+    final a = state.answers
+        .where((a) => a.message['answer_id'] == aid)
+        .firstOrNull;
+    final refused = a != null && a.status == AdminAnswerStatus.notSent
+        ? (a.code ?? AdminAnswerCode.badRequest)
+        : null;
+    return (failure: null, refused: refused);
+  }
+
   /// Turns the computer switch [name] (eco, focus or ultra) on or off (the target state, never a toggle). Null = sent, else why not.
   Future<Failure?> setSwitch(String name, bool on) => _sendCmd(
     'switch:$name',

@@ -2833,6 +2833,23 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminTalkPinFailed => 'Sabitlenemedi. Tekrar deneyin.';
 
   @override
+  String get adminTalkRenameTitle => 'Konuşmayı yeniden adlandır';
+
+  @override
+  String get adminTalkRenameHint => 'Konuşma adı';
+
+  @override
+  String get adminTalkRenameOneLine => 'Adı tek satırda yazın';
+
+  @override
+  String get adminTalkRenameRejected =>
+      'Ad değişmedi. Bilgisayarınız bu adı kabul etmedi.';
+
+  @override
+  String get adminTalkRenameFailed =>
+      'Yeniden adlandırılamadı. Tekrar deneyin.';
+
+  @override
   String get adminTalkUnpinFailed => 'Sabitleme kaldırılamadı. Tekrar deneyin.';
 
   @override

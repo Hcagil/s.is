@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app/controls.dart';
+import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
@@ -49,16 +50,28 @@ class AdminQuestionCard extends StatelessWidget {
             onTap: onToggle,
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    '${question.id}  ${expanded ? question.text : firstLine}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                    maxLines: expanded ? null : 1,
-                    overflow: expanded
-                        ? TextOverflow.clip
-                        : TextOverflow.ellipsis,
+                if (expanded)
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${question.id}  ',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Expanded(child: SisMarkdown(question.text)),
+                      ],
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: Text(
+                      '${question.id}  $firstLine',
+                      style: Theme.of(context).textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
                 Icon(
                   expanded ? Icons.expand_less : Icons.expand_more,
                   color: t.muted,
@@ -82,7 +95,7 @@ class AdminQuestionCard extends StatelessWidget {
               ),
             ),
           if (expanded && question.ctx.isNotEmpty)
-            Text(question.ctx, style: TextStyle(color: t.muted)),
+            SisMarkdown(question.ctx, color: t.muted),
           // The status stays on the closed header too.
           if (waiting)
             Padding(

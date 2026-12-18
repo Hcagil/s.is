@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
+import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
@@ -250,14 +251,14 @@ class _TasksLeftTileState extends State<_TasksLeftTile> {
                       children: [
                         Text(r.state, style: TextStyle(color: t.muted)),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(r.goal)),
+                        Expanded(child: SisMarkdown(r.goal)),
                       ],
                     ),
                   ),
                 for (final line in session.todo)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Text(line, style: TextStyle(color: t.muted)),
+                    child: SisMarkdown(line, color: t.muted),
                   ),
               ],
             ),

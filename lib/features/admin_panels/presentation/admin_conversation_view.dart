@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
@@ -139,7 +140,9 @@ class _Bubble extends StatelessWidget {
           color: bg,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Text(text, style: TextStyle(color: fg)),
+        child: mine
+            ? Text(text, style: TextStyle(color: fg))
+            : SisMarkdown(text, color: fg),
       ),
     );
   }

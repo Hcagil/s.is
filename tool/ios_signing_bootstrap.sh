@@ -14,7 +14,7 @@
 #      App Store Connect key and receives only the CSR (public). It creates the
 #      certificate and the App Store profile and logs their ids.
 #   3. Waits for that run to succeed.
-#   4. Only then stores the key: `gh secret set IOS_DISTRIBUTION_KEY` from stdin
+#   4. Only then stores the key: `gh secret set IOS_DISTRIBUTION_KEY --env ios-release` from stdin
 #      (never an argument, never echoed). After the run, so that a rotation never
 #      leaves releases with a key that matches no certificate.
 #   5. Prints the ids and the expiry the run logged.
@@ -57,7 +57,7 @@ done
 
 gh run watch "$id" --exit-status >/dev/null || { echo "bootstrap run failed: gh run view $id --log" >&2; exit 1; }
 
-gh secret set IOS_DISTRIBUTION_KEY < "$tmp/key.pem"
+gh secret set IOS_DISTRIBUTION_KEY --env ios-release < "$tmp/key.pem"
 
 gh run view "$id" --log | grep -E 'SIGNING_(CERTIFICATE|PROFILE)_ID=|notAfter=' | sed 's/^.*Z //' || true
 echo 'Done. Open a pull request: the iOS signed build job proves the identity. For a rotation, revoke the previous certificate in App Store Connect only after the last build it signed has left beta review.'

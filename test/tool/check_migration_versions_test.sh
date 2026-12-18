@@ -17,6 +17,21 @@ fresh() {
   cp "$repo/tool/check_migration_versions.sh" "$tmp/t/tool/"
 }
 
+# gitfresh : initialize a git repo with a base commit and push to a bare remote
+gitfresh() {
+  ( cd "$tmp/t" && \
+    git init -q -b main && \
+    git config user.email t@mail.test && \
+    git config user.name t && \
+    git add -A && \
+    git commit -qm base && \
+    rm -rf "$tmp/origin.git" && \
+    git init -q --bare "$tmp/origin.git" && \
+    git remote add origin "$tmp/origin.git" && \
+    git push -q origin main && \
+    git fetch -q origin )
+}
+
 # expect <code> <name> [needle...] : runs the guard in the fixture tree.
 expect() {
   local want=$1 name=$2 out code=0; shift 2
@@ -70,6 +85,45 @@ touch "$tmp/t/supabase/migrations/20260101000000_b.sql"
 touch "$tmp/t/supabase/migrations/20260102000000_c.sql"
 touch "$tmp/t/supabase/migrations/20260102000000_d.sql"
 expect 1 "two_clashes" 20260101000000_a.sql 20260101000000_b.sql 20260102000000_c.sql 20260102000000_d.sql
+
+# Case 8: older_new_file
+fresh
+touch "$tmp/t/supabase/migrations/20260102000000_a.sql"
+gitfresh
+( cd "$tmp/t" && git checkout -q -b feat )
+touch "$tmp/t/supabase/migrations/20260101000000_b.sql"
+( cd "$tmp/t" && git add -A && git commit -qm new )
+expect 1 "older_new_file" 20260101000000_b.sql
+# Case 9: newer_new_file
+fresh
+touch "$tmp/t/supabase/migrations/20260102000000_a.sql"
+gitfresh
+( cd "$tmp/t" && git checkout -q -b feat )
+touch "$tmp/t/supabase/migrations/20260103000000_b.sql"
+( cd "$tmp/t" && git add -A && git commit -qm new )
+expect 0 "newer_new_file"
+# Case 10: main_itself_out_of_order
+fresh
+touch "$tmp/t/supabase/migrations/20260102000000_a.sql"
+touch "$tmp/t/supabase/migrations/20260101000000_b.sql"
+gitfresh
+expect 0 "main_itself_out_of_order"
+# Case 11: older_and_duplicate
+fresh
+touch "$tmp/t/supabase/migrations/20260102000000_a.sql"
+gitfresh
+( cd "$tmp/t" && git checkout -q -b feat )
+touch "$tmp/t/supabase/migrations/20260102000000_c.sql"
+( cd "$tmp/t" && git add -A && git commit -qm new )
+expect 1 "dup_on_branch" 20260102000000
+# Case 12: uncommitted_older
+fresh
+touch "$tmp/t/supabase/migrations/20260102000000_a.sql"
+gitfresh
+( cd "$tmp/t" && git checkout -q -b feat )
+touch "$tmp/t/supabase/migrations/20260101000000_b.sql"
+# do not commit
+expect 1 "uncommitted_older" 20260101000000_b.sql
 
 if [ "$fails" -ne 0 ]; then echo "check_migration_versions_test: $fails failed"; exit 1; fi
 echo "check_migration_versions_test: ok"

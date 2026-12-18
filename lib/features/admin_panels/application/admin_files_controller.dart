@@ -130,9 +130,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
     if (gen != _gen) {
       if (r case Ok(:final value)) {
-        try {
-          await transfer.deleteObject(value.path);
-        } catch (_) {}
+        await _quiet(() => transfer.deleteObject(value.path), 'delete');
       }
       return const NotAllowedFailure();
     }
@@ -157,13 +155,19 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         }
         _set(
           id,
-          (e) => e.copyWith(
-            state: AdminFileState.sent,
-            clearProgress: true,
-            clearSrcPath: true,
-          ),
+          (e) => e.copyWith(state: AdminFileState.sent, clearProgress: true),
         );
-        await _quiet(() => transfer.deleteFile(entry.srcPath!), 'delete');
+        var deleted = true;
+        try {
+          await transfer.deleteFile(entry.srcPath!);
+        } catch (e) {
+          deleted = false;
+          dev.log(
+            'admin files delete failed: ${e.runtimeType}',
+            name: 'sis.adminFiles',
+          );
+        }
+        if (deleted) _set(id, (e) => e.copyWith(clearSrcPath: true));
         await _persist();
         return null;
     }

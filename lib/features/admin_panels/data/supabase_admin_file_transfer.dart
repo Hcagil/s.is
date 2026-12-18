@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as dev;
 import 'dart:io';
 import 'dart:math';
 
@@ -230,6 +231,8 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   Future<void> deleteFile(String path) async {
     try {
       await File(path).delete();
+    } on PathNotFoundException {
+      return;
     } catch (_) {
       throw const SessionStoreFailure();
     }
@@ -252,7 +255,12 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   Future<void> _quiet(Future<void> step) async {
     try {
       await step;
-    } catch (_) {}
+    } catch (e) {
+      dev.log(
+        'admin files cleanup failed: ${e.runtimeType}',
+        name: 'sis.adminFiles',
+      );
+    }
   }
 
   Future<void> _uploadAdminFile(

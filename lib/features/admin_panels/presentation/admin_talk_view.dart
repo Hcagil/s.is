@@ -12,8 +12,10 @@ import '../../chat/presentation/conversation_tile.dart' show FadeDivider;
 import '../../chat/presentation/message_menu_card.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
+import '../domain/admin_answer.dart';
 import '../domain/admin_models.dart';
 import 'admin_conversation_view.dart';
+import 'admin_rename_dialog.dart';
 import 'admin_talk_composer.dart';
 import 'admin_answer_status.dart';
 import 'admin_work_colors.dart';
@@ -195,9 +197,33 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
           icon: done ? Icons.undo_rounded : Icons.check_circle_outline_rounded,
           label: done ? l.adminTalkReopen : l.adminTalkMarkDone,
         ),
+        MenuCardAction<String>(
+          value: 'rename',
+          keyId: 'rename',
+          rowKey: const ValueKey('admin-conv-rename'),
+          icon: Icons.edit_outlined,
+          label: l.adminRename,
+        ),
       ],
     );
     if (value == null || !mounted) return;
+    if (value == 'rename') {
+      final title = await showAdminRenameDialog(context, initial: c.topic);
+      if (title == null || !mounted) return;
+      final r = await ref
+          .read(adminPanelsProvider.notifier)
+          .renameConversation(c.id, title);
+      if (!mounted) return;
+      final text = r.failure != null
+          ? l.adminTalkRenameFailed
+          : switch (r.refused) {
+              null => null,
+              AdminAnswerCode.convMissing => l.adminReasonConvMissing,
+              _ => l.adminTalkRenameRejected,
+            };
+      if (text != null) showSisNotice(context, text, isError: true);
+      return;
+    }
     final notifier = ref.read(adminPanelsProvider.notifier);
     final f = value == 'pin'
         ? await notifier.setConversationPinned(c.id, !pinned)

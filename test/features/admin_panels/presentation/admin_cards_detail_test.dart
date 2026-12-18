@@ -111,8 +111,10 @@ void main() {
     }),
   ];
 
-  Finder sel(String s) =>
-      find.byWidgetPredicate((w) => w is SelectableText && w.data == s);
+  Finder sel(String s) => find.byWidgetPredicate(
+    (w) =>
+        w is SelectableText && (w.data == s || w.textSpan?.toPlainText() == s),
+  );
 
   Future<void> openCard(WidgetTester t, String id) async {
     await t.tap(find.byKey(ValueKey('admin-card-tile-$id')));
@@ -136,7 +138,15 @@ void main() {
     expect(sel('${l.adminCardsRule} - ${l.adminCardsActive}'), findsOneWidget);
     expect(sel('M, L'), findsOneWidget);
     expect(sel('lead, worker'), findsOneWidget);
-    expect(sel('owner said beta\nsecond quote gamma'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) {
+        if (w is! SelectableText) return false;
+        final t = w.data ?? w.textSpan?.toPlainText() ?? '';
+        return t.contains('owner said beta') &&
+            t.contains('second quote gamma');
+      }),
+      findsOneWidget,
+    );
     expect(sel('do delta'), findsOneWidget);
     expect(sel('avoid epsilon'), findsOneWidget);
     expect(find.text(l.adminCardApplies), findsOneWidget);
@@ -183,5 +193,40 @@ void main() {
     expect(find.byKey(const ValueKey('admin-card-back')), findsOneWidget);
     expect(repo.sent, isEmpty);
     expect(find.byType(SelectableText), findsAtLeastNWidgets(7));
+  });
+
+  testWidgets('detail renders markdown formatted and selectable', (
+    tester,
+  ) async {
+    await prepareCards([
+      cardItem('C-9', {
+        'type': 'rule',
+        'state': 'active',
+        'one_liner': '**bold liner** and `code liner`',
+        'allows': '- item one\n- item two',
+      }),
+    ]);
+    await _pump(tester, container);
+    await openCard(tester, 'C-9');
+    final shown = tester
+        .widgetList<SelectableText>(find.byType(SelectableText))
+        .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '')
+        .join('\n');
+    expect(shown, contains('bold liner'));
+    expect(shown, contains('code liner'));
+    expect(shown, contains('item one'));
+    expect(shown, contains('item two'));
+    expect(shown, isNot(contains('**')));
+    expect(shown, isNot(contains('`')));
+    expect(shown, isNot(contains('- item one')));
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is SelectableText &&
+            w.data == null &&
+            (w.textSpan?.toPlainText().contains('bold liner') ?? false),
+      ),
+      findsWidgets,
+    );
   });
 }

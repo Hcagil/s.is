@@ -219,10 +219,16 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('not the owner: an admin tap opens nothing and asks no unlock', (t) async {
+  testWidgets('not the owner: an admin tap opens nothing and asks no unlock', (
+    t,
+  ) async {
     final repo = FakeAdminRepository();
     repo.statusResult = const Ok<AdminStatus?>(null);
-    repo.fetchQueue = [[snapRow(1, 1, cursor: 5, items: [convItem('c-12')])]];
+    repo.fetchQueue = [
+      [
+        snapRow(1, 1, cursor: 5, items: [convItem('c-12')]),
+      ],
+    ];
     final push = PushSourceFake();
     final unlock = FakeAdminUnlock();
     await pumpApp(t, repo, push, unlock);

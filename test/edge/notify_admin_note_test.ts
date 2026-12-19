@@ -30,6 +30,7 @@ type Attempt = { auth: string; raw: string; message: Record<string, unknown> };
 const attempts: Attempt[] = [];
 const rpcCalls: string[] = []; // every claim call the function made to the database
 const answers: { status: number; body: unknown }[] = []; // next FCM answers, in order; empty = 200
+let targetsFail: { status: number; body: unknown } | null = null; // when set, the targets RPC answers this
 let mints = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -47,6 +48,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return Response.json({ name: `projects/sis-test/messages/${attempts.length}` });
   }
   if (url.includes('/rpc/admin_note_targets')) rpcCalls.push(url);
+  if (url.includes('/rpc/admin_note_targets') && targetsFail) return Response.json(targetsFail.body, { status: targetsFail.status });
   return realFetch(input, init);
 };
 
@@ -304,6 +306,29 @@ test('iPhone: a generic alert, no ct, no mutable-content, nothing private', asyn
   assert(!('badge' in aps));
 
   cleanLogs(r.lines, [own.p.token]);
+});
+
+test('iPhone: the words are SIS and New message', async () => {
+  const own = await adminOwner(await person('ios-words', { platform: 'ios' }));
+  const r = await sendNote(await queueNote(own.epoch, 1));
+  assertEquals(r.status, 204);
+  const m = attempts[0].message as Record<string, any>;
+  assertEquals([m.notification.title, m.notification.body], ['SIS', 'New message']);
+});
+
+test('a failing targets call logs its error code, not its message', async () => {
+  const own = await adminOwner(await person('rpc-fail'));
+  const id = await queueNote(own.epoch, 1);
+  targetsFail = { status: 500, body: { code: 'XX000', message: 'LEAKY-DETAIL-7f3a', details: null, hint: null } };
+  try {
+    const r = await sendNote(id);
+    assertEquals([r.status, attempts.length], [204, 0]);
+    const all = r.lines.join('\n');
+    assert(all.includes('XX000'), 'the error code is logged: ' + all);
+    assert(!all.includes('LEAKY-DETAIL-7f3a'), 'the message is not logged');
+  } finally {
+    targetsFail = null;
+  }
 });
 
 test('FCM 401: one retry; FCM 500: no resend', async () => {

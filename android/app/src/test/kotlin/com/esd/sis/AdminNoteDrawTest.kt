@@ -185,6 +185,31 @@ class AdminNoteDrawTest {
     }
 
     @Test
+    fun `a generic draw after a failed peek does not raise the seen mark`() {
+        AdminNotePeek.override = { e, n, ct -> AdminNotePeek.Result(null, null, null, "no_open") }
+        val r = AdminNoteNotifier.handle(app, extras())
+        assertTrue(r)
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+        assertFalse(AdminNotePeek.alreadySeen(app, 1, 5))
+    }
+
+    @Test
+    fun `a draw without ct does not raise the seen mark`() {
+        peekGood()
+        AdminNoteNotifier.handle(app, extras(ct = null))
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+        assertTrue(asked.isEmpty())
+        assertFalse(AdminNotePeek.alreadySeen(app, 1, 5))
+    }
+
+    @Test
+    fun `an opened note raises the seen mark`() {
+        peekGood()
+        AdminNoteNotifier.handle(app, extras())
+        assertTrue(AdminNotePeek.alreadySeen(app, 1, 5))
+    }
+
+    @Test
     fun `the app in front draws nothing`() {
         setImportance(ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
         peekGood()

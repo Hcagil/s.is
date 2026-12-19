@@ -1,5 +1,5 @@
-/// Talk code box text was cut at the right edge on the phone. A fenced code
-/// block must wrap inside the width, with the continued part indented.
+// Talk code box text was cut at the right edge on the phone. A fenced code
+// block must wrap inside the width, with the continued part indented.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,14 +29,18 @@ Future<RenderParagraph> pumpParagraph(
   return t.renderObject<RenderParagraph>(f.first);
 }
 
-/// Smallest left edge of each visual line, top to bottom.
+/// Left edge of the first non-space character of each visual line, top to
+/// bottom (leading spaces are part of a line box, so measure the glyph).
 List<double> lineLefts(RenderParagraph p) {
-  final boxes = p.getBoxesForSelection(
-    TextSelection(baseOffset: 0, extentOffset: p.text.toPlainText().length),
-  );
+  final text = p.text.toPlainText();
   final byTop = <int, double>{};
-  for (final b in boxes) {
-    if (b.right - b.left <= 0) continue;
+  for (var i = 0; i < text.length; i++) {
+    if (RegExp(r'[\s\u00a0]').hasMatch(text[i])) continue;
+    final boxes = p.getBoxesForSelection(
+      TextSelection(baseOffset: i, extentOffset: i + 1),
+    );
+    if (boxes.isEmpty) continue;
+    final b = boxes.first;
     final k = b.top.round();
     final cur = byTop[k];
     if (cur == null || b.left < cur) byTop[k] = b.left;
@@ -142,8 +146,8 @@ void main() {
       expect(found, isNotNull);
       expect(found!.style?.fontWeight, isNotNull);
       expect(
-        found!.style!.fontWeight!.index,
-        greaterThanOrEqualTo(FontWeight.w600.index),
+        found!.style!.fontWeight!.value,
+        greaterThanOrEqualTo(FontWeight.w600.value),
       );
     });
   });

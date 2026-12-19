@@ -168,6 +168,23 @@ class AdminNoteDrawTest {
     }
 
     @Test
+    fun `an empty user id draws nothing even when the stored owner is empty`() {
+        prefs.edit().putString("flutter.sis.push_inbox_owner", "").commit()
+        peekGood()
+        assertFalse(AdminNoteNotifier.handle(app, extras(user = "")))
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun `notifications turned off draw nothing`() {
+        shadowOf(manager).setNotificationsEnabled(false)
+        peekGood()
+        assertFalse(AdminNoteNotifier.handle(app, extras()))
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+    }
+
+    @Test
     fun `the app in front draws nothing`() {
         setImportance(ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
         peekGood()

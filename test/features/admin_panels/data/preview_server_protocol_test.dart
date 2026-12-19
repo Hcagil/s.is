@@ -1,14 +1,11 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/data/preview_server.dart';
-import 'package:sis/features/admin_panels/data/preview_unpacker.dart';
 import 'package:sis/features/admin_panels/domain/preview_bundle_rules.dart';
 
 import '../../../support/preview_fixture.dart';
 import '../../../support/preview_http.dart';
-import '../../../support/preview_zip.dart';
 
 void main() {
   late Directory root;
@@ -174,6 +171,35 @@ void main() {
 
     final ok = await rawRequest(
       s.port,
+      path: '/${await t()}/index.html',
+      host: await h(),
+    );
+    expect(ok.status, 200);
+  });
+
+  test('a handler that throws answers 500 with all security headers', () async {
+    // Delete a file that exists in the bundle
+    await File(bundle.files['main.dart.js']!).delete();
+
+    // Trigger the handler by requesting the deleted file
+    final resp = await rawRequest(
+      s.port,
+      method: 'GET',
+      path: '/${await t()}/main.dart.js',
+      host: await h(),
+    );
+    expect(resp.status, 500);
+    expect(resp.headers['content-security-policy'], previewCsp);
+    expect(resp.headers['x-content-type-options'], 'nosniff');
+    expect(resp.headers['cache-control'], 'no-store');
+    expect(resp.headers['referrer-policy'], 'no-referrer');
+    expect(resp.headers['cross-origin-resource-policy'], 'same-origin');
+    expect(resp.headers['permissions-policy'], isNotNull);
+
+    // Ensure the server is still alive for other files
+    final ok = await rawRequest(
+      s.port,
+      method: 'GET',
       path: '/${await t()}/index.html',
       host: await h(),
     );

@@ -9,6 +9,8 @@
 ///   - `dart:async`
 ///   - `dart:convert`
 ///   - `dart:typed_data`
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,8 +30,13 @@ AdminItem fileItem(
   fields: {...p.toJson(), 'kind': 'file', 'v': v},
 );
 
-AdminItem mockItem(String id, int n, String name,
-    {String h = hex, String? conv = 'c1'}) => AdminItem(
+AdminItem mockItem(
+  String id,
+  int n,
+  String name, {
+  String h = hex,
+  String? conv = 'c1',
+}) => AdminItem(
   id: id,
   kind: 'file',
   seq: 1,
@@ -119,21 +123,28 @@ void main() {
     expect(e.localPath, '/tmp/in/a.zip');
   });
 
-  test('2 the same number replaces the older one and deletes its zip', () async {
-    await seedBridge();
-    transfer.receiveResult = const Ok('/tmp/in/a.zip');
-    await ctrl.ingest([mockItem('f1', 12, 'Login screen')], bridgeUid: bridge);
-    await pump();
-    transfer.receiveResult = const Ok('/tmp/in/b.zip');
-    await ctrl.ingest([mockItem('f2', 12, 'Login v2', h: hex2)], bridgeUid: bridge);
-    await pump();
-    final es = entries().where((e) => e.mock == 12).toList();
-    expect(es.length, 1);
-    expect(es.single.id, 'f2');
-    expect(es.single.mockName, 'Login v2');
-    expect(transfer.deletedFiles, contains('/tmp/in/a.zip'));
-    expect(transfer.deletedFiles, isNot(contains('/tmp/in/b.zip')));
-  });
+  test(
+    '2 the same number replaces the older one and deletes its zip',
+    () async {
+      await seedBridge();
+      transfer.receiveResult = const Ok('/tmp/in/a.zip');
+      await ctrl.ingest([
+        mockItem('f1', 12, 'Login screen'),
+      ], bridgeUid: bridge);
+      await pump();
+      transfer.receiveResult = const Ok('/tmp/in/b.zip');
+      await ctrl.ingest([
+        mockItem('f2', 12, 'Login v2', h: hex2),
+      ], bridgeUid: bridge);
+      await pump();
+      final es = entries().where((e) => e.mock == 12).toList();
+      expect(es.length, 1);
+      expect(es.single.id, 'f2');
+      expect(es.single.mockName, 'Login v2');
+      expect(transfer.deletedFiles, contains('/tmp/in/a.zip'));
+      expect(transfer.deletedFiles, isNot(contains('/tmp/in/b.zip')));
+    },
+  );
 
   test('3 replacement waits until the new download is ready', () async {
     await seedBridge();
@@ -141,10 +152,9 @@ void main() {
     await ctrl.ingest([mockItem('f1', 12, 'Login screen')], bridgeUid: bridge);
     await pump();
     transfer.receiveHold = Completer<Result<String>>();
-    final done = ctrl.ingest(
-      [mockItem('f2', 12, 'Login v2', h: hex2)],
-      bridgeUid: bridge,
-    );
+    final done = ctrl.ingest([
+      mockItem('f2', 12, 'Login v2', h: hex2),
+    ], bridgeUid: bridge);
     await pump();
     expect(entries().map((e) => e.id).toSet(), {'f1', 'f2'});
     expect(transfer.deletedFiles, isEmpty);
@@ -160,7 +170,9 @@ void main() {
     await ctrl.ingest([mockItem('f1', 12, 'Login screen')], bridgeUid: bridge);
     await pump();
     transfer.receiveResult = const Err(NetworkFailure('x'));
-    await ctrl.ingest([mockItem('f2', 12, 'Login v2', h: hex2)], bridgeUid: bridge);
+    await ctrl.ingest([
+      mockItem('f2', 12, 'Login v2', h: hex2),
+    ], bridgeUid: bridge);
     await pump();
     final f1 = entries().singleWhere((e) => e.id == 'f1');
     expect(f1.state, AdminFileState.ready);
@@ -174,7 +186,9 @@ void main() {
     await ctrl.ingest([mockItem('f1', 12, 'Login screen')], bridgeUid: bridge);
     await pump();
     transfer.receiveResult = const Ok('/tmp/in/b.zip');
-    await ctrl.ingest([mockItem('f2', 13, 'Other', h: hex2)], bridgeUid: bridge);
+    await ctrl.ingest([
+      mockItem('f2', 13, 'Other', h: hex2),
+    ], bridgeUid: bridge);
     await pump();
     final es = entries();
     expect(es.length, 2);

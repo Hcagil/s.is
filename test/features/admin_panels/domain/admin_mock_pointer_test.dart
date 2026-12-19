@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/domain/admin_file.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
+
 import '../application/admin_file_fakes.dart';
 
 /// Helper that builds a JSON map for a pointer, starting from a valid
@@ -173,7 +174,10 @@ void main() {
       json.remove('view');
       json.remove('mock');
       json.remove('mockName');
-      expect(json, testPointer(name: 'mock.zip', mime: 'application/zip').toJson());
+      expect(
+        json,
+        testPointer(name: 'mock.zip', mime: 'application/zip').toJson(),
+      );
     });
   });
 
@@ -198,27 +202,30 @@ void main() {
       expect(f.opensPreview, true);
     });
 
-    test('old stored preview entry without mock fields loads as a normal file', () {
-      final e = AdminFileEntry(
-        id: 'f1',
-        dir: AdminFileDir.down,
-        name: 'mock.zip',
-        size: 100,
-        state: AdminFileState.ready,
-        at: 1000,
-        localPath: '/x/in/a.zip',
-        preview: true,
-        mock: 12,
-        mockName: 'Login screen',
-      );
-      final m = Map<String, Object?>.from(e.toJson());
-      m.remove('mock');
-      m.remove('mockName');
-      final f = AdminFileEntry.fromJson(m)!;
-      expect(f.preview, false);
-      expect(f.isMock, false);
-      expect(f.opensPreview, false);
-    });
+    test(
+      'old stored preview entry without mock fields loads as a normal file',
+      () {
+        final e = AdminFileEntry(
+          id: 'f1',
+          dir: AdminFileDir.down,
+          name: 'mock.zip',
+          size: 100,
+          state: AdminFileState.ready,
+          at: 1000,
+          localPath: '/x/in/a.zip',
+          preview: true,
+          mock: 12,
+          mockName: 'Login screen',
+        );
+        final m = Map<String, Object?>.from(e.toJson());
+        m.remove('mock');
+        m.remove('mockName');
+        final f = AdminFileEntry.fromJson(m)!;
+        expect(f.preview, false);
+        expect(f.isMock, false);
+        expect(f.opensPreview, false);
+      },
+    );
 
     test('stored mock as a string loads as a normal file', () {
       final e = AdminFileEntry(

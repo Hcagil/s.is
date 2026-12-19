@@ -1,4 +1,7 @@
+// ignore_for_file: library_private_types_in_public_api
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,27 +15,29 @@ import 'package:sis/features/admin_panels/domain/preview_viewer.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/admin_panels/presentation/admin_preview_page.dart';
 import 'package:sis/l10n/app_localizations.dart';
+
 import '../application/admin_fakes.dart';
 import '../application/admin_file_fakes.dart';
 import '../../../support/file_fakes.dart';
+
 import 'package:sis/features/admin_panels/domain/preview_bundle_rules.dart';
 
 const bridge = '11111111-2222-4333-8444-555555555555';
 
 AdminItem previewItem(String id) => AdminItem(
-      id: id,
-      kind: 'file',
-      seq: 1,
-      removed: false,
-      fields: {
-        ...testPointer(name: 'mock.zip', mime: 'application/zip').toJson(),
-        'view': 'preview',
-        'mock': 12,
-        'mockName': 'Login screen',
-        'kind': 'file',
-        'v': 1,
-      },
-    );
+  id: id,
+  kind: 'file',
+  seq: 1,
+  removed: false,
+  fields: {
+    ...testPointer(name: 'mock.zip', mime: 'application/zip').toJson(),
+    'view': 'preview',
+    'mock': 12,
+    'mockName': 'Login screen',
+    'kind': 'file',
+    'v': 1,
+  },
+);
 
 class _FakeHandle implements PreviewHandle {
   _FakeHandle(this.entryUri);
@@ -79,7 +84,9 @@ class _Host {
   late final ProviderContainer container;
   AdminFilesController get ctrl => container.read(adminFilesProvider.notifier);
   final opened = <String>[];
-  late _FakeHandle handle = _FakeHandle(Uri.parse('http://127.0.0.1:4321/t0k/index.html'));
+  late _FakeHandle handle = _FakeHandle(
+    Uri.parse('http://127.0.0.1:4321/t0k/index.html'),
+  );
   Future<PreviewHandle> Function(String p)? openWith;
 
   Future<void> seedBridge() async {
@@ -115,7 +122,9 @@ Future<void> mountAndOpen(
   host.transfer.receiveResult = const Ok('/tmp/in/mock.zip');
   await host.run(tester, () async {
     if (gate) await host.seedBridge();
-    await host.ctrl.ingest([mark ? previewItem('f1') : plainItem('f1')], bridgeUid: bridge);
+    await host.ctrl.ingest([
+      mark ? previewItem('f1') : plainItem('f1'),
+    ], bridgeUid: bridge);
     await Future<void>.delayed(const Duration(milliseconds: 50));
   });
   addTearDown(host.container.dispose);
@@ -137,16 +146,16 @@ Future<void> mountAndOpen(
 }
 
 AdminItem plainItem(String id) => AdminItem(
-      id: id,
-      kind: 'file',
-      seq: 1,
-      removed: false,
-      fields: {
-        ...testPointer(name: 'mock.zip', mime: 'application/zip').toJson(),
-        'kind': 'file',
-        'v': 1,
-      },
-    );
+  id: id,
+  kind: 'file',
+  seq: 1,
+  removed: false,
+  fields: {
+    ...testPointer(name: 'mock.zip', mime: 'application/zip').toJson(),
+    'kind': 'file',
+    'v': 1,
+  },
+);
 
 void expectClosedOnce(WidgetTester tester, _Host host) {
   expect(host.handle.closes, 1);
@@ -156,13 +165,19 @@ void expectClosedOnce(WidgetTester tester, _Host host) {
 }
 
 void main() {
-  testWidgets('a marked ready down file opens: opener gets the local path, view gets the entry url', (tester) async {
-    final host = _Host();
-    await mountAndOpen(tester, host);
-    expect(host.opened, ['/tmp/in/mock.zip']);
-    expect(find.text('view http://127.0.0.1:4321/t0k/index.html'), findsOneWidget);
-    expect(host.handle.closes, 0);
-  });
+  testWidgets(
+    'a marked ready down file opens: opener gets the local path, view gets the entry url',
+    (tester) async {
+      final host = _Host();
+      await mountAndOpen(tester, host);
+      expect(host.opened, ['/tmp/in/mock.zip']);
+      expect(
+        find.text('view http://127.0.0.1:4321/t0k/index.html'),
+        findsOneWidget,
+      );
+      expect(host.handle.closes, 0);
+    },
+  );
 
   testWidgets('Close closes the handle and pops once', (tester) async {
     final host = _Host();
@@ -180,7 +195,9 @@ void main() {
     expectClosedOnce(tester, host);
   });
 
-  testWidgets('paused, then hidden, then lock: one close and one pop', (tester) async {
+  testWidgets('paused, then hidden, then lock: one close and one pop', (
+    tester,
+  ) async {
     final host = _Host();
     await mountAndOpen(tester, host);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -241,13 +258,16 @@ void main() {
 
   testWidgets('a refused bundle shows the error', (tester) async {
     final host = _Host();
-    host.openWith = (_) async => throw const PreviewRefused(PreviewRefusal.badZip);
+    host.openWith = (_) async =>
+        throw const PreviewRefused(PreviewRefusal.badZip);
     await mountAndOpen(tester, host);
     expect(find.text('This preview could not be opened.'), findsOneWidget);
     expect(find.textContaining('view http'), findsNothing);
   });
 
-  testWidgets('a handle that arrives after Close is closed too', (tester) async {
+  testWidgets('a handle that arrives after Close is closed too', (
+    tester,
+  ) async {
     final host = _Host();
     final gate = Completer<PreviewHandle>();
     host.openWith = (_) => gate.future;

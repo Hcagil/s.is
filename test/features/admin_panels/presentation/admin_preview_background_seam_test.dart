@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,30 +12,32 @@ import 'package:sis/features/admin_panels/data/preview_session.dart';
 import 'package:sis/features/admin_panels/domain/preview_viewer.dart';
 import 'package:sis/features/admin_panels/presentation/admin_preview_page.dart';
 import 'package:sis/l10n/app_localizations.dart';
+
 import '../application/admin_fakes.dart';
 import '../application/admin_file_fakes.dart';
 import '../../../support/file_fakes.dart';
 import '../../../support/preview_zip.dart';
 import '../../../support/preview_fixture.dart';
+
 import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 
 const bridge = '11111111-2222-4333-8444-555555555555';
 
 AdminItem previewItem(String id) => AdminItem(
-      id: id,
-      kind: 'file',
-      seq: 1,
-      removed: false,
-      fields: {
-        ...testPointer(name: 'mock.zip', mime: 'application/zip').toJson(),
-        'view': 'preview',
-        'mock': 12,
-        'mockName': 'Login screen',
-        'kind': 'file',
-        'v': 1,
-      },
-    );
+  id: id,
+  kind: 'file',
+  seq: 1,
+  removed: false,
+  fields: {
+    ...testPointer(name: 'mock.zip', mime: 'application/zip').toJson(),
+    'view': 'preview',
+    'mock': 12,
+    'mockName': 'Login screen',
+    'kind': 'file',
+    'v': 1,
+  },
+);
 
 class _Host {
   _Host() {
@@ -162,9 +165,12 @@ Future<void> backgroundCase(
       }
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    expect(gone, isTrue,
-        reason:
-            'server still answering or folder still there with no frame pumped');
+    expect(
+      gone,
+      isTrue,
+      reason:
+          'server still answering or folder still there with no frame pumped',
+    );
   });
 
   await tester.pump();
@@ -172,8 +178,11 @@ Future<void> backgroundCase(
   expect(find.text('below'), findsOneWidget);
   expect(find.textContaining('view '), findsNothing);
 
-  addTearDown(() =>
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+  addTearDown(
+    () => tester.binding.handleAppLifecycleStateChanged(
+      AppLifecycleState.resumed,
+    ),
+  );
 }
 
 Future<bool> refused(int port) async {
@@ -192,14 +201,16 @@ Future<bool> refused(int port) async {
 
 void main() {
   testWidgets(
-      'paused closes the preview at once: server refuses, folder gone, no frame',
-      (tester) async {
-    await backgroundCase(tester, AppLifecycleState.paused);
-  });
+    'paused closes the preview at once: server refuses, folder gone, no frame',
+    (tester) async {
+      await backgroundCase(tester, AppLifecycleState.paused);
+    },
+  );
 
   testWidgets(
-      'hidden closes the preview at once: server refuses, folder gone, no frame',
-      (tester) async {
-    await backgroundCase(tester, AppLifecycleState.hidden);
-  });
+    'hidden closes the preview at once: server refuses, folder gone, no frame',
+    (tester) async {
+      await backgroundCase(tester, AppLifecycleState.hidden);
+    },
+  );
 }

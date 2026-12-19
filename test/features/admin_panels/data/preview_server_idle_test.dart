@@ -1,14 +1,12 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:io' hide BytesBuilder;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/data/preview_server.dart';
-import 'package:sis/features/admin_panels/data/preview_unpacker.dart';
 import 'package:sis/features/admin_panels/domain/preview_bundle_rules.dart';
 
 import '../../../support/preview_fixture.dart';
-import '../../../support/preview_http.dart';
-import '../../../support/preview_zip.dart';
 
 void main() {
   late Directory root;
@@ -16,7 +14,6 @@ void main() {
   late PreviewServer s;
 
   Future<String> t() => Future.value(s.token);
-  Future<String> h() => Future.value('127.0.0.1:${s.port}');
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('pv_');
@@ -31,7 +28,7 @@ void main() {
   });
 
   test(
-    'a connection that sends nothing is closed by the server within 36 s',
+    'a connection that sends nothing is closed by the server within 14 s',
     () async {
       final socket = await Socket.connect(InternetAddress.loopbackIPv4, s.port);
       final completer = Completer<void>();
@@ -46,14 +43,14 @@ void main() {
         onTimeout: () => fail('server kept a silent connection open for 45 s'),
       );
       sw.stop();
-      expect(sw.elapsed.inSeconds, greaterThanOrEqualTo(10));
-      expect(sw.elapsed.inSeconds, lessThan(36));
+      expect(sw.elapsed.inSeconds, greaterThanOrEqualTo(6));
+      expect(sw.elapsed.inSeconds, lessThan(15));
       socket.destroy();
     },
     timeout: const Timeout(Duration(seconds: 70)),
   );
 
-  test('a keep-alive connection that went idle after a response is closed within 36 s', () async {
+  test('a keep-alive connection that went idle after a response is closed within 14 s', () async {
     final socket = await Socket.connect(InternetAddress.loopbackIPv4, s.port);
     final completer = Completer<void>();
     final builder = BytesBuilder();
@@ -89,8 +86,8 @@ void main() {
           fail('server kept a keep-alive connection open for 45 s'),
     );
     sw.stop();
-    expect(sw.elapsed.inSeconds, greaterThanOrEqualTo(10));
-    expect(sw.elapsed.inSeconds, lessThan(36));
+    expect(sw.elapsed.inSeconds, greaterThanOrEqualTo(6));
+    expect(sw.elapsed.inSeconds, lessThan(15));
     socket.destroy();
   }, timeout: const Timeout(Duration(seconds: 70)));
 }

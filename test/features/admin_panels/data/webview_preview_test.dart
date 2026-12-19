@@ -183,11 +183,7 @@ void main() {
   });
 
   Future<void> mount(WidgetTester t) async {
-    await t.pumpWidget(
-      MaterialApp(
-        home: webViewPreview(entry),
-      ),
-    );
+    await t.pumpWidget(MaterialApp(home: webViewPreview(entry)));
     await t.pump();
     await t.pump();
   }
@@ -201,12 +197,14 @@ void main() {
       expect(loads, hasLength(1));
       expect(loads.single.uri, entry);
       expect(
-        log.where((c) =>
-            c.startsWith('loadFile') ||
-            c.startsWith('loadHtmlString') ||
-            c.startsWith('loadFlutterAsset') ||
-            c.startsWith('runJavaScript') ||
-            c.startsWith('addJavaScriptChannel')),
+        log.where(
+          (c) =>
+              c.startsWith('loadFile') ||
+              c.startsWith('loadHtmlString') ||
+              c.startsWith('loadFlutterAsset') ||
+              c.startsWith('runJavaScript') ||
+              c.startsWith('addJavaScriptChannel'),
+        ),
         isEmpty,
       );
     });
@@ -288,8 +286,16 @@ void main() {
         'https://accounts.google.com/gsi/client',
       ];
       for (final url in urls) {
-        expect(await go(url, main: true), NavigationDecision.prevent, reason: url);
-        expect(await go(url, main: false), NavigationDecision.prevent, reason: url);
+        expect(
+          await go(url, main: true),
+          NavigationDecision.prevent,
+          reason: url,
+        );
+        expect(
+          await go(url, main: false),
+          NavigationDecision.prevent,
+          reason: url,
+        );
       }
     });
   });

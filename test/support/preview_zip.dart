@@ -67,12 +67,12 @@ Uint8List pzBuild(List<PzEntry> entries) {
   final central = BytesBuilder();
 
   // CRC32 table.
-  const int _poly = 0xEDB88320;
+  const int poly = 0xEDB88320;
   final table = List<int>.generate(256, (i) {
     var crc = i;
     for (var j = 0; j < 8; j++) {
       if ((crc & 1) != 0) {
-        crc = (crc >> 1) ^ _poly;
+        crc = (crc >> 1) ^ poly;
       } else {
         crc >>= 1;
       }

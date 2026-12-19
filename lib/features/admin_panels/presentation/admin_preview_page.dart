@@ -4,6 +4,7 @@ import 'dart:developer' as dev;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/loading.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
@@ -240,7 +241,10 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     );
     final Widget body;
     if (_closing || (_handle == null && !_error)) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Align(
+        alignment: Alignment.topCenter,
+        child: SisProgressLine(),
+      );
     } else if (_error) {
       body = Center(
         child: Padding(

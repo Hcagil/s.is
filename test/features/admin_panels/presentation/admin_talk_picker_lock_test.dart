@@ -22,6 +22,9 @@ import 'package:sis/features/auth/domain/session_state.dart';
 import '../../../support/file_fakes.dart';
 import '../application/admin_fakes.dart';
 import '../application/admin_file_fakes.dart';
+import '../../../support/spy_admin_draft_store.dart';
+
+import 'package:sis/features/admin_panels/application/admin_drafts.dart';
 
 // Fake picker that can be held
 class HeldPicker extends DeviceFilesFake {
@@ -52,6 +55,7 @@ void main() {
   late DateTime now;
   late MemoryAdminFileStore store;
   late FakeAdminSnapshotStore snap;
+  late SpyAdminDraftStore drafts;
   final file = picked('n1');
   final AdminItem dash = AdminItem(
     id: 'dashboard',
@@ -86,6 +90,7 @@ void main() {
     );
     store = MemoryAdminFileStore();
     snap = FakeAdminSnapshotStore();
+    drafts = SpyAdminDraftStore();
     container = ProviderContainer(
       overrides: [
         adminEntryProvider.overrideWith((ref) async => true),
@@ -98,6 +103,7 @@ void main() {
         adminFileStoreProvider.overrideWithValue(store),
         deviceFilesProvider.overrideWithValue(devices),
         sessionControllerProvider.overrideWith(_Session.new),
+        adminDraftStoreProvider.overrideWithValue(drafts),
       ],
     );
     container.listen(adminPanelsProvider, (_, _) {});
@@ -436,9 +442,9 @@ void main() {
       toBackground(
         tester,
       ); // paused during the hold, so a late completion would want to lock
-      await tester.pumpWidget(const SizedBox());
+      // only the controller is disposed (provider invalidated); container and screen stay alive
+      container.invalidate(adminPanelsProvider);
       await tester.pump(const Duration(milliseconds: 50));
-      container.dispose();
       final before = [
         unlock.calls,
         snap.saveCalls,
@@ -448,6 +454,9 @@ void main() {
         repo.fetchCalls.length,
         repo.forgetCalls,
         transfer.uploads.length,
+        drafts.loads,
+        drafts.saves,
+        drafts.clears,
       ];
       devices.held!.complete(const FilePick());
       now = now.add(const Duration(minutes: 3));
@@ -463,6 +472,9 @@ void main() {
           repo.fetchCalls.length,
           repo.forgetCalls,
           transfer.uploads.length,
+          drafts.loads,
+          drafts.saves,
+          drafts.clears,
         ],
         before,
         reason:
@@ -480,9 +492,9 @@ void main() {
       toBackground(
         tester,
       ); // paused during the hold, so a late completion would want to lock
-      await tester.pumpWidget(const SizedBox());
+      // only the controller is disposed (provider invalidated); container and screen stay alive
+      container.invalidate(adminPanelsProvider);
       await tester.pump(const Duration(milliseconds: 50));
-      container.dispose();
       final before = [
         unlock.calls,
         snap.saveCalls,
@@ -492,6 +504,9 @@ void main() {
         repo.fetchCalls.length,
         repo.forgetCalls,
         transfer.uploads.length,
+        drafts.loads,
+        drafts.saves,
+        drafts.clears,
       ];
       devices.held!.completeError(StateError('boom'));
       now = now.add(const Duration(minutes: 3));
@@ -507,6 +522,9 @@ void main() {
           repo.fetchCalls.length,
           repo.forgetCalls,
           transfer.uploads.length,
+          drafts.loads,
+          drafts.saves,
+          drafts.clears,
         ],
         before,
         reason:

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/application/admin_owner_wipe.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
-import 'package:sis/features/admin_panels/application/admin_panels_state.dart';
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';

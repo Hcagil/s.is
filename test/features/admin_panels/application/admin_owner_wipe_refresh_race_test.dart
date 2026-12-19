@@ -48,7 +48,7 @@ class _Session extends SessionController {
 }
 
 /// Repository that can hold a fetch until a completer is completed.
-class _HeldRepo extends FakeAdminRepository {
+class HeldRepo extends FakeAdminRepository {
   Completer<void>? hold;
 
   @override
@@ -74,7 +74,7 @@ class World {
   );
   final ProviderContainer c;
   final AdminPanelsController ctrl;
-  final _HeldRepo repo;
+  final HeldRepo repo;
   final FakeAdminUnlock unlock;
   final FakeAdminSnapshotStore snap;
   final FakeAdminFileTransfer transfer;
@@ -125,7 +125,7 @@ Future<ProviderContainer> scope({
 
 /// Common arrange step used by every test.
 Future<World> arrange() async {
-  final repo = _HeldRepo();
+  final repo = HeldRepo();
   final unlock = FakeAdminUnlock();
   final snap = FakeAdminSnapshotStore();
   final seen = FakeAdminSeenStore();
@@ -162,12 +162,20 @@ Future<World> arrange() async {
   repo.hold = Completer<void>();
   repo.fetchQueue = [
     [
-      snapRow(
-        2,
-        2,
-        cursor: 6,
-        snapId: 's2',
-        items: [dashboardItem, qItem('Q-1'), fileItem('f1')],
+      AdminRow(
+        id: 2,
+        epoch: 1,
+        seq: 2,
+        message: AdminSnapshotPart(
+          id: 's2',
+          part: 1,
+          parts: 1,
+          cursor: 6,
+          truncated: false,
+          items: [dashboardItem, qItem('Q-1')],
+          results: const [],
+          files: [fileItem('f1')],
+        ),
       ),
     ],
   ];
@@ -202,6 +210,11 @@ void main() {
         w.snap.saveCalls,
         2,
         reason: 'the held refresh writes the snapshot back when nothing wipes',
+      );
+      expect(
+        w.c.read(adminFilesProvider).map((e) => e.id),
+        contains('f1'),
+        reason: 'the held refresh ingests the file when nothing wipes',
       );
     });
 

@@ -24,6 +24,8 @@ class AdminMockView extends ConsumerWidget {
             .toList()
           ..sort((a, b) => b.at.compareTo(a.at));
 
+    if (mocks.isEmpty) return Center(child: Text(l.adminMockEmpty));
+
     return ListView(
       key: const ValueKey('admin-mock-list'),
       children: [

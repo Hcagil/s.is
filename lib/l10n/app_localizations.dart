@@ -5942,17 +5942,23 @@ abstract class AppLocalizations {
   /// **'This preview could not be opened.'**
   String get adminPreviewError;
 
-  /// Admin Panels bottom bar: the tab that lists live mocks (placeholder, copy-lead to confirm)
+  /// Admin Panels bottom bar: the tab that lists live mocks (copy-lead final)
   ///
   /// In en, this message translates to:
   /// **'Mock'**
   String get adminMockTab;
 
-  /// Name of one live mock, n is its number (placeholder, copy-lead to confirm)
+  /// Name of one live mock, n is its number (copy-lead final)
   ///
   /// In en, this message translates to:
   /// **'Mock {n}'**
   String adminMockLabel(int n);
+
+  /// Mock tab: shown when no mock is stored
+  ///
+  /// In en, this message translates to:
+  /// **'No mocks yet'**
+  String get adminMockEmpty;
 }
 
 class _AppLocalizationsDelegate

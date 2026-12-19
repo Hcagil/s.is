@@ -1007,5 +1007,6 @@
   "adminPreviewTitle": "Önizleme",
   "adminPreviewError": "Bu önizleme açılamadı.",
   "adminMockTab": "Mock",
-  "adminMockLabel": "Mock {n}"
+  "adminMockLabel": "Mock {n}",
+  "adminMockEmpty": "Henüz mock yok"
 }

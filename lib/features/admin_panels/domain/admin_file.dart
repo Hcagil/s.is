@@ -120,9 +120,8 @@ final class AdminFilePointer {
       text: text is String
           ? (text.length > 4000 ? text.substring(0, 4000) : text)
           : null,
-      // Mock fields present but not valid: a normal file.
-      preview:
-          preview && (mock != null || (mockRaw == null && nameRaw == null)),
+      // A preview mark without valid mock fields is a normal file.
+      preview: mock != null,
       mock: mock,
       mockName: mockName,
     );

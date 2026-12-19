@@ -2214,7 +2214,9 @@
   "adminPreviewError": "This preview could not be opened.",
   "@adminPreviewError": {"description": "Preview viewer: the preview is broken or too big (copy-lead final)"},
   "adminMockTab": "Mock",
-  "@adminMockTab": {"description": "Admin Panels bottom bar: the tab that lists live mocks (placeholder, copy-lead to confirm)"},
+  "@adminMockTab": {"description": "Admin Panels bottom bar: the tab that lists live mocks (copy-lead final)"},
   "adminMockLabel": "Mock {n}",
-  "@adminMockLabel": {"description": "Name of one live mock, n is its number (placeholder, copy-lead to confirm)", "placeholders": {"n": {"type": "int"}}}
+  "@adminMockLabel": {"description": "Name of one live mock, n is its number (copy-lead final)", "placeholders": {"n": {"type": "int"}}},
+  "adminMockEmpty": "No mocks yet",
+  "@adminMockEmpty": {"description": "Mock tab: shown when no mock is stored"}
 }

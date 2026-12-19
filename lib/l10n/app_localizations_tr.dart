@@ -3408,4 +3408,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String adminMockLabel(int n) {
     return 'Mock $n';
   }
+
+  @override
+  String get adminMockEmpty => 'Henüz mock yok';
 }

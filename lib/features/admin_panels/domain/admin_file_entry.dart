@@ -181,7 +181,11 @@ final class AdminFileEntry {
       srcPath: src is String ? src : null,
       pointer: pointer,
       localPath: path is String ? path : null,
-      preview: dir == AdminFileDir.down && j['view'] == 'preview',
+      preview:
+          dir == AdminFileDir.down &&
+          j['view'] == 'preview' &&
+          mockRaw is int &&
+          nameRaw is String,
       mock: dir == AdminFileDir.down && mockRaw is int && nameRaw is String
           ? mockRaw
           : null,

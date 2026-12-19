@@ -94,7 +94,11 @@ void main() {
   });
 
   // Helpers
-  Future<void> pumpApp(WidgetTester tester, ProviderContainer container) async {
+  Future<void> pumpApp(
+    WidgetTester tester,
+    ProviderContainer container, {
+    bool withEntry = true,
+  }) async {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -105,7 +109,9 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
             builder: (ctx) => Scaffold(
-              appBar: AppBar(actions: const [AdminEntryButton()]),
+              appBar: AppBar(
+                actions: withEntry ? const [AdminEntryButton()] : const [],
+              ),
               body: Center(
                 child: ElevatedButton(
                   key: const ValueKey('base-open'),
@@ -133,8 +139,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openConv(WidgetTester tester) async {
-    await pumpApp(tester, container);
+  Future<void> openConv(WidgetTester tester, {bool withEntry = true}) async {
+    await pumpApp(tester, container, withEntry: withEntry);
     await openTalk(tester);
     await tester.tap(find.byKey(const ValueKey('admin-conv-tile-c1')));
     await tester.pumpAndSettle();
@@ -320,4 +326,34 @@ void main() {
       await settle(tester);
     },
   );
+
+  scene(
+    'screen alone (no entry button) asks to unlock again after the late lock',
+    (tester) async {
+      await openConv(tester, withEntry: false);
+      await startPicker(tester);
+      toBackground(tester);
+      await advance(tester, const Duration(minutes: 2, seconds: 5));
+      expect(unlocked(), isFalse);
+      expect(unlock.calls, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(unlock.calls, 2);
+      devices.held!.complete(const FilePick());
+      await settle(tester);
+    },
+  );
+
+  scene('file picked after the late lock is still sent once', (tester) async {
+    await openConv(tester);
+    await startPicker(tester);
+    toBackground(tester);
+    await advance(tester, const Duration(minutes: 2, seconds: 5));
+    expect(unlocked(), isFalse);
+    devices.held!.complete(FilePick(files: [file]));
+    await settle(tester);
+    expect(transfer.uploads.length, 1);
+    expect(transfer.uploads.single.srcPath, file.path);
+    expect(transfer.uploads.single.conv, 'c1');
+  });
 }

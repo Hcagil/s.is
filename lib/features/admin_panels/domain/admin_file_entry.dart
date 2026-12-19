@@ -26,6 +26,7 @@ final class AdminFileEntry {
     this.pointer,
     this.localPath,
     this.progress,
+    this.meta,
   });
 
   /// Up: client-made id; down: the item id.
@@ -55,6 +56,9 @@ final class AdminFileEntry {
   /// 0..1 while sending/receiving, NOT persisted.
   final double? progress;
 
+  /// Down only: optional media fields of the pointer, kept after the pointer (and its key) is dropped.
+  final AdminFileMeta? meta;
+
   AdminFileEntry copyWith({
     AdminFileState? state,
     double? progress,
@@ -76,6 +80,7 @@ final class AdminFileEntry {
       pointer: clearPointer ? null : pointer,
       localPath: localPath ?? this.localPath,
       progress: clearProgress ? null : (progress ?? this.progress),
+      meta: meta,
     );
   }
 
@@ -94,6 +99,7 @@ final class AdminFileEntry {
     if (dir == AdminFileDir.down && pointer != null) {
       map['ptr'] = pointer!.toJson();
     }
+    if (meta != null && !meta!.isEmpty) map['meta'] = meta!.toJson();
     if (localPath != null) map['path'] = localPath;
     return map;
   }
@@ -139,6 +145,10 @@ final class AdminFileEntry {
     final conv = j['conv'];
     final src = j['src'];
     final path = j['path'];
+    final metaRaw = j['meta'];
+    final meta = metaRaw is Map
+        ? AdminFileMeta.fromJson(Map<String, Object?>.from(metaRaw))
+        : null;
     return AdminFileEntry(
       id: id,
       dir: dir,
@@ -150,6 +160,7 @@ final class AdminFileEntry {
       srcPath: src is String ? src : null,
       pointer: pointer,
       localPath: path is String ? path : null,
+      meta: meta,
     );
   }
 }

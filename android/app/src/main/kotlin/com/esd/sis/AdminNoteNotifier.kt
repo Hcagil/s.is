@@ -97,7 +97,8 @@ object AdminNoteNotifier {
             } catch (ex: SecurityException) {
                 return false
             }
-            if (e != null && n != null) {
+            // Only a note that opened raises the mark: a generic draw (a failed peek) must not block a retry or a later push for the same (e, n).
+            if (e != null && n != null && result?.reason == "ok") {
                 AdminNotePeek.markSeen(context, e, n)
             }
             true

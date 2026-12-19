@@ -462,8 +462,8 @@ async function sendReaction(messageId: string, reactorId: string): Promise<void>
 }
 
 // Wording comes from copy-lead. Change it here only.
-const ADMIN_NOTE_IOS_TITLE = 'Admin Panels';
-const ADMIN_NOTE_IOS_BODY = 'You have a new message';
+const ADMIN_NOTE_IOS_TITLE = 'SIS';
+const ADMIN_NOTE_IOS_BODY = 'New message';
 
 type AdminNoteTarget = {
   user_id: string;
@@ -488,7 +488,7 @@ async function sendAdminNote(noteId: number): Promise<void> {
   );
   const { data, error } = await db.rpc('admin_note_targets', { p_note_id: noteId });
   if (error) {
-    console.error('admin_note_targets failed', error.message);
+    console.error('admin_note_targets failed', error.code);
     return;
   }
   const targets = (data ?? []) as AdminNoteTarget[];

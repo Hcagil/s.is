@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/brand.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../admin_panels/application/admin_entry_provider.dart';
 import '../../admin_panels/presentation/admin_entry_button.dart';
 import '../../admin_panels/presentation/admin_panels_screen.dart';
 import '../../auth/domain/member.dart';
@@ -117,6 +118,9 @@ Future<void> openFromNotification(
     // A private admin note (Android draws it itself; the iPhone push carries only the kind): Talk, on the conversation when its id has the expected shape. The panels still ask for the unlock.
     final conv = id.substring(_adminTapPrefix.length);
     Navigator.of(context).popUntil((route) => route.isFirst);
+    // Only the owner account (the same check as the Admin Panels icon); anyone else gets the home screen and nothing more.
+    final isOwner = await ref.read(adminEntryProvider.future);
+    if (!isOwner || !context.mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => AdminPanelsScreen(

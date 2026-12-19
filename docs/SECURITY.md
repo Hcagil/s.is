@@ -580,7 +580,7 @@ The function calls `public.admin_note_targets(id)`, which is granted to `service
 
 Android gets a data-only high-priority push with `kind`, `user_id`, `e`, `n` and `ct`. It uses the collapse key `sis-admin` and a TTL per kind (status: 6 h), with no notification block. iPhone gets only generic words in the title and body, with no `ct` and no keychain change.
 
-The phone opens the line with a short headless engine, `adminNotePeekMain`. It works in memory only, is read-only, and never writes the admin key store. It refuses an epoch below the pinned or last-down epoch, and drops any (epoch, n) not above the stored high-water mark in `sis.admin_note_seen`. It shows generic words if the sealed time is more than 24 h old or 10 minutes in the future, or if anything fails. The notification is private on the lock screen, and the phone's own lock-screen setting decides.
+The phone opens the line with a short headless engine, `adminNotePeekMain`. It works in memory only, is read-only, and never writes the admin key store. It refuses an epoch below the pinned or last-down epoch, and drops any (epoch, n) not above the stored high-water mark in `sis.admin_note_seen`; only a note that opens raises that mark, so a failed attempt does not block a retry. It shows generic words if the sealed time is more than 24 h old or 10 minutes in the future, or if anything fails. The notification is private on the lock screen, and the phone's own lock-screen setting decides.
 
 Logging is limited. The function logs only counts (`admin note sent X of Y`). The trigger warning text is fixed. The phone logs only fixed reason codes.
 

@@ -1,0 +1,66 @@
+import 'package:flutter/material.dart';
+
+import '../../../app/theme.dart';
+import '../../chat/presentation/file_card.dart';
+import '../../chat/presentation/video_card.dart';
+import '../application/admin_chat_message.dart';
+import '../domain/admin_file_entry.dart';
+import '../domain/admin_file_rules.dart';
+import '../domain/admin_models.dart';
+
+/// One Admin Talk file drawn with the normal chat's FileCard or VideoCard.
+/// Needs the ProviderScope of adminChatOverrides() above it.
+class AdminFileBubble extends StatelessWidget {
+  const AdminFileBubble({super.key, required this.entry, this.caption});
+
+  final AdminFileEntry entry;
+  final AdminMessage? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SisBrand.of(context);
+    final mine = entry.dir == AdminFileDir.up;
+    final bg = mine ? (t.mine ?? t.brand) : t.theirs;
+    final fg = mine ? t.onMine : t.onTheirs;
+    final m = adminChatMessage(entry, caption: caption);
+    final hh = m.createdAt.hour.toString().padLeft(2, '0');
+    final mm = m.createdAt.minute.toString().padLeft(2, '0');
+    final time = Text(
+      '$hh:$mm',
+      style: TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.7)),
+    );
+
+    final card = m.file!.isVideo
+        ? VideoCard(message: m, radius: 6, boxless: false, time: time)
+        : FileCard(message: m, ink: fg, accent: fg, time: time);
+
+    final body = m.body.isNotEmpty
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              card,
+              const SizedBox(height: 6),
+              Text(m.body, style: TextStyle(color: fg)),
+            ],
+          )
+        : card;
+
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        key: ValueKey('admin-file-bubble-${entry.id}'),
+        margin: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+        ),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: body,
+      ),
+    );
+  }
+}

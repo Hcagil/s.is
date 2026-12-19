@@ -8,7 +8,12 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_talk_composer.dart';
 import 'admin_answer_status.dart';
+import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
+import '../application/admin_chat_overrides.dart';
+import '../domain/admin_file_entry.dart';
+
+final _chatOverrides = adminChatOverrides();
 
 class AdminConversationView extends ConsumerWidget {
   const AdminConversationView({
@@ -53,7 +58,18 @@ class AdminConversationView extends ConsumerWidget {
             mine: m.from == 'owner',
           ),
         ),
-      for (final f in files) (f.at ~/ 1000, AdminFileRow(entry: f)),
+      for (final f in files)
+        (
+          f.at ~/ 1000,
+          switch (f.state) {
+            AdminFileState.sending ||
+            AdminFileState.sent ||
+            AdminFileState.receiving ||
+            AdminFileState.ready => AdminFileBubble(entry: f),
+            // Failed, expired and update-needed keep the row with its retry.
+            _ => AdminFileRow(entry: f),
+          },
+        ),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
 
     return Column(
@@ -102,10 +118,14 @@ class AdminConversationView extends ConsumerWidget {
             ),
           ),
         Expanded(
-          child: ListView(
-            reverse: true,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            children: [for (final r in rows) r.$2],
+          // The scope lets the chat's file widgets read the admin file store.
+          child: ProviderScope(
+            overrides: _chatOverrides,
+            child: ListView(
+              reverse: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              children: [for (final r in rows) r.$2],
+            ),
           ),
         ),
         if (s.latestAnswer('talk', id: conv) case final a?)

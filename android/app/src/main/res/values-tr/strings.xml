@@ -20,6 +20,10 @@
     <string name="channel_no_vibration">, titreşimsiz</string>
     <string name="channel_description">Yeni mesajlar</string>
     <string name="channel_summary">Özet</string>
+    <string name="channel_admin">Admin Panelleri</string>
+    <string name="channel_admin_description">Admin Panellerindeki yeni mesajlar</string>
+    <string name="admin_note_title">Admin Panelleri</string>
+    <string name="admin_note_generic_body">Yeni bir mesajınız var</string>
     <string name="person_you">Sen</string>
     <string name="tone_default">Sistem varsayılanı</string>
     <string name="tone_custom">Özel</string>

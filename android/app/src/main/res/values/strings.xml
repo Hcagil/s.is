@@ -20,6 +20,10 @@
     <string name="channel_no_vibration">, no vibration</string>
     <string name="channel_description">New messages</string>
     <string name="channel_summary">Summary</string>
+    <string name="channel_admin">Admin Panels</string>
+    <string name="channel_admin_description">New messages in Admin Panels</string>
+    <string name="admin_note_title">Admin Panels</string>
+    <string name="admin_note_generic_body">You have a new message</string>
     <string name="person_you">You</string>
     <string name="tone_default">System default</string>
     <string name="tone_custom">Custom</string>

@@ -15,8 +15,10 @@ List<Override> adminChatOverrides() => [
         .watch(adminFilesProvider)
         .where((e) => e.id == key.id)
         .firstOrNull;
-    // The video card also asks for 'thumb.jpg': no such file here.
-    if (entry == null || key.name != entry.name) return null;
+    // 'thumb.jpg' is reserved for the video poster: never a file here.
+    if (entry == null || key.name == 'thumb.jpg' || key.name != entry.name) {
+      return null;
+    }
     return entry.localPath ?? entry.srcPath;
   }),
   fileDownloadsProvider.overrideWith(AdminFileDownloads.new),

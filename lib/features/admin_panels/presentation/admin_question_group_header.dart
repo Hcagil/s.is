@@ -44,9 +44,13 @@ class AdminQuestionGroupHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            Text(
-              AppLocalizations.of(context).adminQuestionCountText(count),
-              style: TextStyle(color: t.muted),
+            Flexible(
+              child: Text(
+                AppLocalizations.of(context).adminQuestionCountText(count),
+                style: TextStyle(color: t.muted),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             const SizedBox(width: 8),
             if (trailing != null) ...[trailing!, const SizedBox(width: 8)],

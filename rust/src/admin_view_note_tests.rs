@@ -192,6 +192,19 @@ fn note_not_down_not_up() {
 }
 
 #[test]
+fn note_vector_wire_matches_the_python_wire_hash() {
+    use sha2::{Digest, Sha256};
+    // Same inputs as the computer side's admin_note_vector.json (dir note, epoch 1, n 7).
+    let plain = br#"{"t":"talk","text":"hello admin view"}"#;
+    let wire = admin_view_seal_with_ephemeral(COMPUTER_SECRET, PHONE_PUBLIC, EPH_SECRET, 2, 1, 7, plain).expect("seal");
+    assert_eq!(wire.len(), 1073);
+    let hex: String = Sha256::digest(&wire).iter().map(|b| format!("{:02x}", b)).collect();
+    assert_eq!(hex, "c0849c1b0b8581d620fcca94bf2951bd7939fcf028471a407d8550f377d3756b");
+    let opened = admin_view_open(PHONE_SECRET.to_vec(), COMPUTER_PUBLIC.to_vec(), 2, 1, 7, wire).expect("open");
+    assert_eq!(opened, plain.to_vec());
+}
+
+#[test]
 fn note_vector() {
     let wire = admin_view_seal_with_ephemeral(
         COMPUTER_SECRET,

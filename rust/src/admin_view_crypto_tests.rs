@@ -171,7 +171,7 @@ fn refuse_wrong_dir() {
     assert!(admin_view_seal(
         COMPUTER_SECRET.to_vec(),
         PHONE_PUBLIC.to_vec(),
-        2,
+        3,
         1,
         7,
         PLAINTEXT.to_vec()

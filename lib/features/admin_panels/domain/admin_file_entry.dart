@@ -26,6 +26,7 @@ final class AdminFileEntry {
     this.pointer,
     this.localPath,
     this.progress,
+    this.preview = false,
   });
 
   /// Up: client-made id; down: the item id.
@@ -55,6 +56,16 @@ final class AdminFileEntry {
   /// 0..1 while sending/receiving, NOT persisted.
   final double? progress;
 
+  /// Down only: the pointer carried the preview mark (set at ingest, kept after the pointer is dropped).
+  final bool preview;
+
+  /// True only for a received down file with the mark: the viewer may open it.
+  bool get opensPreview =>
+      dir == AdminFileDir.down &&
+      state == AdminFileState.ready &&
+      preview &&
+      localPath != null;
+
   AdminFileEntry copyWith({
     AdminFileState? state,
     double? progress,
@@ -76,6 +87,7 @@ final class AdminFileEntry {
       pointer: clearPointer ? null : pointer,
       localPath: localPath ?? this.localPath,
       progress: clearProgress ? null : (progress ?? this.progress),
+      preview: preview,
     );
   }
 
@@ -95,6 +107,7 @@ final class AdminFileEntry {
       map['ptr'] = pointer!.toJson();
     }
     if (localPath != null) map['path'] = localPath;
+    if (preview) map['view'] = 'preview';
     return map;
   }
 
@@ -150,6 +163,7 @@ final class AdminFileEntry {
       srcPath: src is String ? src : null,
       pointer: pointer,
       localPath: path is String ? path : null,
+      preview: dir == AdminFileDir.down && j['view'] == 'preview',
     );
   }
 }

@@ -247,6 +247,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             at: now.millisecondsSinceEpoch,
             conv: p.conv,
             pointer: p,
+            preview: p.preview,
           ),
         );
       }

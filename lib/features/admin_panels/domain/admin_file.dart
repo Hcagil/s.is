@@ -16,6 +16,7 @@ final class AdminFilePointer {
     required this.exp,
     this.conv,
     this.text,
+    this.preview = false,
   });
   final AdminFileDir dir;
 
@@ -38,6 +39,9 @@ final class AdminFilePointer {
   final int exp;
   final String? conv;
   final String? text;
+
+  /// True when the sealed pointer carries "view":"preview" (a live mock the viewer may open).
+  final bool preview;
 
   /// The 32 key bytes, or null when [key] is not valid base64 of exactly 32 bytes. Never throws.
   List<int>? get keyBytes => _tryBase64Decode32(key);
@@ -99,6 +103,7 @@ final class AdminFilePointer {
       text: text is String
           ? (text.length > 4000 ? text.substring(0, 4000) : text)
           : null,
+      preview: j['view'] == 'preview',
     );
   }
 
@@ -117,6 +122,7 @@ final class AdminFilePointer {
     'exp': exp,
     'conv': ?conv,
     'text': ?text,
+    if (preview) 'view': 'preview',
   };
 }
 

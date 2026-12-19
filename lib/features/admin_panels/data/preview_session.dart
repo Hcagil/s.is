@@ -28,7 +28,7 @@ final class PreviewSession implements PreviewHandle {
   static const Duration _openTimeout = Duration(seconds: 30);
   static Future<void> _queue = Future<void>.value();
 
-  /// [zipPath] must be a file inside `<app support>/admin_files/in/` (checked on the real path, symlinks resolved). Calls run one after another, so only one preview is ever open: a later call closes the earlier one first. [root] is for tests only.
+  /// [zipPath] must be a file inside `<app support>/admin_files/in/` (checked on the real path, symlinks resolved). Calls run one after another, so only one preview is ever open: a later call closes the earlier one once its own open worked. [root] is for tests only.
   static Future<PreviewHandle> open(
     String zipPath, {
     Future<Directory> Function()? root,
@@ -57,7 +57,6 @@ final class PreviewSession implements PreviewHandle {
     required _OpenToken token,
   }) async {
     if (token.cancelled) throw TimeoutException('preview open');
-    await _current?.close();
     final base = (await (root ?? getApplicationSupportDirectory)()).path;
     final inDir = p.join(base, 'admin_files', 'in');
     final String real;
@@ -96,7 +95,10 @@ final class PreviewSession implements PreviewHandle {
       await session.close();
       throw TimeoutException('preview open');
     }
+    // The earlier preview closes only now, so a failed open leaves it open.
+    final previous = _current;
     _current = session;
+    await previous?.close();
     return session;
   }
 

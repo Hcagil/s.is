@@ -1008,5 +1008,9 @@
   "adminPreviewError": "Bu önizleme açılamadı.",
   "adminMockTab": "Mock",
   "adminMockLabel": "Mock {n}",
-  "adminMockEmpty": "Henüz mock yok"
+  "adminMockEmpty": "Henüz mock yok",
+  "adminMockUpdated": "Mock güncellendi",
+  "adminMockUpdateFailed": "Mock güncellenemedi. Eski sürüm duruyor.",
+  "adminMockTalk": "Talk",
+  "adminMockTalkA11y": "Bu mock hakkındaki konuşmayı aç"
 }

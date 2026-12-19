@@ -2218,5 +2218,13 @@
   "adminMockLabel": "Mock {n}",
   "@adminMockLabel": {"description": "Name of one live mock, n is its number (copy-lead final)", "placeholders": {"n": {"type": "int"}}},
   "adminMockEmpty": "No mocks yet",
-  "@adminMockEmpty": {"description": "Mock tab: shown when no mock is stored"}
+  "@adminMockEmpty": {"description": "Mock tab: shown when no mock is stored"},
+  "adminMockUpdated": "Mock updated",
+  "@adminMockUpdated": {"description": "Open mock: short line when a newer version replaced it"},
+  "adminMockUpdateFailed": "Mock not updated. The old version is still here.",
+  "@adminMockUpdateFailed": {"description": "Open mock: short line when an update failed and the old version stays"},
+  "adminMockTalk": "Talk",
+  "@adminMockTalk": {"description": "Open mock: button that opens the Talk conversation of this mock (also its tooltip)"},
+  "adminMockTalkA11y": "Open the conversation about this mock",
+  "@adminMockTalkA11y": {"description": "Open mock: screen-reader label of the Talk button"}
 }

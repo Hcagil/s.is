@@ -5959,6 +5959,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No mocks yet'**
   String get adminMockEmpty;
+
+  /// Open mock: short line when a newer version replaced it
+  ///
+  /// In en, this message translates to:
+  /// **'Mock updated'**
+  String get adminMockUpdated;
+
+  /// Open mock: short line when an update failed and the old version stays
+  ///
+  /// In en, this message translates to:
+  /// **'Mock not updated. The old version is still here.'**
+  String get adminMockUpdateFailed;
+
+  /// Open mock: button that opens the Talk conversation of this mock (also its tooltip)
+  ///
+  /// In en, this message translates to:
+  /// **'Talk'**
+  String get adminMockTalk;
+
+  /// Open mock: screen-reader label of the Talk button
+  ///
+  /// In en, this message translates to:
+  /// **'Open the conversation about this mock'**
+  String get adminMockTalkA11y;
 }
 
 class _AppLocalizationsDelegate

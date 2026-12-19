@@ -3411,4 +3411,17 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminMockEmpty => 'Henüz mock yok';
+
+  @override
+  String get adminMockUpdated => 'Mock güncellendi';
+
+  @override
+  String get adminMockUpdateFailed =>
+      'Mock güncellenemedi. Eski sürüm duruyor.';
+
+  @override
+  String get adminMockTalk => 'Talk';
+
+  @override
+  String get adminMockTalkA11y => 'Bu mock hakkındaki konuşmayı aç';
 }

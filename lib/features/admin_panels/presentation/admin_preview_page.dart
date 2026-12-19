@@ -140,7 +140,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         backgroundColor: SisBrand.of(context).background,
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          leadingWidth: 96,
+          leadingWidth: 120,
           leading: TextButton(
             onPressed: () => unawaited(_close()),
             child: Text(l.adminPreviewClose),

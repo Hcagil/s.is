@@ -27,6 +27,8 @@ final class AdminFileEntry {
     this.localPath,
     this.progress,
     this.preview = false,
+    this.mock,
+    this.mockName,
   });
 
   /// Up: client-made id; down: the item id.
@@ -59,6 +61,16 @@ final class AdminFileEntry {
   /// Down only: the pointer carried the preview mark (set at ingest, kept after the pointer is dropped).
   final bool preview;
 
+  /// Live mock number 1..999999 (only with [preview]).
+  final int? mock;
+
+  /// The mock's one-line feature name (only with [mock]).
+  final String? mockName;
+
+  /// True for a received down mock: it shows in the Mock tab.
+  bool get isMock =>
+      dir == AdminFileDir.down && preview && mock != null && mockName != null;
+
   /// True only for a received down file with the mark: the viewer may open it.
   bool get opensPreview =>
       dir == AdminFileDir.down &&
@@ -88,6 +100,8 @@ final class AdminFileEntry {
       localPath: localPath ?? this.localPath,
       progress: clearProgress ? null : (progress ?? this.progress),
       preview: preview,
+      mock: mock,
+      mockName: mockName,
     );
   }
 
@@ -108,6 +122,8 @@ final class AdminFileEntry {
     }
     if (localPath != null) map['path'] = localPath;
     if (preview) map['view'] = 'preview';
+    if (mock != null) map['mock'] = mock;
+    if (mockName != null) map['mockName'] = mockName;
     return map;
   }
 
@@ -152,6 +168,8 @@ final class AdminFileEntry {
     final conv = j['conv'];
     final src = j['src'];
     final path = j['path'];
+    final mockRaw = j['mock'];
+    final nameRaw = j['mockName'];
     return AdminFileEntry(
       id: id,
       dir: dir,
@@ -164,6 +182,12 @@ final class AdminFileEntry {
       pointer: pointer,
       localPath: path is String ? path : null,
       preview: dir == AdminFileDir.down && j['view'] == 'preview',
+      mock: dir == AdminFileDir.down && mockRaw is int && nameRaw is String
+          ? mockRaw
+          : null,
+      mockName: dir == AdminFileDir.down && mockRaw is int && nameRaw is String
+          ? nameRaw
+          : null,
     );
   }
 }

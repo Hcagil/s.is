@@ -11,19 +11,21 @@ import 'preview_unpacker.dart';
 
 /// One open preview. Only one exists at a time: opening another closes the first.
 final class PreviewSession implements PreviewHandle {
-  PreviewSession._(this._server, this._dir);
+  PreviewSession._(this._server, this._dir) : _entryUri = _server.entryUri;
   final PreviewServer _server;
   final String _dir;
+  final Uri _entryUri;
   final Completer<void> _failed = Completer<void>();
   Future<void>? _closing;
   static PreviewSession? _current;
 
   @override
-  Uri get entryUri => _server.entryUri;
+  Uri get entryUri => _entryUri;
 
   @override
   Future<void> get failed => _failed.future;
 
+  static const Duration _openTimeout = Duration(seconds: 30);
   static Future<void> _queue = Future<void>.value();
 
   /// [zipPath] must be a file inside `<app support>/admin_files/in/` (checked on the real path, symlinks resolved). Calls run one after another, so only one preview is ever open: a later call closes the earlier one first. [root] is for tests only.
@@ -31,7 +33,17 @@ final class PreviewSession implements PreviewHandle {
     String zipPath, {
     Future<Directory> Function()? root,
   }) {
-    final run = _queue.then((_) => _open(zipPath, root: root));
+    final run = _queue.then((_) {
+      final opening = _open(zipPath, root: root);
+      return opening.timeout(
+        _openTimeout,
+        onTimeout: () {
+          // The late result must not stay open: close it when it arrives.
+          opening.then((h) => h.close(), onError: (Object _) {});
+          throw TimeoutException('preview open');
+        },
+      );
+    });
     _queue = run.then<void>((_) {}, onError: (Object _) {});
     return run;
   }

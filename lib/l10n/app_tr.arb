@@ -1005,5 +1005,7 @@
   "messageShowLess": "Daha az göster",
   "adminPreviewClose": "Kapat",
   "adminPreviewTitle": "Önizleme",
-  "adminPreviewError": "Bu önizleme açılamadı."
+  "adminPreviewError": "Bu önizleme açılamadı.",
+  "adminMockTab": "Mock",
+  "adminMockLabel": "Mock {n}"
 }

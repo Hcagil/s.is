@@ -3400,4 +3400,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminPreviewError => 'Bu önizleme açılamadı.';
+
+  @override
+  String get adminMockTab => 'Mock';
+
+  @override
+  String adminMockLabel(int n) {
+    return 'Mock $n';
+  }
 }

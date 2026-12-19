@@ -3422,4 +3422,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminPreviewError => 'This preview could not be opened.';
+
+  @override
+  String get adminMockTab => 'Mock';
+
+  @override
+  String adminMockLabel(int n) {
+    return 'Mock $n';
+  }
 }

@@ -248,6 +248,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             conv: p.conv,
             pointer: p,
             preview: p.preview,
+            mock: p.mock,
+            mockName: p.mockName,
           ),
         );
       }
@@ -262,6 +264,48 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     for (final e in added) {
       if (e.state == AdminFileState.receiving) await _download(e.id);
     }
+  }
+
+  /// A mock with the same number replaces the older ones: their entries and stored zips go.
+  Future<void> _dropOlderMocks(String id) async {
+    final fresh = state.where((e) => e.id == id).firstOrNull;
+    final n = fresh?.mock;
+    if (fresh == null || n == null) return;
+    final older = state
+        .where((e) => e.id != id && e.isMock && e.mock == n)
+        .toList();
+    if (older.isEmpty) return;
+    state = [
+      for (final e in state)
+        if (!older.any((o) => o.id == e.id)) e,
+    ];
+    for (final o in older) {
+      final path = o.localPath;
+      if (path != null) {
+        await _quiet(
+          () => ref.read(adminFileTransferProvider).deleteFile(path),
+          'delete',
+        );
+      }
+    }
+  }
+
+  /// Deletes the mock [id]: its stored zip and its entry, nothing else.
+  Future<void> deleteMock(String id) async {
+    final entry = state.where((e) => e.id == id && e.isMock).firstOrNull;
+    if (entry == null) return;
+    state = [
+      for (final e in state)
+        if (e.id != id) e,
+    ];
+    final path = entry.localPath;
+    if (path != null) {
+      await _quiet(
+        () => ref.read(adminFileTransferProvider).deleteFile(path),
+        'delete',
+      );
+    }
+    await _persist();
   }
 
   Future<void> wipe() async {
@@ -339,6 +383,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
               clearProgress: true,
             ),
           );
+          await _dropOlderMocks(id);
         case Err():
           _set(
             id,

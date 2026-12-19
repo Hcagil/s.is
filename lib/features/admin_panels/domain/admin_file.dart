@@ -17,6 +17,8 @@ final class AdminFilePointer {
     this.conv,
     this.text,
     this.preview = false,
+    this.mock,
+    this.mockName,
   });
   final AdminFileDir dir;
 
@@ -42,6 +44,10 @@ final class AdminFilePointer {
 
   /// True when the sealed pointer carries "view":"preview" (a live mock the viewer may open).
   final bool preview;
+
+  /// Live mock number 1..999999 and its one-line feature name 1..60 chars; both set or both null; only with view preview.
+  final int? mock;
+  final String? mockName;
 
   /// The 32 key bytes, or null when [key] is not valid base64 of exactly 32 bytes. Never throws.
   List<int>? get keyBytes => _tryBase64Decode32(key);
@@ -89,6 +95,17 @@ final class AdminFilePointer {
 
     final conv = j['conv'];
     final text = j['text'];
+    final preview = j['view'] == 'preview';
+    final mockRaw = j['mock'];
+    final nameRaw = j['mockName'];
+    int? mock;
+    String? mockName;
+    if (preview && mockRaw is int && nameRaw is String) {
+      if (mockRaw >= 1 && mockRaw <= 999999 && _mockNameOk(nameRaw)) {
+        mock = mockRaw;
+        mockName = nameRaw;
+      }
+    }
     return AdminFilePointer(
       dir: dir,
       path: path,
@@ -103,7 +120,11 @@ final class AdminFilePointer {
       text: text is String
           ? (text.length > 4000 ? text.substring(0, 4000) : text)
           : null,
-      preview: j['view'] == 'preview',
+      // Mock fields present but not valid: a normal file.
+      preview:
+          preview && (mock != null || (mockRaw == null && nameRaw == null)),
+      mock: mock,
+      mockName: mockName,
     );
   }
 
@@ -123,6 +144,8 @@ final class AdminFilePointer {
     'conv': ?conv,
     'text': ?text,
     if (preview) 'view': 'preview',
+    if (mock != null) 'mock': mock,
+    if (mockName != null) 'mockName': mockName,
   };
 }
 
@@ -131,6 +154,17 @@ bool _isHex(String s, int length) {
   for (var i = 0; i < s.length; i++) {
     final c = s.codeUnitAt(i);
     if (!((c >= 48 && c <= 57) || (c >= 97 && c <= 102))) return false;
+  }
+  return true;
+}
+
+/// 1..60 chars, one line: no control characters, no line or paragraph separator.
+bool _mockNameOk(String s) {
+  if (s.isEmpty || s.length > 60) return false;
+  for (final c in s.codeUnits) {
+    if (c < 0x20 || c == 0x7f || c == 0x85 || c == 0x2028 || c == 0x2029) {
+      return false;
+    }
   }
   return true;
 }

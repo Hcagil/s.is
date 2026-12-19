@@ -452,7 +452,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final n = fresh?.mock;
     if (fresh == null || n == null) return;
     final older = state
-        .where((e) => e.id != id && e.isMock && e.mock == n)
+        // A delta still waiting for its merge is not older: it merges next.
+        .where(
+          (e) =>
+              e.id != id && e.isMock && e.mock == n && e.pointer?.base == null,
+        )
         .toList();
     if (older.isEmpty) return;
     state = [

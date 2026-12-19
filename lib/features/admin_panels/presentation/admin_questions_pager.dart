@@ -12,17 +12,24 @@ class AdminQuestionsPager extends StatefulWidget {
     required this.questions,
     required this.initialPage,
     required this.sendCount,
-    required this.sending,
-    required this.onSend,
+    required this.answeredCount,
+    required this.sendBuilder,
     required this.onBack,
     required this.pageBuilder,
   });
 
   final List<AdminQuestion> questions;
   final int initialPage;
+
+  /// Send count of the last question's group (used in the last-page text).
   final int sendCount;
-  final bool sending;
-  final VoidCallback onSend;
+
+  /// Saved answers among [questions].
+  final int answeredCount;
+
+  /// The top-right Send button of the group of the question on screen.
+  final Widget Function(BuildContext context, AdminQuestion current)
+  sendBuilder;
   final VoidCallback onBack;
   final Widget Function(
     BuildContext context,
@@ -89,12 +96,12 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
                     ),
                   ),
                 ),
-                FilledButton(
+                KeyedSubtree(
                   key: const ValueKey('admin-send'),
-                  onPressed: widget.sendCount == 0 || widget.sending
-                      ? null
-                      : widget.onSend,
-                  child: Text(l.adminSend(widget.sendCount)),
+                  child: widget.sendBuilder(
+                    context,
+                    widget.questions[_page < count ? _page : count - 1],
+                  ),
                 ),
               ],
             ),
@@ -131,7 +138,12 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
             Icon(Icons.check_circle_outline_rounded, size: 56, color: t.brand),
             const SizedBox(height: 16),
             Text(
-              l.adminAllAnsweredTitle(widget.questions.length),
+              widget.answeredCount >= widget.questions.length
+                  ? l.adminAllAnsweredTitle(widget.questions.length)
+                  : l.adminSomeAnsweredTitle(
+                      widget.answeredCount,
+                      widget.questions.length,
+                    ),
               key: const ValueKey('admin-questions-all-title'),
               textAlign: TextAlign.center,
               style: text.titleLarge,

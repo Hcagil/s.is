@@ -11,6 +11,7 @@ class AdminQuestionGroupHeader extends StatelessWidget {
     required this.expanded,
     required this.onToggle,
     this.indent = 0,
+    this.trailing,
   });
 
   final String title;
@@ -18,6 +19,9 @@ class AdminQuestionGroupHeader extends StatelessWidget {
   final bool expanded;
   final VoidCallback onToggle;
   final double indent;
+
+  /// The group's Send button, when it has one.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +49,7 @@ class AdminQuestionGroupHeader extends StatelessWidget {
               style: TextStyle(color: t.muted),
             ),
             const SizedBox(width: 8),
+            if (trailing != null) ...[trailing!, const SizedBox(width: 8)],
             Icon(
               expanded ? Icons.expand_less : Icons.expand_more,
               color: t.muted,

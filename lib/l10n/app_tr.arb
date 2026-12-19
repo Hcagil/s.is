@@ -868,6 +868,7 @@
   "adminSave": "Kaydet",
   "adminAllAnswered": "Hepsi yanıtlandı",
   "adminAllAnsweredTitle": "{n, plural, =1{Soru yanıtlandı} other{{n} sorunun hepsi yanıtlandı}}",
+  "adminSomeAnsweredTitle": "{n} sorunun {a} tanesi yanıtlandı",
   "adminAllAnsweredText": "Henüz hiçbir şey gönderilmedi. Hazır olunca sağ üstteki Gönder ({n}) düğmesine dokunun.",
   "adminAllAnsweredHint": "Geri dönüp bir yanıtı değiştirmek için sağa kaydırın.",
   "adminTalkAbout": "Bunun hakkında konuş",

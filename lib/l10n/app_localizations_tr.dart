@@ -2934,6 +2934,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String adminSomeAnsweredTitle(int a, int n) {
+    return '$n sorunun $a tanesi yanıtlandı';
+  }
+
+  @override
   String adminAllAnsweredText(int n) {
     return 'Henüz hiçbir şey gönderilmedi. Hazır olunca sağ üstteki Gönder ($n) düğmesine dokunun.';
   }

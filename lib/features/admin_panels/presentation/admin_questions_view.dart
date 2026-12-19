@@ -17,6 +17,7 @@ import 'admin_question_group_header.dart';
 import 'admin_question_page.dart';
 import 'admin_question_row.dart';
 import 'admin_questions_pager.dart';
+import 'admin_send_button.dart';
 import 'admin_answer_status.dart';
 
 class AdminQuestionsView extends ConsumerStatefulWidget {
@@ -118,14 +119,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       _restore(q);
     }
 
-    final ready = list
-        .where(
-          (q) =>
-              !q.waiting &&
-              !s.sentQuestions.contains(q.id) &&
-              _answerOf(q) != null,
-        )
-        .toList();
     _pageable = [
       for (final t in groupAdminQuestions(list))
         for (final sub in t.subs)
@@ -143,9 +136,20 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           key: const ValueKey('admin-questions-pager'),
           questions: _pageList,
           initialPage: _page!,
-          sendCount: ready.length,
-          sending: _sending,
-          onSend: () => _send(ready),
+          sendCount: _pageList
+              .where(
+                (x) =>
+                    x.topic == _pageList.last.topic &&
+                    x.sub == _pageList.last.sub &&
+                    _answerOf(x) != null,
+              )
+              .length,
+          answeredCount: _pageList.where((q) => _answerOf(q) != null).length,
+          sendBuilder: (context, cur) => _sendFor(
+            _pageList.where((x) => x.topic == cur.topic && x.sub == cur.sub),
+            s,
+            needAll: true,
+          ),
           onBack: _closePage,
           pageBuilder: (context, q, advance) => AdminQuestionPage(
             question: q,
@@ -188,13 +192,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
                   style: TextStyle(color: SisBrand.of(context).muted),
                 ),
               ),
-              FilledButton(
-                key: const ValueKey('admin-send'),
-                onPressed: ready.isEmpty || _sending
-                    ? null
-                    : () => _send(ready),
-                child: Text(l.adminSend(ready.length)),
-              ),
             ],
           ),
         ),
@@ -206,6 +203,30 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           ),
         ),
       ],
+    );
+  }
+
+  /// The Send button of one group (a sub, or the no-sub group of a topic): it
+  /// sends only the saved answers of [qs]. List: tappable when one is saved.
+  /// Page ([needAll]): tappable only when every open question of the group is
+  /// saved. Green when all are.
+  Widget _sendFor(
+    Iterable<AdminQuestion> qs,
+    AdminPanelsState s, {
+    required bool needAll,
+    Key? key,
+  }) {
+    final open = qs
+        .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
+        .toList();
+    final ready = open.where((q) => _answerOf(q) != null).toList();
+    final complete = open.isNotEmpty && ready.length == open.length;
+    final can = needAll ? complete : ready.isNotEmpty;
+    return AdminSendButton(
+      key: key,
+      count: ready.length,
+      complete: complete,
+      onPressed: can && !_sending ? () => _send(ready) : null,
     );
   }
 
@@ -221,6 +242,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     for (final t in groupAdminQuestions(list)) {
       final tKey = adminTopicKey(t.name);
       final tOn = open(tKey);
+      final noSub = t.subs.where((x) => x.name.isEmpty).firstOrNull;
       out.add(
         AdminQuestionGroupHeader(
           key: ValueKey('admin-question-topic-${t.name}'),
@@ -228,6 +250,14 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           count: waitingCount(t.questions),
           expanded: tOn,
           onToggle: () => toggle(tKey),
+          trailing: noSub == null
+              ? null
+              : _sendFor(
+                  noSub.questions,
+                  s,
+                  needAll: false,
+                  key: ValueKey('admin-send-topic-${t.name}'),
+                ),
         ),
       );
       if (!tOn) continue;
@@ -246,6 +276,12 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             expanded: sOn,
             onToggle: () => toggle(sKey),
             indent: 16,
+            trailing: _sendFor(
+              sub.questions,
+              s,
+              needAll: false,
+              key: ValueKey('admin-send-sub-$sKey'),
+            ),
           ),
         );
         if (sOn) {

@@ -2957,6 +2957,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String adminSomeAnsweredTitle(int a, int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n questions',
+      one: '1 question',
+    );
+    return '$a of $_temp0 answered';
+  }
+
+  @override
   String adminAllAnsweredText(int n) {
     return 'Nothing has been sent yet. Tap Send ($n) at the top right when you are ready.';
   }

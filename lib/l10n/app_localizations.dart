@@ -5114,6 +5114,12 @@ abstract class AppLocalizations {
   /// **'{n, plural, =1{Question answered} other{All {n} questions answered}}'**
   String adminAllAnsweredTitle(int n);
 
+  /// Admin questions: headline of the last page when some questions are not answered
+  ///
+  /// In en, this message translates to:
+  /// **'{a} of {n, plural, =1{1 question} other{{n} questions}} answered'**
+  String adminSomeAnsweredTitle(int a, int n);
+
   /// Admin questions: text of the last page
   ///
   /// In en, this message translates to:

@@ -1939,6 +1939,8 @@
   "@adminAllAnswered": {"description": "Admin questions: top bar of the last page"},
   "adminAllAnsweredTitle": "{n, plural, =1{Question answered} other{All {n} questions answered}}",
   "@adminAllAnsweredTitle": {"description": "Admin questions: headline of the last page", "placeholders": {"n": {"type": "int"}}},
+  "adminSomeAnsweredTitle": "{a} of {n, plural, =1{1 question} other{{n} questions}} answered",
+  "@adminSomeAnsweredTitle": {"description": "Admin questions: headline of the last page when some questions are not answered", "placeholders": {"a": {"type": "int"}, "n": {"type": "int"}}},
   "adminAllAnsweredText": "Nothing has been sent yet. Tap Send ({n}) at the top right when you are ready.",
   "@adminAllAnsweredText": {"description": "Admin questions: text of the last page", "placeholders": {"n": {"type": "int"}}},
   "adminAllAnsweredHint": "Swipe right to go back and change an answer.",

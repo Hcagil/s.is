@@ -71,7 +71,7 @@ class AdminAnswerArea extends StatelessWidget {
                       onAdvance();
                     },
                     title: question.answers[i],
-                    subtitle: i == question.recommended
+                    subtitle: i + 1 == question.recommended
                         ? l.adminRecommended
                         : null,
                   ),

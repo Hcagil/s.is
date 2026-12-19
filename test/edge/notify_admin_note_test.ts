@@ -148,8 +148,11 @@ const test = (name: string, fn: () => Promise<void>) =>
 
 type AdminOwner = { p: Person; epoch: number };
 
+let ownersBefore: string[] | null = null; // the owners rows found before the first adminOwner(), restored at teardown
+
 /** Makes [p] the one owner with a phone key; returns the key epoch. */
 async function adminOwner(p: Person): Promise<AdminOwner> {
+  if (ownersBefore === null) ownersBefore = (await sql`select user_id from app_private.owners`).map((r) => r.user_id as string);
   await sql`delete from app_private.owners`;
   await sql`insert into app_private.owners(user_id) values (${p.id})`;
   const [{ e }] = await as(p, (tx) => tx`select public.admin_view_set_phone_key(decode(repeat('11', 32), 'hex')) as e`);
@@ -358,6 +361,10 @@ test('FCM 401: one retry; FCM 500: no resend', async () => {
   cleanLogs(r2.lines, [own.p.token]);
 });
 
-test('teardown', async () => {
+test('teardown: leave the database as found', async () => {
+  await sql`delete from app_private.admin_view_notes`;
+  await sql`delete from app_private.admin_view_keys`;
+  await sql`delete from app_private.owners`;
+  for (const id of ownersBefore ?? []) await sql`insert into app_private.owners(user_id) values (${id})`;
   await sql.end();
 });

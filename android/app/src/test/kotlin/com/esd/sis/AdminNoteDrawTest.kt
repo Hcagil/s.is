@@ -210,6 +210,28 @@ class AdminNoteDrawTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "tr")
+    fun `on a Turkish phone an opened note still has English words`() {
+        peekGood()
+        assertTrue(AdminNoteNotifier.handle(app, extras()))
+        val n = shadowOf(manager).allNotifications.single()
+        assertEquals("Admin Panels", text(n, "android.title"))
+        assertEquals("SIS", text(n.publicVersion, "android.title"))
+        assertEquals("New message", text(n.publicVersion, "android.text"))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "tr")
+    fun `on a Turkish phone the generic body is English`() {
+        AdminNotePeek.override = { e, n, ct -> AdminNotePeek.Result(null, null, null, "no_open") }
+        assertTrue(AdminNoteNotifier.handle(app, extras()))
+        val n = shadowOf(manager).allNotifications.single()
+        assertEquals("Admin Panels", text(n, "android.title"))
+        assertEquals("You have a new message", text(n, "android.text"))
+        assertEquals("New message", text(n.publicVersion, "android.text"))
+    }
+
+    @Test
     fun `the app in front draws nothing`() {
         setImportance(ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
         peekGood()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import sys
 import os
+import hashlib
 import json
 import zipfile
 import tempfile
@@ -14,6 +15,15 @@ def full_zip(files: dict, out: Path):
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o100644 << 16
             zf.writestr(zi, files[name])
+
+def fake_bytes(seed, n):
+    out = bytearray()
+    k = 0
+    while len(out) < n:
+        out += hashlib.sha256(f'{seed}-{k}'.encode()).digest()
+        k += 1
+    return bytes(out[:n])
+
 
 def write_zip(out: Path, members: list):
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zf:
@@ -145,11 +155,26 @@ def main():
         write_zip(t_big_zip, big_members)
         print(t_big_zip)
 
+        # BIG set
+        BIGS = {f'big{i}.js': fake_bytes(f'big{i}', 11 * 1024 * 1024) for i in (1, 2)}
+        LPREV = dict(PREV); LPREV.update(BIGS)
+        LNEW = dict(NEW); LNEW.update(BIGS)
+        LNEW['big3.js'] = fake_bytes('big3', 4 * 1024 * 1024)
+        lprev_dir = tmp / 'lprev'; lnew_dir = tmp / 'lnew'
+        write_files(lprev_dir, LPREV); write_files(lnew_dir, LNEW)
+        lpe = md.file_entries({n: str(lprev_dir / n) for n in LPREV})
+        lne = md.file_entries({n: str(lnew_dir / n) for n in LNEW})
+        lnames = md.changed_names(lpe, lne)
+        md.pack_delta({n: str(lnew_dir / n) for n in LNEW}, lne, lnames, str(out_dir / 'large_delta.zip'))
+        print(out_dir / 'large_delta.zip')
+
         meta = {
             "base": md.manifest_digest(pe),
             "new_digest": md.manifest_digest(ne),
             "changed": names,
             "new_names": sorted(NEW.keys()),
+            "large_base": md.manifest_digest(lpe),
+            "large_changed": lnames,
         }
         meta_path = out_dir / 'meta.json'
         with meta_path.open('w', encoding='utf-8') as f:

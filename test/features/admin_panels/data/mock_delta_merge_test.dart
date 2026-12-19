@@ -5,6 +5,10 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/data/mock_delta.dart';
+import 'package:sis/features/admin_panels/data/preview_mock_updater.dart';
+
+import '../../../support/preview_zip.dart';
+
 import 'package:sis/features/admin_panels/data/preview_unpacker.dart';
 import 'package:sis/features/admin_panels/domain/preview_bundle_rules.dart';
 
@@ -134,6 +138,50 @@ void main() {
     } on PreviewRefused catch (_) {}
     expect(File('${tmp.path}/in/cur.zip').readAsBytesSync(), before);
   });
+
+  test('a Python-built delta whose merged set zips over 25 MiB fails the full check', () async {
+    List<int> fake(String seed, int n) {
+      final out = <int>[];
+      var k = 0;
+      while (out.length < n) {
+        out.addAll(sha256.convert(utf8.encode('$seed-$k')).bytes);
+        k++;
+      }
+      return out.sublist(0, n);
+    }
+
+    final files = <String, List<int>>{
+      'index.html': utf8.encode(
+        '<!doctype html><html><head><base href="/__sis_preview__/"></head><body>v1</body></html>',
+      ),
+      'flutter_bootstrap.js': utf8.encode('// boot v1'),
+      'flutter.js': utf8.encode('// flutter'),
+      'main.dart.js': utf8.encode('// main v1 ${'x' * 2000}'),
+      'assets/data.json': utf8.encode('{"k":1}'),
+      'gone.js': utf8.encode('// removed in v2'),
+      'big1.js': fake('big1', 11 * 1024 * 1024),
+      'big2.js': fake('big2', 11 * 1024 * 1024),
+    };
+    final inDir = Directory('${tmp.path}/admin_files/in')
+      ..createSync(recursive: true);
+    final cur = '${inDir.path}/cur_big.zip';
+    File(cur).writeAsBytesSync(
+      pzBuild([for (final e in files.entries) PzEntry(e.key, e.value)]),
+    );
+    expect(File(cur).lengthSync(), lessThan(25 * 1024 * 1024));
+    final updater = PreviewMockUpdater(root: () async => tmp);
+    expect(await updater.checkFull(cur), isTrue);
+    final out = '${inDir.path}/out_big.zip';
+    await mergeMockDelta(
+      currentZip: cur,
+      deltaZip: 'test/fixtures/mock_delta/large_delta.zip',
+      base: meta['large_base'] as String,
+      outZip: out,
+      workRoot: '${tmp.path}/mrg',
+    );
+    expect(File(out).lengthSync(), greaterThan(25 * 1024 * 1024));
+    expect(await updater.checkFull(out), isFalse);
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
   test('manifest bytes match the contract test vector', () {
     final aHash = sha256.convert(utf8.encode('A')).toString();

@@ -50,6 +50,8 @@ void main() {
   late FakeAdminFileTransfer transfer;
   late HeldPicker devices;
   late DateTime now;
+  late MemoryAdminFileStore store;
+  late FakeAdminSnapshotStore snap;
   final file = picked('n1');
   final AdminItem dash = AdminItem(
     id: 'dashboard',
@@ -82,16 +84,18 @@ void main() {
       testNowSeconds * 1000,
       isUtc: true,
     );
+    store = MemoryAdminFileStore();
+    snap = FakeAdminSnapshotStore();
     container = ProviderContainer(
       overrides: [
         adminEntryProvider.overrideWith((ref) async => true),
         adminPanelsRepositoryProvider.overrideWithValue(repo),
         adminUnlockProvider.overrideWithValue(unlock),
-        adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
+        adminSnapshotStoreProvider.overrideWithValue(snap),
         adminSeenStoreProvider.overrideWithValue(FakeAdminSeenStore()),
         adminClockProvider.overrideWithValue(() => now),
         adminFileTransferProvider.overrideWithValue(transfer),
-        adminFileStoreProvider.overrideWithValue(MemoryAdminFileStore()),
+        adminFileStoreProvider.overrideWithValue(store),
         deviceFilesProvider.overrideWithValue(devices),
         sessionControllerProvider.overrideWith(_Session.new),
       ],
@@ -400,6 +404,21 @@ void main() {
         devices.held!.complete(FilePick(files: [file]));
         await settle(tester);
         expect(unlocked(), isFalse); // no auto-unlock
+        expect(
+          transfer.uploads,
+          isEmpty,
+          reason: 'a file picked after the wipe must not be uploaded',
+        );
+        expect(
+          container.read(adminFilesProvider),
+          isEmpty,
+          reason: 'no entry may be created after the wipe',
+        );
+        expect(
+          await store.load(),
+          isEmpty,
+          reason: 'nothing may be persisted after the wipe',
+        );
         expect(unlock.calls, 1); // never asked to unlock again
         await advance(tester, const Duration(seconds: 30));
         expect(unlocked(), isFalse);
@@ -420,12 +439,35 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 50));
       container.dispose();
-      final locksBefore = unlock.calls;
+      final before = [
+        unlock.calls,
+        snap.saveCalls,
+        snap.clearCalls,
+        snap.loadCalls,
+        repo.statusCalls,
+        repo.fetchCalls.length,
+        repo.forgetCalls,
+        transfer.uploads.length,
+      ];
       devices.held!.complete(const FilePick());
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      now = now.add(const Duration(minutes: 3));
+      await tester.pump(const Duration(minutes: 3));
       expect(tester.takeException(), isNull);
-      expect(unlock.calls, locksBefore);
+      expect(
+        [
+          unlock.calls,
+          snap.saveCalls,
+          snap.clearCalls,
+          snap.loadCalls,
+          repo.statusCalls,
+          repo.fetchCalls.length,
+          repo.forgetCalls,
+          transfer.uploads.length,
+        ],
+        before,
+        reason:
+            'a disposed controller must not lock, write state, fetch or upload',
+      );
     },
   );
 
@@ -441,12 +483,35 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 50));
       container.dispose();
-      final locksBefore = unlock.calls;
+      final before = [
+        unlock.calls,
+        snap.saveCalls,
+        snap.clearCalls,
+        snap.loadCalls,
+        repo.statusCalls,
+        repo.fetchCalls.length,
+        repo.forgetCalls,
+        transfer.uploads.length,
+      ];
       devices.held!.completeError(StateError('boom'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      now = now.add(const Duration(minutes: 3));
+      await tester.pump(const Duration(minutes: 3));
       expect(tester.takeException(), isNull);
-      expect(unlock.calls, locksBefore);
+      expect(
+        [
+          unlock.calls,
+          snap.saveCalls,
+          snap.clearCalls,
+          snap.loadCalls,
+          repo.statusCalls,
+          repo.fetchCalls.length,
+          repo.forgetCalls,
+          transfer.uploads.length,
+        ],
+        before,
+        reason:
+            'a disposed controller must not lock, write state, fetch or upload',
+      );
     },
   );
 }

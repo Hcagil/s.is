@@ -104,6 +104,7 @@ final class PreviewSession implements PreviewHandle {
   static Future<void> sweep({Future<Directory> Function()? root}) async {
     final base = (await (root ?? getApplicationSupportDirectory)()).path;
     await deletePreviewDir(p.join(base, 'admin_files', 'view'));
+    await deletePreviewDir(p.join(base, 'admin_files', 'mrg'));
   }
 
   /// Stops the server first, then deletes the folder; the second call returns the first call's future.

@@ -51,6 +51,7 @@ enum PreviewRefusal {
   missingBase,
   writeFailed,
   badSource,
+  needsFullPush,
 }
 
 /// Exception thrown when a preview bundle is refused.

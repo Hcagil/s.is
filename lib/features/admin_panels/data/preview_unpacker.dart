@@ -51,7 +51,11 @@ Uint8List inflateCapped(Uint8List raw, int cap) {
 /// (an existing empty folder). All or nothing: throws PreviewRefused for the
 /// first bad entry (the caller deletes [staging]). Returns bundle name ->
 /// absolute path.
-Map<String, String> unpackPreviewSync(Uint8List zip, String staging) {
+Map<String, String> unpackPreviewSync(
+  Uint8List zip,
+  String staging, {
+  Set<String> required = previewRequiredFiles,
+}) {
   final names = <String>{};
   final lower = <String>{};
   final files = <String, String>{};
@@ -136,7 +140,7 @@ Map<String, String> unpackPreviewSync(Uint8List zip, String staging) {
       files[name] = target;
     }
 
-    if (!files.keys.toSet().containsAll(previewRequiredFiles)) {
+    if (!files.keys.toSet().containsAll(required)) {
       throw const PreviewRefused(PreviewRefusal.missingRequired);
     }
 

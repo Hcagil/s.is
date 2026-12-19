@@ -29,6 +29,7 @@ final class AdminFileEntry {
     this.preview = false,
     this.mock,
     this.mockName,
+    this.version,
   });
 
   /// Up: client-made id; down: the item id.
@@ -67,6 +68,9 @@ final class AdminFileEntry {
   /// The mock's one-line feature name (only with [mock]).
   final String? mockName;
 
+  /// The mock's version counter, when the computer sent one (only with [mock]).
+  final int? version;
+
   /// True for a received down mock: it shows in the Mock tab.
   bool get isMock =>
       dir == AdminFileDir.down && preview && mock != null && mockName != null;
@@ -102,6 +106,7 @@ final class AdminFileEntry {
       preview: preview,
       mock: mock,
       mockName: mockName,
+      version: version,
     );
   }
 
@@ -124,6 +129,7 @@ final class AdminFileEntry {
     if (preview) map['view'] = 'preview';
     if (mock != null) map['mock'] = mock;
     if (mockName != null) map['mockName'] = mockName;
+    if (version != null) map['version'] = version;
     return map;
   }
 
@@ -183,6 +189,14 @@ final class AdminFileEntry {
         ? nameRaw
         : null;
     final isMock = mock != null && mockName != null;
+    final versionRaw = j['version'];
+    final version =
+        isMock &&
+            versionRaw is int &&
+            versionRaw >= 1 &&
+            versionRaw <= 2147483647
+        ? versionRaw
+        : null;
     return AdminFileEntry(
       id: id,
       dir: dir,
@@ -197,6 +211,7 @@ final class AdminFileEntry {
       preview: isMock,
       mock: isMock ? mock : null,
       mockName: isMock ? mockName : null,
+      version: version,
     );
   }
 }

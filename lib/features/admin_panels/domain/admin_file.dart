@@ -19,6 +19,8 @@ final class AdminFilePointer {
     this.preview = false,
     this.mock,
     this.mockName,
+    this.version,
+    this.base,
   });
   final AdminFileDir dir;
 
@@ -48,6 +50,12 @@ final class AdminFilePointer {
   /// Live mock number 1..999999 and its one-line feature name 1..60 chars; both set or both null; only with view preview.
   final int? mock;
   final String? mockName;
+
+  /// Live-mock version counter 1..2147483647 (only with a valid mock); null on a plain full push.
+  final int? version;
+
+  /// 64 lowercase hex: sha256 of the previous version's manifest bytes; set ONLY on a delta push (needs [version]).
+  final String? base;
 
   /// The 32 key bytes, or null when [key] is not valid base64 of exactly 32 bytes. Never throws.
   List<int>? get keyBytes => _tryBase64Decode32(key);
@@ -106,6 +114,27 @@ final class AdminFilePointer {
         mockName = nameRaw;
       }
     }
+    final versionRaw = j['version'];
+    final baseRaw = j['base'];
+    int? version;
+    String? base;
+    var versionBad = false;
+    if (mock != null) {
+      if (versionRaw != null) {
+        if (versionRaw is int && versionRaw >= 1 && versionRaw <= 2147483647) {
+          version = versionRaw;
+        } else {
+          versionBad = true;
+        }
+      }
+      if (baseRaw != null) {
+        if (version != null && baseRaw is String && _isHex(baseRaw, 64)) {
+          base = baseRaw;
+        } else {
+          versionBad = true;
+        }
+      }
+    }
     return AdminFilePointer(
       dir: dir,
       path: path,
@@ -121,9 +150,11 @@ final class AdminFilePointer {
           ? (text.length > 4000 ? text.substring(0, 4000) : text)
           : null,
       // A preview mark without valid mock fields is a normal file.
-      preview: mock != null,
-      mock: mock,
-      mockName: mockName,
+      preview: mock != null && !versionBad,
+      mock: versionBad ? null : mock,
+      mockName: versionBad ? null : mockName,
+      version: versionBad ? null : version,
+      base: versionBad ? null : base,
     );
   }
 
@@ -145,6 +176,8 @@ final class AdminFilePointer {
     if (preview) 'view': 'preview',
     if (mock != null) 'mock': mock,
     if (mockName != null) 'mockName': mockName,
+    if (version != null) 'version': version,
+    if (base != null) 'base': base,
   };
 }
 

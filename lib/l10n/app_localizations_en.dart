@@ -2943,7 +2943,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminSave => 'Save';
 
   @override
-  String get adminAllAnswered => 'All answered';
+  String get adminWriteAnswer => 'Write your answer';
 
   @override
   String adminAllAnsweredTitle(int n) {
@@ -2968,9 +2968,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String adminAllAnsweredText(int n) {
-    return 'Nothing has been sent yet. Tap Send ($n) at the top right when you are ready.';
-  }
+  String get adminAllAnsweredText =>
+      'Go back to the list to send your answers.';
 
   @override
   String get adminAllAnsweredHint =>

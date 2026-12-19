@@ -2920,7 +2920,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminSave => 'Kaydet';
 
   @override
-  String get adminAllAnswered => 'Hepsi yanıtlandı';
+  String get adminWriteAnswer => 'Yanıtınızı yazın';
 
   @override
   String adminAllAnsweredTitle(int n) {
@@ -2935,13 +2935,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminSomeAnsweredTitle(int a, int n) {
-    return '$n sorunun $a tanesi yanıtlandı';
+    return '$a / $n soru yanıtlandı';
   }
 
   @override
-  String adminAllAnsweredText(int n) {
-    return 'Henüz hiçbir şey gönderilmedi. Hazır olunca sağ üstteki Gönder ($n) düğmesine dokunun.';
-  }
+  String get adminAllAnsweredText => 'Listeye dönüp yanıtlarınızı gönderin.';
 
   @override
   String get adminAllAnsweredHint =>

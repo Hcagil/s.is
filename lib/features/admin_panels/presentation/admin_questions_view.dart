@@ -13,6 +13,7 @@ import '../application/admin_panels_state.dart';
 import '../domain/admin_answer.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_question_groups.dart';
+import '../domain/admin_write_option.dart';
 import 'admin_question_group_header.dart';
 import 'admin_question_page.dart';
 import 'admin_question_row.dart';
@@ -76,7 +77,10 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       return typed.isEmpty || !_saved.contains(q.id) ? null : typed;
     }
     if (sel >= 0 && sel < q.answers.length) {
-      return q.answers[sel];
+      if (!adminAnswerAsksToWrite(q.answers[sel])) return q.answers[sel];
+      return typed.isEmpty || !_saved.contains(q.id)
+          ? null
+          : '${q.answers[sel]}: $typed';
     }
     if (sel == q.answers.length) {
       return typed.isEmpty || !_saved.contains(q.id) ? null : typed;
@@ -136,14 +140,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           key: const ValueKey('admin-questions-pager'),
           questions: _pageList,
           initialPage: _page!,
-          sendCount: _pageList
-              .where(
-                (x) =>
-                    x.topic == _pageList.last.topic &&
-                    x.sub == _pageList.last.sub &&
-                    _answerOf(x) != null,
-              )
-              .length,
           answeredCount: _pageList.where((q) => _answerOf(q) != null).length,
           sendBuilder: (context, cur) => _sendFor(
             _pageList.where((x) => x.topic == cur.topic && x.sub == cur.sub),

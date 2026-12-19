@@ -6,6 +6,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_write_option.dart';
 
 class AdminAnswerArea extends StatelessWidget {
   const AdminAnswerArea({
@@ -58,7 +59,7 @@ class AdminAnswerArea extends StatelessWidget {
                   child: Text(selected == 0 ? '${l.adminDone} ✓' : l.adminDone),
                 )
               else if (question.kind == 'text') ...[
-                _field(),
+                _field(l),
                 _save(l),
               ] else ...[
                 for (int i = 0; i < question.answers.length; i++)
@@ -68,7 +69,9 @@ class AdminAnswerArea extends StatelessWidget {
                     groupValue: selected,
                     onChanged: (v) {
                       onSelected(v);
-                      onAdvance();
+                      if (!adminAnswerAsksToWrite(question.answers[v])) {
+                        onAdvance();
+                      }
                     },
                     title: question.answers[i],
                     subtitle: i + 1 == question.recommended
@@ -82,8 +85,13 @@ class AdminAnswerArea extends StatelessWidget {
                   onChanged: onSelected,
                   title: l.adminOther,
                 ),
-                if (selected == question.answers.length) ...[
-                  _field(),
+                if (selected == question.answers.length ||
+                    (selected >= 0 &&
+                        selected < question.answers.length &&
+                        adminAnswerAsksToWrite(
+                          question.answers[selected],
+                        ))) ...[
+                  _field(l),
                   _save(l),
                 ],
               ],
@@ -94,7 +102,7 @@ class AdminAnswerArea extends StatelessWidget {
     );
   }
 
-  Widget _field() {
+  Widget _field(AppLocalizations l) {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: TextField(
@@ -106,7 +114,10 @@ class AdminAnswerArea extends StatelessWidget {
         maxLines: 4,
         keyboardType: TextInputType.multiline,
         textInputAction: TextInputAction.newline,
-        decoration: const InputDecoration(border: OutlineInputBorder()),
+        decoration: InputDecoration(
+          border: const OutlineInputBorder(),
+          hintText: l.adminWriteAnswer,
+        ),
       ),
     );
   }

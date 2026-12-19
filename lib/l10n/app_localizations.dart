@@ -5102,11 +5102,11 @@ abstract class AppLocalizations {
   /// **'Save'**
   String get adminSave;
 
-  /// Admin questions: top bar of the last page
+  /// Admin question page: placeholder of the write box
   ///
   /// In en, this message translates to:
-  /// **'All answered'**
-  String get adminAllAnswered;
+  /// **'Write your answer'**
+  String get adminWriteAnswer;
 
   /// Admin questions: headline of the last page
   ///
@@ -5123,8 +5123,8 @@ abstract class AppLocalizations {
   /// Admin questions: text of the last page
   ///
   /// In en, this message translates to:
-  /// **'Nothing has been sent yet. Tap Send ({n}) at the top right when you are ready.'**
-  String adminAllAnsweredText(int n);
+  /// **'Go back to the list to send your answers.'**
+  String get adminAllAnsweredText;
 
   /// Admin questions: hint on the last page
   ///

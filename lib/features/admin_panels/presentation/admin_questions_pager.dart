@@ -11,7 +11,6 @@ class AdminQuestionsPager extends StatefulWidget {
     super.key,
     required this.questions,
     required this.initialPage,
-    required this.sendCount,
     required this.answeredCount,
     required this.sendBuilder,
     required this.onBack,
@@ -20,9 +19,6 @@ class AdminQuestionsPager extends StatefulWidget {
 
   final List<AdminQuestion> questions;
   final int initialPage;
-
-  /// Send count of the last question's group (used in the last-page text).
-  final int sendCount;
 
   /// Saved answers among [questions].
   final int answeredCount;
@@ -90,19 +86,19 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
                     child: Text(
                       _page < count
                           ? l.adminQuestionPosition(_page + 1, count)
-                          : l.adminAllAnswered,
+                          : '',
                       key: const ValueKey('admin-questions-position'),
                       style: text.titleMedium,
                     ),
                   ),
                 ),
-                KeyedSubtree(
-                  key: const ValueKey('admin-send'),
-                  child: widget.sendBuilder(
-                    context,
-                    widget.questions[_page < count ? _page : count - 1],
-                  ),
-                ),
+                if (_page < count)
+                  KeyedSubtree(
+                    key: const ValueKey('admin-send'),
+                    child: widget.sendBuilder(context, widget.questions[_page]),
+                  )
+                else
+                  const SizedBox(width: 48),
               ],
             ),
           ),
@@ -149,10 +145,7 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
               style: text.titleLarge,
             ),
             const SizedBox(height: 12),
-            Text(
-              l.adminAllAnsweredText(widget.sendCount),
-              textAlign: TextAlign.center,
-            ),
+            Text(l.adminAllAnsweredText, textAlign: TextAlign.center),
             const SizedBox(height: 12),
             Text(
               l.adminAllAnsweredHint,

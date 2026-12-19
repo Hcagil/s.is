@@ -138,10 +138,14 @@ Deno.serve(async (req: Request) => {
   const id = payload?.record?.id;
   const rm = payload?.reaction?.message_id;
   const ru = payload?.reaction?.user_id;
+  const an = payload?.admin_note?.id;
   // Only ids are taken from the request; everything shown comes from the
   // database. A reaction call is claimed in SQL (once per reaction change), so a forged one sends at most the push that was due.
   if (typeof rm === 'string' && typeof ru === 'string' && UUID_RE.test(rm) && UUID_RE.test(ru)) {
     EdgeRuntime.waitUntil(sendReaction(rm, ru).catch(() => console.error('reaction notify failed')));
+  } else if (typeof an === 'number' && Number.isSafeInteger(an) && an > 0) {
+    // Admin note: only the row id comes from the request; SQL claims it once (admin_note_targets).
+    EdgeRuntime.waitUntil(sendAdminNote(an).catch(() => console.error('admin note failed')));
   } else if (typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)) {
     EdgeRuntime.waitUntil(send(id).catch((e) => console.error('notify failed', e)));
   }
@@ -455,4 +459,91 @@ async function sendReaction(messageId: string, reactorId: string): Promise<void>
   );
   const sent = results.filter((r) => r.status === 'fulfilled').length;
   console.log(`reaction sent ${sent} of ${targets.length}`);
+}
+
+// Wording comes from copy-lead. Change it here only.
+const ADMIN_NOTE_IOS_TITLE = 'Admin Panels';
+const ADMIN_NOTE_IOS_BODY = 'You have a new message';
+
+type AdminNoteTarget = {
+  user_id: string;
+  token: string;
+  platform: string;
+  epoch: number;
+  n: number;
+  ct: string;
+  ttl_seconds: number;
+};
+
+async function sendAdminNote(noteId: number): Promise<void> {
+  const raw = Deno.env.get('FCM_SERVICE_ACCOUNT');
+  if (!raw) {
+    console.error('FCM_SERVICE_ACCOUNT is not set');
+    return;
+  }
+  const serviceAccount = JSON.parse(raw);
+  const db = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  );
+  const { data, error } = await db.rpc('admin_note_targets', { p_note_id: noteId });
+  if (error) {
+    console.error('admin_note_targets failed', error.message);
+    return;
+  }
+  const targets = (data ?? []) as AdminNoteTarget[];
+  if (!targets.length) return;
+
+  const token = await accessToken(serviceAccount);
+  const projectId = serviceAccount.project_id;
+
+  const results = await Promise.allSettled(
+    targets.map(async (t) => {
+      const ios = t.platform === 'ios';
+      const build = (withCt: boolean) => JSON.stringify({
+        message: {
+          token: t.token,
+          ...(ios
+            ? { notification: { title: ADMIN_NOTE_IOS_TITLE, body: ADMIN_NOTE_IOS_BODY } }
+            : {}),
+          data: ios
+            ? { kind: 'admin', user_id: t.user_id }
+            : {
+                kind: 'admin',
+                user_id: t.user_id,
+                e: String(t.epoch),
+                n: String(t.n),
+                ...(withCt ? { ct: t.ct } : {}),
+              },
+          ...(ios
+            ? {
+                apns: {
+                  headers: {
+                    'apns-collapse-id': 'sis-admin',
+                    'apns-expiration': String(Math.floor(Date.now() / 1000) + t.ttl_seconds),
+                  },
+                  payload: { aps: { sound: 'default' } },
+                },
+              }
+            : { android: { priority: 'high', collapse_key: 'sis-admin', ttl: `${t.ttl_seconds}s` } }),
+        },
+      });
+      const fits = !ios && new TextEncoder().encode(build(true)).length <= CT_BUDGET_BYTES;
+      const post = (bearer: string) => fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+        body: build(fits),
+      });
+      let r = await post(token);
+      if (r.status === 401) {
+        const next = cached && cached.token !== token
+          ? cached.token
+          : await accessToken(serviceAccount, true);
+        r = await post(next);
+      }
+      if (!r.ok) throw new Error(`fcm ${r.status}`);
+    }),
+  );
+  const sent = results.filter((r) => r.status === 'fulfilled').length;
+  console.log(`admin note sent ${sent} of ${targets.length}`);
 }

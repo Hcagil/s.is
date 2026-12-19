@@ -137,10 +137,14 @@ class QRig {
     await tapTab(tester, 'Questions');
   }
 
-  Future<void> deliver(WidgetTester t, List<AdminAnswerResult> results) async {
+  Future<void> deliver(
+    WidgetTester t,
+    List<AdminAnswerResult> results, {
+    List<AdminItem> items = const [],
+  }) async {
     final id = nextRow++;
     repo.fetchQueue = [
-      [deltaRow(id, id, cursor: 10 + id, results: results)],
+      [deltaRow(id, id, cursor: 10 + id, items: items, results: results)],
     ];
     await container.read(adminPanelsProvider.notifier).refresh();
     await t.pump();

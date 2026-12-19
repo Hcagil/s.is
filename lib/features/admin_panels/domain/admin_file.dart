@@ -101,7 +101,7 @@ final class AdminFilePointer {
     int? mock;
     String? mockName;
     if (preview && mockRaw is int && nameRaw is String) {
-      if (mockRaw >= 1 && mockRaw <= 999999 && _mockNameOk(nameRaw)) {
+      if (adminMockNumberOk(mockRaw) && adminMockNameOk(nameRaw)) {
         mock = mockRaw;
         mockName = nameRaw;
       }
@@ -157,11 +157,24 @@ bool _isHex(String s, int length) {
   return true;
 }
 
-/// 1..60 chars, one line: no control characters, no line or paragraph separator.
-bool _mockNameOk(String s) {
+/// A live mock number: 1..999999.
+bool adminMockNumberOk(int n) => n >= 1 && n <= 999999;
+
+/// 1..60 chars, one line: no control characters, no line or paragraph
+/// separator, no bidi control and no zero-width character.
+bool adminMockNameOk(String s) {
   if (s.isEmpty || s.length > 60) return false;
   for (final c in s.codeUnits) {
-    if (c < 0x20 || c == 0x7f || c == 0x85 || c == 0x2028 || c == 0x2029) {
+    if (c < 0x20 ||
+        c == 0x7f ||
+        c == 0x85 ||
+        c == 0x2028 ||
+        c == 0x2029 ||
+        (c >= 0x200b && c <= 0x200f) ||
+        (c >= 0x202a && c <= 0x202e) ||
+        c == 0x2060 ||
+        (c >= 0x2066 && c <= 0x2069) ||
+        c == 0xfeff) {
       return false;
     }
   }

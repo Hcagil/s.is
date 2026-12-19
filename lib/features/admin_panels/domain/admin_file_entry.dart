@@ -170,6 +170,19 @@ final class AdminFileEntry {
     final path = j['path'];
     final mockRaw = j['mock'];
     final nameRaw = j['mockName'];
+    // The mock rules are checked again here: bad stored fields make a plain file.
+    final int? mock =
+        dir == AdminFileDir.down &&
+            j['view'] == 'preview' &&
+            mockRaw is int &&
+            adminMockNumberOk(mockRaw)
+        ? mockRaw
+        : null;
+    final String? mockName =
+        mock != null && nameRaw is String && adminMockNameOk(nameRaw)
+        ? nameRaw
+        : null;
+    final isMock = mock != null && mockName != null;
     return AdminFileEntry(
       id: id,
       dir: dir,
@@ -181,17 +194,9 @@ final class AdminFileEntry {
       srcPath: src is String ? src : null,
       pointer: pointer,
       localPath: path is String ? path : null,
-      preview:
-          dir == AdminFileDir.down &&
-          j['view'] == 'preview' &&
-          mockRaw is int &&
-          nameRaw is String,
-      mock: dir == AdminFileDir.down && mockRaw is int && nameRaw is String
-          ? mockRaw
-          : null,
-      mockName: dir == AdminFileDir.down && mockRaw is int && nameRaw is String
-          ? nameRaw
-          : null,
+      preview: isMock,
+      mock: isMock ? mock : null,
+      mockName: isMock ? mockName : null,
     );
   }
 }

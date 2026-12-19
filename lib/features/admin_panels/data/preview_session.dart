@@ -34,10 +34,12 @@ final class PreviewSession implements PreviewHandle {
     Future<Directory> Function()? root,
   }) {
     final run = _queue.then((_) {
-      final opening = _open(zipPath, root: root);
+      final token = _OpenToken();
+      final opening = _open(zipPath, root: root, token: token);
       return opening.timeout(
         _openTimeout,
         onTimeout: () {
+          token.cancelled = true;
           // The late result must not stay open: close it when it arrives.
           opening.then((h) => h.close(), onError: (Object _) {});
           throw TimeoutException('preview open');
@@ -52,7 +54,9 @@ final class PreviewSession implements PreviewHandle {
   static Future<PreviewHandle> _open(
     String zipPath, {
     Future<Directory> Function()? root,
+    required _OpenToken token,
   }) async {
+    if (token.cancelled) throw TimeoutException('preview open');
     await _current?.close();
     final base = (await (root ?? getApplicationSupportDirectory)()).path;
     final inDir = p.join(base, 'admin_files', 'in');
@@ -87,6 +91,11 @@ final class PreviewSession implements PreviewHandle {
       await deletePreviewDir(bundle.dir);
       rethrow;
     }
+    if (token.cancelled) {
+      // Too late: the caller gave up. Close it and drop it; _current stays.
+      await session.close();
+      throw TimeoutException('preview open');
+    }
     _current = session;
     return session;
   }
@@ -109,4 +118,8 @@ final class PreviewSession implements PreviewHandle {
       await deletePreviewDir(_dir);
     }
   }
+}
+
+class _OpenToken {
+  bool cancelled = false;
 }

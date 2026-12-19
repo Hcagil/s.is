@@ -40,17 +40,26 @@ bool constantTimeEquals(String a, String b) {
 
 /// Serves ONE unpacked preview bundle on 127.0.0.1 only, under a secret path.
 final class PreviewServer {
-  PreviewServer._(this._server, this._bundle, this._token, this._index);
+  PreviewServer._(
+    this._server,
+    this._bundle,
+    this._token,
+    this._index,
+    this._readFile,
+  );
 
   final HttpServer _server;
   final PreviewBundle _bundle;
   final String _token;
   final Uint8List _index;
+  final Future<Uint8List> Function(String path) _readFile;
 
   /// Binds loopback only, on a free port. [onError] runs if the server fails.
+  /// [readFile] reads one bundle file (a seam for tests; may throw).
   static Future<PreviewServer> start(
     PreviewBundle bundle, {
     required void Function() onError,
+    Future<Uint8List> Function(String path)? readFile,
   }) async {
     final indexPath = bundle.files['index.html'];
     if (indexPath == null) {
@@ -72,7 +81,13 @@ final class PreviewServer {
     // Dart destroys an idle connection at the second timer tick (between 1x and
     // 2x this value), so 7 s keeps the worst case under the design's 15 s.
     server.idleTimeout = const Duration(seconds: 7);
-    final instance = PreviewServer._(server, bundle, token, index);
+    final instance = PreviewServer._(
+      server,
+      bundle,
+      token,
+      index,
+      readFile ?? (path) => File(path).readAsBytes(),
+    );
     server.listen(
       instance._handleGuarded,
       onError: (Object e) {
@@ -118,7 +133,6 @@ final class PreviewServer {
     int status, {
     String? mime,
     Uint8List? bytes,
-    File? file,
   }) async {
     r.statusCode = status;
     r.headers.set('Content-Security-Policy', previewCsp);
@@ -134,9 +148,6 @@ final class PreviewServer {
     if (bytes != null) {
       r.contentLength = bytes.length;
       r.add(bytes);
-    } else if (file != null) {
-      r.contentLength = await file.length();
-      await r.addStream(file.openRead());
     }
     await r.close();
   }
@@ -169,6 +180,6 @@ final class PreviewServer {
     }
     final path = _bundle.files[name];
     if (path == null) return _reply(r, 404);
-    return _reply(r, 200, mime: mime, file: File(path));
+    return _reply(r, 200, mime: mime, bytes: await _readFile(path));
   }
 }

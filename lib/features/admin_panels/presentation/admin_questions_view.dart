@@ -39,6 +39,8 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   final Map<String, TextEditingController> _ctl = {};
   bool _sending = false;
   final Set<String> _gClosed = {};
+  final Set<String> _saved = {}; // written answers saved with Save
+  final _talking = <String>{};
   List<AdminQuestion> _pageable = const [];
   List<AdminQuestion> _pageList = const [];
   int? _page;
@@ -70,13 +72,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           : null;
     }
     if (q.kind == 'text') {
-      return typed.isEmpty ? null : typed;
+      return typed.isEmpty || !_saved.contains(q.id) ? null : typed;
     }
     if (sel >= 0 && sel < q.answers.length) {
       return q.answers[sel];
     }
     if (sel == q.answers.length) {
-      return typed.isEmpty ? null : typed;
+      return typed.isEmpty || !_saved.contains(q.id) ? null : typed;
     }
     return null;
   }
@@ -151,6 +153,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             controller: _controller(q.id),
             onSelected: (i) => setState(() => _sel[q.id] = i),
             onTextChanged: () {
+              _saved.remove(q.id);
               unawaited(
                 _drafts.write(
                   adminQuestionDraftKey(q.id),
@@ -160,6 +163,8 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               setState(() {});
             },
             onAdvance: advance,
+            onSave: () => setState(() => _saved.add(q.id)),
+            onTalk: _managerQuestion.hasMatch(q.id) ? () => _talk(q.id) : null,
             onOpenConv: q.conv == null
                 ? null
                 : () {
@@ -288,6 +293,27 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     widget.onQuestionPage?.call(false);
   }
 
+  static final _managerQuestion = RegExp(r'^Q-M-\d{5}$');
+
+  Future<void> _talk(String id) async {
+    if (!_talking.add(id)) return;
+    final ok = await ref
+        .read(adminPanelsProvider.notifier)
+        .talkAboutQuestion(id);
+    _talking.remove(id);
+    if (!mounted) return;
+    if (!ok) {
+      showSisNotice(
+        context,
+        AppLocalizations.of(context).adminQuestionTalkFailed,
+        isError: true,
+      );
+      return;
+    }
+    _closePage();
+    widget.onOpenTalk?.call();
+  }
+
   void _openConv(String conv) {
     ref.read(adminPanelsProvider.notifier).openTalkConv(conv);
     widget.onOpenTalk?.call();
@@ -313,6 +339,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
         break;
       } else {
         _sel.remove(q.id);
+        _saved.remove(q.id);
         _controller(q.id).clear();
         unawaited(_drafts.remove(adminQuestionDraftKey(q.id)));
       }

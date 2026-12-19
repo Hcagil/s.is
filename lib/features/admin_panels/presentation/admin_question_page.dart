@@ -15,6 +15,8 @@ class AdminQuestionPage extends StatelessWidget {
     required this.onSelected,
     required this.onTextChanged,
     required this.onAdvance,
+    required this.onSave,
+    this.onTalk,
     this.onOpenConv,
   });
 
@@ -24,6 +26,10 @@ class AdminQuestionPage extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final VoidCallback onTextChanged;
   final VoidCallback onAdvance;
+  final VoidCallback onSave;
+
+  /// "Talk in the Box": shown only when set (manager questions).
+  final VoidCallback? onTalk;
   final VoidCallback? onOpenConv;
 
   @override
@@ -56,6 +62,15 @@ class AdminQuestionPage extends StatelessWidget {
                   ),
                   child: SisMarkdown(question.text),
                 ),
+                if (onTalk != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: ValueKey('admin-question-talk-${question.id}'),
+                      onPressed: onTalk,
+                      child: Text(l.adminQuestionTalkInBox),
+                    ),
+                  ),
                 if (question.conv != null && onOpenConv != null)
                   InkWell(
                     key: ValueKey('admin-question-conv-${question.id}'),
@@ -108,6 +123,7 @@ class AdminQuestionPage extends StatelessWidget {
           onSelected: onSelected,
           onTextChanged: onTextChanged,
           onAdvance: onAdvance,
+          onSave: onSave,
         ),
       ],
     );

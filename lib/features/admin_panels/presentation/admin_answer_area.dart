@@ -16,6 +16,7 @@ class AdminAnswerArea extends StatelessWidget {
     required this.onSelected,
     required this.onTextChanged,
     required this.onAdvance,
+    required this.onSave,
   });
 
   final AdminQuestion question;
@@ -24,6 +25,9 @@ class AdminAnswerArea extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final VoidCallback onTextChanged;
   final VoidCallback onAdvance;
+
+  /// The written answer was saved (Save button).
+  final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +116,12 @@ class AdminAnswerArea extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8),
       child: FilledButton(
         key: ValueKey('admin-question-save-${question.id}'),
-        onPressed: controller.text.trim().isEmpty ? null : onAdvance,
+        onPressed: controller.text.trim().isEmpty
+            ? null
+            : () {
+                onSave();
+                onAdvance();
+              },
         child: Text(l.adminSave),
       ),
     );

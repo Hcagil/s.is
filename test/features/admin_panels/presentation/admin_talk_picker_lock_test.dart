@@ -268,4 +268,56 @@ void main() {
     await settle(tester);
     expect(unlocked(), isFalse);
   });
+
+  // New tests
+  scene('picker that throws ends the hold so a later pause locks at once', (
+    tester,
+  ) async {
+    await openConv(tester);
+    final errors = <Object>[];
+    await runZonedGuarded(() => startPicker(tester), (e, _) => errors.add(e));
+    devices.held!.completeError(StateError('boom'));
+    await settle(tester);
+    expect(errors.single, isA<StateError>());
+    expect(unlocked(), isTrue);
+    toBackground(tester);
+    await tester.pump();
+    expect(unlocked(), isFalse);
+    expect(transfer.uploads, isEmpty);
+  });
+
+  scene('late lock after the 2 minute hold asks to unlock again on resume', (
+    tester,
+  ) async {
+    await openConv(tester);
+    await startPicker(tester);
+    toBackground(tester);
+    await advance(tester, const Duration(minutes: 2, seconds: 5));
+    expect(unlocked(), isFalse);
+    expect(unlock.calls, 1);
+    toForeground(tester);
+    await settle(tester);
+    expect(unlock.calls, 2);
+    devices.held!.complete(const FilePick());
+    await settle(tester);
+  });
+
+  scene(
+    'resume then pause again while the picker is open gives 2 minutes per pause',
+    (tester) async {
+      await openConv(tester);
+      await startPicker(tester);
+      toBackground(tester);
+      await advance(tester, const Duration(minutes: 1, seconds: 30));
+      toForeground(tester);
+      await advance(tester, const Duration(seconds: 10));
+      toBackground(tester);
+      await advance(tester, const Duration(minutes: 1, seconds: 50));
+      expect(unlocked(), isTrue);
+      await advance(tester, const Duration(seconds: 15));
+      expect(unlocked(), isFalse);
+      devices.held!.complete(const FilePick());
+      await settle(tester);
+    },
+  );
 }

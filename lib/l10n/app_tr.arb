@@ -1002,5 +1002,8 @@
   "inviteRemovedTitle": "Gruptan çıkarıldınız",
   "inviteRemovedBody": "Sizi yalnızca bir grup yöneticisi yeniden ekleyebilir.",
   "messageShowMore": "Devamını oku",
-  "messageShowLess": "Daha az göster"
+  "messageShowLess": "Daha az göster",
+  "adminPreviewClose": "Kapat",
+  "adminPreviewTitle": "Önizleme",
+  "adminPreviewError": "Bu önizleme açılamıyor."
 }

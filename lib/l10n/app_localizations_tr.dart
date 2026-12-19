@@ -3391,4 +3391,13 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get messageShowLess => 'Daha az göster';
+
+  @override
+  String get adminPreviewClose => 'Kapat';
+
+  @override
+  String get adminPreviewTitle => 'Önizleme';
+
+  @override
+  String get adminPreviewError => 'Bu önizleme açılamıyor.';
 }

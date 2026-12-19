@@ -2206,5 +2206,11 @@
   "inviteRemovedBody": "Only a group admin can add you back.",
   "@inviteRemovedBody": {"description": "Invite by link: Refusal text (Q-M-00319)"},
   "messageShowMore": "Show more",
-  "messageShowLess": "Show less"
+  "messageShowLess": "Show less",
+  "adminPreviewClose": "Close",
+  "@adminPreviewClose": {"description": "Preview viewer top bar: closes the preview (placeholder, copy-lead to confirm)"},
+  "adminPreviewTitle": "Preview",
+  "@adminPreviewTitle": {"description": "Preview viewer top bar: fixed label (placeholder, copy-lead to confirm)"},
+  "adminPreviewError": "This preview cannot be opened.",
+  "@adminPreviewError": {"description": "Preview viewer: the preview is broken or too big (placeholder, copy-lead to confirm)"}
 }

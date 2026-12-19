@@ -10,6 +10,7 @@ import '../../chat/domain/file_attachment.dart';
 import '../application/admin_files_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
+import 'admin_preview_page.dart';
 
 /// One file row of an admin panel: name, size and a state icon (no words: states are icons).
 /// Tap: opens a received file, or retries a failed one.
@@ -96,7 +97,10 @@ class AdminFileRow extends ConsumerWidget {
     }
 
     Future<void> onTap() async {
-      if (entry.state == AdminFileState.ready && entry.localPath != null) {
+      if (entry.opensPreview) {
+        await showAdminPreview(context, entry.id);
+      } else if (entry.state == AdminFileState.ready &&
+          entry.localPath != null) {
         final ok = await ref.read(deviceFilesProvider).open(entry.localPath!);
         if (!ok && context.mounted) {
           showSisNotice(context, l.fileCannotOpen, isError: true);

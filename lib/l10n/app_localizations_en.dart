@@ -3413,4 +3413,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messageShowLess => 'Show less';
+
+  @override
+  String get adminPreviewClose => 'Close';
+
+  @override
+  String get adminPreviewTitle => 'Preview';
+
+  @override
+  String get adminPreviewError => 'This preview cannot be opened.';
 }

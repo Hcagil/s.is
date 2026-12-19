@@ -1,0 +1,88 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../domain/preview_bundle_rules.dart';
+import '../domain/preview_viewer.dart';
+import 'preview_server.dart';
+import 'preview_unpacker.dart';
+
+/// One open preview. Only one exists at a time: opening another closes the first.
+final class PreviewSession implements PreviewHandle {
+  PreviewSession._(this._server, this._dir);
+  final PreviewServer _server;
+  final String _dir;
+  final Completer<void> _failed = Completer<void>();
+  Future<void>? _closing;
+  static PreviewSession? _current;
+
+  @override
+  Uri get entryUri => _server.entryUri;
+
+  @override
+  Future<void> get failed => _failed.future;
+
+  /// [zipPath] must be a file inside `<app support>/admin_files/in/` (checked on the real path, symlinks resolved). [root] is for tests only.
+  static Future<PreviewHandle> open(
+    String zipPath, {
+    Future<Directory> Function()? root,
+  }) async {
+    await _current?.close();
+    final base = (await (root ?? getApplicationSupportDirectory)()).path;
+    final inDir = p.join(base, 'admin_files', 'in');
+    final String real;
+    final String inReal;
+    try {
+      real = await File(zipPath).resolveSymbolicLinks();
+      inReal = await Directory(inDir).resolveSymbolicLinks();
+    } on FileSystemException {
+      throw const PreviewRefused(PreviewRefusal.badSource);
+    }
+    if (!p.isWithin(inReal, real)) {
+      throw const PreviewRefused(PreviewRefusal.badSource);
+    }
+
+    final bundle = await unpackPreview(
+      zipPath: real,
+      viewRoot: p.join(base, 'admin_files', 'view'),
+    );
+    PreviewSession? session;
+    try {
+      final server = await PreviewServer.start(
+        bundle,
+        onError: () {
+          if (session != null && !session._failed.isCompleted) {
+            session._failed.complete();
+          }
+        },
+      );
+      session = PreviewSession._(server, bundle.dir);
+    } catch (_) {
+      await deletePreviewDir(bundle.dir);
+      rethrow;
+    }
+    _current = session;
+    return session;
+  }
+
+  /// Start-up sweep: deletes every leftover unpacked preview.  [root] for tests only.
+  static Future<void> sweep({Future<Directory> Function()? root}) async {
+    final base = (await (root ?? getApplicationSupportDirectory)()).path;
+    await deletePreviewDir(p.join(base, 'admin_files', 'view'));
+  }
+
+  /// Stops the server first, then deletes the folder; the second call returns the first call's future.
+  @override
+  Future<void> close() => _closing ??= _doClose();
+
+  Future<void> _doClose() async {
+    if (identical(_current, this)) _current = null;
+    try {
+      await _server.stop();
+    } finally {
+      await deletePreviewDir(_dir);
+    }
+  }
+}

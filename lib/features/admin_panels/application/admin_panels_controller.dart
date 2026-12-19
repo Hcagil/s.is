@@ -55,6 +55,9 @@ const adminLinkPollEvery = Duration(seconds: 8);
 /// The clock of the panels (tests replace it).
 final adminClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
+/// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
+const adminPickerHold = Duration(minutes: 2);
+
 /// An answer with no result after this long shows as 'not sent yet'.
 const adminAnswerWait = Duration(minutes: 3);
 
@@ -101,8 +104,25 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// True only while the phone unlock prompt is open.
   bool _unlocking = false;
 
+  /// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
+  bool _pickerOpen = false;
+
+  /// The app went to the background while the picker was open (the hold timer runs).
+  bool _heldPause = false;
+
+  /// The lock came late (hold ran out, or the picker came back while hidden): the screen must ask the unlock again on resume.
+  bool _heldLocked = false;
+  Timer? _holdTimer;
+
   /// Counts lock() calls; open() gives up when it changed while it waited.
   int _lockCount = 0;
+
+  /// Counts owner wipes; the Talk composer skips a file the picker returns after a wipe.
+  int _wipeCount = 0;
+  int get wipeCount => _wipeCount;
+
+  /// Set by beginWipe(); the next lock() then also runs while the unlock prompt is open.
+  bool _wiping = false;
 
   /// Read marks not sent yet (conversation id -> upto); re-sent one per poll tick, cleared on success.
   final Map<String, int> _pendingRead = {};
@@ -122,8 +142,36 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     return const AdminPanelsState();
   }
 
+  /// Set before the Talk composer opens the device file picker, cleared (false) in finally. Clearing while the app is still in the background locks at once.
+  void holdForPicker(bool on) {
+    _pickerOpen = on;
+    if (on) return;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    if (_heldPause) {
+      _heldPause = false;
+      if (lock()) _heldLocked = true;
+    }
+  }
+
+  /// The owner wipe (sign-out, revoked access) ends the picker hold first, so the lock that follows is never held.
+  void endPickerHold() {
+    _pickerOpen = false;
+    _heldPause = false;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+  }
+
+  /// True once if the lock came late (see [_heldLocked]); the screen then re-opens with the unlock prompt.
+  bool takeHeldLock() {
+    final v = _heldLocked;
+    _heldLocked = false;
+    return v;
+  }
+
   /// Asks the phone unlock, then the server; the panels open only after both.
   Future<void> open(String unlockReason) async {
+    final lockedAt = _lockCount;
     state = const AdminPanelsState();
     _unlocking = true;
     final AdminUnlockResult u;
@@ -132,8 +180,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     } finally {
       _unlocking = false;
     }
-    final lockedAt = _lockCount;
-    if (!ref.mounted) return;
+    if (!ref.mounted || _lockCount != lockedAt) return;
 
     if (u == AdminUnlockResult.cancelled) {
       state = state.copyWith(gate: AdminGate.cancelled);
@@ -185,6 +232,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// True while the screen is on top and the app is in the foreground; the poll runs only then.
   void setForeground(bool on) {
+    if (on) {
+      _heldPause = false;
+      _holdTimer?.cancel();
+      _holdTimer = null;
+    }
     _screen = on;
     _foreground = _screen || _bg;
     if (_foreground) {
@@ -218,7 +270,33 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// The app went to the background: drops everything held in memory so the next open asks the unlock again. False (nothing done) only while the unlock prompt itself is open.
   bool lock() {
-    if (_unlocking) return false;
+    final wiping = _wiping;
+    _wiping = false;
+    if (_unlocking && !wiping) return false;
+    if (_pickerOpen) {
+      if (!_heldPause) {
+        _heldPause = true;
+        _holdTimer = Timer(adminPickerHold, () {
+          _holdTimer = null;
+          _heldPause = false;
+          _pickerOpen = false;
+          if (lock()) _heldLocked = true;
+        });
+      }
+      return false;
+    }
+    _dropAll();
+    return true;
+  }
+
+  /// The owner wipe (sign-out, revoked access) calls this, then lock(): the lock is not skipped while the unlock prompt is open; every in-flight refresh/open sees the changed _lockCount and stops.
+  void beginWipe() {
+    _wipeCount++;
+    _wiping = true;
+    endPickerHold();
+  }
+
+  void _dropAll() {
     _lockCount++;
     _stop();
     _lastId = 0;
@@ -229,7 +307,6 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _assembler.reset();
     state = const AdminPanelsState();
     unawaited(ref.read(adminDraftsProvider).forget());
-    return true;
   }
 
   /// Fetches what the computer sent.
@@ -1029,6 +1106,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   void _stop() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    // A later holdForPicker(false) must not lock again (also after dispose).
+    _heldPause = false;
+    _pickerOpen = false;
     _timer?.cancel();
     _timer = null;
     _foreground = false;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/application/chat_controllers.dart';
+import '../../chat/domain/file_attachment.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
@@ -108,9 +110,25 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
 
   /// Picks files and sends each one (the file row in the conversation shows progress, failure and retry; a file over 25 MB is refused by the controller before any upload).
   Future<void> _attach() async {
-    final pick = await ref.read(deviceFilesProvider).pick();
-    if (!mounted) return;
+    // Read before the await: the send must not depend on this widget living on.
     final files = ref.read(adminFilesProvider.notifier);
+    final panels = ref.read(adminPanelsProvider.notifier);
+    final conv = widget.conv;
+    final wipedAt = panels.wipeCount;
+    panels.holdForPicker(true);
+    final FilePick pick;
+    try {
+      pick = await ref
+          .read(deviceFilesProvider)
+          .pick()
+          .whenComplete(() => panels.holdForPicker(false));
+    } catch (e) {
+      // Error type only, never the message; no user-visible text.
+      log('admin file pick failed: ${e.runtimeType}', name: 'sis.adminFiles');
+      return;
+    }
+    // An owner wipe ran while the picker was open: the file is dropped.
+    if (panels.wipeCount != wipedAt) return;
     var tooBig = pick.tooBig;
     for (final f in pick.files) {
       if (f.size > adminFileMaxBytes) {
@@ -123,11 +141,11 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
           name: f.name,
           mime: f.mime,
           size: f.size,
-          conv: widget.conv,
+          conv: conv,
         ),
       );
     }
-    if (tooBig > 0) {
+    if (tooBig > 0 && mounted) {
       showSisNotice(
         context,
         AppLocalizations.of(context).adminTalkFileTooBig(tooBig),

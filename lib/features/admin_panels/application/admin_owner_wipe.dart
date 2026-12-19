@@ -26,7 +26,9 @@ Future<void> _wipe(Ref ref) async {
     await wipeSignOutKeys([
       () async {
         if (ref.exists(adminPanelsProvider)) {
-          ref.read(adminPanelsProvider.notifier).lock();
+          ref.read(adminPanelsProvider.notifier)
+            ..beginWipe()
+            ..lock();
         }
       },
       () => ref.read(adminPanelsRepositoryProvider).forget(),

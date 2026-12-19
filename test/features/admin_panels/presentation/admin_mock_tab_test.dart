@@ -1,0 +1,352 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:sis/app/theme.dart';
+import 'package:sis/core/failure.dart';
+import 'package:sis/features/admin_panels/application/admin_files_controller.dart';
+import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
+import 'package:sis/features/admin_panels/domain/admin_item.dart';
+import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
+import 'package:sis/features/admin_panels/domain/preview_viewer.dart';
+import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/admin_panels/presentation/admin_preview_page.dart';
+import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart';
+import 'package:sis/features/admin_panels/presentation/admin_file_row.dart';
+import 'package:sis/l10n/app_localizations.dart';
+import '../application/admin_fakes.dart';
+import '../application/admin_file_fakes.dart';
+import '../../../support/file_fakes.dart';
+import 'package:sis/features/admin_panels/domain/preview_bundle_rules.dart';
+
+const bridge = '11111111-2222-4333-8444-555555555555';
+
+AdminItem convItem(String id) => AdminItem(
+      id: 'c:$id',
+      kind: 'talk',
+      seq: 1,
+      removed: false,
+      fields: {
+        'id': id,
+        'topic': 'Topic $id',
+        'at': 1000,
+        'unread': false,
+        'waiting': 0,
+        'conv': true,
+        'hist_at': 1
+      },
+    );
+
+const hex1 = '11111111111111111111111111111111';
+const hex2 = '22222222222222222222222222222222';
+const hex3 = '33333333333333333333333333333333';
+
+AdminItem mockItem(String id, int n, String name, String hex) => AdminItem(
+      id: id,
+      kind: 'file',
+      seq: 1,
+      removed: false,
+      fields: {
+        ...testPointer(
+                path: '$bridge/$hex',
+                name: 'mock.zip',
+                mime: 'application/zip',
+                conv: 'c1',
+                exp: testNowSeconds + 3 * 86400)
+            .toJson(),
+        'view': 'preview',
+        'mock': n,
+        'mockName': name,
+        'kind': 'file',
+        'v': 1
+      },
+    );
+
+Future<void> addMock(
+    WidgetTester t, _Host h, AdminItem item, String localPath) async {
+  h.transfer.receiveResult = Ok(localPath);
+  await h.run(t, () async {
+    await h.ctrl.ingest([item], bridgeUid: bridge);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  });
+  await t.pumpAndSettle();
+}
+
+Future<void> mount(WidgetTester t, _Host h) async {
+  await h.run(t, h.seedBridge);
+  addTearDown(h.container.dispose);
+  await t.pumpWidget(
+    UncontrolledProviderScope(
+      container: h.container,
+      child: MaterialApp(
+        theme: sisTheme(Brightness.light),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const AdminPanelsScreen(),
+      ),
+    ),
+  );
+  await t.pumpAndSettle();
+}
+
+Future<void> tapTab(WidgetTester t, String label) async {
+  await t.tap(
+      find.descendant(
+          of: find.byKey(const ValueKey('admin-bottom-bar')),
+          matching: find.text(label)));
+  await t.pumpAndSettle();
+}
+
+Finder row(String id) => find.byKey(ValueKey('admin-mock-$id'));
+
+final l = lookupAppLocalizations(const Locale('en'));
+
+class _FakeHandle implements PreviewHandle {
+  _FakeHandle(this.entryUri);
+  @override
+  final Uri entryUri;
+  final failedC = Completer<void>();
+  int closes = 0;
+  @override
+  Future<void> get failed => failedC.future;
+  @override
+  Future<void> close() async => closes++;
+}
+
+class _Host {
+  _Host() {
+    container = ProviderContainer(
+      overrides: [
+        adminPanelsRepositoryProvider.overrideWithValue(repo),
+        adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
+        adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
+        adminClockProvider.overrideWithValue(
+          () => DateTime.fromMillisecondsSinceEpoch(
+            nowS * 1000,
+            isUtc: true,
+          ),
+        ),
+        adminFileTransferProvider.overrideWithValue(transfer),
+        adminFileStoreProvider.overrideWithValue(MemoryAdminFileStore()),
+        deviceFilesProvider.overrideWithValue(devices),
+        previewOpenerProvider.overrideWithValue((p) async {
+          opened.add(p);
+          return openWith != null ? openWith!(p) : handle;
+        }),
+        previewViewProvider.overrideWithValue((uri) => Text('view $uri')),
+      ],
+    );
+    container.listen(adminPanelsProvider, (_, _) {});
+    container.listen(adminFilesProvider, (_, _) {});
+  }
+
+  final repo = FakeAdminRepository();
+  final transfer = FakeAdminFileTransfer();
+  final devices = DeviceFilesFake();
+  late final ProviderContainer container;
+  AdminFilesController get ctrl => container.read(adminFilesProvider.notifier);
+  final opened = <String>[];
+  late _FakeHandle handle = _FakeHandle(
+      Uri.parse('http://127.0.0.1:4321/t0k/index.html'));
+  Future<PreviewHandle> Function(String p)? openWith;
+  int nowS = testNowSeconds;
+
+  Future<void> seedBridge() async {
+    final dash = AdminItem(
+      id: 'dashboard',
+      kind: 'dashboard',
+      seq: 1,
+      removed: false,
+      fields: {'working': [], 'sessions': [], 'bridge_uid': bridge},
+    );
+    repo.fetchQueue = [
+      [
+        snapRow(1, 1, cursor: 5, items: [dash, convItem('c1')]),
+      ],
+    ];
+    await container.read(adminPanelsProvider.notifier).open('r');
+    await container.read(adminPanelsProvider.notifier).refresh();
+  }
+
+  Future<void> run(WidgetTester tester, Future<void> Function() body) async {
+    await tester.runAsync(body);
+    await tester.pump();
+  }
+}
+
+void main() {
+  testWidgets('Mock is the sixth and last tab', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(bar.destinations.length, 6);
+    expect((bar.destinations[5] as NavigationDestination).label, l.adminMockTab);
+  });
+
+  testWidgets('an empty Mock tab says No mocks yet', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    await tapTab(tester, l.adminMockTab);
+    expect(find.text(l.adminMockEmpty), findsOneWidget);
+  });
+
+  testWidgets('rows show number, name and date, newest first', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    await addMock(
+        tester, h, mockItem('f1', 5, 'Alpha', hex1), '/tmp/in/a.zip');
+    h.nowS += 86400;
+    await addMock(
+        tester, h, mockItem('f2', 7, 'Beta', hex2), '/tmp/in/b.zip');
+    await tapTab(tester, l.adminMockTab);
+    expect(tester.getTopLeft(row('f2')).dy <
+        tester.getTopLeft(row('f1')).dy,
+        isTrue);
+    expect(
+        find.descendant(of: row('f2'), matching: find.text(l.adminMockLabel(7))),
+        findsOneWidget);
+    expect(
+        find.descendant(of: row('f2'), matching: find.textContaining('Beta')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: row('f2'), matching: find.textContaining('Dec 18, 2026')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: row('f1'), matching: find.textContaining('Dec 17, 2026')),
+        findsOneWidget);
+    expect(find.text(l.adminMockEmpty), findsNothing);
+  });
+
+  testWidgets('a replaced mock is one row, on top', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    await addMock(
+        tester, h, mockItem('f1', 5, 'Alpha', hex1), '/tmp/in/a.zip');
+    h.nowS += 86400;
+    await addMock(
+        tester, h, mockItem('f2', 7, 'Beta', hex2), '/tmp/in/b.zip');
+    h.nowS += 86400;
+    await addMock(
+        tester, h, mockItem('f3', 5, 'Alpha v2', hex3), '/tmp/in/c.zip');
+    await tapTab(tester, l.adminMockTab);
+    expect(find.byKey(ValueKey('admin-mock-f1')), findsNothing);
+    expect(tester.getTopLeft(row('f3')).dy <
+        tester.getTopLeft(row('f2')).dy,
+        isTrue);
+    expect(find.text(l.adminMockLabel(5)), findsOneWidget);
+  });
+
+  testWidgets('tapping a row opens it full screen', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    await addMock(
+        tester, h, mockItem('f1', 5, 'Alpha', hex1), '/tmp/in/a.zip');
+    await tapTab(tester, l.adminMockTab);
+    await tester.tap(row('f1'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(h.opened, ['/tmp/in/a.zip']);
+    expect(find.text('view http://127.0.0.1:4321/t0k/index.html'),
+        findsOneWidget);
+    expect(find.text(l.adminPreviewClose), findsOneWidget);
+  });
+
+  testWidgets('long-press Delete removes the row and its zip', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    await addMock(tester, h, mockItem('f1', 12, 'Login screen', hex1), '/tmp/in/a.zip');
+    await tapTab(tester, l.adminMockTab);
+    await tester.longPress(row('f1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('admin-mock-delete')));
+    await tester.pumpAndSettle();
+    expect(row('f1'), findsNothing);
+    expect(h.transfer.deletedFiles, contains('/tmp/in/a.zip'));
+    expect(find.text(l.adminMockEmpty), findsOneWidget);
+  });
+
+  testWidgets('long-press then closing the sheet keeps the mock', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    await addMock(tester, h, mockItem('f1', 12, 'Login screen', hex1), '/tmp/in/a.zip');
+    await tapTab(tester, l.adminMockTab);
+    await tester.longPress(row('f1'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(row('f1'), findsOneWidget);
+    expect(h.transfer.deletedFiles, isEmpty);
+  });
+
+  testWidgets('Talk shows a pressable Mock line, never a file bubble', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    await addMock(tester, h, mockItem('f1', 12, 'Login screen', hex1), '/tmp/in/a.zip');
+    await tapTab(tester, 'Talk');
+    await tester.tap(find.byKey(const ValueKey('admin-conv-tile-c1')));
+    await tester.pumpAndSettle();
+    final mockRow = find.byKey(const ValueKey('admin-mock-row-f1'));
+    expect(mockRow, findsOneWidget);
+    expect(find.descendant(of: mockRow, matching: find.textContaining('Mock 12')), findsOneWidget);
+    expect(find.descendant(of: mockRow, matching: find.textContaining('Login screen')), findsOneWidget);
+    expect(find.byType(AdminFileRow), findsNothing);
+    expect(find.text('mock.zip'), findsNothing);
+  });
+
+  testWidgets('pressing the Mock line opens the Mock tab with that mock', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    await addMock(tester, h, mockItem('f1', 12, 'Login screen', hex1), '/tmp/in/a.zip');
+    await tapTab(tester, 'Talk');
+    await tester.tap(find.byKey(const ValueKey('admin-conv-tile-c1')));
+    await tester.pumpAndSettle();
+    final mockRow = find.byKey(const ValueKey('admin-mock-row-f1'));
+    await tester.tap(mockRow);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(h.opened, ['/tmp/in/a.zip']);
+    await tester.tap(find.text(l.adminPreviewClose));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 5);
+    expect(row('f1'), findsOneWidget);
+  });
+
+  testWidgets('a mock still downloading shows the normal file row in Talk', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    h.transfer.receiveHold = Completer<Result<String>>();
+    await h.run(tester, () async {
+      unawaited(h.ctrl.ingest([mockItem('f1', 12, 'Login screen', hex1)], bridgeUid: bridge));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    await tapTab(tester, 'Talk');
+    await tester.tap(find.byKey(const ValueKey('admin-conv-tile-c1')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(AdminFileRow), findsOneWidget);
+    final mockRow = find.byKey(const ValueKey('admin-mock-row-f1'));
+    expect(mockRow, findsNothing);
+    await h.run(tester, () async {
+      h.transfer.receiveHold!.complete(const Ok('/tmp/in/a.zip'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(mockRow, findsOneWidget);
+  });
+
+  testWidgets('an open that times out shows the error', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    h.openWith = (p) async => throw TimeoutException('open');
+    await addMock(tester, h, mockItem('f1', 12, 'Login screen', hex1), '/tmp/in/a.zip');
+    await tapTab(tester, l.adminMockTab);
+    await tester.tap(row('f1'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(l.adminPreviewError), findsOneWidget);
+  });
+}
+

@@ -27,6 +27,8 @@ AdminItem previewItem(String id) => AdminItem(
       fields: {
         ...testPointer(name: 'mock.zip', mime: 'application/zip').toJson(),
         'view': 'preview',
+        'mock': 12,
+        'mockName': 'Login screen',
         'kind': 'file',
         'v': 1,
       },

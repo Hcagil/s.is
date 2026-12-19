@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/application/chat_controllers.dart';
+import '../../chat/domain/file_attachment.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
@@ -113,10 +115,17 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
     panels.holdForPicker(true);
-    final pick = await ref
-        .read(deviceFilesProvider)
-        .pick()
-        .whenComplete(() => panels.holdForPicker(false));
+    final FilePick pick;
+    try {
+      pick = await ref
+          .read(deviceFilesProvider)
+          .pick()
+          .whenComplete(() => panels.holdForPicker(false));
+    } catch (e) {
+      // Error type only, never the message; no user-visible text.
+      log('admin file pick failed: ${e.runtimeType}', name: 'sis.adminFiles');
+      return;
+    }
     var tooBig = pick.tooBig;
     for (final f in pick.files) {
       if (f.size > adminFileMaxBytes) {

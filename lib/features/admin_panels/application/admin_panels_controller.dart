@@ -147,6 +147,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
   }
 
+  /// The owner wipe (sign-out, revoked access) ends the picker hold first, so the lock that follows is never held.
+  void endPickerHold() {
+    _pickerOpen = false;
+    _heldPause = false;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+  }
+
   /// True once if the lock came late (see [_heldLocked]); the screen then re-opens with the unlock prompt.
   bool takeHeldLock() {
     final v = _heldLocked;
@@ -1080,6 +1088,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   void _stop() {
     _holdTimer?.cancel();
     _holdTimer = null;
+    // A later holdForPicker(false) must not lock again (also after dispose).
+    _heldPause = false;
+    _pickerOpen = false;
     _timer?.cancel();
     _timer = null;
     _foreground = false;

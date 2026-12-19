@@ -16,7 +16,7 @@ object AdminNoteNotifier {
 
     // Lock-screen hidden version (owner decision still open): ONE constant each, so a change is one line.
     private val PUBLIC_TITLE = R.string.notification_public_title
-    private val PUBLIC_BODY = R.string.notification_fallback
+    private val PUBLIC_BODY = R.string.admin_note_public_body // English only (owner Q-M-00473)
 
     private val KIND_RE = Regex("^[a-z_]{1,24}$")
 

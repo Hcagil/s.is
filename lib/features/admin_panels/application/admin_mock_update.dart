@@ -7,6 +7,12 @@ final mockUpdaterProvider = Provider<MockUpdater>(
   (ref) => const NoMockUpdater(),
 );
 
+/// Deletes inbox zips that no entry tracks and older than the given time (real one set in main.dart).
+final mockSweepProvider =
+    Provider<Future<void> Function(Set<String> tracked, DateTime before)>(
+      (ref) => (tracked, before) async {},
+    );
+
 /// What happened to a live mock when a newer version arrived.
 enum MockUpdateKind { updated, failed }
 

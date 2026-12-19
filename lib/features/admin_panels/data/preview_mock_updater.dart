@@ -62,3 +62,30 @@ final class PreviewMockUpdater implements MockUpdater {
     }
   }
 }
+
+/// Deletes the zip files in `<support>/admin_files/in` that no entry tracks and
+/// that were last changed before [before] (a merge that was cut short leaves
+/// such a file). Never throws; logs only the error type.
+Future<void> sweepUntrackedInbox({
+  required Set<String> tracked,
+  required DateTime before,
+  Future<Directory> Function()? root,
+}) async {
+  try {
+    final rootDir = await (root ?? getApplicationSupportDirectory)();
+    final dir = Directory(p.join(rootDir.path, 'admin_files', 'in'));
+    if (!await dir.exists()) return;
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is! File) continue;
+      if (tracked.contains(entity.path)) continue;
+      if (!(await entity.lastModified()).isBefore(before)) continue;
+      try {
+        await entity.delete();
+      } catch (e) {
+        dev.log('inbox sweep failed: ${e.runtimeType}', name: 'sis.preview');
+      }
+    }
+  } catch (e) {
+    dev.log('inbox sweep failed: ${e.runtimeType}', name: 'sis.preview');
+  }
+}

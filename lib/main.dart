@@ -466,6 +466,10 @@ Future<void> main() async {
           videoEmbedViewProvider.overrideWithValue(webViewVideoEmbed),
           previewOpenerProvider.overrideWithValue(PreviewSession.open),
           mockUpdaterProvider.overrideWithValue(PreviewMockUpdater()),
+          mockSweepProvider.overrideWithValue(
+            (tracked, before) =>
+                sweepUntrackedInbox(tracked: tracked, before: before),
+          ),
           previewViewProvider.overrideWithValue(webViewPreview),
           locationShareRepositoryProvider.overrideWithValue(
             SupabaseLocationShareRepository(client),

@@ -48,6 +48,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
   bool _error = false;
   bool _closing = false;
   bool _popped = false;
+  Route<void>? _sheet;
   int? _mock;
   String? _notice;
   late String _entryId = widget.entryId;
@@ -112,18 +113,23 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        builder: (ctx) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(ctx).height * 0.5,
-            child: AdminConversationView(
-              conv: conv,
-              topic: title,
-              onBack: () => Navigator.of(ctx).pop(),
+        builder: (ctx) {
+          _sheet = ModalRoute.of(ctx) as Route<void>?;
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
             ),
-          ),
-        ),
-      ),
+            child: SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * 0.5,
+              child: AdminConversationView(
+                conv: conv,
+                topic: title,
+                onBack: () => Navigator.of(ctx).pop(),
+              ),
+            ),
+          );
+        },
+      ).whenComplete(() => _sheet = null),
     );
   }
 
@@ -190,8 +196,16 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
       final nav = Navigator.of(context);
       final route = ModalRoute.of(context);
       // The Talk sheet may be open above this page: drop it too.
-      if (route != null) nav.popUntil((r) => r == route);
-      nav.pop();
+      // No frames run in the background, so an animated pop would never end.
+      final sheet = _sheet;
+      if (sheet != null && sheet.isActive) nav.removeRoute(sheet);
+      if (route != null && route.isActive) {
+        nav.removeRoute(route);
+      } else {
+        nav.pop();
+      }
+      // Paint the removal even while frames are paused.
+      WidgetsBinding.instance.scheduleForcedFrame();
     }
   }
 

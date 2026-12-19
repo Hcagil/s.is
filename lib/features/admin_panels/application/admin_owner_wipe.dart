@@ -27,7 +27,7 @@ Future<void> _wipe(Ref ref) async {
       () async {
         if (ref.exists(adminPanelsProvider)) {
           ref.read(adminPanelsProvider.notifier)
-            ..endPickerHold()
+            ..beginWipe()
             ..lock();
         }
       },

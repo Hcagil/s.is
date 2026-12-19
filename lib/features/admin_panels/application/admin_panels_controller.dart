@@ -117,6 +117,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Counts lock() calls; open() gives up when it changed while it waited.
   int _lockCount = 0;
 
+  /// Counts owner wipes; the Talk composer skips a file the picker returns after a wipe.
+  int _wipeCount = 0;
+  int get wipeCount => _wipeCount;
+
+  /// Set by beginWipe(); the next lock() then also runs while the unlock prompt is open.
+  bool _wiping = false;
+
   /// Read marks not sent yet (conversation id -> upto); re-sent one per poll tick, cleared on success.
   final Map<String, int> _pendingRead = {};
 
@@ -164,6 +171,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// Asks the phone unlock, then the server; the panels open only after both.
   Future<void> open(String unlockReason) async {
+    final lockedAt = _lockCount;
     state = const AdminPanelsState();
     _unlocking = true;
     final AdminUnlockResult u;
@@ -172,8 +180,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     } finally {
       _unlocking = false;
     }
-    final lockedAt = _lockCount;
-    if (!ref.mounted) return;
+    if (!ref.mounted || _lockCount != lockedAt) return;
 
     if (u == AdminUnlockResult.cancelled) {
       state = state.copyWith(gate: AdminGate.cancelled);
@@ -263,7 +270,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// The app went to the background: drops everything held in memory so the next open asks the unlock again. False (nothing done) only while the unlock prompt itself is open.
   bool lock() {
-    if (_unlocking) return false;
+    final wiping = _wiping;
+    _wiping = false;
+    if (_unlocking && !wiping) return false;
     if (_pickerOpen) {
       if (!_heldPause) {
         _heldPause = true;
@@ -276,6 +285,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       }
       return false;
     }
+    _dropAll();
+    return true;
+  }
+
+  /// The owner wipe (sign-out, revoked access) calls this, then lock(): the lock is not skipped while the unlock prompt is open; every in-flight refresh/open sees the changed _lockCount and stops.
+  void beginWipe() {
+    _wipeCount++;
+    _wiping = true;
+    endPickerHold();
+  }
+
+  void _dropAll() {
     _lockCount++;
     _stop();
     _lastId = 0;
@@ -286,7 +307,6 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _assembler.reset();
     state = const AdminPanelsState();
     unawaited(ref.read(adminDraftsProvider).forget());
-    return true;
   }
 
   /// Fetches what the computer sent.

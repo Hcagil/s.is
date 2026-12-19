@@ -43,6 +43,7 @@ String wrapCodeLines(String code, int cols, {int indent = 2}) {
       final cut = space > room ~/ 2 ? space + 1 : room;
       out.add((first ? '' : pad) + rest.substring(0, cut));
       rest = rest.substring(cut);
+      rest = rest.replaceFirst(RegExp(r'^ +'), '');
       if (first) {
         first = false;
         room = width - indent;

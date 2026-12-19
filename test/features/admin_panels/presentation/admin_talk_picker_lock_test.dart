@@ -14,6 +14,10 @@ import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart'
 import 'package:sis/features/admin_panels/presentation/admin_entry_button.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/domain/file_attachment.dart';
+import 'package:sis/features/admin_panels/application/admin_owner_wipe.dart';
+import 'package:sis/features/auth/application/session_controller.dart';
+import 'package:sis/features/auth/domain/member.dart';
+import 'package:sis/features/auth/domain/session_state.dart';
 
 import '../../../support/file_fakes.dart';
 import '../application/admin_fakes.dart';
@@ -28,6 +32,13 @@ class HeldPicker extends DeviceFilesFake {
     held = Completer<FilePick>();
     return held!.future;
   }
+}
+
+class _Session extends SessionController {
+  @override
+  Future<SessionState> build() async =>
+      const Allowed(Member(userId: 'u1', displayName: 'Maya'));
+  void emit(SessionState s) => state = AsyncData(s);
 }
 
 const bridge = '11111111-2222-4333-8444-555555555555';
@@ -62,7 +73,7 @@ void main() {
     },
   );
 
-  setUp(() {
+  setUp(() async {
     repo = FakeAdminRepository();
     unlock = FakeAdminUnlock();
     transfer = FakeAdminFileTransfer();
@@ -82,15 +93,18 @@ void main() {
         adminFileTransferProvider.overrideWithValue(transfer),
         adminFileStoreProvider.overrideWithValue(MemoryAdminFileStore()),
         deviceFilesProvider.overrideWithValue(devices),
+        sessionControllerProvider.overrideWith(_Session.new),
       ],
     );
     container.listen(adminPanelsProvider, (_, _) {});
     container.listen(adminFilesProvider, (_, _) {});
+    container.listen(adminOwnerWipeProvider, (_, _) {});
     repo.fetchQueue = [
       [
         snapRow(1, 1, cursor: 5, items: [dash, conv]),
       ],
     ];
+    await container.read(sessionControllerProvider.future);
   });
 
   // Helpers
@@ -203,6 +217,10 @@ void main() {
     });
   }
 
+  // Helper to emit session state
+  void emit(SessionState s) =>
+      (container.read(sessionControllerProvider.notifier) as _Session).emit(s);
+
   // Tests
   scene('picker round trip keeps panels open and sends the picked file once', (
     tester,
@@ -280,15 +298,16 @@ void main() {
     tester,
   ) async {
     await openConv(tester);
-    final errors = <Object>[];
-    await runZonedGuarded(() => startPicker(tester), (e, _) => errors.add(e));
+    await startPicker(tester); // no runZonedGuarded any more
     devices.held!.completeError(StateError('boom'));
     await settle(tester);
-    expect(errors.single, isA<StateError>());
-    expect(unlocked(), isTrue);
+    expect(tester.takeException(), isNull);
+    expect(unlocked(), isTrue); // panels still open right after the failed pick
+    expect(find.byType(SnackBar), findsNothing); // no notice
+    expect(transfer.uploads, isEmpty);
     toBackground(tester);
     await tester.pump();
-    expect(unlocked(), isFalse);
+    expect(unlocked(), isFalse); // hold was cleared: a pause locks at once
     expect(transfer.uploads, isEmpty);
   });
 
@@ -356,4 +375,78 @@ void main() {
     expect(transfer.uploads.single.srcPath, file.path);
     expect(transfer.uploads.single.conv, 'c1');
   });
+
+  // Additional scenes for owner wipe during picker hold
+  for (final pair in [
+    ('SignedOut', const SignedOut()),
+    ('Denied', const Denied()),
+    ('Replaced', const Replaced()),
+  ]) {
+    final label = pair.$1;
+    final state = pair.$2;
+    scene(
+      'owner wipe ($label) during the picker hold locks at once and stays locked after the picker returns',
+      (tester) async {
+        await openConv(tester);
+        await startPicker(tester);
+        expect(unlocked(), isTrue);
+        emit(state);
+        await settle(tester);
+        expect(unlocked(), isFalse);
+        expect(repo.forgetCalls, 1);
+        final polls = repo.fetchCalls.length;
+        await advance(tester, const Duration(seconds: 30));
+        expect(repo.fetchCalls.length, polls); // poll stopped
+        devices.held!.complete(FilePick(files: [file]));
+        await settle(tester);
+        expect(unlocked(), isFalse); // no auto-unlock
+        expect(unlock.calls, 1); // never asked to unlock again
+        await advance(tester, const Duration(seconds: 30));
+        expect(unlocked(), isFalse);
+      },
+    );
+  }
+
+  // Dispose while picker hold is on
+  testWidgets(
+    'dispose while the picker hold is on: a later picker completion raises no error and does not lock',
+    (tester) async {
+      await openConv(tester);
+      await startPicker(tester);
+      addTearDown(() => toForeground(tester));
+      toBackground(
+        tester,
+      ); // paused during the hold, so a late completion would want to lock
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 50));
+      container.dispose();
+      final locksBefore = unlock.calls;
+      devices.held!.complete(const FilePick());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      expect(unlock.calls, locksBefore);
+    },
+  );
+
+  testWidgets(
+    'dispose while the picker hold is on: picker completes with an error after dispose',
+    (tester) async {
+      await openConv(tester);
+      await startPicker(tester);
+      addTearDown(() => toForeground(tester));
+      toBackground(
+        tester,
+      ); // paused during the hold, so a late completion would want to lock
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 50));
+      container.dispose();
+      final locksBefore = unlock.calls;
+      devices.held!.completeError(StateError('boom'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      expect(unlock.calls, locksBefore);
+    },
+  );
 }

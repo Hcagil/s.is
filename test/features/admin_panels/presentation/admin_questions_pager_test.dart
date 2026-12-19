@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import '../../../support/admin_questions_rig.dart';
 
 void main() {
@@ -63,11 +64,11 @@ void main() {
     expect(find.text('text Q-2'), findsOneWidget);
   });
 
-  rig.scene('long question text scrolls while the answer buttons stay put', (tester) async {
+  rig.scene('long question text scrolls while the answer buttons stay put', (
+    tester,
+  ) async {
     final longText = List.filled(400, 'word').join(' ');
-    rig.load([
-      rig.q('Q-1', question: longText),
-    ]);
+    rig.load([rig.q('Q-1', question: longText)]);
     await rig.open(tester, size: const Size(400, 700));
 
     // tap the row to open the page

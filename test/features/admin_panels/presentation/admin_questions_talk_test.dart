@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import '../../../support/admin_questions_rig.dart';
 import '../application/admin_fakes.dart';
+
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/domain/admin_answer.dart';
 
@@ -9,9 +11,7 @@ void main() {
   final rig = QRig();
   setUp(rig.setUp);
 
-  rig.scene(
-      'From c-NN link shows on the row when conv is set',
-      (tester) async {
+  rig.scene('From c-NN link shows on the row when conv is set', (tester) async {
     rig.load([rig.q('Q-1', conv: 'c-12', at: 2)]);
     await rig.open(tester);
 
@@ -31,13 +31,10 @@ void main() {
     await tester.pump(const Duration(seconds: 40));
   });
 
-  rig.scene(
-      'the From link is also on the page and only for its question',
-      (tester) async {
-    rig.load([
-      rig.q('Q-1', conv: 'c-7', at: 2),
-      rig.q('Q-2', at: 1),
-    ]);
+  rig.scene('the From link is also on the page and only for its question', (
+    tester,
+  ) async {
+    rig.load([rig.q('Q-1', conv: 'c-7', at: 2), rig.q('Q-2', at: 1)]);
     await rig.open(tester);
 
     // open Q-1 page
@@ -55,8 +52,9 @@ void main() {
     await tester.pump(const Duration(seconds: 40));
   });
 
-  rig.scene('tapping the From link opens that conversation in Talk',
-      (tester) async {
+  rig.scene('tapping the From link opens that conversation in Talk', (
+    tester,
+  ) async {
     rig.load([rig.q('Q-1', conv: 'c1', at: 2), rig.convItem('c1')]);
     await rig.open(tester);
 
@@ -87,7 +85,14 @@ void main() {
     await tester.pump(const Duration(seconds: 40));
   });
 
-  for (final id in ['Q-1', 'Q-M-123', 'Q-C-00012']) {
+  for (final id in [
+    'Q-1',
+    'Q-M-123',
+    'Q-M-123456',
+    'Q-C-00012',
+    'xQ-M-00012',
+    'Q-M-00012x',
+  ]) {
     rig.scene('no Talk in the Box for id $id', (tester) async {
       rig.load([rig.q(id, at: 2)]);
       await rig.open(tester);
@@ -116,30 +121,33 @@ void main() {
     await tester.pump(const Duration(seconds: 40));
   });
 
-  rig.scene('a successful Talk in the Box closes the page and opens the Talk tab',
-      (tester) async {
-    rig.load([rig.q('Q-M-00012', at: 2), rig.convItem('c1')]);
-    await rig.open(tester);
+  rig.scene(
+    'a successful Talk in the Box closes the page and opens the Talk tab',
+    (tester) async {
+      rig.load([rig.q('Q-M-00012', at: 2), rig.convItem('c1')]);
+      await rig.open(tester);
 
-    // open page
-    await tester.tap(find.text('text Q-M-00012'));
-    await tester.pumpAndSettle();
+      // open page
+      await tester.tap(find.text('text Q-M-00012'));
+      await tester.pumpAndSettle();
 
-    final talkKey = ValueKey('admin-question-talk-Q-M-00012');
-    await tester.tap(find.byKey(talkKey));
-    await tester.pump();
+      final talkKey = ValueKey('admin-question-talk-Q-M-00012');
+      await tester.tap(find.byKey(talkKey));
+      await tester.pump();
 
-    // deliver success
-    await rig.deliver(tester, [okResult(1, 1)]);
+      // deliver success
+      await rig.deliver(tester, [okResult(1, 1)]);
 
-    expect(find.byKey(talkKey), findsNothing);
-    expect(find.byKey(const ValueKey('admin-conv-tile-c1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('admin-bottom-bar')), findsOneWidget);
-    await tester.pump(const Duration(seconds: 40));
-  });
+      expect(find.byKey(talkKey), findsNothing);
+      expect(find.byKey(const ValueKey('admin-conv-tile-c1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('admin-bottom-bar')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 40));
+    },
+  );
 
-  rig.scene('a failed Talk in the Box keeps the page and shows a notice',
-      (tester) async {
+  rig.scene('a failed Talk in the Box keeps the page and shows a notice', (
+    tester,
+  ) async {
     rig.load([rig.q('Q-M-00012', at: 2), rig.convItem('c1')]);
     await rig.open(tester);
 

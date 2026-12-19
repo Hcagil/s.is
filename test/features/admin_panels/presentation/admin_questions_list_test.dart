@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import '../../../support/admin_questions_rig.dart';
 
 void main() {
@@ -37,22 +38,10 @@ void main() {
     ]);
     await rig.open(tester);
 
-    expect(
-      find.textContaining('chat', skipOffstage: false),
-      findsWidgets,
-    );
-    expect(
-      find.textContaining('s1', skipOffstage: false),
-      findsWidgets,
-    );
-    expect(
-      find.textContaining('tools', skipOffstage: false),
-      findsWidgets,
-    );
-    expect(
-      find.textContaining('s2', skipOffstage: false),
-      findsWidgets,
-    );
+    expect(find.textContaining('chat', skipOffstage: false), findsWidgets);
+    expect(find.textContaining('s1', skipOffstage: false), findsWidgets);
+    expect(find.textContaining('tools', skipOffstage: false), findsWidgets);
+    expect(find.textContaining('s2', skipOffstage: false), findsWidgets);
     expect(find.text('text Q-1'), findsOneWidget);
     expect(find.text('text Q-2'), findsOneWidget);
   });
@@ -68,10 +57,7 @@ void main() {
   });
 
   rig.scene('saved mark after answering', (tester) async {
-    rig.load([
-      rig.q('Q-1', at: 200),
-      rig.q('Q-2', at: 100),
-    ]);
+    rig.load([rig.q('Q-1', at: 200), rig.q('Q-2', at: 100)]);
     await rig.open(tester);
 
     await tester.tap(find.text('text Q-1'));

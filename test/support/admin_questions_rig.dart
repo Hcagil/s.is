@@ -8,6 +8,7 @@ import 'package:sis/features/admin_panels/domain/admin_item.dart';
 import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart';
 import 'package:sis/l10n/app_localizations.dart';
 import 'package:sis/features/admin_panels/domain/admin_answer.dart';
+
 import '../features/admin_panels/application/admin_fakes.dart';
 import 'spy_admin_draft_store.dart';
 
@@ -57,17 +58,18 @@ Future<void> _pump(
 class QRig {
   late FakeAdminRepository repo;
   late ProviderContainer container;
+  late SpyAdminDraftStore spy;
   int nextRow = 2;
 
   void setUp({Map<String, String>? drafts}) {
     repo = FakeAdminRepository();
+    spy = SpyAdminDraftStore(drafts);
     container = ProviderContainer(
       overrides: [
         adminPanelsRepositoryProvider.overrideWithValue(repo),
         adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
         adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
-        if (drafts != null)
-          adminDraftStoreProvider.overrideWithValue(SpyAdminDraftStore(drafts)),
+        adminDraftStoreProvider.overrideWithValue(spy),
       ],
     );
     nextRow = 2;
@@ -82,15 +84,19 @@ class QRig {
     });
   }
 
-  AdminItem q(String id,
-      {String topic = '',
-      String sub = '',
-      String? conv,
-      int? at,
-      List<String> answers = const ['a', 'b'],
+  AdminItem q(
+    String id, {
+    String topic = '',
+    String sub = '',
+    String? conv,
+    int? at,
+    List<String> answers = const ['a', 'b'],
     String? question,
     String? kind,
-      int seq = 1}) {
+    int? rec,
+    String? ctx,
+    int seq = 1,
+  }) {
     final fields = <String, dynamic>{
       'id': id,
       'question': question ?? 'text $id',
@@ -101,6 +107,8 @@ class QRig {
     if (conv != null) fields['conv'] = conv;
     if (at != null) fields['at'] = at;
     if (kind != null) fields['kind'] = kind;
+    if (rec != null) fields['rec'] = rec;
+    if (ctx != null) fields['ctx'] = ctx;
     return AdminItem(
       id: 'q:$id',
       kind: 'question',
@@ -111,20 +119,20 @@ class QRig {
   }
 
   AdminItem convItem(String id) => AdminItem(
-        id: 'c:$id',
-        kind: 'talk',
-        seq: 1,
-        removed: false,
-        fields: {
-          'id': id,
-          'topic': 'Topic $id',
-          'at': 1000,
-          'unread': false,
-          'waiting': 0,
-          'conv': true,
-          'hist_at': 1,
-        },
-      );
+    id: 'c:$id',
+    kind: 'talk',
+    seq: 1,
+    removed: false,
+    fields: {
+      'id': id,
+      'topic': 'Topic $id',
+      'at': 1000,
+      'unread': false,
+      'waiting': 0,
+      'conv': true,
+      'hist_at': 1,
+    },
+  );
 
   void load(List<AdminItem> items) {
     repo.fetchQueue = [
@@ -159,5 +167,56 @@ class QRig {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  /// Opens the page of question [id] from the list.
+  Future<void> openRow(WidgetTester t, String id) async {
+    await t.tap(find.text('text $id'));
+    await t.pumpAndSettle();
+  }
+
+  /// Taps the answer card [label] and waits for the 300 ms advance.
+  Future<void> pick(WidgetTester t, String label) async {
+    await t.tap(find.text(label));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> tapBack(WidgetTester t) async {
+    await t.tap(find.byKey(const ValueKey('admin-questions-back')));
+    await t.pumpAndSettle();
+  }
+
+  /// Types [text] into the write box of [id] and taps its Save.
+  Future<void> writeAndSave(WidgetTester t, String id, String text) async {
+    await t.enterText(find.byKey(ValueKey('admin-question-text-$id')), text);
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(find.byKey(ValueKey('admin-question-save-$id')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+  }
+
+  Finder _sendBtn(String key) => find.descendant(
+    of: find.byKey(ValueKey(key)),
+    matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+  );
+
+  /// Whether the Send button under [key] can be tapped.
+  bool sendOn(WidgetTester t, String key) =>
+      t.widget<ButtonStyleButton>(_sendBtn(key)).onPressed != null;
+
+  /// 'green' (plain colour), 'blue' (gradient) or 'grey' (disabled look).
+  String sendLook(WidgetTester t, String key) {
+    final d = find
+        .descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(DecoratedBox),
+        )
+        .evaluate()
+        .map((e) => (e.widget as DecoratedBox).decoration)
+        .whereType<BoxDecoration>()
+        .first;
+    if (d.gradient != null) return 'blue';
+    return d.color != null ? 'green' : 'grey';
   }
 }

@@ -144,7 +144,7 @@ final _items = <AdminItem>[
       'ctx': 'Short context for Q-S-00305.',
       'kind': 'pick',
       'rec': 2,
-      'answers': ['Option A', 'Option B'],
+      'answers': ['Option A', 'Option B', 'Change something (write what)'],
       'state': 'open',
       'topic': 'release',
       'sub': 'Update names',

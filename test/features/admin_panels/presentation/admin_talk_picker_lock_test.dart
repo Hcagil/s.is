@@ -1,0 +1,271 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sis/app/theme.dart';
+import 'package:sis/l10n/app_localizations.dart';
+import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
+import 'package:sis/features/admin_panels/application/admin_files_controller.dart';
+import 'package:sis/features/admin_panels/application/admin_entry_provider.dart';
+import 'package:sis/features/admin_panels/domain/admin_item.dart';
+import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
+import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart';
+import 'package:sis/features/admin_panels/presentation/admin_entry_button.dart';
+import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/chat/domain/file_attachment.dart';
+
+import '../../../support/file_fakes.dart';
+import '../application/admin_fakes.dart';
+import '../application/admin_file_fakes.dart';
+
+// Fake picker that can be held
+class HeldPicker extends DeviceFilesFake {
+  Completer<FilePick>? held;
+  @override
+  Future<FilePick> pick() {
+    picks++;
+    held = Completer<FilePick>();
+    return held!.future;
+  }
+}
+
+const bridge = '11111111-2222-4333-8444-555555555555';
+
+void main() {
+  late ProviderContainer container;
+  late FakeAdminRepository repo;
+  late FakeAdminUnlock unlock;
+  late FakeAdminFileTransfer transfer;
+  late HeldPicker devices;
+  late DateTime now;
+  final file = picked('n1');
+  final AdminItem dash = AdminItem(
+    id: 'dashboard',
+    kind: 'dashboard',
+    seq: 1,
+    removed: false,
+    fields: {'working': [], 'sessions': [], 'bridge_uid': bridge},
+  );
+  final AdminItem conv = AdminItem(
+    id: 'c:c1',
+    kind: 'talk',
+    seq: 1,
+    removed: false,
+    fields: {
+      'id': 'c1',
+      'topic': 'Topic',
+      'at': 1000,
+      'unread': false,
+      'waiting': 0,
+      'conv': true,
+    },
+  );
+
+  setUp(() {
+    repo = FakeAdminRepository();
+    unlock = FakeAdminUnlock();
+    transfer = FakeAdminFileTransfer();
+    devices = HeldPicker();
+    now = DateTime.fromMillisecondsSinceEpoch(
+      testNowSeconds * 1000,
+      isUtc: true,
+    );
+    container = ProviderContainer(
+      overrides: [
+        adminEntryProvider.overrideWith((ref) async => true),
+        adminPanelsRepositoryProvider.overrideWithValue(repo),
+        adminUnlockProvider.overrideWithValue(unlock),
+        adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
+        adminSeenStoreProvider.overrideWithValue(FakeAdminSeenStore()),
+        adminClockProvider.overrideWithValue(() => now),
+        adminFileTransferProvider.overrideWithValue(transfer),
+        adminFileStoreProvider.overrideWithValue(MemoryAdminFileStore()),
+        deviceFilesProvider.overrideWithValue(devices),
+      ],
+    );
+    container.listen(adminPanelsProvider, (_, _) {});
+    container.listen(adminFilesProvider, (_, _) {});
+    repo.fetchQueue = [
+      [
+        snapRow(1, 1, cursor: 5, items: [dash, conv]),
+      ],
+    ];
+  });
+
+  // Helpers
+  Future<void> pumpApp(WidgetTester tester, ProviderContainer container) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: sisTheme(Brightness.light),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              appBar: AppBar(actions: const [AdminEntryButton()]),
+              body: Center(
+                child: ElevatedButton(
+                  key: const ValueKey('base-open'),
+                  onPressed: () => showAdminPanels(ctx),
+                  child: const Text('Base'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('base-open')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openTalk(WidgetTester tester) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-bottom-bar')),
+        matching: find.text('Talk'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openConv(WidgetTester tester) async {
+    await pumpApp(tester, container);
+    await openTalk(tester);
+    await tester.tap(find.byKey(const ValueKey('admin-conv-tile-c1')));
+    await tester.pumpAndSettle();
+    expect(container.read(adminPanelsProvider).hasSnapshot, isTrue);
+    expect(find.byKey(const ValueKey('admin-talk-input')), findsOneWidget);
+  }
+
+  Future<void> advance(WidgetTester tester, Duration d) async {
+    now = now.add(d);
+    await tester.pump(d);
+  }
+
+  Future<void> startPicker(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('admin-talk-attach')));
+    await tester.pump();
+    expect(devices.picks, 1);
+  }
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  // New helpers for realistic lifecycle transitions
+  void toBackground(WidgetTester tester) {
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+  }
+
+  void toForeground(WidgetTester tester) {
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+  }
+
+  bool unlocked() => container.read(adminPanelsProvider).hasSnapshot;
+
+  // Scene helpers
+  void scene(String name, Future<void> Function(WidgetTester) body) {
+    testWidgets(name, (tester) async {
+      addTearDown(() {
+        if (tester.binding.lifecycleState == AppLifecycleState.paused) {
+          toForeground(tester);
+        }
+      });
+      await body(tester);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 50));
+      container.dispose();
+    });
+  }
+
+  // Tests
+  scene('picker round trip keeps panels open and sends the picked file once', (
+    tester,
+  ) async {
+    await openConv(tester);
+    await startPicker(tester);
+    toBackground(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    toForeground(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    devices.held!.complete(FilePick(files: [file]));
+    await settle(tester);
+    expect(transfer.uploads.length, 1);
+    expect(transfer.uploads.single.srcPath, file.path);
+    expect(transfer.uploads.single.name, file.name);
+    expect(transfer.uploads.single.conv, 'c1');
+    expect(unlocked(), isTrue);
+    expect(unlock.calls, 1);
+    expect(find.byKey(const ValueKey('admin-talk-input')), findsOneWidget);
+  });
+
+  scene('pause without a picker locks at once', (tester) async {
+    await openConv(tester);
+    toBackground(tester);
+    await tester.pump();
+    expect(unlocked(), isFalse);
+    expect(transfer.uploads, isEmpty);
+  });
+
+  scene('picker hold ends after 2 minutes and the panels lock', (tester) async {
+    await openConv(tester);
+    await startPicker(tester);
+    toBackground(tester);
+    await advance(tester, const Duration(minutes: 1, seconds: 50));
+    expect(unlocked(), isTrue);
+    await advance(tester, const Duration(seconds: 15));
+    expect(unlocked(), isFalse);
+    devices.held!.complete(const FilePick());
+    await settle(tester);
+  });
+
+  scene('cancelled picker sends nothing and a later pause locks', (
+    tester,
+  ) async {
+    await openConv(tester);
+    await startPicker(tester);
+    toBackground(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    toForeground(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    devices.held!.complete(const FilePick());
+    await settle(tester);
+    expect(transfer.uploads, isEmpty);
+    expect(unlocked(), isTrue);
+    expect(unlock.calls, 1);
+    toBackground(tester);
+    await tester.pump();
+    expect(unlocked(), isFalse);
+  });
+
+  scene('picker returns while the app stays hidden and the panels lock', (
+    tester,
+  ) async {
+    await openConv(tester);
+    await startPicker(tester);
+    toBackground(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    devices.held!.complete(FilePick(files: [file]));
+    await settle(tester);
+    expect(unlocked(), isFalse);
+  });
+}

@@ -62,7 +62,8 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       if (n.lock()) _locked = true;
     } else if (s == AppLifecycleState.resumed) {
       n.setForeground(true);
-      if (_locked) {
+      final late = n.takeHeldLock(); // locked after the picker hold ended
+      if (_locked || late) {
         _locked = false;
         n.open(AppLocalizations.of(context).adminUnlockReason);
       }

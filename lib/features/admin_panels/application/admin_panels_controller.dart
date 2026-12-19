@@ -55,6 +55,9 @@ const adminLinkPollEvery = Duration(seconds: 8);
 /// The clock of the panels (tests replace it).
 final adminClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
+/// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
+const adminPickerHold = Duration(minutes: 2);
+
 /// An answer with no result after this long shows as 'not sent yet'.
 const adminAnswerWait = Duration(minutes: 3);
 
@@ -101,6 +104,16 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// True only while the phone unlock prompt is open.
   bool _unlocking = false;
 
+  /// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
+  bool _pickerOpen = false;
+
+  /// The app went to the background while the picker was open (the hold timer runs).
+  bool _heldPause = false;
+
+  /// The lock came late (hold ran out, or the picker came back while hidden): the screen must ask the unlock again on resume.
+  bool _heldLocked = false;
+  Timer? _holdTimer;
+
   /// Counts lock() calls; open() gives up when it changed while it waited.
   int _lockCount = 0;
 
@@ -120,6 +133,25 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   AdminPanelsState build() {
     ref.onDispose(_stop);
     return const AdminPanelsState();
+  }
+
+  /// Set before the Talk composer opens the device file picker, cleared (false) in finally. Clearing while the app is still in the background locks at once.
+  void holdForPicker(bool on) {
+    _pickerOpen = on;
+    if (on) return;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    if (_heldPause) {
+      _heldPause = false;
+      if (lock()) _heldLocked = true;
+    }
+  }
+
+  /// True once if the lock came late (see [_heldLocked]); the screen then re-opens with the unlock prompt.
+  bool takeHeldLock() {
+    final v = _heldLocked;
+    _heldLocked = false;
+    return v;
   }
 
   /// Asks the phone unlock, then the server; the panels open only after both.
@@ -185,6 +217,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// True while the screen is on top and the app is in the foreground; the poll runs only then.
   void setForeground(bool on) {
+    if (on) {
+      _heldPause = false;
+      _holdTimer?.cancel();
+      _holdTimer = null;
+    }
     _screen = on;
     _foreground = _screen || _bg;
     if (_foreground) {
@@ -219,6 +256,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// The app went to the background: drops everything held in memory so the next open asks the unlock again. False (nothing done) only while the unlock prompt itself is open.
   bool lock() {
     if (_unlocking) return false;
+    if (_pickerOpen) {
+      if (!_heldPause) {
+        _heldPause = true;
+        _holdTimer = Timer(adminPickerHold, () {
+          _holdTimer = null;
+          _heldPause = false;
+          _pickerOpen = false;
+          if (lock()) _heldLocked = true;
+        });
+      }
+      return false;
+    }
     _lockCount++;
     _stop();
     _lastId = 0;
@@ -1029,6 +1078,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   void _stop() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
     _timer?.cancel();
     _timer = null;
     _foreground = false;

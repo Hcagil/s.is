@@ -730,3 +730,13 @@ font is never fetched at run time.
 - Text looks the same on every phone; the app grows by the Inter files
   (about 2.1 MB uncompressed, 0.5 MB of Manrope removed).
 - `sisTheme` no longer takes a `systemFont` argument.
+
+## 2026-12-19 — Live mock viewer reads its zip with `archive` 4.3.0
+
+**Context.** Admin Panels can show a preview of a real screen built with fake data. It arrives as a zip and is served to a WebView by a loopback-only server.
+
+**Decision.** `archive` 4.3.0 (https://pub.dev/packages/archive) is a direct, exactly pinned dependency, used in `data/` only. Its versions before 3.3.8 had two zip path advisories (GHSA-9v85-q87q-g4vg, GHSA-r285-q736-9v95); 4.3.0 has them fixed. We never use its extract-to-disk helper: our own loop reads the zip directory, checks every entry name, type, size and CRC, inflates with a byte cap, and writes only under a fresh folder.
+
+**Consequences.**
+- Raising the pin needs a re-read of the entry API and the unpack tests.
+- Limits: 64 files, 12 MiB per file, 32 MiB in all, counted on inflated bytes.

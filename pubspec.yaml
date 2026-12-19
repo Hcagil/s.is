@@ -7,6 +7,8 @@ environment:
   sdk: ^3.13.2
 
 dependencies:
+  # Reads the live-preview zip (own entry loop, never its extract-to-disk helper); see docs/DECISIONS.md.
+  archive: 4.3.0
   characters: ^1.4.0
   clock: ^1.1.2
   connectivity_plus: ^7.3.1

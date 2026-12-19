@@ -324,6 +324,27 @@ void main() {
       expectSafe(all.first);
     });
 
+    test('an admin note data map on an old build is dropped, nothing drawn and nothing private in the receipt', () async {
+      final all = await run(
+        RemoteMessage(
+          data: {
+            'kind': 'admin',
+            'user_id': 'member-a',
+            'e': '1',
+            'n': '5',
+            'ct': 'QUJDREVGR0hJSktMTU5PUA==',
+          },
+        ),
+      );
+
+      expect(
+        [for (final r in all) r['stage']],
+        ['received', 'dropped:missing_fields'],
+      );
+      expect(shade.calls, isNot(contains('show')));
+      expect(jsonEncode(all), isNot(contains('QUJDREVGR0hJSktMTU5PUA')));
+    });
+
     test(
       'a malformed native note: native=?, not counted as drawn, no throw',
       () async {

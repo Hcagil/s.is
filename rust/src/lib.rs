@@ -8,6 +8,8 @@ mod admin_view_crypto_tests;
 #[cfg(test)]
 mod admin_view_pad_tests;
 #[cfg(test)]
+mod admin_view_note_tests;
+#[cfg(test)]
 mod admin_file_crypto_tests;
 #[cfg(test)]
 mod admin_file_crypto_tamper_tests;

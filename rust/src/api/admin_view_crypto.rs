@@ -8,6 +8,7 @@ fn dir_name(dir: u8) -> Result<&'static [u8], String> {
     match dir {
         0 => Ok(b"down"),
         1 => Ok(b"up"),
+        2 => Ok(b"note"),
         _ => Err("invalid request".to_string()),
     }
 }
@@ -36,7 +37,13 @@ fn build_aad(dirname: &[u8], epoch: u32, seq: u64) -> Vec<u8> {
 
 #[allow(dead_code)]
 fn pad(plaintext: &[u8], dirname: &[u8]) -> Result<Vec<u8>, String> {
-    let max_len = if dirname == b"down" { 65536 } else { 8192 };
+    let max_len = if dirname == b"down" {
+        65536
+    } else if dirname == b"note" {
+        1024
+    } else {
+        8192
+    };
     let data_len = 4 + plaintext.len();
     let block_size = 1024;
     let total_len = if data_len % block_size == 0 {
@@ -221,6 +228,9 @@ fn admin_view_open_inner(
         return None;
     }
     if (wire.len() - 49) % 1024 != 0 {
+        return None;
+    }
+    if dirname == b"note" && wire.len() != 1073 {
         return None;
     }
     let e_pub: [u8; 32] = wire[1..33].try_into().ok()?;

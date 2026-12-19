@@ -23,7 +23,17 @@ Future<void> showAdminPanels(BuildContext context) => Navigator.of(context)
     .push<void>(MaterialPageRoute(builder: (_) => const AdminPanelsScreen()));
 
 class AdminPanelsScreen extends ConsumerStatefulWidget {
-  const AdminPanelsScreen({super.key});
+  const AdminPanelsScreen({
+    super.key,
+    this.initialTab = 0,
+    this.initialConversation,
+  });
+
+  /// Tab to start on (1 = Talk); a tapped admin notification opens Talk.
+  final int initialTab;
+
+  /// A Talk conversation to open once the panels are unlocked; the caller has shape-checked it.
+  final String? initialConversation;
 
   @override
   ConsumerState<AdminPanelsScreen> createState() => _AdminPanelsScreenState();
@@ -31,7 +41,8 @@ class AdminPanelsScreen extends ConsumerStatefulWidget {
 
 class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     with WidgetsBindingObserver {
-  int _index = 0;
+  late int _index = widget.initialTab;
+  late String? _pendingConv = widget.initialConversation;
   bool _locked = false;
   late final AdminPanelsController _panels;
 
@@ -86,6 +97,16 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     final gate = panels.gate;
     final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);
+
+    if (gate == AdminGate.ready && _pendingConv != null) {
+      final conv = _pendingConv!;
+      _pendingConv = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(adminPanelsProvider.notifier).openTalkConversation(conv);
+        }
+      });
+    }
 
     const tabs = [null, 'talk', 'questions', 'tasks', null, null];
     final openTab = tabs[_index];

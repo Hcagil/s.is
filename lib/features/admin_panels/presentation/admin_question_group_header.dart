@@ -32,7 +32,10 @@ class AdminQuestionGroupHeader extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: Theme.of(context).textTheme.titleMedium,
+                style: indent == 0
+                    ? Theme.of(context).textTheme.titleLarge
+                    : Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(color: t.muted),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

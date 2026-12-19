@@ -2896,14 +2896,51 @@ class AppLocalizationsTr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count yanıtı gönder',
-      one: '1 yanıtı gönder',
+      other: 'Gönder ($count)',
+      zero: 'Gönder',
     );
     return '$_temp0';
   }
 
   @override
   String get adminWaiting => 'Gönderildi, henüz okunmadı';
+
+  @override
+  String adminQuestionPosition(int i, int n) {
+    return '$i / $n';
+  }
+
+  @override
+  String get adminQuestionNewestFirst => 'Önce yeniler';
+
+  @override
+  String get adminQuestionWhy => 'Neden soruyoruz';
+
+  @override
+  String get adminSave => 'Kaydet';
+
+  @override
+  String get adminAllAnswered => 'Hepsi yanıtlandı';
+
+  @override
+  String adminAllAnsweredTitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n sorunun hepsi yanıtlandı',
+      one: 'Soru yanıtlandı',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminAllAnsweredText(int n) {
+    return 'Henüz hiçbir şey gönderilmedi. Hazır olunca sağ üstteki Gönder ($n) düğmesine dokunun.';
+  }
+
+  @override
+  String get adminAllAnsweredHint =>
+      'Geri dönüp bir yanıtı değiştirmek için sağa kaydırın.';
 
   @override
   String get adminTalkAbout => 'Bunun hakkında konuş';

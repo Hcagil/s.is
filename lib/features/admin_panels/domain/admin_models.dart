@@ -26,6 +26,7 @@ final class AdminQuestion {
     this.topic = 'other',
     this.sub = '',
     this.conv,
+    this.at = 0,
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -68,6 +69,7 @@ final class AdminQuestion {
       topic: topic,
       sub: sub,
       conv: conv,
+      at: f['at'] is int ? f['at'] as int : 0,
     );
   }
 
@@ -100,6 +102,9 @@ final class AdminQuestion {
 
   /// Conversation label like c-NN, null when none.
   final String? conv;
+
+  /// Seconds since the epoch when the question was asked; 0 = unknown.
+  final int at;
 }
 
 /// A task item from the admin export.

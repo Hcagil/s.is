@@ -29,6 +29,7 @@ class AdminPanelsScreen extends ConsumerStatefulWidget {
 class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     with WidgetsBindingObserver {
   int _index = 0;
+  bool _questionPage = false; // a question page hides the bars
   bool _locked = false;
   late final AdminPanelsController _panels;
 
@@ -90,20 +91,24 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       });
     }
 
+    final full = _questionPage && _index == 2 && gate == AdminGate.ready;
     return Scaffold(
       backgroundColor: t.background,
-      appBar: AppBar(
-        title: Text(l.adminTitle),
-        actions: [
-          if (gate == AdminGate.ready)
-            _ConnIcon(
-              panels.conn,
-              t.muted,
-              () =>
-                  unawaited(ref.read(adminPanelsProvider.notifier).reconnect()),
+      appBar: full
+          ? null
+          : AppBar(
+              title: Text(l.adminTitle),
+              actions: [
+                if (gate == AdminGate.ready)
+                  _ConnIcon(
+                    panels.conn,
+                    t.muted,
+                    () => unawaited(
+                      ref.read(adminPanelsProvider.notifier).reconnect(),
+                    ),
+                  ),
+              ],
             ),
-        ],
-      ),
       body: SafeArea(
         child: switch (gate) {
           AdminGate.checking => const Align(
@@ -128,6 +133,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
             2 => AdminQuestionsView(
               key: const ValueKey('admin-panel-1'),
               onOpenTalk: () => setState(() => _index = 1),
+              onQuestionPage: (on) => setState(() => _questionPage = on),
             ),
             3 => const AdminTasksView(key: ValueKey('admin-panel-2')),
             4 => const AdminCardsView(key: ValueKey('admin-panel-4')),
@@ -135,7 +141,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
           },
         },
       ),
-      bottomNavigationBar: gate == AdminGate.ready
+      bottomNavigationBar: gate == AdminGate.ready && !full
           ? NavigationBar(
               key: const ValueKey('admin-bottom-bar'),
               selectedIndex: _index,

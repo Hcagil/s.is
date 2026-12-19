@@ -2919,14 +2919,51 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Send $count answers',
-      one: 'Send 1 answer',
+      other: 'Send ($count)',
+      zero: 'Send',
     );
     return '$_temp0';
   }
 
   @override
   String get adminWaiting => 'Sent, not read yet';
+
+  @override
+  String adminQuestionPosition(int i, int n) {
+    return '$i of $n';
+  }
+
+  @override
+  String get adminQuestionNewestFirst => 'Newest first';
+
+  @override
+  String get adminQuestionWhy => 'Why we ask';
+
+  @override
+  String get adminSave => 'Save';
+
+  @override
+  String get adminAllAnswered => 'All answered';
+
+  @override
+  String adminAllAnsweredTitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'All $n questions answered',
+      one: 'Question answered',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminAllAnsweredText(int n) {
+    return 'Nothing has been sent yet. Tap Send ($n) at the top right when you are ready.';
+  }
+
+  @override
+  String get adminAllAnsweredHint =>
+      'Swipe right to go back and change an answer.';
 
   @override
   String get adminTalkAbout => 'Talk about this';

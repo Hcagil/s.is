@@ -5069,7 +5069,7 @@ abstract class AppLocalizations {
   /// Admin panels screen text
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Send 1 answer} other{Send {count} answers}}'**
+  /// **'{count, plural, =0{Send} other{Send ({count})}}'**
   String adminSend(int count);
 
   /// Admin panels screen text
@@ -5077,6 +5077,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sent, not read yet'**
   String get adminWaiting;
+
+  /// Admin question page top bar: position
+  ///
+  /// In en, this message translates to:
+  /// **'{i} of {n}'**
+  String adminQuestionPosition(int i, int n);
+
+  /// Admin questions list: sort note
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get adminQuestionNewestFirst;
+
+  /// Admin question page: heading of the why box
+  ///
+  /// In en, this message translates to:
+  /// **'Why we ask'**
+  String get adminQuestionWhy;
+
+  /// Admin question page: save a written answer
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get adminSave;
+
+  /// Admin questions: top bar of the last page
+  ///
+  /// In en, this message translates to:
+  /// **'All answered'**
+  String get adminAllAnswered;
+
+  /// Admin questions: headline of the last page
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Question answered} other{All {n} questions answered}}'**
+  String adminAllAnsweredTitle(int n);
+
+  /// Admin questions: text of the last page
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been sent yet. Tap Send ({n}) at the top right when you are ready.'**
+  String adminAllAnsweredText(int n);
+
+  /// Admin questions: hint on the last page
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe right to go back and change an answer.'**
+  String get adminAllAnsweredHint;
 
   /// Admin panels screen text
   ///

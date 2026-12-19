@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_panels_controller.dart';
@@ -12,15 +13,20 @@ import '../application/admin_panels_state.dart';
 import '../domain/admin_answer.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_question_groups.dart';
-import 'admin_question_card.dart';
 import 'admin_question_group_header.dart';
+import 'admin_question_page.dart';
+import 'admin_question_row.dart';
+import 'admin_questions_pager.dart';
 import 'admin_answer_status.dart';
 
 class AdminQuestionsView extends ConsumerStatefulWidget {
-  const AdminQuestionsView({super.key, this.onOpenTalk});
+  const AdminQuestionsView({super.key, this.onOpenTalk, this.onQuestionPage});
 
-  /// Called after "Talk in the Box" was sent: the screen switches to the Talk tab.
+  /// Called when a conversation is opened in the Talk tab: the screen switches to it.
   final VoidCallback? onOpenTalk;
+
+  /// Called with true when a question page opens, false when it closes.
+  final ValueChanged<bool>? onQuestionPage;
 
   @override
   ConsumerState<AdminQuestionsView> createState() => _AdminQuestionsViewState();
@@ -32,11 +38,10 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   final Map<String, int> _sel = {};
   final Map<String, TextEditingController> _ctl = {};
   bool _sending = false;
-  final _talking = <String>{}; // questions with a talk_about waiting
-  final Set<String> _open = {};
-  final Set<String> _closed = {};
-  final Set<String> _gOpen = {};
   final Set<String> _gClosed = {};
+  List<AdminQuestion> _pageable = const [];
+  List<AdminQuestion> _pageList = const [];
+  int? _page;
 
   TextEditingController _controller(String id) =>
       _ctl.putIfAbsent(id, TextEditingController.new);
@@ -98,7 +103,10 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     }
 
     final list = List<AdminQuestion>.from(s.snapshot.questions)
-      ..sort((a, b) => a.id.compareTo(b.id));
+      ..sort((a, b) {
+        final c = b.at.compareTo(a.at);
+        return c != 0 ? c : b.id.compareTo(a.id);
+      });
 
     if (list.isEmpty) {
       return Center(child: Text(l.adminQuestionsEmpty));
@@ -116,51 +124,90 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               _answerOf(q) != null,
         )
         .toList();
-    final topId = list
-        .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
-        .firstOrNull
-        ?.id;
+    _pageable = [
+      for (final t in groupAdminQuestions(list))
+        for (final sub in t.subs)
+          for (final q in sub.questions)
+            if (!q.waiting && !s.sentQuestions.contains(q.id)) q,
+    ];
+
+    if (_page != null) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _closePage();
+        },
+        child: AdminQuestionsPager(
+          key: const ValueKey('admin-questions-pager'),
+          questions: _pageList,
+          initialPage: _page!,
+          sendCount: ready.length,
+          sending: _sending,
+          onSend: () => _send(ready),
+          onBack: _closePage,
+          pageBuilder: (context, q, advance) => AdminQuestionPage(
+            question: q,
+            selected: _sel[q.id] ?? -1,
+            controller: _controller(q.id),
+            onSelected: (i) => setState(() => _sel[q.id] = i),
+            onTextChanged: () {
+              unawaited(
+                _drafts.write(
+                  adminQuestionDraftKey(q.id),
+                  _controller(q.id).text,
+                ),
+              );
+              setState(() {});
+            },
+            onAdvance: advance,
+            onOpenConv: q.conv == null
+                ? null
+                : () {
+                    _closePage();
+                    _openConv(q.conv!);
+                  },
+          ),
+        ),
+      );
+    }
 
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l.adminQuestionNewestFirst,
+                  style: TextStyle(color: SisBrand.of(context).muted),
+                ),
+              ),
+              FilledButton(
+                key: const ValueKey('admin-send'),
+                onPressed: ready.isEmpty || _sending
+                    ? null
+                    : () => _send(ready),
+                child: Text(l.adminSend(ready.length)),
+              ),
+            ],
+          ),
+        ),
         Expanded(
           child: ListView(
             key: const PageStorageKey('admin-questions-list'),
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: _groups(list, s, topId),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              key: const ValueKey('admin-send'),
-              onPressed: ready.isEmpty || _sending ? null : () => _send(ready),
-              child: Text(l.adminSend(ready.length)),
-            ),
+            children: _groups(list, s),
           ),
         ),
       ],
     );
   }
 
-  List<Widget> _groups(
-    List<AdminQuestion> list,
-    AdminPanelsState s,
-    String? topId,
-  ) {
-    final top = list.where((q) => q.id == topId).firstOrNull;
-    bool open(String key, bool isTop) =>
-        _gOpen.contains(key) || (isTop && !_gClosed.contains(key));
-    void toggle(String key, bool on) => setState(() {
-      if (on) {
-        _gOpen.remove(key);
-        _gClosed.add(key);
-      } else {
-        _gClosed.remove(key);
-        _gOpen.add(key);
-      }
+  List<Widget> _groups(List<AdminQuestion> list, AdminPanelsState s) {
+    bool open(String key) => !_gClosed.contains(key);
+    void toggle(String key) => setState(() {
+      if (!_gClosed.remove(key)) _gClosed.add(key);
     });
     int waitingCount(Iterable<AdminQuestion> qs) =>
         qs.where((q) => !q.waiting && !s.sentQuestions.contains(q.id)).length;
@@ -168,36 +215,36 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     final out = <Widget>[];
     for (final t in groupAdminQuestions(list)) {
       final tKey = adminTopicKey(t.name);
-      final tOn = open(tKey, top?.topic == t.name);
+      final tOn = open(tKey);
       out.add(
         AdminQuestionGroupHeader(
           key: ValueKey('admin-question-topic-${t.name}'),
           title: t.name,
           count: waitingCount(t.questions),
           expanded: tOn,
-          onToggle: () => toggle(tKey, tOn),
+          onToggle: () => toggle(tKey),
         ),
       );
       if (!tOn) continue;
       for (final sub in t.subs) {
         if (sub.name.isEmpty) {
-          out.addAll([for (final q in sub.questions) ..._rows(q, s, topId)]);
+          out.addAll([for (final q in sub.questions) ..._rows(q, s)]);
           continue;
         }
         final sKey = adminSubKey(t.name, sub.name);
-        final sOn = open(sKey, top?.topic == t.name && top?.sub == sub.name);
+        final sOn = open(sKey);
         out.add(
           AdminQuestionGroupHeader(
             key: ValueKey('admin-question-sub-$sKey'),
             title: sub.name,
             count: waitingCount(sub.questions),
             expanded: sOn,
-            onToggle: () => toggle(sKey, sOn),
+            onToggle: () => toggle(sKey),
             indent: 16,
           ),
         );
         if (sOn) {
-          out.addAll([for (final q in sub.questions) ..._rows(q, s, topId)]);
+          out.addAll([for (final q in sub.questions) ..._rows(q, s)]);
         }
       }
     }
@@ -205,74 +252,53 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   }
 
   // One status per question: 'sending' wins until the computer marks it waiting.
-  List<Widget> _rows(AdminQuestion q, AdminPanelsState s, String? topId) {
+  List<Widget> _rows(AdminQuestion q, AdminPanelsState s) {
     _restore(q);
-    final on =
-        _open.contains(q.id) || (q.id == topId && !_closed.contains(q.id));
     final a = s.latestAnswer('question', id: q.id);
     final sending =
         a != null && a.status == AdminAnswerStatus.sending && !q.waiting;
     return [
-      AdminQuestionCard(
+      AdminQuestionRow(
         key: ValueKey('admin-question-${q.id}'),
         question: q,
-        onTalk: _managerQuestion.hasMatch(q.id) ? () => _talk(q.id) : null,
         waiting: !sending && (q.waiting || s.sentQuestions.contains(q.id)),
-        selected: _sel[q.id] ?? -1,
-        expanded: on,
-        onToggle: () => setState(() {
-          if (on) {
-            _open.remove(q.id);
-            _closed.add(q.id);
-          } else {
-            _closed.remove(q.id);
-            _open.add(q.id);
-          }
-        }),
-        controller: _controller(q.id),
-        onSelected: (i) => setState(() => _sel[q.id] = i),
-        onTextChanged: () {
-          unawaited(
-            _drafts.write(adminQuestionDraftKey(q.id), _controller(q.id).text),
-          );
-          setState(() {});
-        },
+        answerText: (q.waiting || s.sentQuestions.contains(q.id))
+            ? null
+            : _answerOf(q),
+        onTap: () => _openPage(q),
+        onOpenConv: q.conv == null ? null : () => _openConv(q.conv!),
       ),
       if (a != null && (a.status != AdminAnswerStatus.sending || !q.waiting))
         AdminAnswerStatusLine(key: ValueKey('admin-answer-${q.id}'), answer: a),
     ];
   }
 
-  // Only the manager's questions (Q-M-00060); the computer refuses the others.
-  static final _managerQuestion = RegExp(r'^Q-M-\d{5}$');
+  void _openPage(AdminQuestion q) {
+    final i = _pageable.indexWhere((x) => x.id == q.id);
+    if (i < 0) return;
+    setState(() {
+      _pageList = List.of(_pageable);
+      _page = i;
+    });
+    widget.onQuestionPage?.call(true);
+  }
 
-  Future<void> _talk(String id) async {
-    if (!_talking.add(id)) return;
-    final ok = await ref
-        .read(adminPanelsProvider.notifier)
-        .talkAboutQuestion(id);
-    _talking.remove(id);
-    if (!mounted) return;
-    if (!ok) {
-      showSisNotice(
-        context,
-        AppLocalizations.of(context).adminQuestionTalkFailed,
-        isError: true,
-      );
-      return;
-    }
+  void _closePage() {
+    setState(() => _page = null);
+    widget.onQuestionPage?.call(false);
+  }
+
+  void _openConv(String conv) {
+    ref.read(adminPanelsProvider.notifier).openTalkConv(conv);
     widget.onOpenTalk?.call();
   }
 
   Future<void> _send(List<AdminQuestion> ready) async {
     setState(() => _sending = true);
+    var failed = false;
     for (final q in ready) {
       final a = _answerOf(q);
       if (a == null) continue;
-      for (final k in [adminTopicKey(q.topic), adminSubKey(q.topic, q.sub)]) {
-        _gClosed.remove(k);
-        _gOpen.add(k);
-      }
       final f = await ref
           .read(adminPanelsProvider.notifier)
           .answerQuestion(q.id, a);
@@ -283,17 +309,17 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           AppLocalizations.of(context).adminSendFailed,
           isError: true,
         );
+        failed = true;
         break;
       } else {
         _sel.remove(q.id);
-        _open.remove(q.id);
-        _closed.remove(q.id);
         _controller(q.id).clear();
         unawaited(_drafts.remove(adminQuestionDraftKey(q.id)));
       }
     }
     if (mounted) {
       setState(() => _sending = false);
+      if (mounted && !failed && _page != null) _closePage();
     }
   }
 }

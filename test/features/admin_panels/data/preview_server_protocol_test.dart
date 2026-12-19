@@ -205,4 +205,35 @@ void main() {
     );
     expect(ok.status, 200);
   });
+
+  test('a reader that throws answers 500 with all security headers', () async {
+    final s2 = await PreviewServer.start(
+      bundle,
+      onError: () {},
+      readFile: (p) async => p.endsWith('main.dart.js')
+          ? throw const FileSystemException('boom')
+          : File(p).readAsBytes(),
+    );
+    addTearDown(s2.stop);
+
+    final r = await rawRequest(
+      s2.port,
+      path: '/${s2.token}/main.dart.js',
+      host: '127.0.0.1:${s2.port}',
+    );
+    expect(r.status, 500);
+    expect(r.headers['content-security-policy'], previewCsp);
+    expect(r.headers['x-content-type-options'], 'nosniff');
+    expect(r.headers['cache-control'], 'no-store');
+    expect(r.headers['referrer-policy'], 'no-referrer');
+    expect(r.headers['cross-origin-resource-policy'], 'same-origin');
+    expect(r.headers['permissions-policy'], isNotNull);
+
+    final ok = await rawRequest(
+      s2.port,
+      path: '/${s2.token}/index.html',
+      host: '127.0.0.1:${s2.port}',
+    );
+    expect(ok.status, 200);
+  });
 }

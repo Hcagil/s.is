@@ -1,0 +1,16 @@
+{
+ "base": "f0f272e5202acee49a128cad81988477310a5297ce72ace68d956a05e6d12b45",
+ "changed": [
+  "main.dart.js",
+  "new.js"
+ ],
+ "new_digest": "86e73b7ebf023ac4308dee2474f8622f51406be1a671d3988aa0d41c9a35bde2",
+ "new_names": [
+  "assets/data.json",
+  "flutter.js",
+  "flutter_bootstrap.js",
+  "index.html",
+  "main.dart.js",
+  "new.js"
+ ]
+}

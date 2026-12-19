@@ -284,4 +284,57 @@ void main() {
       expect(e.isMock, false);
     });
   });
+
+  test('bidi and zero-width characters are refused in mockName', () {
+    final chars = [
+      0x200B,
+      0x200C,
+      0x200D,
+      0x200E,
+      0x200F,
+      0x202A,
+      0x202E,
+      0x2060,
+      0x2066,
+      0x2069,
+      0xFEFF,
+    ];
+    for (final c in chars) {
+      final name = 'a${String.fromCharCode(c)}b';
+      final q = p(j(mockName: name));
+      expect(q.preview, false);
+      expect(q.mockName, null);
+    }
+  });
+
+  test('stored entries with bad mock fields load as a plain file', () {
+    final base = AdminFileEntry(
+      id: 'f1',
+      dir: AdminFileDir.down,
+      name: 'mock.zip',
+      size: 100,
+      state: AdminFileState.ready,
+      at: 1000,
+      localPath: '/x/in/a.zip',
+      preview: true,
+      mock: 12,
+      mockName: 'Login screen',
+    );
+    final baseJson = base.toJson();
+    final changes = [
+      {'mock': 0},
+      {'mock': 1000000},
+      {'mockName': ''},
+      {'mockName': 'a' * 61},
+      {'mockName': 'a\u202Eb'},
+      {'mockName': 'a\nb'},
+    ];
+    for (final change in changes) {
+      final json = Map<String, Object?>.from(baseJson)..addAll(change);
+      final f = AdminFileEntry.fromJson(json)!;
+      expect(f.preview, false);
+      expect(f.isMock, false);
+      expect(f.mock, null);
+    }
+  });
 }

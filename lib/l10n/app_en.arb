@@ -2208,9 +2208,9 @@
   "messageShowMore": "Show more",
   "messageShowLess": "Show less",
   "adminPreviewClose": "Close",
-  "@adminPreviewClose": {"description": "Preview viewer top bar: closes the preview (placeholder, copy-lead to confirm)"},
+  "@adminPreviewClose": {"description": "Preview viewer top bar: closes the preview (copy-lead final)"},
   "adminPreviewTitle": "Preview",
-  "@adminPreviewTitle": {"description": "Preview viewer top bar: fixed label (placeholder, copy-lead to confirm)"},
-  "adminPreviewError": "This preview cannot be opened.",
-  "@adminPreviewError": {"description": "Preview viewer: the preview is broken or too big (placeholder, copy-lead to confirm)"}
+  "@adminPreviewTitle": {"description": "Preview viewer top bar: fixed label (copy-lead final)"},
+  "adminPreviewError": "This preview could not be opened.",
+  "@adminPreviewError": {"description": "Preview viewer: the preview is broken or too big (copy-lead final)"}
 }

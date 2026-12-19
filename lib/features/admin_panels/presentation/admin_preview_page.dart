@@ -45,6 +45,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
   PreviewHandle? _handle;
   bool _error = false;
   bool _closing = false;
+  bool _popped = false;
 
   @override
   void initState() {
@@ -83,23 +84,39 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      unawaited(_close());
+      unawaited(_close(immediate: true));
     }
   }
 
-  Future<void> _close() async {
-    if (_closing || !mounted) return;
-    _closing = true;
-    setState(() {});
-    await WidgetsBinding.instance.endOfFrame;
+  /// Closes the preview. [immediate] (app going to the background, no frames
+  /// run) closes the handle at once; otherwise the web view leaves the tree
+  /// one frame first.
+  Future<void> _close({bool immediate = false}) async {
+    if (!mounted) return;
+    if (!_closing) {
+      _closing = true;
+      setState(() {});
+    }
+    final state = WidgetsBinding.instance.lifecycleState;
+    final framesRun =
+        state == null ||
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
     final h = _handle;
+    if (framesRun && !immediate) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final closing = h ?? _handle;
     _handle = null;
     try {
-      await h?.close();
+      await closing?.close();
     } catch (e) {
       dev.log('preview close failed: ${e.runtimeType}', name: 'sis.preview');
     }
-    if (mounted) Navigator.of(context).pop();
+    if (mounted && !_popped) {
+      _popped = true;
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -114,7 +131,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
   @override
   Widget build(BuildContext context) {
     ref.listen(adminPanelsProvider.select((s) => s.gate), (_, g) {
-      if (g != AdminGate.ready) unawaited(_close());
+      if (g != AdminGate.ready) unawaited(_close(immediate: true));
     });
     final l = AppLocalizations.of(context);
     final Widget body;

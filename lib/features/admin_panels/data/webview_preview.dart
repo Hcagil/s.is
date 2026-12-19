@@ -37,6 +37,8 @@ class _PreviewWebViewState extends State<_PreviewWebView> {
     _controller
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF000000))
+      // Chromium would log console lines with the token URL to logcat.
+      ..setOnConsoleMessage((_) {})
       ..setNavigationDelegate(
         NavigationDelegate(onNavigationRequest: _onNavigation),
       );

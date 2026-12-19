@@ -3421,5 +3421,5 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminPreviewTitle => 'Preview';
 
   @override
-  String get adminPreviewError => 'This preview cannot be opened.';
+  String get adminPreviewError => 'This preview could not be opened.';
 }

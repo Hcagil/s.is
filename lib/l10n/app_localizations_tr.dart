@@ -3399,5 +3399,5 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminPreviewTitle => 'Önizleme';
 
   @override
-  String get adminPreviewError => 'Bu önizleme açılamıyor.';
+  String get adminPreviewError => 'Bu önizleme açılamadı.';
 }

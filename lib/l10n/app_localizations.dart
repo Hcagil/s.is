@@ -5924,22 +5924,22 @@ abstract class AppLocalizations {
   /// **'Show less'**
   String get messageShowLess;
 
-  /// Preview viewer top bar: closes the preview (placeholder, copy-lead to confirm)
+  /// Preview viewer top bar: closes the preview (copy-lead final)
   ///
   /// In en, this message translates to:
   /// **'Close'**
   String get adminPreviewClose;
 
-  /// Preview viewer top bar: fixed label (placeholder, copy-lead to confirm)
+  /// Preview viewer top bar: fixed label (copy-lead final)
   ///
   /// In en, this message translates to:
   /// **'Preview'**
   String get adminPreviewTitle;
 
-  /// Preview viewer: the preview is broken or too big (placeholder, copy-lead to confirm)
+  /// Preview viewer: the preview is broken or too big (copy-lead final)
   ///
   /// In en, this message translates to:
-  /// **'This preview cannot be opened.'**
+  /// **'This preview could not be opened.'**
   String get adminPreviewError;
 }
 

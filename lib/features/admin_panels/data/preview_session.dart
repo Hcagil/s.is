@@ -24,8 +24,20 @@ final class PreviewSession implements PreviewHandle {
   @override
   Future<void> get failed => _failed.future;
 
-  /// [zipPath] must be a file inside `<app support>/admin_files/in/` (checked on the real path, symlinks resolved). [root] is for tests only.
+  static Future<void> _queue = Future<void>.value();
+
+  /// [zipPath] must be a file inside `<app support>/admin_files/in/` (checked on the real path, symlinks resolved). Calls run one after another, so only one preview is ever open: a later call closes the earlier one first. [root] is for tests only.
   static Future<PreviewHandle> open(
+    String zipPath, {
+    Future<Directory> Function()? root,
+  }) {
+    final run = _queue.then((_) => _open(zipPath, root: root));
+    _queue = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  /// One open, never called directly.
+  static Future<PreviewHandle> _open(
     String zipPath, {
     Future<Directory> Function()? root,
   }) async {

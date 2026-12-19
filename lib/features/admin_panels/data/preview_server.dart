@@ -69,7 +69,9 @@ final class PreviewServer {
       0,
       backlog: previewMaxConnections,
     );
-    server.idleTimeout = const Duration(seconds: 15);
+    // Dart destroys an idle connection at the second timer tick (between 1x and
+    // 2x this value), so 7 s keeps the worst case under the design's 15 s.
+    server.idleTimeout = const Duration(seconds: 7);
     final instance = PreviewServer._(server, bundle, token, index);
     server.listen(
       instance._handleGuarded,
@@ -102,9 +104,12 @@ final class PreviewServer {
     }
     if (!failed) return;
     try {
-      await request.response.close();
+      await _reply(request.response, 500);
     } catch (_) {
-      // The client is gone; nothing left to close.
+      // Already committed or the client is gone: just end the response.
+      unawaited(
+        request.response.close().catchError((Object _) => request.response),
+      );
     }
   }
 

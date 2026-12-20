@@ -535,6 +535,8 @@
   "adminTalkFileTapToOpen": "Açmak için dokunun",
   "adminTalkFileExpired": "Süresi doldu. Dosyalar 7 gün saklanır.",
   "adminTalkFileUpdateNeeded": "Bu dosyayı görüntülemek için SIS'i güncelleyin",
+  "adminFileReplaced": "Daha yeni bir sürümle değiştirildi",
+  "adminFileReplacedA11y": "{mockName} adlı mock'un en yeni sürümünü aç",
   "adminTalkAttach": "Dosya gönder",
   "fileCannotOpen": "Bu telefonda bu dosyayı açabilen bir uygulama yok.",
   "filePhotoTapToDownload": "Fotoğrafı indirmek için dokunun",

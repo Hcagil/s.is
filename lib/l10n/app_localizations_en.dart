@@ -1778,6 +1778,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminTalkFileUpdateNeeded => 'Update SIS to view this file';
 
   @override
+  String get adminFileReplaced => 'Replaced by a newer version';
+
+  @override
+  String adminFileReplacedA11y(String mockName) {
+    return 'Open the newest version of $mockName';
+  }
+
+  @override
   String get adminTalkAttach => 'Send files';
 
   @override

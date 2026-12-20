@@ -34,6 +34,10 @@ class AdminConversationView extends ConsumerWidget {
         .watch(adminFilesProvider)
         .where((f) => f.conv == conv)
         .toList();
+    final replaced = ref
+        .watch(adminReplacedProvider)
+        .where((f) => f.conv == conv)
+        .toList();
     final c = s.snapshot.conversations.where((c) => c.id == conv).firstOrNull;
 
     final loading = s.histPending.contains(conv);
@@ -61,6 +65,7 @@ class AdminConversationView extends ConsumerWidget {
               ? AdminMockRow(entry: f)
               : AdminFileRow(entry: f),
         ),
+      for (final f in replaced) (f.at ~/ 1000, AdminMockRow(entry: f)),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
 
     return Column(

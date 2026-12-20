@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../application/admin_files_controller.dart';
 import '../application/admin_mock_request.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
@@ -19,9 +20,23 @@ class AdminMockRow extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final text =
         '${l.adminMockLabel(adminMockNumber(entry.mock!))}: ${entry.mockName!}';
+    final replaced = entry.state == AdminFileState.replaced;
 
-    void onTap() =>
+    void onTap() {
+      if (!replaced) {
         ref.read(adminMockRequestProvider.notifier).request(entry.id);
+        return;
+      }
+      AdminFileEntry? newest;
+      for (final e in ref.read(adminFilesProvider)) {
+        if (e.opensPreview && e.mock == entry.mock) {
+          if (newest == null || e.at > newest.at) newest = e;
+        }
+      }
+      if (newest != null) {
+        ref.read(adminMockRequestProvider.notifier).request(newest.id);
+      }
+    }
 
     return Align(
       alignment: Alignment.centerLeft,
@@ -42,17 +57,31 @@ class AdminMockRow extends ConsumerWidget {
           children: [
             Semantics(
               button: true,
-              label: text,
+              label: replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
               excludeSemantics: true,
               onTap: onTap,
               child: InkWell(
                 onTap: onTap,
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    color: t.onTheirs,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      text,
+                      style: TextStyle(
+                        color: t.onTheirs,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (replaced)
+                      Text(
+                        l.adminFileReplaced,
+                        style: TextStyle(
+                          color: t.onTheirs.withValues(alpha: 0.7),
+                          fontSize: 12,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

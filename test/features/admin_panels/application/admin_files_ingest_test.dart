@@ -99,11 +99,14 @@ void main() {
     expect(entries().single.localPath, '/tmp/in/x.bin');
   });
 
-  test('1b download without a dashboard bridge uid passes null', () async {
-    await ctrl.ingest([fileItem('f1', testPointer())], bridgeUid: bridge);
-    await pump();
-    expect(transfer.receives.single.bridgeUid, isNull);
-  });
+  test(
+    '1b ingest without a dashboard bridge uid uses the ingest uid',
+    () async {
+      await ctrl.ingest([fileItem('f1', testPointer())], bridgeUid: bridge);
+      await pump();
+      expect(transfer.receives.single.bridgeUid, bridge);
+    },
+  );
 
   test('2 no bridgeUid gives updateNeeded and no download', () async {
     await ctrl.ingest([fileItem('f1', testPointer())]);

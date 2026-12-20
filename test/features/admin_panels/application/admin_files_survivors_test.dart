@@ -134,6 +134,7 @@ void main() {
 
     transfer.receiveHold = Completer<Result<String>>();
     start();
+    await seedBridge();
     await pump();
 
     expect(transfer.receives.length, 1);

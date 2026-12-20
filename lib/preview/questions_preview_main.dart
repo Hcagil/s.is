@@ -15,9 +15,6 @@ import '../l10n/app_localizations.dart';
 
 const double _textScale = 0.85;
 
-// The owner's phone: status bar height in dp (79 px at 1.9 px per dp).
-const double _statusBar = 41.6;
-
 class _FakeController extends AdminPanelsController {
   @override
   AdminPanelsState build() => AdminPanelsState(
@@ -305,11 +302,8 @@ void main() => runApp(
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: const TextScaler.linear(_textScale),
-          padding: const EdgeInsets.only(top: _statusBar),
-          viewPadding: const EdgeInsets.only(top: _statusBar),
-        ),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: const TextScaler.linear(_textScale)),
         child: child!,
       ),
       home: const _Root(),

@@ -5120,12 +5120,6 @@ abstract class AppLocalizations {
   /// **'{a} of {n, plural, =1{1 question} other{{n} questions}} answered'**
   String adminSomeAnsweredTitle(int a, int n);
 
-  /// Admin questions: text of the last page
-  ///
-  /// In en, this message translates to:
-  /// **'Go back to the list to send your answers.'**
-  String get adminAllAnsweredText;
-
   /// Admin questions: hint on the last page
   ///
   /// In en, this message translates to:

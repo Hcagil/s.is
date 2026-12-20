@@ -154,8 +154,6 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
                 style: text.titleLarge,
               ),
               const SizedBox(height: 12),
-              Text(l.adminAllAnsweredText, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
               Text(
                 l.adminAllAnsweredHint,
                 textAlign: TextAlign.center,

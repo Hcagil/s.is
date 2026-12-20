@@ -2968,10 +2968,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get adminAllAnsweredText =>
-      'Go back to the list to send your answers.';
-
-  @override
   String get adminAllAnsweredHint =>
       'Swipe right to go back and change an answer.';
 

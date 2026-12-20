@@ -2939,9 +2939,6 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get adminAllAnsweredText => 'Listeye dönüp yanıtlarınızı gönderin.';
-
-  @override
   String get adminAllAnsweredHint =>
       'Geri dönüp bir yanıtı değiştirmek için sağa kaydırın.';
 

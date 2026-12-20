@@ -5,6 +5,7 @@ import 'package:sis/app/theme.dart';
 import 'package:sis/features/admin_panels/application/admin_drafts.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
+import 'package:sis/features/admin_panels/domain/admin_seen_store.dart';
 import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart';
 import 'package:sis/l10n/app_localizations.dart';
 import 'package:sis/features/admin_panels/domain/admin_answer.dart';
@@ -61,18 +62,41 @@ class QRig {
   late SpyAdminDraftStore spy;
   int nextRow = 2;
 
+  late MemoryAdminSeenStore seen;
+  late FakeAdminSnapshotStore snaps;
+  late FakeAdminUnlock unlock;
+
+  ProviderContainer _build() => ProviderContainer(
+    overrides: [
+      adminPanelsRepositoryProvider.overrideWithValue(repo),
+      adminUnlockProvider.overrideWithValue(unlock),
+      adminSnapshotStoreProvider.overrideWithValue(snaps),
+      adminDraftStoreProvider.overrideWithValue(spy),
+      adminSeenStoreProvider.overrideWithValue(seen),
+    ],
+  );
+
   void setUp({Map<String, String>? drafts}) {
     repo = FakeAdminRepository();
     spy = SpyAdminDraftStore(drafts);
-    container = ProviderContainer(
-      overrides: [
-        adminPanelsRepositoryProvider.overrideWithValue(repo),
-        adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
-        adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
-        adminDraftStoreProvider.overrideWithValue(spy),
-      ],
-    );
+    seen = MemoryAdminSeenStore();
+    snaps = FakeAdminSnapshotStore();
+    unlock = FakeAdminUnlock();
+    container = _build();
     nextRow = 2;
+  }
+
+  /// Closes the app and starts it again on the same stored data (a new
+  /// container with the same stores). Set repo.fetchQueue (via load) first.
+  Future<void> restart(
+    WidgetTester tester, {
+    Size? size,
+    Locale locale = const Locale('en'),
+  }) async {
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+    container = _build();
+    await open(tester, size: size, locale: locale);
   }
 
   void scene(String name, Future<void> Function(WidgetTester) body) {

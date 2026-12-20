@@ -133,12 +133,17 @@ Set<String> shownTexts() => find
     .toSet();
 
 Future<void> tapTab(WidgetTester t, String label) async {
-  await t.tap(
-    find.descendant(
-      of: find.byKey(const ValueKey('admin-bottom-bar')),
-      matching: find.text(label),
-    ),
+  final item = find.descendant(
+    of: find.byKey(const ValueKey('admin-bottom-bar')),
+    matching: find.text(label),
   );
+  // the bar shows 5 buttons; the 6th is reached by scrolling the row
+  await t.dragUntilVisible(
+    item,
+    find.byKey(const ValueKey('admin-bottom-bar')),
+    const Offset(-150, 0),
+  );
+  await t.tap(item);
   await t.pumpAndSettle();
 }
 
@@ -221,12 +226,16 @@ void main() {
   testWidgets('Mock is the sixth and last tab', (tester) async {
     final h = _Host();
     await mount(tester, h);
-    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.destinations.length, 6);
-    expect(
-      (bar.destinations[5] as NavigationDestination).label,
-      l.adminMockTab,
+    final item = find.descendant(
+      of: find.byKey(const ValueKey('admin-bar-5')),
+      matching: find.text(l.adminMockTab),
     );
+    await tester.dragUntilVisible(
+      item,
+      find.byKey(const ValueKey('admin-bottom-bar')),
+      const Offset(-150, 0),
+    );
+    expect(item, findsOneWidget);
   });
 
   testWidgets('an empty Mock tab says No mocks yet', (tester) async {
@@ -248,7 +257,7 @@ void main() {
       isTrue,
     );
     expect(
-      find.descendant(of: row('f2'), matching: find.text(l.adminMockLabel(7))),
+      find.descendant(of: row('f2'), matching: find.text('Mock-M-00007')),
       findsOneWidget,
     );
     expect(
@@ -291,7 +300,7 @@ void main() {
       tester.getTopLeft(row('f3')).dy < tester.getTopLeft(row('f2')).dy,
       isTrue,
     );
-    expect(find.text(l.adminMockLabel(5)), findsOneWidget);
+    expect(find.text('Mock-M-00005'), findsOneWidget);
   });
 
   testWidgets('tapping a row opens it full screen', (tester) async {
@@ -366,7 +375,10 @@ void main() {
     final mockRow = find.byKey(const ValueKey('admin-mock-row-f1'));
     expect(mockRow, findsOneWidget);
     expect(
-      find.descendant(of: mockRow, matching: find.textContaining('Mock 12')),
+      find.descendant(
+        of: mockRow,
+        matching: find.textContaining('Mock-M-00012'),
+      ),
       findsOneWidget,
     );
     expect(
@@ -401,10 +413,7 @@ void main() {
     expect(h.opened, ['/tmp/in/a.zip']);
     await tester.tap(find.text(l.adminPreviewClose));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      5,
-    );
+    expect(find.byKey(const ValueKey('admin-panel-5')), findsOneWidget);
     expect(row('f1'), findsOneWidget);
   });
 

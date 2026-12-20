@@ -1,5 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sis/app/theme.dart';
+import 'package:sis/features/admin_panels/application/admin_drafts.dart';
+import 'package:sis/features/admin_panels/application/admin_entry_provider.dart';
+import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
+import 'package:sis/features/home/presentation/home_screen.dart';
+import 'package:sis/l10n/app_localizations.dart';
+
+import '../application/admin_fakes.dart';
+
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
 
 import '../../../support/admin_questions_rig.dart';
@@ -125,5 +135,66 @@ void main() {
     expect(seen['tr']!.isNotEmpty, true);
     expect(seen['en']!.isNotEmpty, true);
     expect(seen['tr'], equals(seen['en']));
+  });
+
+  Future<Set<String>> notificationTexts(WidgetTester tester, Locale loc) async {
+    rig.load([rig.q('Q-1', at: 1), rig.convItem('c-41')]);
+    final c = ProviderContainer(
+      overrides: [
+        adminPanelsRepositoryProvider.overrideWithValue(rig.repo),
+        adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
+        adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
+        adminDraftStoreProvider.overrideWithValue(rig.spy),
+        adminSeenStoreProvider.overrideWithValue(rig.seen),
+        adminEntryProvider.overrideWith((ref) async => true),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          theme: sisTheme(Brightness.light),
+          locale: loc,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Consumer(
+            builder: (ctx, ref, _) => Scaffold(
+              body: ElevatedButton(
+                key: const ValueKey('notif-tap'),
+                onPressed: () => openFromNotification(ctx, ref, 'admin:c-41'),
+                child: const Text('Base'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('notif-tap')));
+    // no pumpAndSettle: the panels' progress line animates
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final texts = find
+        .byType(Text)
+        .evaluate()
+        .map((e) => (e.widget as Text).data)
+        .whereType<String>()
+        .toSet();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    c.dispose();
+    return texts;
+  }
+
+  rig.scene('notification route, Turkish app', (tester) async {
+    seen['n-tr'] = await notificationTexts(tester, const Locale('tr'));
+  });
+  rig.scene('notification route, English app', (tester) async {
+    seen['n-en'] = await notificationTexts(tester, const Locale('en'));
+  });
+  rig.scene('a notification tap opens Admin Panels in English', (tester) async {
+    expect(seen['n-en'], contains('Talk'));
+    expect(seen['n-tr'], equals(seen['n-en']));
   });
 }

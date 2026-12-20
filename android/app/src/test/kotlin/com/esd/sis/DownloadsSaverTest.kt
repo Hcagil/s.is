@@ -21,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.Shadows.shadowOf
 
 /**
  * DownloadsSaver, written from the contract, not the code:
@@ -240,6 +241,8 @@ class DownloadsSaverTest {
     @Config(sdk = [28])
     fun `Android 9 is refused`() {
         refused(adminFile().path, "doc.pdf")
+        // MediaStore.Downloads does not exist below Android 10: refused before any insert is tried
+        assertTrue(shadowOf(context.contentResolver).insertStatements.isEmpty())
     }
 
     @Test

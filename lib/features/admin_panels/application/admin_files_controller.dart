@@ -84,6 +84,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final uid = _bridgeUidNow() ?? await _awaitBridgeUid();
     for (final id in resume) {
       if (gen != _gen) return;
+      if (await _dropIfOlder(id)) continue;
       await _download(id, knownUid: uid, waited: true);
     }
   }
@@ -211,6 +212,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (entry.dir == AdminFileDir.down &&
         entry.state == AdminFileState.failed &&
         entry.pointer != null) {
+      if (await _dropIfOlder(id)) return null;
       _set(id, (e) => e.copyWith(state: AdminFileState.receiving));
       unawaited(_download(id));
       return null;
@@ -279,6 +281,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             mock: p.mock,
             mockName: p.mockName,
             version: p.version,
+            seq: item.seq,
           ),
         );
       }
@@ -314,9 +317,14 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
                   e.state == AdminFileState.ready,
             )
             .toList()
-          ..sort((a, b) => b.at.compareTo(a.at));
+          ..sort((a, b) => _sentAfter(a, b) ? -1 : (_sentAfter(b, a) ? 1 : 0));
     final cur = olds.firstOrNull;
     final updater = ref.read(mockUpdaterProvider);
+    // A push sent before one that is already ready never replaces it.
+    if (_newerReady(fresh)) {
+      await _dropEntry(id);
+      return;
+    }
     // A full push that carries a version never replaces a newer or equal one;
     // one without a version always replaces.
     if (cur != null &&
@@ -466,6 +474,41 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (ref.mounted) ref.read(adminMockUpdateProvider.notifier).emit(e);
   }
 
+  /// True when [a] was sent after [b]: by the push's send order when both are
+  /// known and differ, otherwise by when this phone first saw them.
+  bool _sentAfter(AdminFileEntry a, AdminFileEntry b) {
+    final sa = a.seq;
+    final sb = b.seq;
+    if (sa != null && sb != null && sa != sb) return sa > sb;
+    return a.at > b.at;
+  }
+
+  /// A ready entry of the same mock that was sent after [e] exists.
+  bool _newerReady(AdminFileEntry e) => state.any(
+    (o) =>
+        o.id != e.id &&
+        o.isMock &&
+        o.mock == e.mock &&
+        o.state == AdminFileState.ready &&
+        o.localPath != null &&
+        _sentAfter(o, e),
+  );
+
+  /// A not yet received mock that an already ready one outdates is removed
+  /// without a download. True when it was removed.
+  Future<bool> _dropIfOlder(String id) async {
+    final e = state.where((x) => x.id == id).firstOrNull;
+    if (e == null || !e.isMock || e.pointer?.base != null || !_newerReady(e)) {
+      return false;
+    }
+    state = [
+      for (final x in state)
+        if (x.id != id) x,
+    ];
+    await _persist();
+    return true;
+  }
+
   /// A mock with the same number replaces the older ones: their entries and stored zips go.
   Future<void> _dropOlderMocks(String id) async {
     final fresh = state.where((e) => e.id == id).firstOrNull;
@@ -475,7 +518,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         // A delta still waiting for its merge is not older: it merges next.
         .where(
           (e) =>
-              e.id != id && e.isMock && e.mock == n && e.pointer?.base == null,
+              e.id != id &&
+              e.isMock &&
+              e.mock == n &&
+              e.pointer?.base == null &&
+              !_sentAfter(e, fresh),
         )
         .toList();
     if (older.isEmpty) return;

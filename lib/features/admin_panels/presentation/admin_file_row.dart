@@ -37,7 +37,7 @@ class AdminFileRow extends ConsumerWidget {
       AdminFileState.receiving => l.adminTalkFileDownloading,
       AdminFileState.ready => l.adminTalkFileTapToOpen,
       AdminFileState.expired => l.adminTalkFileExpired,
-      // Replaced entries are not in the list; a later row look hooks in here.
+      // Replaced mocks are shown by AdminMockRow, never here.
       AdminFileState.replaced => l.adminTalkFileExpired,
       AdminFileState.updateNeeded => l.adminTalkFileUpdateNeeded,
     };

@@ -28,6 +28,16 @@ final adminFilesProvider =
       AdminFilesController.new,
     );
 
+final adminReplacedProvider =
+    NotifierProvider<AdminReplaced, List<AdminFileEntry>>(AdminReplaced.new);
+
+/// The replaced (older) mock pushes, so Talk can show them as a quiet card.
+class AdminReplaced extends Notifier<List<AdminFileEntry>> {
+  @override
+  List<AdminFileEntry> build() => const [];
+  void set(List<AdminFileEntry> v) => state = v;
+}
+
 class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<String, String> _mime = {};
   final Set<String> _running = {};
@@ -107,6 +117,12 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     state = [for (final e in state) e.id == id ? f(e) : e];
   }
 
+  void _publishReplaced() {
+    if (ref.mounted) {
+      ref.read(adminReplacedProvider.notifier).set(_replaced.values.toList());
+    }
+  }
+
   /// Remembers [e] (an older mock push that was replaced) so ingest skips it.
   void _tombstone(AdminFileEntry e) {
     final now = ref.read(adminClockProvider)().millisecondsSinceEpoch;
@@ -118,7 +134,13 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       state: AdminFileState.replaced,
       at: now,
       conv: e.conv,
+      preview: e.preview,
+      mock: e.mock,
+      mockName: e.mockName,
+      version: e.version,
+      seq: e.seq,
     );
+    _publishReplaced();
   }
 
   void _expireTombstones() {
@@ -126,6 +148,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         ref.read(adminClockProvider)().millisecondsSinceEpoch -
         adminReplacedKeep.inMilliseconds;
     _replaced.removeWhere((_, t) => t.at < cut);
+    _publishReplaced();
   }
 
   Future<void> _persist() async {
@@ -613,6 +636,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     _mime.clear();
     _running.clear();
     _replaced.clear();
+    _publishReplaced();
     Object? firstError;
     StackTrace? firstStack;
     Future<void> step(Future<void> Function() f) async {

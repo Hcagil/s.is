@@ -39,7 +39,9 @@ void main() {
   });
 
   // 2. no topic header and no fold arrow
-  rig.scene('no topic header and no fold arrow', (tester) async {
+  rig.scene('no topic header, no fold arrow, a chevron on every row', (
+    tester,
+  ) async {
     rig.load([
       rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
       rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
@@ -68,7 +70,7 @@ void main() {
       findsNothing,
     );
 
-    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    expect(find.byIcon(Icons.chevron_right), findsNWidgets(7));
     expect(find.byIcon(Icons.expand_more), findsNothing);
     expect(find.byIcon(Icons.expand_less), findsNothing);
     expect(find.byIcon(Icons.keyboard_arrow_down), findsNothing);
@@ -149,52 +151,47 @@ void main() {
   });
 
   // 6. a title sits above its questions and its Send below them
-  rig.scene('title above questions and Send below', (tester) async {
+  rig.scene('the Send sits in the title header, above the questions', (
+    tester,
+  ) async {
     rig.load([
       rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
       rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
       rig.q('Q-5', topic: 'chat', sub: 'b', at: 6),
       rig.q('Q-3', topic: 'tools', at: 5),
-      rig.q('Q-4', topic: 'tools', at: 4),
-      rig.q('Q-6', topic: 'tools', at: 3),
-      rig.q('Q-7', topic: 'tools', at: 2),
     ]);
     await rig.open(tester, size: const Size(412, 2000));
 
-    final titleKey = const ValueKey('admin-question-group-chat|b');
-    final sendKey = const ValueKey('admin-send-sub-chat|b');
-
-    final titleDy = tester.getTopLeft(find.byKey(titleKey)).dy;
-    final q2Dy = tester.getTopLeft(find.text('text Q-2')).dy;
-    final q5Dy = tester.getTopLeft(find.text('text Q-5')).dy;
-    final sendDy = tester.getTopLeft(find.byKey(sendKey)).dy;
-
-    expect(titleDy < q2Dy, isTrue);
-    expect(titleDy < q5Dy, isTrue);
-    expect(q2Dy < sendDy, isTrue);
-    expect(q5Dy < sendDy, isTrue);
-
-    final toolsTitleDy = tester
-        .getTopLeft(find.byKey(const ValueKey('admin-question-group-tools|')))
-        .dy;
-    expect(toolsTitleDy > sendDy, isTrue);
+    final title = find.byKey(const ValueKey('admin-question-group-chat|b'));
+    final send = find.byKey(const ValueKey('admin-send-sub-chat|b'));
+    expect(find.descendant(of: title, matching: send), findsOneWidget);
+    expect(
+      tester.getTopLeft(title).dy < tester.getTopLeft(find.text('text Q-2')).dy,
+      isTrue,
+    );
+    // no Send row under the questions: the Send is above the last question
+    expect(
+      tester.getTopLeft(send).dy < tester.getTopLeft(find.text('text Q-5')).dy,
+      isTrue,
+    );
   });
 
-  // 7. a question without sub has its Send under it
-  rig.scene('question without sub has Send under it', (tester) async {
+  rig.scene('a question without sub has its Send in the header', (
+    tester,
+  ) async {
     rig.load([
       rig.q('Q-3', topic: 'tools', at: 5),
-      rig.q('Q-4', topic: 'tools', at: 4),
-      rig.q('Q-6', topic: 'tools', at: 3),
       rig.q('Q-7', topic: 'tools', at: 2),
     ]);
     await rig.open(tester, size: const Size(412, 2000));
 
-    final sendKey = const ValueKey('admin-send-topic-tools');
-    final q7Dy = tester.getTopLeft(find.text('text Q-7')).dy;
-    final sendDy = tester.getTopLeft(find.byKey(sendKey)).dy;
-
-    expect(sendDy > q7Dy, isTrue);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-question-group-tools|')),
+        matching: find.byKey(const ValueKey('admin-send-topic-tools')),
+      ),
+      findsOneWidget,
+    );
   });
 
   // 8. an unknown topic goes to Other

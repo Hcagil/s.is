@@ -96,6 +96,42 @@ Future<void> mount(WidgetTester t, _Host h) async {
   await t.pumpAndSettle();
 }
 
+/// Opens Admin Panels the way production does (showAdminPanels), under [locale].
+Future<void> mountRoute(WidgetTester t, _Host h, Locale locale) async {
+  await h.run(t, h.seedBridge);
+  addTearDown(h.container.dispose);
+  await t.pumpWidget(
+    UncontrolledProviderScope(
+      container: h.container,
+      child: MaterialApp(
+        theme: sisTheme(Brightness.light),
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: ElevatedButton(
+              key: const ValueKey('base-open'),
+              onPressed: () => showAdminPanels(ctx),
+              child: const Text('Base'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await t.pumpAndSettle();
+  await t.tap(find.byKey(const ValueKey('base-open')));
+  await t.pumpAndSettle();
+}
+
+Set<String> shownTexts() => find
+    .byType(Text)
+    .evaluate()
+    .map((e) => (e.widget as Text).data)
+    .whereType<String>()
+    .toSet();
+
 Future<void> tapTab(WidgetTester t, String label) async {
   await t.tap(
     find.descendant(
@@ -416,5 +452,76 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text(l.adminPreviewError), findsOneWidget);
+  });
+
+  // E2: the sheets are English under a Turkish app. The texts a sheet adds are
+  // collected in a Turkish and an English run and must be the same.
+  final seen = <String, Set<String>>{};
+
+  Future<Set<String>> deleteSheetTexts(WidgetTester tester, Locale loc) async {
+    final h = _Host();
+    await mountRoute(tester, h, loc);
+    await addMock(
+      tester,
+      h,
+      mockItem('f1', 12, 'Login screen', hex1),
+      '/tmp/in/a.zip',
+    );
+    await tapTab(tester, l.adminMockTab);
+    final before = shownTexts();
+    await tester.longPress(row('f1'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('admin-mock-delete')), findsOneWidget);
+    final added = shownTexts().difference(before);
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    return added;
+  }
+
+  Future<Set<String>> chatSheetTexts(WidgetTester tester, Locale loc) async {
+    final h = _Host();
+    await mountRoute(tester, h, loc);
+    await addMock(
+      tester,
+      h,
+      mockItem('f1', 12, 'Login screen', hex1),
+      '/tmp/in/a.zip',
+    );
+    await tapTab(tester, l.adminMockTab);
+    await tester.tap(row('f1'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final before = shownTexts();
+    await tester.tap(find.byKey(const ValueKey('admin-preview-chat')));
+    await tester.pumpAndSettle();
+    final added = shownTexts().difference(before);
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    return added;
+  }
+
+  testWidgets('delete sheet, Turkish app', (tester) async {
+    seen['del-tr'] = await deleteSheetTexts(tester, const Locale('tr'));
+  });
+  testWidgets('delete sheet, English app', (tester) async {
+    seen['del-en'] = await deleteSheetTexts(tester, const Locale('en'));
+  });
+  testWidgets('the mock delete sheet is English under a Turkish app', (
+    tester,
+  ) async {
+    expect(seen['del-en'], isNotEmpty);
+    expect(seen['del-tr'], equals(seen['del-en']));
+  });
+  testWidgets('viewer Talk sheet, Turkish app', (tester) async {
+    seen['chat-tr'] = await chatSheetTexts(tester, const Locale('tr'));
+  });
+  testWidgets('viewer Talk sheet, English app', (tester) async {
+    seen['chat-en'] = await chatSheetTexts(tester, const Locale('en'));
+  });
+  testWidgets('the viewer Talk sheet is English under a Turkish app', (
+    tester,
+  ) async {
+    expect(seen['chat-en'], isNotEmpty);
+    expect(seen['chat-tr'], equals(seen['chat-en']));
   });
 }

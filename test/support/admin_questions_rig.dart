@@ -94,6 +94,7 @@ class QRig {
     String? question,
     String? kind,
     int? rec,
+    bool waiting = false,
     String? ctx,
     int seq = 1,
   }) {
@@ -108,6 +109,7 @@ class QRig {
     if (at != null) fields['at'] = at;
     if (kind != null) fields['kind'] = kind;
     if (rec != null) fields['rec'] = rec;
+    if (waiting) fields['state'] = 'waiting';
     if (ctx != null) fields['ctx'] = ctx;
     return AdminItem(
       id: 'q:$id',

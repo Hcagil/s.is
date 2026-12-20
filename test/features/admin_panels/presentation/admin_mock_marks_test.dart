@@ -16,6 +16,7 @@ import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/admin_panels/presentation/admin_preview_page.dart';
 import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart';
 import 'package:sis/l10n/app_localizations.dart';
+import 'package:sis/features/admin_panels/domain/admin_seen_store.dart';
 
 import '../application/admin_fakes.dart';
 import '../application/admin_file_fakes.dart';
@@ -135,7 +136,9 @@ class _FakeHandle implements PreviewHandle {
 }
 
 class _Host {
-  _Host() {
+  _Host({MemoryAdminSeenStore? seen, MemoryAdminFileStore? files})
+    : seen = seen ?? MemoryAdminSeenStore(),
+      files = files ?? MemoryAdminFileStore() {
     container = ProviderContainer(
       overrides: [
         adminPanelsRepositoryProvider.overrideWithValue(repo),
@@ -145,7 +148,8 @@ class _Host {
           () => DateTime.fromMillisecondsSinceEpoch(nowS * 1000, isUtc: true),
         ),
         adminFileTransferProvider.overrideWithValue(transfer),
-        adminFileStoreProvider.overrideWithValue(MemoryAdminFileStore()),
+        adminFileStoreProvider.overrideWithValue(this.files),
+        adminSeenStoreProvider.overrideWithValue(this.seen),
         deviceFilesProvider.overrideWithValue(devices),
         previewOpenerProvider.overrideWithValue((p) async {
           opened.add(p);
@@ -169,6 +173,8 @@ class _Host {
   );
   Future<PreviewHandle> Function(String p)? openWith;
   int nowS = testNowSeconds;
+  final MemoryAdminSeenStore seen;
+  final MemoryAdminFileStore files;
 
   Future<void> seedBridge() async {
     final dash = AdminItem(
@@ -390,6 +396,60 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(h.opened, ['/tmp/in/a.zip']);
+    },
+  );
+
+  // MARKS 7: what was seen stays seen after closing and reopening the app
+  testWidgets(
+    'MARKS 7: what was seen stays seen after closing and reopening the app',
+    (tester) async {
+      final h1 = _Host();
+      await mount(tester, h1);
+      await addMock(
+        tester,
+        h1,
+        mockItem('f1', 12, 'Login screen', hex1),
+        '/tmp/in/a.zip',
+      );
+      await addMock(
+        tester,
+        h1,
+        mockItem('f2', 13, 'Other', hex2),
+        '/tmp/in/b.zip',
+      );
+      await tapTab(tester, l.adminMockTab);
+      await tester.tap(row('f1'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text(l.adminPreviewClose));
+      await tester.pumpAndSettle();
+
+      // close the app (no manual dispose)
+      await tester.pumpWidget(const SizedBox());
+
+      // reopen with same stores
+      final h2 = _Host(seen: h1.seen, files: h1.files);
+      await mount(tester, h2);
+      await addMock(
+        tester,
+        h2,
+        mockItem('f1', 12, 'Login screen', hex1),
+        '/tmp/in/a.zip',
+      );
+      await addMock(
+        tester,
+        h2,
+        mockItem('f2', 13, 'Other', hex2),
+        '/tmp/in/b.zip',
+      );
+      await tapTab(tester, l.adminMockTab);
+      expect(find.byKey(const ValueKey('admin-mock-dot-f1')), findsNothing);
+      expect(find.byKey(const ValueKey('admin-mock-dot-f2')), findsOneWidget);
+      await showMockButton(tester);
+      expect(
+        find.descendant(of: countBadge(tester), matching: find.text('1')),
+        findsOneWidget,
+      );
     },
   );
 }

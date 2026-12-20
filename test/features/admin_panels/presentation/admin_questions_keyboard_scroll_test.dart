@@ -8,7 +8,7 @@ void main() {
   setUp(rig.setUp);
 
   rig.scene(
-    'long question with the keyboard up: the text scrolls, the answer buttons stay',
+    'long question with the keyboard up: text and options scroll as one, Save stays above the keyboard',
     (tester) async {
       final question = List.generate(
         40,
@@ -30,6 +30,10 @@ void main() {
       await tester.tap(find.textContaining('Paragraph 0'));
       await tester.pumpAndSettle();
 
+      // Ensure the "Other" button is visible before tapping
+      await tester.ensureVisible(find.textContaining('Other'));
+      await tester.pumpAndSettle();
+
       // Tap the "Other" button to open the write box
       await tester.tap(find.textContaining('Other'));
       await tester.pumpAndSettle();
@@ -43,10 +47,10 @@ void main() {
       await tester.dragFrom(const Offset(180, 120), const Offset(0, -150));
       await tester.pumpAndSettle();
 
-      // Verify answer button stays in place
-      expect(tester.getTopLeft(find.text('a')).dy, equals(beforeA));
+      // Verify answer button has moved up (scrolled with text)
+      expect(tester.getTopLeft(find.text('a')).dy, lessThan(beforeA));
 
-      // Verify the paragraph text has scrolled up
+      // Verify the paragraph text has scrolled up or disappeared
       final after = find.textContaining('Paragraph 0');
       expect(
         after.evaluate().isEmpty ||
@@ -59,6 +63,20 @@ void main() {
           .getSize(find.byType(SingleChildScrollView).first)
           .height;
       expect(viewportHeight, greaterThan(100));
+
+      // Verify the Save button is pinned above the keyboard
+      final saveKey = const ValueKey('admin-question-save-Q-1');
+      expect(find.byKey(saveKey), findsOneWidget);
+      final beforeSaveDy = tester.getBottomLeft(find.byKey(saveKey)).dy;
+      expect(beforeSaveDy, lessThanOrEqualTo(640 - 280));
+
+      // Drag again to ensure Save stays pinned
+      await tester.dragFrom(const Offset(180, 120), const Offset(0, -150));
+      await tester.pumpAndSettle();
+
+      final afterSaveDy = tester.getBottomLeft(find.byKey(saveKey)).dy;
+      expect(afterSaveDy, lessThanOrEqualTo(640 - 280));
+      expect(afterSaveDy, equals(beforeSaveDy));
     },
   );
 }

@@ -64,7 +64,7 @@ void main() {
     expect(find.text('text Q-2'), findsOneWidget);
   });
 
-  rig.scene('long question text scrolls while the answer buttons stay put', (
+  rig.scene('long question text and answer buttons scroll as one', (
     tester,
   ) async {
     final longText = List.filled(400, 'word').join(' ');
@@ -87,7 +87,8 @@ void main() {
     final afterA = tester.getTopLeft(aButton).dy;
     final afterQuestion = tester.getTopLeft(questionText).dy;
 
-    expect(afterA, equals(beforeA));
+    expect(afterA, lessThan(beforeA));
     expect(afterQuestion, lessThan(beforeQuestion));
+    expect(beforeA - afterA, closeTo(beforeQuestion - afterQuestion, 1.0));
   });
 }

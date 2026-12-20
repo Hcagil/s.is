@@ -368,6 +368,7 @@ final class AdminMessage {
     required this.conv,
     this.sent,
     this.seq,
+    this.fileId,
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -382,6 +383,10 @@ final class AdminMessage {
         ? f['sent'] as int
         : null;
     final seq = f['seq'] is int ? f['seq'] as int : null;
+    final fid = f['file_id'];
+    final fileId = fid is String && RegExp(r'^[0-9a-f]{1,32}$').hasMatch(fid)
+        ? fid
+        : null;
 
     return AdminMessage(
       id: id,
@@ -391,6 +396,7 @@ final class AdminMessage {
       conv: conv,
       sent: sent,
       seq: seq,
+      fileId: fileId,
     );
   }
 
@@ -414,6 +420,9 @@ final class AdminMessage {
 
   /// Running number the computer gave the message, unique; null on old messages.
   final int? seq;
+
+  /// The phone's own id of the file this line is about (lowercase hex), when the computer says so; null otherwise.
+  final String? fileId;
 
   /// The time to show and order by.
   int get shownAt => sent ?? at;

@@ -242,9 +242,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         await _persist();
         return failure;
       case Ok(:final value):
-        final f = await ref
-            .read(adminPanelsProvider.notifier)
-            .sendFilePointer(value.toJson());
+        final f = await ref.read(adminPanelsProvider.notifier).sendFilePointer({
+          ...value.toJson(),
+          // The id after the 'u' is digits only: valid hex, so the computer's line can name this file.
+          'fileId': id.substring(1),
+        });
         if (f != null) {
           await _quiet(() => transfer.deleteObject(value.path), 'delete');
           _set(id, (e) => e.copyWith(state: AdminFileState.failed));

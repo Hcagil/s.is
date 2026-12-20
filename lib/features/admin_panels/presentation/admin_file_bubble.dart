@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../chat/domain/message.dart';
@@ -8,10 +9,11 @@ import '../application/admin_chat_message.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_models.dart';
+import 'admin_file_flow.dart';
 
 /// One Admin Talk file drawn with the normal chat's FileCard or VideoCard.
 /// Needs the ProviderScope of adminChatOverrides() above it.
-class AdminFileBubble extends StatelessWidget {
+class AdminFileBubble extends ConsumerWidget {
   const AdminFileBubble({
     super.key,
     required this.entry,
@@ -26,7 +28,7 @@ class AdminFileBubble extends StatelessWidget {
   final DateTime? at;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = SisBrand.of(context);
     final mine = entry.dir == AdminFileDir.up;
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
@@ -41,7 +43,7 @@ class AdminFileBubble extends StatelessWidget {
         ? VideoCard(message: m, radius: 6, boxless: false, time: time)
         : FileCard(message: m, ink: fg, accent: fg, time: time);
 
-    final body = m.body.isNotEmpty
+    final inner = m.body.isNotEmpty
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -52,6 +54,18 @@ class AdminFileBubble extends StatelessWidget {
             ],
           )
         : card;
+
+    final body = mine
+        ? inner
+        : InkWell(
+            onTap:
+                entry.state == AdminFileState.ready && entry.localPath != null
+                ? () => openAdminFile(context, ref, entry, entry.localPath!)
+                : null,
+            onLongPress: () => holdAdminFile(context, ref, entry),
+            // The card has its own tap; ours must win.
+            child: IgnorePointer(child: inner),
+          );
 
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,

@@ -44,17 +44,24 @@ Map<String, DateTime> lastTimeByConv(List<AdminMessage> messages) {
   return {for (final e in last.entries) e.key: talkTimeOfMessage(e.value)};
 }
 
-/// The rows of one conversation, oldest first. A down file that has a message with its own id is ONE row (the file's card carries the message's time); a card replaces the text line, any other state keeps the line and puts the file row right after it.
+/// The rows of one conversation, oldest first. A down file that has a message with its own id, or an up file whose message names it (file_id), is ONE row (the file's card carries the message's time); a card replaces the text line, any other state keeps the line and puts the file row right after it.
 List<TalkFeedItem> buildTalkFeed(
   List<AdminMessage> messages,
   List<AdminFileEntry> files,
 ) {
   final byId = {for (final m in messages) m.id: m};
+  // A phone-sent file's line names the file by the id after the 'u' of its entry id.
+  final byFileId = {
+    for (final m in messages)
+      if (m.fileId != null) m.fileId!: m,
+  };
   final rows = <({int secs, int tie, int sub, TalkFeedItem item})>[];
   final replaced = <String>{};
 
   for (final f in files) {
-    final m = f.dir == AdminFileDir.down ? byId[f.id] : null;
+    final m = f.dir == AdminFileDir.down
+        ? byId[f.id]
+        : byFileId[f.id.startsWith('u') ? f.id.substring(1) : ''];
     if (m != null) {
       final replaces = talkFileReplacesLine(f);
       if (replaces) replaced.add(m.id);

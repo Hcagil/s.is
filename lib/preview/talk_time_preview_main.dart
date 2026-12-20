@@ -12,7 +12,11 @@ import '../features/admin_panels/domain/admin_file_rules.dart';
 import '../features/admin_panels/domain/admin_item.dart';
 import '../features/admin_panels/domain/admin_snapshot.dart';
 import '../features/admin_panels/presentation/admin_panels_screen.dart';
+import '../features/admin_panels/presentation/admin_photo_viewer.dart';
+import '../features/chat/application/chat_controllers.dart';
 import '../l10n/app_localizations.dart';
+import 'talk_preview_data.dart';
+import 'talk_preview_fakes.dart';
 
 // Web preview: the real Admin Panels Talk tab with fake data (message times, day lines, order, file cards, conversation list times).
 
@@ -97,6 +101,7 @@ AdminItem _msg(
   int at, {
   int? sent,
   int? seq,
+  String? fileId,
 }) {
   _n++;
   return AdminItem(
@@ -112,6 +117,7 @@ AdminItem _msg(
       'conv': conv,
       'sent': ?sent,
       'seq': ?seq,
+      'file_id': ?fileId,
     },
   );
 }
@@ -146,11 +152,6 @@ List<AdminFileEntry> _files() => [
   ),
 ];
 
-class _FakeFiles extends AdminFilesController {
-  @override
-  List<AdminFileEntry> build() => _files();
-}
-
 int _lastYear() =>
     DateTime(DateTime.now().year - 1, 12, 18, 10).millisecondsSinceEpoch ~/
     1000;
@@ -160,6 +161,14 @@ List<AdminItem> _items() => [
   _conv('c-2', 'Yesterday only', _t(1, 22, 15)),
   _conv('c-3', 'Ten days ago', _t(10, 11, 30)),
   _conv('c-4', 'Last year', _lastYear()),
+  _conv('c-5', 'Files in Talk', _t(0, 9, 13)),
+  AdminItem(
+    id: 'dashboard',
+    kind: 'dashboard',
+    seq: 1,
+    removed: false,
+    fields: {'bridge_uid': '12345678-1234-1234-1234-123456789abc'},
+  ),
   _msg(
     'm-10',
     'c-1',
@@ -264,13 +273,109 @@ List<AdminItem> _items() => [
   _msg('m-60', 'c-2', 'manager', 'Late talk yesterday.', _t(1, 22, 15)),
   _msg('m-70', 'c-3', 'manager', 'An older talk.', _t(10, 11, 30)),
   _msg('m-80', 'c-4', 'manager', 'A talk from last year.', _lastYear()),
+  _msg(
+    'm-100',
+    'c-5',
+    'manager',
+    "[file sent to the owner's phone] photo.png (184000 bytes)",
+    _t(0, 9, 1),
+    sent: _t(0, 9, 1),
+    seq: 20,
+  ),
+  _msg(
+    'm-101',
+    'c-5',
+    'manager',
+    "[file sent to the owner's phone] clip.mp4 (4200000 bytes)",
+    _t(0, 9, 2),
+    sent: _t(0, 9, 2),
+    seq: 21,
+  ),
+  _msg(
+    'm-102',
+    'c-5',
+    'manager',
+    "[file sent to the owner's phone] report.pdf (2048 bytes)",
+    _t(0, 9, 3),
+    sent: _t(0, 9, 3),
+    seq: 22,
+  ),
+  _msg(
+    'm-103',
+    'c-5',
+    'manager',
+    "[file sent to the owner's phone] notes.txt (300 bytes)",
+    _t(0, 9, 4),
+    sent: _t(0, 9, 4),
+    seq: 23,
+  ),
+  _msg(
+    'm-104',
+    'c-5',
+    'manager',
+    "[file sent to the owner's phone] archive.zip (9000000 bytes)",
+    _t(0, 9, 5),
+    sent: _t(0, 9, 5),
+    seq: 24,
+  ),
+  _msg(
+    'm-105',
+    'c-5',
+    'manager',
+    "[file sent to the owner's phone] movie.mp4 (3000000 bytes)",
+    _t(0, 9, 6),
+    sent: _t(0, 9, 6),
+    seq: 25,
+  ),
+  _msg(
+    'm-106',
+    'c-5',
+    'manager',
+    "[file sent to the owner's phone] broken.pdf (5000 bytes)",
+    _t(0, 9, 7),
+    sent: _t(0, 9, 7),
+    seq: 26,
+  ),
+  _msg(
+    'm-107',
+    'c-5',
+    'manager',
+    "[file sent to the owner's phone] old.zip (100 bytes)",
+    _t(0, 9, 8),
+    sent: _t(0, 9, 8),
+    seq: 27,
+  ),
+  _msg(
+    'm-108',
+    'c-5',
+    'manager',
+    "[file sent to the owner's phone] new.pdf (700 bytes)",
+    _t(0, 9, 9),
+    sent: _t(0, 9, 9),
+    seq: 28,
+  ),
+  _msg(
+    'm-120',
+    'c-5',
+    'owner',
+    "[file from the owner's phone] from-phone.png (51200 bytes, image/png) saved",
+    _t(0, 9, 10, 4),
+    sent: _t(0, 9, 10),
+    seq: 30,
+    fileId: '1766200000000001',
+  ),
 ];
 
 void main() => runApp(
   ProviderScope(
     overrides: [
       adminPanelsProvider.overrideWith(_FakeController.new),
-      adminFilesProvider.overrideWith(_FakeFiles.new),
+      adminFilesProvider.overrideWith(
+        () => PreviewFiles([..._files(), ...previewFileEntries()]),
+      ),
+      adminFileActionsProvider.overrideWithValue(PreviewFileActions()),
+      deviceFilesProvider.overrideWithValue(PreviewDeviceFiles()),
+      adminPhotoBytesProvider.overrideWith((ref, path) => previewPhotoBytes()),
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,

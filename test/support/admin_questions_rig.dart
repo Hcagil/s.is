@@ -140,8 +140,12 @@ class QRig {
     ];
   }
 
-  Future<void> open(WidgetTester tester, {Size? size}) async {
-    await _pump(tester, container, size: size);
+  Future<void> open(
+    WidgetTester tester, {
+    Size? size,
+    Locale locale = const Locale('en'),
+  }) async {
+    await _pump(tester, container, size: size, locale: locale);
     await tapTab(tester, 'Questions');
   }
 

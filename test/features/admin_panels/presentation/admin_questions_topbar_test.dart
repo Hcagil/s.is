@@ -96,33 +96,61 @@ void main() {
       await rig.pick(tester, 'a');
 
       expect(find.text('Send (1)'), findsOneWidget);
-      // still not all answered
-      expect(rig.sendOn(tester, 'admin-send'), isFalse);
-      expect(rig.sendLook(tester, 'admin-send'), equals('grey'));
+      // some unanswered: tappable, still grey
+      expect(rig.sendOn(tester, 'admin-send'), isTrue);
+      expect(rig.sendLook(tester, 'admin-send'), equals('blue'));
 
-      // tap grey Send (should do nothing)
-      await tester.tap(
-        find.byKey(const ValueKey('admin-send')),
-        warnIfMissed: false,
-      );
-      await tester.pumpAndSettle();
-      expect(rig.repo.sent.isEmpty, isTrue);
-
-      // answer Q-2
+      // answer Q-2: the sub is complete, the page stays, Send is green
       await rig.pick(tester, 'a');
-
-      // back to list
-      await rig.tapBack(tester);
-
-      // open Q-1 again, now all answered
-      await rig.openRow(tester, 'Q-1');
+      expect(find.text('2 of 2'), findsOneWidget);
+      expect(find.text('Send (2)'), findsOneWidget);
       expect(rig.sendOn(tester, 'admin-send'), isTrue);
       expect(rig.sendLook(tester, 'admin-send'), equals('green'));
     },
   );
 
   // 5. Send from a page sends only that sub and goes back to the list
-  rig.scene('Send from a page sends only that sub and goes back to the list', (
+  Future<void> pageSend(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('admin-send')));
+    await tester.pumpAndSettle();
+  }
+
+  rig.scene('page Send with some unanswered sends only the saved ones', (
+    tester,
+  ) async {
+    rig.load([
+      rig.q('Q-1', topic: 'chat', sub: 's1', at: 3),
+      rig.q('Q-2', topic: 'chat', sub: 's1', at: 2),
+      rig.q('Q-3', topic: 'chat', sub: 's2', at: 1),
+    ]);
+    await rig.open(tester);
+    await rig.openRow(tester, 'Q-1');
+    await rig.pick(tester, 'a');
+    await pageSend(tester);
+    expect(rig.repo.sent.length, 1);
+    expect(rig.repo.sent.single['id'], equals('Q-1'));
+    expect(rig.repo.sent.single['answer'], equals('a'));
+  });
+
+  rig.scene('after a page Send the next unanswered question opens', (
+    tester,
+  ) async {
+    rig.load([
+      rig.q('Q-1', topic: 'chat', sub: 's1', at: 3),
+      rig.q('Q-2', topic: 'chat', sub: 's2', at: 2),
+      rig.q('Q-3', topic: 'chat', sub: 's3', at: 1),
+    ]);
+    await rig.open(tester);
+    await rig.openRow(tester, 'Q-1');
+    await rig.pick(tester, 'a'); // completes s1: stays
+    await pageSend(tester);
+    expect(rig.repo.sent.map((m) => m['id']), ['Q-1']);
+    expect(find.byKey(const ValueKey('admin-bottom-bar')), findsNothing);
+    expect(find.text('text Q-2'), findsOneWidget);
+    expect(find.text('1 of 2'), findsOneWidget);
+  });
+
+  rig.scene('after a page Send with none unanswered left: the last page', (
     tester,
   ) async {
     rig.load([
@@ -130,31 +158,29 @@ void main() {
       rig.q('Q-2', topic: 'chat', sub: 's2', at: 2),
     ]);
     await rig.open(tester);
-
-    // open Q-1 page
-    await rig.openRow(tester, 'Q-1');
-
-    // answer Q-1
-    await rig.pick(tester, 'a');
-
-    // answer Q-2 (next page)
-    await rig.pick(tester, 'b');
-
-    // back to list
+    await rig.openRow(tester, 'Q-2');
+    await rig.pick(tester, 'b'); // completes s2: stays
     await rig.tapBack(tester);
-
-    // open Q-1 again
     await rig.openRow(tester, 'Q-1');
-
-    // send page Send (s1 complete)
-    await tester.tap(find.byKey(const ValueKey('admin-send')));
-    await tester.pumpAndSettle();
-
+    await rig.pick(tester, 'a');
+    await pageSend(tester);
     expect(rig.repo.sent.length, 1);
-    expect(rig.repo.sent.single['id'], equals('Q-1'));
-    expect(rig.repo.sent.single['answer'], equals('a'));
+    expect(
+      find.byKey(const ValueKey('admin-questions-all-title')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('admin-bottom-bar')), findsNothing);
+  });
 
-    // back to list
+  rig.scene('after a page Send with nothing left at all: the list', (
+    tester,
+  ) async {
+    rig.load([rig.q('Q-1', topic: 'chat', sub: 's1', at: 3)]);
+    await rig.open(tester);
+    await rig.openRow(tester, 'Q-1');
+    await rig.pick(tester, 'a');
+    await pageSend(tester);
+    expect(rig.repo.sent.length, 1);
     expect(find.byKey(const ValueKey('admin-bottom-bar')), findsOneWidget);
     expect(find.byKey(const ValueKey('admin-questions-back')), findsNothing);
   });

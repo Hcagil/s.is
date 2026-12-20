@@ -21,6 +21,8 @@ void main() {
     await rig.pick(tester, 'a');
     await rig.pick(tester, 'a');
     await rig.pick(tester, 'a');
+    await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
 
     expect(
       find.byKey(const ValueKey('admin-questions-all-title')),
@@ -39,6 +41,8 @@ void main() {
     await rig.openRow(tester, 'Q-1');
     await rig.pick(tester, 'a');
     await rig.pick(tester, 'a');
+    await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
 
     // Verify no Send button
     expect(find.byKey(const ValueKey('admin-send')), findsNothing);
@@ -112,6 +116,8 @@ void main() {
     await rig.openRow(tester, 'Q-1');
     await rig.pick(tester, 'a');
     await rig.pick(tester, 'a');
+    await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
 
     // fling right from last page
     await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);

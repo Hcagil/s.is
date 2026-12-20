@@ -53,7 +53,7 @@ void main() {
         at: 2,
         answers: ['Change it (write what)', 'b'],
       ),
-      rig.q('Q-2', topic: 'chat', sub: 's2', at: 1),
+      rig.q('Q-2', topic: 'chat', sub: 's1', at: 1),
     ]);
     await rig.open(tester, size: const Size(412, 800));
 
@@ -126,7 +126,7 @@ void main() {
         at: 2,
         answers: ['Overwrite it', 'b'],
       ),
-      rig.q('Q-2', topic: 'chat', sub: 's2', at: 1),
+      rig.q('Q-2', topic: 'chat', sub: 's1', at: 1),
     ]);
     await rig.open(tester, size: const Size(412, 800));
 
@@ -201,7 +201,7 @@ void main() {
   rig.scene('a plain option does not open the box', (tester) async {
     rig.load([
       rig.q('Q-1', topic: 'chat', sub: 's1', at: 2, answers: ['Rewrite', 'b']),
-      rig.q('Q-2', topic: 'chat', sub: 's2', at: 1),
+      rig.q('Q-2', topic: 'chat', sub: 's1', at: 1),
     ]);
     await rig.open(tester, size: const Size(412, 800));
 
@@ -211,5 +211,29 @@ void main() {
 
     expect(find.text('2 of 2'), findsOneWidget);
     expect(find.byKey(const ValueKey('admin-question-text-Q-1')), findsNothing);
+  });
+
+  rig.scene('a write option Save that completes the sub keeps the page', (
+    tester,
+  ) async {
+    rig.load([
+      rig.q(
+        'Q-1',
+        topic: 'chat',
+        sub: 's1',
+        at: 2,
+        answers: ['Change it (write what)', 'b'],
+      ),
+      rig.q('Q-2', topic: 'chat', sub: 's2', at: 1),
+    ]);
+    await rig.open(tester, size: const Size(412, 800));
+    await rig.openRow(tester, 'Q-1');
+    await tester.tap(find.text('Change it (write what)'));
+    await tester.pumpAndSettle();
+    await rig.writeAndSave(tester, 'Q-1', 'blue');
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(find.text('Send (1)'), findsOneWidget);
+    expect(rig.sendOn(tester, 'admin-send'), isTrue);
+    expect(rig.sendLook(tester, 'admin-send'), equals('green'));
   });
 }

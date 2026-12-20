@@ -262,28 +262,43 @@ void main() {
     final h = _Host();
     await openMock(tester, h);
     await openChat(tester);
-
-    // hold true
     h.container.read(adminPanelsProvider.notifier).holdForPicker(true);
     await tester.pump();
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    await tester.pump();
-    await tester.pumpAndSettle();
+    Future<void> down() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+    }
 
+    Future<void> up() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+    }
+
+    await down();
+    await tester.pumpAndSettle();
     expect(sheet(), findsOneWidget);
     expect(find.text(pageText), findsOneWidget);
     expect(h.handles.single.closes, 0);
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await up();
+    h.container.read(adminPanelsProvider.notifier).setForeground(true);
     await tester.pump();
-
     h.container.read(adminPanelsProvider.notifier).holdForPicker(false);
     await tester.pumpAndSettle();
-
     expect(sheet(), findsOneWidget);
     expect(find.text(pageText), findsOneWidget);
     expect(h.handles.single.closes, 0);
+    h.container.read(adminPanelsProvider.notifier).setForeground(false);
+    await tester.pump(const Duration(seconds: 6));
   });
 
   scene('without a hold a pause still closes both', (tester) async {

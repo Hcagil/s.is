@@ -295,6 +295,9 @@ abstract interface class AdminFileTransfer {
   /// Best-effort delete of the local file [path].
   Future<void> deleteFile(String path);
 
+  /// Copies the sent own file [srcPath] into the admin files folder (so Wipe clears it), then deletes [srcPath]. Ok = the new path; Err = nothing changed (the picker copy is kept).
+  Future<Result<String>> keepSent(String srcPath);
+
   /// Deletes every received file and every temp file this transfer made.
   Future<void> wipe();
 }

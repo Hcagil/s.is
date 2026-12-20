@@ -257,17 +257,13 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           id,
           (e) => e.copyWith(state: AdminFileState.sent, clearProgress: true),
         );
-        var deleted = true;
-        try {
-          await transfer.deleteFile(entry.srcPath!);
-        } catch (e) {
-          deleted = false;
-          dev.log(
-            'admin files delete failed: ${e.runtimeType}',
-            name: 'sis.adminFiles',
-          );
+        // Keep the sent file inside the admin files folder (Wipe clears it), so its bubble still opens.
+        final kept = await transfer.keepSent(entry.srcPath!);
+        if (kept case Ok(:final value)) {
+          _set(id, (e) => e.copyWith(localPath: value, clearSrcPath: true));
+        } else {
+          dev.log('admin files keep failed', name: 'sis.adminFiles');
         }
-        if (deleted) _set(id, (e) => e.copyWith(clearSrcPath: true));
         await _persist();
         return null;
     }

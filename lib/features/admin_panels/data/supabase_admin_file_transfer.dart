@@ -255,6 +255,25 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   }
 
   @override
+  Future<Result<String>> keepSent(String srcPath) async {
+    try {
+      final dir = await _dir('sent');
+      final target =
+          '${dir.path}/${_hex(16)}${adminFileExtension(p.basename(srcPath))}';
+      await File(srcPath).copy(target);
+      try {
+        await deleteFile(srcPath);
+      } catch (e) {
+        await _quiet(deleteFile(target));
+        return Err(readableFailure(e));
+      }
+      return Ok(target);
+    } catch (e) {
+      return Err(readableFailure(e));
+    }
+  }
+
+  @override
   Future<void> deleteFile(String path) async {
     if (!await _deletable(path)) {
       dev.log(

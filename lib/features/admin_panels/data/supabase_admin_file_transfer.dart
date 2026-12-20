@@ -263,6 +263,8 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
       await File(srcPath).copy(target);
       try {
         await deleteFile(srcPath);
+        // deleteFile returns quietly for a path outside its folders: that is still a failed delete.
+        if (await File(srcPath).exists()) throw const SessionStoreFailure();
       } catch (e) {
         await _quiet(deleteFile(target));
         return Err(readableFailure(e));

@@ -40,7 +40,13 @@ class AdminFileBubble extends ConsumerWidget {
     );
 
     final card = m.file!.isVideo
-        ? VideoCard(message: m, radius: 6, boxless: false, time: time)
+        ? VideoCard(
+            message: m,
+            radius: 6,
+            boxless: false,
+            time: time,
+            canCancel: false,
+          )
         : FileCard(message: m, ink: fg, accent: fg, time: time);
 
     final inner = m.body.isNotEmpty
@@ -55,17 +61,17 @@ class AdminFileBubble extends ConsumerWidget {
           )
         : card;
 
-    final body = mine
-        ? inner
-        : InkWell(
-            onTap:
-                entry.state == AdminFileState.ready && entry.localPath != null
-                ? () => openAdminFile(context, ref, entry, entry.localPath!)
-                : null,
-            onLongPress: () => holdAdminFile(context, ref, entry),
-            // The card has its own tap; ours must win.
-            child: IgnorePointer(child: inner),
-          );
+    // Own files too: our viewer for pictures, never the card's own phone-app tap.
+    final path = entry.localPath ?? (mine ? entry.srcPath : null);
+    final canOpen = mine
+        ? path != null
+        : entry.state == AdminFileState.ready && path != null;
+    final body = InkWell(
+      onTap: canOpen ? () => openAdminFile(context, ref, entry, path) : null,
+      onLongPress: () => holdAdminFile(context, ref, entry),
+      // The card has its own tap; ours must win.
+      child: IgnorePointer(child: inner),
+    );
 
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,

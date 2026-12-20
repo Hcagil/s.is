@@ -53,7 +53,7 @@ List<TalkFeedItem> buildTalkFeed(
   // A phone-sent file's line names the file by the id after the 'u' of its entry id.
   final byFileId = {
     for (final m in messages)
-      if (m.fileId != null) m.fileId!: m,
+      if (m.fileId != null && m.from == 'owner') m.fileId!: m,
   };
   final rows = <({int secs, int tie, int sub, TalkFeedItem item})>[];
   final replaced = <String>{};

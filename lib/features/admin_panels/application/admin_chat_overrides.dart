@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../../core/failure.dart';
@@ -22,7 +24,15 @@ List<Override> adminChatOverrides() => [
     return entry.localPath ?? entry.srcPath;
   }),
   fileDownloadsProvider.overrideWith(AdminFileDownloads.new),
+  // Nothing in Talk may reach the chat's storage or its cache: the video card's
+  // poster read fails at once (dark placeholder); admin has no local poster.
+  attachmentBytesProvider.overrideWith((ref, path) => _noNetwork()),
+  attachmentThumbProvider.overrideWith((ref, path) => _noNetwork()),
+  avatarBytesProvider.overrideWith((ref, path) => _noNetwork()),
 ];
+
+Future<Uint8List> _noNetwork() =>
+    Future.error(const NotAllowedFailure(reason: 'admin-talk-sealed'));
 
 /// The chat's download tracker, fed by the admin file entries.
 class AdminFileDownloads extends FileDownloads {

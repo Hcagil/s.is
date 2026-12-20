@@ -35,6 +35,7 @@ class VideoCard extends ConsumerWidget {
     required this.radius,
     required this.boxless,
     required this.time,
+    this.canCancel = true,
   });
 
   /// The video message.
@@ -48,6 +49,9 @@ class VideoCard extends ConsumerWidget {
 
   /// The time and tick widget.
   final Widget time;
+
+  /// False where the main chat's send queue does not own this video (Admin Talk).
+  final bool canCancel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -135,7 +139,7 @@ class VideoCard extends ConsumerWidget {
         alignment: Alignment.center,
         children: [
           badge,
-          if (progress?.stage == VideoStage.compressing)
+          if (canCancel && progress?.stage == VideoStage.compressing)
             Positioned(
               top: 6,
               right: 6,

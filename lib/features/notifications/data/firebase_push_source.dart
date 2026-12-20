@@ -123,7 +123,7 @@ final class FirebasePushSource implements PushSource {
     // shows_itself was still false when the push arrived): the same path
     // LocalPushDisplay taps already use.
     FirebaseMessaging.onMessageOpenedApp.listen((m) {
-      final id = _conversationOf(m);
+      final id = _tapOf(m);
       if (id != null) _taps.add(id);
     });
     // A push that arrives while the app is open proves a message exists: the app fetches it at once instead of waiting for Realtime.
@@ -200,7 +200,7 @@ final class FirebasePushSource implements PushSource {
     final local = await LocalPushDisplay.launchConversation();
     if (local != null) return local;
     // Cold start via a notification Android drew itself.
-    return _conversationOf(await _messaging.getInitialMessage());
+    return _tapOf(await _messaging.getInitialMessage());
   }
 
   @override
@@ -215,6 +215,10 @@ final class FirebasePushSource implements PushSource {
 
   @override
   Future<void> forUser(String? userId) => LocalPushDisplay.forUser(userId);
+
+  /// What a tap opens: a private admin note (kind admin, no conversation) taps as "admin:" (HomeScreen opens Admin Panels), else the conversation.
+  static String? _tapOf(RemoteMessage? m) =>
+      m?.data['kind'] == 'admin' ? 'admin:' : _conversationOf(m);
 
   static String? _conversationOf(RemoteMessage? m) {
     final id = m?.data['conversation_id'];

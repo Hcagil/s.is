@@ -943,8 +943,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// Asks the Talk tab to open conversation [conv] (the "From c-NN" link); no server call.
-  void openTalkConv(String conv) {
-    state = state.copyWith(talkOpenConv: conv);
+  void openTalkConv(String conv) => openTalkConversation(conv);
+
+  /// Opens [id] in the Talk tab (a tapped admin notification); forgotten after [adminTalkWait] like the one [talkAbout] sets.
+  void openTalkConversation(String id) {
+    state = state.copyWith(talkOpenConv: id);
     _talkOpenTimer?.cancel();
     _talkOpenTimer = Timer(adminTalkWait, clearTalkOpen);
   }

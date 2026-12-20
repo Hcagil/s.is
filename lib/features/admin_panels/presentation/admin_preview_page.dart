@@ -1,0 +1,315 @@
+import 'dart:async';
+import 'dart:developer' as dev;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/loading.dart';
+import '../../../app/theme.dart';
+import '../../../l10n/app_localizations.dart';
+import '../application/admin_files_controller.dart';
+import '../application/admin_mock_update.dart';
+import '../application/admin_panels_controller.dart';
+import '../application/admin_panels_state.dart';
+import '../domain/preview_viewer.dart';
+import 'admin_conversation_view.dart';
+import 'admin_english.dart';
+
+/// Opens a received preview file (the real one is set in main.dart).
+final previewOpenerProvider = Provider<PreviewOpener>(
+  (ref) => throw UnimplementedError('previewOpenerProvider'),
+);
+
+/// The sandboxed web view for a preview address (the real one is set in main.dart).
+final previewViewProvider = Provider<Widget Function(Uri entryUri)>(
+  (ref) =>
+      (_) => const SizedBox.shrink(),
+);
+
+/// Opens the preview of file entry [entryId] full screen.
+Future<void> showAdminPreview(BuildContext context, String entryId) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) =>
+            adminEnglish(context, AdminPreviewPage(entryId: entryId)),
+      ),
+    );
+
+class AdminPreviewPage extends ConsumerStatefulWidget {
+  const AdminPreviewPage({super.key, required this.entryId});
+
+  final String entryId;
+
+  @override
+  ConsumerState<AdminPreviewPage> createState() => _AdminPreviewPageState();
+}
+
+class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
+    with WidgetsBindingObserver {
+  PreviewHandle? _handle;
+  bool _error = false;
+  bool _closing = false;
+  bool _popped = false;
+  Route<void>? _sheet;
+  int? _mock;
+  String? _notice;
+  late String _entryId = widget.entryId;
+  Timer? _noticeTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final entry = ref
+        .read(adminFilesProvider)
+        .where((e) => e.id == widget.entryId)
+        .firstOrNull;
+    if (entry == null ||
+        !entry.opensPreview ||
+        ref.read(adminPanelsProvider).gate != AdminGate.ready) {
+      _error = true;
+    } else {
+      _mock = entry.mock;
+      unawaited(_start(entry.localPath!));
+    }
+  }
+
+  /// A newer version of this mock arrived: open it next to the old one; the
+  /// old one is closed only when the new one is up, so a failure keeps the old
+  /// version.
+  Future<void> _reload(String entryId) async {
+    final entry = ref
+        .read(adminFilesProvider)
+        .where((e) => e.id == entryId)
+        .firstOrNull;
+    if (entry == null || !entry.opensPreview) {
+      _showNotice('failed');
+      return;
+    }
+    try {
+      final h = await ref.read(previewOpenerProvider)(entry.localPath!);
+      if (!mounted || _closing) {
+        await h.close();
+        return;
+      }
+      _handle = h;
+      _entryId = entryId;
+      unawaited(h.failed.then((_) => _close()));
+      _showNotice('updated');
+    } catch (e) {
+      dev.log('preview reload failed: ${e.runtimeType}', name: 'sis.preview');
+      _showNotice('failed');
+    }
+  }
+
+  void _openChat() {
+    final entry = ref
+        .read(adminFilesProvider)
+        .where((e) => e.id == _entryId)
+        .firstOrNull;
+    final conv = entry?.conv;
+    if (entry == null || conv == null || entry.mock == null) return;
+    final label = AppLocalizations.of(context).adminMockLabel(entry.mock!);
+    final title = '$label: ${entry.mockName}';
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) {
+          _sheet = ModalRoute.of(ctx) as Route<void>?;
+          return adminEnglish(
+            context,
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+              ),
+              child: SizedBox(
+                height: MediaQuery.sizeOf(ctx).height * 0.5,
+                child: AdminConversationView(
+                  conv: conv,
+                  topic: title,
+                  onBack: () => Navigator.of(ctx).pop(),
+                ),
+              ),
+            ),
+          );
+        },
+      ).whenComplete(() => _sheet = null),
+    );
+  }
+
+  void _showNotice(String kind) {
+    if (!mounted || _closing) return;
+    _noticeTimer?.cancel();
+    setState(() => _notice = kind);
+    _noticeTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _notice = null);
+    });
+  }
+
+  Future<void> _start(String path) async {
+    try {
+      final h = await ref.read(previewOpenerProvider)(path);
+      if (!mounted || _closing) {
+        await h.close();
+        return;
+      }
+      _handle = h;
+      unawaited(h.failed.then((_) => _close()));
+      setState(() {});
+    } catch (e) {
+      dev.log('preview open failed: ${e.runtimeType}', name: 'sis.preview');
+      if (mounted) setState(() => _error = true);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      unawaited(_close(immediate: true));
+    }
+  }
+
+  /// Closes the preview. [immediate] (app going to the background, no frames
+  /// run) closes the handle at once; otherwise the web view leaves the tree
+  /// one frame first.
+  Future<void> _close({bool immediate = false}) async {
+    if (!mounted) return;
+    if (!_closing) {
+      _closing = true;
+      setState(() {});
+    }
+    final state = WidgetsBinding.instance.lifecycleState;
+    final framesRun =
+        state == null ||
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+    final h = _handle;
+    if (framesRun && !immediate) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final closing = h ?? _handle;
+    _handle = null;
+    try {
+      await closing?.close();
+    } catch (e) {
+      dev.log('preview close failed: ${e.runtimeType}', name: 'sis.preview');
+    }
+    if (mounted && !_popped) {
+      _popped = true;
+      final nav = Navigator.of(context);
+      final route = ModalRoute.of(context);
+      // The Talk sheet may be open above this page: drop it too.
+      // No frames run in the background, so an animated pop would never end.
+      final sheet = _sheet;
+      if (sheet != null && sheet.isActive) nav.removeRoute(sheet);
+      if (route != null && route.isActive) {
+        nav.removeRoute(route);
+      } else {
+        nav.pop();
+      }
+      // Paint the removal even while frames are paused.
+      WidgetsBinding.instance.scheduleForcedFrame();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _noticeTimer?.cancel();
+    _handle?.close().catchError((Object e) {
+      dev.log('preview close failed: ${e.runtimeType}', name: 'sis.preview');
+    });
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(adminPanelsProvider.select((s) => s.gate), (_, g) {
+      if (g != AdminGate.ready) unawaited(_close(immediate: true));
+    });
+    ref.listen(adminMockUpdateProvider, (_, e) {
+      if (e == null || e.mock != _mock || _closing) return;
+      if (e.kind == MockUpdateKind.updated && e.entryId != null) {
+        unawaited(_reload(e.entryId!));
+      } else {
+        _showNotice('failed');
+      }
+    });
+    final l = AppLocalizations.of(context);
+    final hasConv = ref.watch(
+      adminFilesProvider.select(
+        (s) => s.where((e) => e.id == _entryId).firstOrNull?.conv != null,
+      ),
+    );
+    final Widget body;
+    if (_closing || (_handle == null && !_error)) {
+      body = const Align(
+        alignment: Alignment.topCenter,
+        child: SisProgressLine(),
+      );
+    } else if (_error) {
+      body = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(l.adminPreviewError, textAlign: TextAlign.center),
+        ),
+      );
+    } else {
+      body = ref.read(previewViewProvider)(_handle!.entryUri);
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_close());
+      },
+      child: Scaffold(
+        backgroundColor: SisBrand.of(context).background,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leadingWidth: 120,
+          leading: TextButton(
+            onPressed: () => unawaited(_close()),
+            child: Text(l.adminPreviewClose),
+          ),
+          title: Text(l.adminPreviewTitle),
+          actions: [
+            if (hasConv && _handle != null && !_closing)
+              IconButton(
+                key: const ValueKey('admin-preview-chat'),
+                tooltip: l.adminMockTalk,
+                icon: Icon(
+                  Icons.chat_bubble_outline_rounded,
+                  semanticLabel: l.adminMockTalkA11y,
+                ),
+                onPressed: _openChat,
+              ),
+          ],
+        ),
+        body: Column(
+          children: [
+            if (_notice != null)
+              Container(
+                key: const ValueKey('admin-preview-notice'),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                child: Text(
+                  _notice == 'updated'
+                      ? l.adminMockUpdated
+                      : l.adminMockUpdateFailed,
+                ),
+              ),
+            Expanded(child: body),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/brand.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../admin_panels/application/admin_entry_provider.dart';
+import '../../admin_panels/presentation/admin_english.dart';
 import '../../admin_panels/presentation/admin_entry_button.dart';
+import '../../admin_panels/presentation/admin_panels_screen.dart';
 import '../../auth/domain/member.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/application/chat_selection_controller.dart';
@@ -94,6 +97,9 @@ final _chatIdShape = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
 );
 
+const _adminTapPrefix = 'admin:';
+final _adminConvShape = RegExp(r'^c-[0-9]{1,9}$');
+
 /// Whether a tapped notification's [id] may open a chat: a lowercase UUID. Any
 /// other app can send the exported activity a tap with any text, so anything
 /// else opens only the home screen. Shape only: a chat the stored list does not
@@ -109,6 +115,26 @@ Future<void> openFromNotification(
   WidgetRef ref,
   String id,
 ) async {
+  if (id.startsWith(_adminTapPrefix)) {
+    // A private admin note (Android draws it itself; the iPhone push carries only the kind): Talk, on the conversation when its id has the expected shape. The panels still ask for the unlock.
+    final conv = id.substring(_adminTapPrefix.length);
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    // Only the owner account (the same check as the Admin Panels icon); anyone else gets the home screen and nothing more.
+    final isOwner = await ref.read(adminEntryProvider.future);
+    if (!isOwner || !context.mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (ctx) => adminEnglish(
+          ctx,
+          AdminPanelsScreen(
+            initialTab: 1,
+            initialConversation: _adminConvShape.hasMatch(conv) ? conv : null,
+          ),
+        ),
+      ),
+    );
+    return;
+  }
   if (!isOpenableChatId(id)) {
     Navigator.of(context).popUntil((route) => route.isFirst);
     return;

@@ -7,11 +7,14 @@ import '../../../app/loading.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
+import '../application/admin_mock_request.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import 'admin_cards_view.dart';
 import 'admin_dashboard_view.dart';
 import 'admin_link_view.dart';
+import 'admin_mock_view.dart';
+import 'admin_preview_page.dart';
 import 'admin_questions_view.dart';
 import 'admin_talk_view.dart';
 import 'admin_tasks_view.dart';
@@ -30,7 +33,17 @@ Future<void> showAdminPanels(BuildContext context) =>
     );
 
 class AdminPanelsScreen extends ConsumerStatefulWidget {
-  const AdminPanelsScreen({super.key});
+  const AdminPanelsScreen({
+    super.key,
+    this.initialTab = 0,
+    this.initialConversation,
+  });
+
+  /// Tab to start on (1 = Talk); a tapped admin notification opens Talk.
+  final int initialTab;
+
+  /// A Talk conversation to open once the panels are unlocked; the caller has shape-checked it.
+  final String? initialConversation;
 
   @override
   ConsumerState<AdminPanelsScreen> createState() => _AdminPanelsScreenState();
@@ -38,7 +51,8 @@ class AdminPanelsScreen extends ConsumerStatefulWidget {
 
 class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     with WidgetsBindingObserver {
-  int _index = 0;
+  late int _index = widget.initialTab;
+  late String? _pendingConv = widget.initialConversation;
   bool _questionPage = false; // a question page hides the bars
   bool _locked = false;
   late final AdminPanelsController _panels;
@@ -84,11 +98,28 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
   @override
   Widget build(BuildContext context) {
     final panels = ref.watch(adminPanelsProvider);
+    // A tap on a mock message in Talk: show the Mock tab with that mock open.
+    ref.listen(adminMockRequestProvider, (_, id) {
+      if (id == null) return;
+      ref.read(adminMockRequestProvider.notifier).clear();
+      setState(() => _index = 5);
+      unawaited(showAdminPreview(context, id));
+    });
     final gate = panels.gate;
     final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);
 
-    const tabs = [null, 'talk', 'questions', 'tasks', null];
+    if (gate == AdminGate.ready && _pendingConv != null) {
+      final conv = _pendingConv!;
+      _pendingConv = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(adminPanelsProvider.notifier).openTalkConversation(conv);
+        }
+      });
+    }
+
+    const tabs = [null, 'talk', 'questions', 'tasks', null, null];
     final openTab = tabs[_index];
     final counts = panels.newCounts;
     if (gate == AdminGate.ready &&
@@ -147,6 +178,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
             ),
             3 => const AdminTasksView(key: ValueKey('admin-panel-2')),
             4 => const AdminCardsView(key: ValueKey('admin-panel-4')),
+            5 => const AdminMockView(key: ValueKey('admin-panel-5')),
             _ => const AdminDashboardView(key: ValueKey('admin-panel-3')),
           },
         },
@@ -195,6 +227,11 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                   icon: const Icon(Icons.style_outlined),
                   selectedIcon: const Icon(Icons.style_rounded),
                   label: l.adminCards,
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.science_outlined),
+                  selectedIcon: const Icon(Icons.science_rounded),
+                  label: l.adminMockTab,
                 ),
               ],
             )

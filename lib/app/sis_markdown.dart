@@ -28,6 +28,76 @@ bool isSafeMarkdownLink(Uri uri) {
   return const {'http', 'https'}.contains(uri.scheme);
 }
 
+/// Wraps code lines to fit within a given column width.
+@visibleForTesting
+String wrapCodeLines(String code, int cols, {int indent = 2}) {
+  final width = cols < indent + 2 ? indent + 2 : cols;
+  final pad = ' ' * indent;
+  final out = <String>[];
+  for (final line in code.split('\n')) {
+    var rest = line;
+    var room = width;
+    var first = true;
+    while (rest.length > room) {
+      final space = rest.lastIndexOf(' ', room - 1);
+      final cut = space > room ~/ 2 ? space + 1 : room;
+      out.add((first ? '' : pad) + rest.substring(0, cut));
+      rest = rest.substring(cut);
+      rest = rest.replaceFirst(RegExp(r'^ +'), '');
+      if (first) {
+        first = false;
+        room = width - indent;
+      }
+    }
+    out.add((first ? '' : pad) + rest);
+  }
+  return out.join('\n');
+}
+
+/// Code blocks wrap at the available width; continued lines are indented.
+class _WrappingCodeBuilder extends MarkdownElementBuilder {
+  _WrappingCodeBuilder({required this.style, required this.selectable});
+
+  final TextStyle style;
+  final bool selectable;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final code = element.textContent;
+    final text = code.endsWith('\n')
+        ? code.substring(0, code.length - 1)
+        : code;
+
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (!constraints.maxWidth.isFinite) {
+            return SelectableText(text, style: style);
+          }
+          final painter = TextPainter(
+            text: TextSpan(text: '0', style: style),
+            textDirection: TextDirection.ltr,
+          );
+          painter.layout();
+          final charWidth = painter.maxIntrinsicWidth;
+          final cols = (constraints.maxWidth / charWidth).floor();
+          painter.dispose();
+          final wrapped = wrapCodeLines(text, cols);
+          return selectable
+              ? SelectableText(wrapped, style: style)
+              : Text(wrapped, style: style);
+        },
+      ),
+    );
+  }
+}
+
 /// Renders chat markdown with the app colours. Images are never loaded;
 /// their alt text is shown instead.
 class SisMarkdown extends ConsumerWidget {
@@ -50,20 +120,25 @@ class SisMarkdown extends ConsumerWidget {
     final body = base.copyWith(color: c);
     final heading = body.copyWith(fontWeight: FontWeight.w700);
 
+    final codeStyle = base.copyWith(
+      color: c,
+      fontFamily: 'monospace',
+      backgroundColor: brand.surfaceHigh,
+    );
+
     return MarkdownBody(
       data: shieldGlobs(text),
       selectable: selectable,
+      builders: {
+        'pre': _WrappingCodeBuilder(style: codeStyle, selectable: selectable),
+      },
       styleSheet: MarkdownStyleSheet(
         p: body,
         a: base.copyWith(
           color: brand.brand,
           decoration: TextDecoration.underline,
         ),
-        code: base.copyWith(
-          color: c,
-          fontFamily: 'monospace',
-          backgroundColor: brand.surfaceHigh,
-        ),
+        code: codeStyle,
         codeblockDecoration: BoxDecoration(
           color: brand.surfaceHigh,
           borderRadius: BorderRadius.circular(8),

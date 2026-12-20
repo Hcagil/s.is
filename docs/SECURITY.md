@@ -568,6 +568,24 @@ roughly tell when a member's device received a message. This must not be
 widened: no path may write a clock time into `delivered_at` or broadcast one on
 `delivered:`.
 
+### Admin Panels phone notification (sealed note)
+
+When the computer's bridge account has a short status line for the owner, the owner's phone gets a push. The line is sealed on the computer with the existing admin-view key pair. The sender is the computer's private key and the recipient is the phone's public key. The new direction label is `note`, and the HKDF info and AAD carry `note`. Each note is one block of exactly 1073 bytes, and the plaintext is at most 1020 bytes. Only the phone's pinned computer key can open it. Google, Apple and our server never see the line, its kind or the conversation id.
+
+The server path is `public.admin_view_bridge_notify(kind, epoch, n, body)`. It is a security definer function with an empty `search_path`. Only the bridge account can call it; anyone else gets 42501 from `is_admin_view_bridge()`. The function checks that `kind` is in `app_private.admin_note_kinds`, that `body` is exactly 1073 bytes, that `n` is above the last stored counter and at most 1,000,000 above it, and that `epoch` equals the keys row with `owner_uid` set. It allows 12 calls per rolling hour (RLMT1) and stores the sealed bytes in `app_private.admin_view_notes`, which has RLS on and no grants.
+
+A trigger sends only the row id to `notify-on-message` over `pg_net`, using the Vault URL. No new secret is added, and the request carries no authority.
+
+The function calls `public.admin_note_targets(id)`, which is granted to `service_role` only. It claims the note once, only within 2 minutes of creation. It returns a target only for the owner's live device: a bound device token, a session still in `active_sessions` and `auth.sessions`, allowlisted, still the owner, not the bridge account, notifications enabled, and an unchanged epoch. A forged call can at most trigger a push that was due anyway, once. The answer is always the same empty 204.
+
+Android gets a data-only high-priority push with `kind`, `user_id`, `e`, `n` and `ct`. It uses the collapse key `sis-admin` and a TTL per kind (status: 6 h), with no notification block. iPhone gets only generic words in the title and body, with no `ct` and no keychain change.
+
+The phone opens the line with a short headless engine, `adminNotePeekMain`. It works in memory only, is read-only, and never writes the admin key store. It refuses an epoch below the pinned or last-down epoch, and drops any (epoch, n) not above the stored high-water mark in `sis.admin_note_seen`; only a note that opens raises that mark, so a failed attempt does not block a retry. It shows generic words if the sealed time is more than 24 h old or 10 minutes in the future, or if anything fails. The notification is private on the lock screen, and the phone's own lock-screen setting decides.
+
+Logging is limited. The function logs only counts (`admin note sent X of Y`). The trigger warning text is fixed. The phone logs only fixed reason codes.
+
+Accepted leftovers: Google, Apple and our server can see the timing and fixed size of a note. Our server learns the kind name `status` and the owner's user id, which is already in every push. A stolen bridge session can send at most 12 pushes an hour and cannot make the phone show any text, because it lacks the computer private key. Ending the bridge session or removing the `admin_view_bridge` row stops it. Data-only high-priority delivery in the background is not verified on Huawei/microG.
+
 ### Secrets
 
 No secrets in the app or repository. Service-role keys and signing material

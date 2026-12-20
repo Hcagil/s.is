@@ -8,6 +8,7 @@ import '../domain/admin_file.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_item.dart';
+import 'admin_mock_update.dart';
 import 'admin_panels_controller.dart';
 
 final adminFileTransferProvider = Provider<AdminFileTransfer>(
@@ -24,6 +25,7 @@ final adminFilesProvider =
 class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<String, String> _mime = {};
   final Set<String> _running = {};
+  final Map<int, Future<void>> _mergeTail = {};
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
 
@@ -35,6 +37,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   Future<void> _load() async {
     final gen = _gen;
+    final started = ref.read(adminClockProvider)();
     final saved = await ref.read(adminFileStoreProvider).load();
     if (!ref.mounted || gen != _gen) return;
     final now = ref.read(adminClockProvider)();
@@ -42,14 +45,21 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final fresh = state.where((c) => !saved.any((s) => s.id == c.id)).toList();
     state = [
       for (final e in saved..sort((a, b) => a.at.compareTo(b.at)))
-        (e.pointer != null &&
-                adminFileExpiry(e.pointer!.exp, now) == AdminFileExp.expired)
-            ? e.copyWith(state: AdminFileState.expired, clearPointer: true)
-            : e,
+        if (e.pointer?.base == null)
+          (e.pointer != null &&
+                  adminFileExpiry(e.pointer!.exp, now) == AdminFileExp.expired)
+              ? e.copyWith(state: AdminFileState.expired, clearPointer: true)
+              : e,
       ...fresh,
     ];
     await _persist();
     if (gen != _gen) return;
+    unawaited(
+      ref.read(mockSweepProvider)({
+        for (final e in state)
+          if (e.localPath != null) e.localPath!,
+      }, started),
+    );
     for (final e in [...state]) {
       if (gen != _gen) return;
       if (e.dir == AdminFileDir.down &&
@@ -247,6 +257,10 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             at: now.millisecondsSinceEpoch,
             conv: p.conv,
             pointer: p,
+            preview: p.preview,
+            mock: p.mock,
+            mockName: p.mockName,
+            version: p.version,
           ),
         );
       }
@@ -261,6 +275,221 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     for (final e in added) {
       if (e.state == AdminFileState.receiving) await _download(e.id);
     }
+  }
+
+  /// A new mock version is ready: a delta is merged onto the current version, a full push is checked; any failure drops the new entry and keeps the old version (the open mock shows the failed line). Success replaces the older versions.
+  Future<void> _settleMock(String id) async {
+    final fresh = state.where((e) => e.id == id).firstOrNull;
+    final n = fresh?.mock;
+    final zip = fresh?.localPath;
+    if (fresh == null || n == null || zip == null) return;
+    final olds =
+        state
+            .where(
+              (e) =>
+                  e.id != id &&
+                  e.isMock &&
+                  e.mock == n &&
+                  e.localPath != null &&
+                  e.state == AdminFileState.ready,
+            )
+            .toList()
+          ..sort((a, b) => b.at.compareTo(a.at));
+    final cur = olds.firstOrNull;
+    final updater = ref.read(mockUpdaterProvider);
+    // A full push that carries a version never replaces a newer or equal one;
+    // one without a version always replaces.
+    if (cur != null &&
+        fresh.version != null &&
+        fresh.version! <= (cur.version ?? 0)) {
+      await _dropEntry(id);
+      return;
+    }
+    if (cur != null && !await updater.checkFull(zip)) {
+      await _dropEntry(id);
+      _emit(MockUpdateEvent(n, MockUpdateKind.failed));
+      return;
+    }
+    await _dropOlderMocks(id);
+    if (cur != null) _emit(MockUpdateEvent(n, MockUpdateKind.updated, id));
+  }
+
+  /// A delta stays pending (receiving, nothing stored on the entry) until it is
+  /// merged. Merges of one mock number run one at a time.
+  Future<void> _settleDelta(String id, String zip) {
+    final n = state.where((e) => e.id == id).firstOrNull?.mock;
+    if (n == null) {
+      return _dropDelta(id, zip);
+    }
+    final next = (_mergeTail[n] ?? Future<void>.value()).then(
+      (_) => _mergeDelta(id, n, zip),
+    );
+    _mergeTail[n] = next;
+    return next.whenComplete(() {
+      if (identical(_mergeTail[n], next)) _mergeTail.remove(n);
+    });
+  }
+
+  /// Removes the pending delta entry [id] and deletes its zip.
+  Future<void> _dropDelta(String id, String zip) async {
+    if (ref.mounted) {
+      state = [
+        for (final x in state)
+          if (x.id != id) x,
+      ];
+    }
+    await _quiet(
+      () => ref.read(adminFileTransferProvider).deleteFile(zip),
+      'delete',
+    );
+  }
+
+  Future<void> _mergeDelta(String id, int n, String zip) async {
+    final gen = _gen;
+    try {
+      final fresh = state.where((e) => e.id == id).firstOrNull;
+      final base = fresh?.pointer?.base;
+      if (fresh == null || base == null) {
+        await _dropDelta(id, zip);
+        return;
+      }
+      final cur =
+          (state
+                  .where(
+                    (e) =>
+                        e.id != id &&
+                        e.isMock &&
+                        e.mock == n &&
+                        e.localPath != null &&
+                        e.state == AdminFileState.ready,
+                  )
+                  .toList()
+                ..sort((a, b) => b.at.compareTo(a.at)))
+              .firstOrNull;
+      if (cur != null && (fresh.version ?? 0) <= (cur.version ?? 0)) {
+        await _dropDelta(id, zip); // old news, no message
+        return;
+      }
+      final updater = ref.read(mockUpdaterProvider);
+      final merged = cur == null
+          ? null
+          : await updater.mergeDelta(
+              currentZip: cur.localPath!,
+              deltaZip: zip,
+              base: base,
+            );
+      // The merged zip must pass the same checks as an open (zip size included).
+      final good = merged != null && await updater.checkFull(merged);
+      if (gen != _gen || !ref.mounted) {
+        if (merged != null) {
+          await _quiet(
+            () => ref.read(adminFileTransferProvider).deleteFile(merged),
+            'delete',
+          );
+        }
+        await _quiet(
+          () => ref.read(adminFileTransferProvider).deleteFile(zip),
+          'delete',
+        );
+        return;
+      }
+      if (!good) {
+        if (merged != null) {
+          await _quiet(
+            () => ref.read(adminFileTransferProvider).deleteFile(merged),
+            'delete',
+          );
+        }
+        await _dropDelta(id, zip);
+        _emit(MockUpdateEvent(n, MockUpdateKind.failed));
+        return;
+      }
+      _set(
+        id,
+        (x) => x.copyWith(
+          state: AdminFileState.ready,
+          localPath: merged,
+          clearPointer: true,
+          clearProgress: true,
+        ),
+      );
+      await _quiet(
+        () => ref.read(adminFileTransferProvider).deleteFile(zip),
+        'delete',
+      );
+      await _dropOlderMocks(id);
+      _emit(MockUpdateEvent(n, MockUpdateKind.updated, id));
+    } catch (e) {
+      dev.log('mock merge failed: ${e.runtimeType}', name: 'sis.adminFiles');
+      await _dropDelta(id, zip);
+      _emit(MockUpdateEvent(n, MockUpdateKind.failed));
+    }
+  }
+
+  /// Removes the entry [id] and its stored zip.
+  Future<void> _dropEntry(String id) async {
+    final e = state.where((x) => x.id == id).firstOrNull;
+    state = [
+      for (final x in state)
+        if (x.id != id) x,
+    ];
+    final path = e?.localPath;
+    if (path != null) {
+      await _quiet(
+        () => ref.read(adminFileTransferProvider).deleteFile(path),
+        'delete',
+      );
+    }
+  }
+
+  void _emit(MockUpdateEvent e) {
+    if (ref.mounted) ref.read(adminMockUpdateProvider.notifier).emit(e);
+  }
+
+  /// A mock with the same number replaces the older ones: their entries and stored zips go.
+  Future<void> _dropOlderMocks(String id) async {
+    final fresh = state.where((e) => e.id == id).firstOrNull;
+    final n = fresh?.mock;
+    if (fresh == null || n == null) return;
+    final older = state
+        // A delta still waiting for its merge is not older: it merges next.
+        .where(
+          (e) =>
+              e.id != id && e.isMock && e.mock == n && e.pointer?.base == null,
+        )
+        .toList();
+    if (older.isEmpty) return;
+    state = [
+      for (final e in state)
+        if (!older.any((o) => o.id == e.id)) e,
+    ];
+    for (final o in older) {
+      final path = o.localPath;
+      if (path != null) {
+        await _quiet(
+          () => ref.read(adminFileTransferProvider).deleteFile(path),
+          'delete',
+        );
+      }
+    }
+  }
+
+  /// Deletes the mock [id]: its stored zip and its entry, nothing else.
+  Future<void> deleteMock(String id) async {
+    final entry = state.where((e) => e.id == id && e.isMock).firstOrNull;
+    if (entry == null) return;
+    state = [
+      for (final e in state)
+        if (e.id != id) e,
+    ];
+    final path = entry.localPath;
+    if (path != null) {
+      await _quiet(
+        () => ref.read(adminFileTransferProvider).deleteFile(path),
+        'delete',
+      );
+    }
+    await _persist();
   }
 
   Future<void> wipe() async {
@@ -329,15 +558,21 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       }
       switch (r) {
         case Ok(:final value):
-          _set(
-            id,
-            (x) => x.copyWith(
-              state: AdminFileState.ready,
-              localPath: value,
-              clearPointer: true,
-              clearProgress: true,
-            ),
-          );
+          if (p.base != null) {
+            _set(id, (x) => x.copyWith(progress: 1));
+            await _settleDelta(id, value);
+          } else {
+            _set(
+              id,
+              (x) => x.copyWith(
+                state: AdminFileState.ready,
+                localPath: value,
+                clearPointer: true,
+                clearProgress: true,
+              ),
+            );
+            await _settleMock(id);
+          }
         case Err():
           _set(
             id,

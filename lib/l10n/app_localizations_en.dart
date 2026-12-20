@@ -3460,4 +3460,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messageShowLess => 'Show less';
+
+  @override
+  String get adminPreviewClose => 'Close';
+
+  @override
+  String get adminPreviewTitle => 'Preview';
+
+  @override
+  String get adminPreviewError => 'This preview could not be opened.';
+
+  @override
+  String get adminMockTab => 'Mock';
+
+  @override
+  String adminMockLabel(int n) {
+    return 'Mock $n';
+  }
+
+  @override
+  String get adminMockEmpty => 'No mocks yet';
+
+  @override
+  String get adminMockUpdated => 'Mock updated';
+
+  @override
+  String get adminMockUpdateFailed =>
+      'Mock not updated. The old version is still here.';
+
+  @override
+  String get adminMockTalk => 'Talk';
+
+  @override
+  String get adminMockTalkA11y => 'Open the conversation about this mock';
 }

@@ -16,6 +16,11 @@ final class AdminFilePointer {
     required this.exp,
     this.conv,
     this.text,
+    this.preview = false,
+    this.mock,
+    this.mockName,
+    this.version,
+    this.base,
   });
   final AdminFileDir dir;
 
@@ -38,6 +43,19 @@ final class AdminFilePointer {
   final int exp;
   final String? conv;
   final String? text;
+
+  /// True when the sealed pointer carries "view":"preview" (a live mock the viewer may open).
+  final bool preview;
+
+  /// Live mock number 1..999999 and its one-line feature name 1..60 chars; both set or both null; only with view preview.
+  final int? mock;
+  final String? mockName;
+
+  /// Live-mock version counter 1..2147483647 (only with a valid mock); null on a plain full push.
+  final int? version;
+
+  /// 64 lowercase hex: sha256 of the previous version's manifest bytes; set ONLY on a delta push (needs [version]).
+  final String? base;
 
   /// The 32 key bytes, or null when [key] is not valid base64 of exactly 32 bytes. Never throws.
   List<int>? get keyBytes => _tryBase64Decode32(key);
@@ -85,6 +103,38 @@ final class AdminFilePointer {
 
     final conv = j['conv'];
     final text = j['text'];
+    final preview = j['view'] == 'preview';
+    final mockRaw = j['mock'];
+    final nameRaw = j['mockName'];
+    int? mock;
+    String? mockName;
+    if (preview && mockRaw is int && nameRaw is String) {
+      if (adminMockNumberOk(mockRaw) && adminMockNameOk(nameRaw)) {
+        mock = mockRaw;
+        mockName = nameRaw;
+      }
+    }
+    final versionRaw = j['version'];
+    final baseRaw = j['base'];
+    int? version;
+    String? base;
+    var versionBad = false;
+    if (mock != null) {
+      if (versionRaw != null) {
+        if (versionRaw is int && versionRaw >= 1 && versionRaw <= 2147483647) {
+          version = versionRaw;
+        } else {
+          versionBad = true;
+        }
+      }
+      if (baseRaw != null) {
+        if (version != null && baseRaw is String && _isHex(baseRaw, 64)) {
+          base = baseRaw;
+        } else {
+          versionBad = true;
+        }
+      }
+    }
     return AdminFilePointer(
       dir: dir,
       path: path,
@@ -99,6 +149,12 @@ final class AdminFilePointer {
       text: text is String
           ? (text.length > 4000 ? text.substring(0, 4000) : text)
           : null,
+      // A preview mark without valid mock fields is a normal file.
+      preview: mock != null && !versionBad,
+      mock: versionBad ? null : mock,
+      mockName: versionBad ? null : mockName,
+      version: versionBad ? null : version,
+      base: versionBad ? null : base,
     );
   }
 
@@ -117,6 +173,11 @@ final class AdminFilePointer {
     'exp': exp,
     'conv': ?conv,
     'text': ?text,
+    if (preview) 'view': 'preview',
+    if (mock != null) 'mock': mock,
+    if (mockName != null) 'mockName': mockName,
+    if (version != null) 'version': version,
+    if (base != null) 'base': base,
   };
 }
 
@@ -125,6 +186,31 @@ bool _isHex(String s, int length) {
   for (var i = 0; i < s.length; i++) {
     final c = s.codeUnitAt(i);
     if (!((c >= 48 && c <= 57) || (c >= 97 && c <= 102))) return false;
+  }
+  return true;
+}
+
+/// A live mock number: 1..999999.
+bool adminMockNumberOk(int n) => n >= 1 && n <= 999999;
+
+/// 1..60 chars, one line: no control characters, no line or paragraph
+/// separator, no bidi control and no zero-width character.
+bool adminMockNameOk(String s) {
+  if (s.isEmpty || s.length > 60) return false;
+  for (final c in s.codeUnits) {
+    if (c < 0x20 ||
+        c == 0x7f ||
+        c == 0x85 ||
+        c == 0x2028 ||
+        c == 0x2029 ||
+        (c >= 0x200b && c <= 0x200f) ||
+        (c >= 0x202a && c <= 0x202e) ||
+        c == 0x061c ||
+        (c >= 0x2060 && c <= 0x2064) ||
+        (c >= 0x2066 && c <= 0x2069) ||
+        c == 0xfeff) {
+      return false;
+    }
   }
   return true;
 }

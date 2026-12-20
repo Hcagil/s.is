@@ -1,26 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
-import '../../../l10n/app_localizations.dart';
 
-/// The header inside a section card: title, count under it, the section's
-/// Send button on the right (it keeps its natural width).
+/// The header inside a section card: title, status line under it, the
+/// section's Send button on the right (none when everything is sent).
 class AdminQuestionGroupHeader extends StatelessWidget {
   const AdminQuestionGroupHeader({
     super.key,
     required this.title,
-    required this.count,
-    required this.send,
+    required this.line,
+    this.send,
   });
 
   final String title;
-  final int count;
-  final Widget send;
+  final String line;
+  final Widget? send;
 
   @override
   Widget build(BuildContext context) {
     final t = SisBrand.of(context);
-    final l = AppLocalizations.of(context);
 
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 52),
@@ -45,7 +43,7 @@ class AdminQuestionGroupHeader extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    l.adminQuestionCountText(count),
+                    line,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -57,8 +55,7 @@ class AdminQuestionGroupHeader extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            send,
+            if (send != null) ...[const SizedBox(width: 8), send!],
           ],
         ),
       ),

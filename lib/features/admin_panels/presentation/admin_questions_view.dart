@@ -154,6 +154,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             needAll: false,
           ),
           onBack: _closePage,
+          endBuilder: (context) => _endList(s),
           pageBuilder: (context, q, advance) => AdminQuestionPage(
             question: q,
             selected: _sel[q.id] ?? -1,
@@ -162,8 +163,9 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             onSelected: (i) => setState(() {
               _sel[q.id] = i;
               // Tapping Other again reopens the saved text for editing.
-              if (i == q.answers.length || q.kind == 'text')
+              if (i == q.answers.length || q.kind == 'text') {
                 _saved.remove(q.id);
+              }
             }),
             onTextChanged: () {
               _saved.remove(q.id);
@@ -226,6 +228,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     AdminPanelsState s, {
     required bool needAll,
     Key? key,
+    bool fromEnd = false,
   }) {
     final open = qs
         .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
@@ -237,30 +240,40 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       key: key,
       count: ready.length,
       complete: complete,
-      onPressed: can && !_sending ? () => _send(ready) : null,
+      onPressed: can && !_sending ? () => _send(ready, fromEnd: fromEnd) : null,
     );
   }
 
   List<Widget> _groups(List<AdminQuestion> list, AdminPanelsState s) {
     String cap(String x) => x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
     final t = SisBrand.of(context);
+    final l = AppLocalizations.of(context);
     final out = <Widget>[];
+    final done = <Widget>[]; // fully sent groups go to the bottom
     for (final topic in groupAdminQuestions(list)) {
       for (final sub in topic.subs) {
         final gKey = adminSubKey(topic.name, sub.name);
         final sendKey = sub.name.isEmpty
             ? ValueKey('admin-send-topic-${topic.name}')
             : ValueKey('admin-send-sub-$gKey');
+        final open = sub.questions
+            .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
+            .toList();
+        final unanswered = open.where((q) => _answerOf(q) == null).length;
         final children = <Widget>[
           AdminQuestionGroupHeader(
             key: ValueKey('admin-question-group-$gKey'),
             title: sub.name.isEmpty
                 ? cap(topic.name)
                 : '${cap(topic.name)} · ${sub.name}',
-            count: sub.questions
-                .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
-                .length,
-            send: _sendFor(sub.questions, s, needAll: false, key: sendKey),
+            line: open.isEmpty
+                ? l.adminQuestionsSent
+                : unanswered > 0
+                ? l.adminQuestionCountText(unanswered)
+                : l.adminQuestionsReadyToSend,
+            send: open.isEmpty
+                ? null
+                : _sendFor(sub.questions, s, needAll: false, key: sendKey),
           ),
           Divider(height: 1, thickness: 1, color: t.line),
         ];
@@ -278,7 +291,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           }
           children.addAll(_rows(sub.questions[i], s));
         }
-        out.add(
+        (open.isEmpty ? done : out).add(
           Container(
             margin: const EdgeInsets.only(bottom: 16),
             clipBehavior: Clip.antiAlias,
@@ -295,7 +308,61 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
         );
       }
     }
-    return out;
+    return [...out, ...done];
+  }
+
+  /// The last page: each topic group with answered, unsent answers and its own
+  /// Send button below it (owner Q-M-00540); none left: says so.
+  Widget _endList(AdminPanelsState s) {
+    final l = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    String cap(String x) => x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
+    final rows = <Widget>[];
+    for (final topic in groupAdminQuestions(_pageList)) {
+      for (final sub in topic.subs) {
+        final open = sub.questions.where(
+          (q) => !s.sentQuestions.contains(q.id),
+        );
+        if (!open.any((q) => _answerOf(q) != null)) continue;
+        final gKey = adminSubKey(topic.name, sub.name);
+        rows.addAll([
+          Text(
+            sub.name.isEmpty
+                ? cap(topic.name)
+                : '${cap(topic.name)} · ${sub.name}',
+            textAlign: TextAlign.center,
+            style: text.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          _sendFor(
+            sub.questions,
+            s,
+            needAll: false,
+            fromEnd: true,
+            key: ValueKey('admin-end-send-$gKey'),
+          ),
+          const SizedBox(height: 16),
+        ]);
+      }
+    }
+    if (rows.isEmpty) {
+      return Text(
+        l.adminQuestionsAllSent,
+        key: const ValueKey('admin-end-all-sent'),
+        textAlign: TextAlign.center,
+      );
+    }
+    return Column(
+      children: [
+        Text(
+          l.adminQuestionsNotSentYet,
+          key: const ValueKey('admin-end-not-sent'),
+          style: text.titleMedium,
+        ),
+        const SizedBox(height: 12),
+        ...rows,
+      ],
+    );
   }
 
   // One status per question: 'sending' wins until the computer marks it waiting.
@@ -336,9 +403,10 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       .where((x) => x.topic == q.topic && x.sub == q.sub)
       .every((x) => _answerOf(x) != null);
 
-  /// After a Send from a page: open the next unanswered question after that
-  /// sub (list order); none left: the last page. Nothing left: the list.
-  void _afterPageSend(Set<String> sent) {
+  /// After a Send from a page: answers left unsent in other groups: the list
+  /// (Q-M-00539); else the next unanswered question after that sub (list
+  /// order); none left: the last page. Nothing left: the list.
+  void _afterPageSend(Set<String> sent, {bool fromEnd = false}) {
     final old = _pageList;
     final first = old.firstWhere((q) => sent.contains(q.id));
     final last = old.lastIndexWhere(
@@ -349,6 +417,20 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
         if (!sent.contains(q.id)) q,
     ];
     if (next.isEmpty) {
+      _closePage();
+      return;
+    }
+    // Sent from the last page: stay there, the sent topic leaves its list.
+    if (fromEnd) {
+      setState(() {
+        _pageList = next;
+        _page = next.length;
+        _pagerGen++;
+      });
+      return;
+    }
+    // Other topics still hold answered, unsent answers: back to the list.
+    if (next.any((q) => _answerOf(q) != null)) {
       _closePage();
       return;
     }
@@ -396,7 +478,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     widget.onOpenTalk?.call();
   }
 
-  Future<void> _send(List<AdminQuestion> ready) async {
+  Future<void> _send(List<AdminQuestion> ready, {bool fromEnd = false}) async {
     setState(() => _sending = true);
     var failed = false;
     for (final q in ready) {
@@ -424,7 +506,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     if (mounted) {
       setState(() => _sending = false);
       if (mounted && !failed && _page != null) {
-        _afterPageSend({for (final q in ready) q.id});
+        _afterPageSend({for (final q in ready) q.id}, fromEnd: fromEnd);
       }
     }
   }

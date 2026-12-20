@@ -2992,6 +2992,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get adminQuestionsReadyToSend => 'Ready to send';
+
+  @override
+  String get adminQuestionsSent => 'Sent';
+
+  @override
+  String get adminQuestionsNotSentYet => 'Not sent yet';
+
+  @override
+  String get adminQuestionsAllSent => 'All answers sent';
+
+  @override
   String get adminBoxM => 'Manager';
 
   @override

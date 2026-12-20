@@ -5156,6 +5156,30 @@ abstract class AppLocalizations {
   /// **'{n} to answer'**
   String adminQuestionCountText(int n);
 
+  /// Admin question group header: every question answered, not sent yet
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to send'**
+  String get adminQuestionsReadyToSend;
+
+  /// Admin question group header: everything of the group is sent
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get adminQuestionsSent;
+
+  /// Admin questions end page: heading of the topics with unsent answers
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent yet'**
+  String get adminQuestionsNotSentYet;
+
+  /// Admin questions end page: no topic has unsent answers
+  ///
+  /// In en, this message translates to:
+  /// **'All answers sent'**
+  String get adminQuestionsAllSent;
+
   /// Admin panels screen text
   ///
   /// In en, this message translates to:

@@ -2962,6 +2962,18 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get adminQuestionsReadyToSend => 'Göndermeye hazır';
+
+  @override
+  String get adminQuestionsSent => 'Gönderildi';
+
+  @override
+  String get adminQuestionsNotSentYet => 'Henüz gönderilmedi';
+
+  @override
+  String get adminQuestionsAllSent => 'Tüm yanıtlar gönderildi';
+
+  @override
   String get adminBoxM => 'Manager';
 
   @override

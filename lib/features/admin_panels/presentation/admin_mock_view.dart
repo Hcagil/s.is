@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
+import '../application/admin_panels_controller.dart';
+import '../domain/admin_marks.dart';
 import '../domain/admin_file_entry.dart';
 import 'admin_english.dart';
 import 'admin_preview_page.dart';
@@ -16,6 +18,8 @@ class AdminMockView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
+    final t = SisBrand.of(context);
+    final seen = ref.watch(adminPanelsProvider.select((s) => s.seen));
     final mocks =
         ref
             .watch(adminFilesProvider)
@@ -33,7 +37,19 @@ class AdminMockView extends ConsumerWidget {
         for (final m in mocks)
           ListTile(
             key: ValueKey('admin-mock-${m.id}'),
-            title: Text(l.adminMockLabel(m.mock!)),
+            leading:
+                seen != null &&
+                    !(seen['mock'] ?? const <String>{}).contains(
+                      adminMockMark(m),
+                    )
+                ? Icon(
+                    Icons.circle,
+                    key: ValueKey('admin-mock-dot-${m.id}'),
+                    size: 10,
+                    color: t.brand,
+                  )
+                : const SizedBox(width: 10),
+            title: Text(l.adminMockLabel(adminMockNumber(m.mock!))),
             subtitle: Text(
               m.mockName!,
               maxLines: 1,
@@ -44,7 +60,12 @@ class AdminMockView extends ConsumerWidget {
                   .format(DateTime.fromMillisecondsSinceEpoch(m.at)),
               style: TextStyle(color: SisBrand.of(context).muted),
             ),
-            onTap: () => showAdminPreview(context, m.id),
+            onTap: () {
+              ref
+                  .read(adminPanelsProvider.notifier)
+                  .markMockSeen(adminMockMark(m));
+              showAdminPreview(context, m.id);
+            },
             onLongPress: () => askDeleteAdminMock(context, ref, m),
           ),
       ],

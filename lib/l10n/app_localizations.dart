@@ -6002,11 +6002,23 @@ abstract class AppLocalizations {
   /// **'Mock'**
   String get adminMockTab;
 
-  /// Name of one live mock, n is its number (copy-lead final)
+  /// Name of one live mock, n is its number as 5 digits, e.g. 00001 (owner Q-M-00518)
   ///
   /// In en, this message translates to:
-  /// **'Mock {n}'**
-  String adminMockLabel(int n);
+  /// **'Mock-M-{n}'**
+  String adminMockLabel(String n);
+
+  /// Talk: the button under a mock message that opens that mock (copy-lead final)
+  ///
+  /// In en, this message translates to:
+  /// **'Open mock'**
+  String get adminMockOpen;
+
+  /// Screen-reader label of the Open mock button
+  ///
+  /// In en, this message translates to:
+  /// **'Open {mockName}'**
+  String adminMockOpenA11y(String mockName);
 
   /// Mock tab: shown when no mock is stored
   ///

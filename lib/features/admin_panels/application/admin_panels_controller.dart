@@ -687,6 +687,25 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     unawaited(ref.read(adminSeenStoreProvider).save(next));
   }
 
+  /// The owner moved a bar button: keep the new order on this phone.
+  void setBarOrder(List<int> order) =>
+      _saveSeen('bar', {for (final n in order) '$n'});
+
+  /// The owner opened a mock: it (this version) is seen.
+  void markMockSeen(String mark) {
+    final done = state.seen?['mock'] ?? const <String>{};
+    if (done.contains(mark)) return;
+    _saveSeen('mock', {...done, mark});
+  }
+
+  void _saveSeen(String key, Set<String> ids) {
+    final seen = state.seen;
+    if (seen == null) return;
+    final next = {...seen, key: ids};
+    state = state.copyWith(seen: next);
+    unawaited(ref.read(adminSeenStoreProvider).save(next));
+  }
+
   /// Asks the computer for a full snapshot, at most once a minute.
   Future<void> _resync() async {
     final lockedAt = _lockCount;

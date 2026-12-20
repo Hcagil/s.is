@@ -11,6 +11,7 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_mock_update.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
+import '../domain/admin_marks.dart';
 import '../domain/preview_viewer.dart';
 import 'admin_conversation_view.dart';
 import 'admin_english.dart';
@@ -110,7 +111,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         .firstOrNull;
     final conv = entry?.conv;
     if (entry == null || conv == null || entry.mock == null) return;
-    final label = AppLocalizations.of(context).adminMockLabel(entry.mock!);
+    final label = AppLocalizations.of(context)
+        .adminMockLabel(adminMockNumber(entry.mock!));
     final title = '$label: ${entry.mockName}';
     unawaited(
       showModalBottomSheet<void>(

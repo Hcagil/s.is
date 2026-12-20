@@ -3474,8 +3474,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminMockTab => 'Mock';
 
   @override
-  String adminMockLabel(int n) {
-    return 'Mock $n';
+  String adminMockLabel(String n) {
+    return 'Mock-M-$n';
+  }
+
+  @override
+  String get adminMockOpen => 'Open mock';
+
+  @override
+  String adminMockOpenA11y(String mockName) {
+    return 'Open $mockName';
   }
 
   @override

@@ -10,6 +10,10 @@ enum AdminFileState {
   ready,
   expired,
   updateNeeded,
+
+  /// An older mock push that a newer one replaced. Only a tombstone (kept so the
+  /// push is never added or downloaded again); never in the list.
+  replaced,
 }
 
 /// One file row of a Talk conversation (either direction).

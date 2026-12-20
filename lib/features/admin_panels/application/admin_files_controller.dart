@@ -14,6 +14,9 @@ import 'admin_panels_controller.dart';
 /// How long a download waits for the bridge uid of the snapshot before it fails (a retry starts it again when the uid shows up).
 const adminFileUidWait = Duration(seconds: 20);
 
+/// How long a replaced (older) mock push is remembered so the next snapshot does not add it again (the pointer itself lives 7 days).
+const adminReplacedKeep = Duration(days: 7);
+
 final adminFileTransferProvider = Provider<AdminFileTransfer>(
   (_) => throw UnimplementedError('override in main'),
 );
@@ -30,6 +33,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Set<String> _running = {};
   // Downloads that failed only because the bridge uid was not known yet.
   final Set<String> _waitingUid = {};
+  // Replaced older mock pushes by item id: never listed, never downloaded again; saved with the entries.
+  final Map<String, AdminFileEntry> _replaced = {};
   ProviderSubscription<Object?>? _uidSub;
   // The uid an ingest brought (the snapshot may not show it yet); wakes a waiting download.
   String? _hintUid;
@@ -48,8 +53,16 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   Future<void> _load() async {
     final gen = _gen;
     final started = ref.read(adminClockProvider)();
-    final saved = await ref.read(adminFileStoreProvider).load();
+    final all = await ref.read(adminFileStoreProvider).load();
     if (!ref.mounted || gen != _gen) return;
+    final saved = [
+      for (final e in all)
+        if (e.state != AdminFileState.replaced) e,
+    ];
+    for (final e in all) {
+      if (e.state == AdminFileState.replaced) _replaced[e.id] = e;
+    }
+    _expireTombstones();
     final now = ref.read(adminClockProvider)();
     // Entries added while the store was loading (an early ingest or send) stay.
     final fresh = state.where((c) => !saved.any((s) => s.id == c.id)).toList();
@@ -94,9 +107,37 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     state = [for (final e in state) e.id == id ? f(e) : e];
   }
 
+  /// Remembers [e] (an older mock push that was replaced) so ingest skips it.
+  void _tombstone(AdminFileEntry e) {
+    final now = ref.read(adminClockProvider)().millisecondsSinceEpoch;
+    _replaced[e.id] = AdminFileEntry(
+      id: e.id,
+      dir: e.dir,
+      name: e.name,
+      size: e.size,
+      state: AdminFileState.replaced,
+      at: now,
+      conv: e.conv,
+    );
+  }
+
+  void _expireTombstones() {
+    final cut =
+        ref.read(adminClockProvider)().millisecondsSinceEpoch -
+        adminReplacedKeep.inMilliseconds;
+    _replaced.removeWhere((_, t) => t.at < cut);
+  }
+
   Future<void> _persist() async {
     if (!ref.mounted) return;
-    await _quiet(() => ref.read(adminFileStoreProvider).save(state), 'save');
+    _expireTombstones();
+    await _quiet(
+      () => ref.read(adminFileStoreProvider).save([
+        ...state,
+        ..._replaced.values,
+      ]),
+      'save',
+    );
   }
 
   /// Best-effort step: logs the error type only, never the message (it can hold paths).
@@ -227,6 +268,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final added = <AdminFileEntry>[];
     for (final item in items) {
       if (item.kind != 'file' || item.removed) continue;
+      if (_replaced.containsKey(item.id)) continue;
       final old = state.where((e) => e.id == item.id).firstOrNull;
       // An update-needed entry (the pointer came before the bridge uid) is replaced by a later, valid pointer.
       final replace =
@@ -322,6 +364,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final updater = ref.read(mockUpdaterProvider);
     // A push sent before one that is already ready never replaces it.
     if (_newerReady(fresh)) {
+      _tombstone(fresh);
       await _dropEntry(id);
       return;
     }
@@ -330,6 +373,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (cur != null &&
         fresh.version != null &&
         fresh.version! <= (cur.version ?? 0)) {
+      _tombstone(fresh);
       await _dropEntry(id);
       return;
     }
@@ -395,6 +439,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
                 ..sort((a, b) => b.at.compareTo(a.at)))
               .firstOrNull;
       if (cur != null && (fresh.version ?? 0) <= (cur.version ?? 0)) {
+        _tombstone(fresh);
         await _dropDelta(id, zip); // old news, no message
         return;
       }
@@ -501,6 +546,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (e == null || !e.isMock || e.pointer?.base != null || !_newerReady(e)) {
       return false;
     }
+    _tombstone(e);
     state = [
       for (final x in state)
         if (x.id != id) x,
@@ -530,6 +576,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       for (final e in state)
         if (!older.any((o) => o.id == e.id)) e,
     ];
+    older.forEach(_tombstone);
     for (final o in older) {
       final path = o.localPath;
       if (path != null) {
@@ -565,6 +612,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     state = const [];
     _mime.clear();
     _running.clear();
+    _replaced.clear();
     Object? firstError;
     StackTrace? firstStack;
     Future<void> step(Future<void> Function() f) async {

@@ -203,7 +203,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
         Expanded(
           child: ListView(
             key: const PageStorageKey('admin-questions-list'),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: _groups(list, s),
           ),
         ),
@@ -237,31 +237,53 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
 
   List<Widget> _groups(List<AdminQuestion> list, AdminPanelsState s) {
     String cap(String x) => x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
+    final t = SisBrand.of(context);
     final out = <Widget>[];
-    for (final t in groupAdminQuestions(list)) {
-      for (final sub in t.subs) {
-        final gKey = adminSubKey(t.name, sub.name);
-        final key = sub.name.isEmpty
-            ? ValueKey('admin-send-topic-${t.name}')
+    for (final topic in groupAdminQuestions(list)) {
+      for (final sub in topic.subs) {
+        final gKey = adminSubKey(topic.name, sub.name);
+        final sendKey = sub.name.isEmpty
+            ? ValueKey('admin-send-topic-${topic.name}')
             : ValueKey('admin-send-sub-$gKey');
-        out.add(
+        final children = <Widget>[
           AdminQuestionGroupHeader(
             key: ValueKey('admin-question-group-$gKey'),
             title: sub.name.isEmpty
-                ? cap(t.name)
-                : '${cap(t.name)} · ${sub.name}',
+                ? cap(topic.name)
+                : '${cap(topic.name)} · ${sub.name}',
             count: sub.questions
                 .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
                 .length,
+            send: _sendFor(sub.questions, s, needAll: false, key: sendKey),
           ),
-        );
-        out.addAll([for (final q in sub.questions) ..._rows(q, s)]);
+          Divider(height: 1, thickness: 1, color: t.line),
+        ];
+        for (var i = 0; i < sub.questions.length; i++) {
+          if (i > 0) {
+            children.add(
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: 16,
+                endIndent: 16,
+                color: t.line,
+              ),
+            );
+          }
+          children.addAll(_rows(sub.questions[i], s));
+        }
         out.add(
-          Align(
-            alignment: Alignment.centerRight,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 4),
-              child: _sendFor(sub.questions, s, needAll: false, key: key),
+          Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: t.surface,
+              border: Border.all(color: t.line),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
             ),
           ),
         );

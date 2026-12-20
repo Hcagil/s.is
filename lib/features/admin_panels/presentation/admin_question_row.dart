@@ -24,7 +24,6 @@ class AdminQuestionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);
-    final title = Theme.of(context).textTheme.titleMedium;
     final conv = question.conv;
     final answer = answerText;
     final convKey = ValueKey('admin-question-conv-${question.id}');
@@ -34,11 +33,8 @@ class AdminQuestionRow extends StatelessWidget {
       child: InkWell(
         onTap: waiting ? null : onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 64),
-          padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: t.line)),
-          ),
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
           child: Row(
             children: [
               Expanded(
@@ -49,9 +45,11 @@ class AdminQuestionRow extends StatelessWidget {
                       question.text,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: title?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: waiting ? t.muted : null,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        height: 1.35,
+                        color: waiting ? t.muted : t.text,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -59,7 +57,7 @@ class AdminQuestionRow extends StatelessWidget {
                       spacing: 12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        if (conv != null && onOpenConv != null)
+                        if (conv != null && onOpenConv != null && !waiting)
                           InkWell(
                             key: convKey,
                             onTap: onOpenConv,
@@ -68,7 +66,7 @@ class AdminQuestionRow extends StatelessWidget {
                               style: TextStyle(color: t.brand, fontSize: 12),
                             ),
                           ),
-                        if (conv != null && onOpenConv == null)
+                        if (conv != null && (onOpenConv == null || waiting))
                           Text(
                             l.adminQuestionFromLabel(conv),
                             key: convKey,
@@ -78,7 +76,10 @@ class AdminQuestionRow extends StatelessWidget {
                     ),
                     if (waiting) ...[
                       const SizedBox(height: 4),
-                      Text(l.adminWaiting, style: TextStyle(color: t.muted)),
+                      Text(
+                        l.adminWaiting,
+                        style: TextStyle(color: t.muted, fontSize: 12),
+                      ),
                     ],
                     if (answer != null && !waiting) ...[
                       const SizedBox(height: 4),
@@ -86,7 +87,7 @@ class AdminQuestionRow extends StatelessWidget {
                         children: [
                           Icon(
                             Icons.check_rounded,
-                            size: 18,
+                            size: 16,
                             color: t.brand,
                             key: savedKey,
                           ),
@@ -96,7 +97,7 @@ class AdminQuestionRow extends StatelessWidget {
                               answer,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: t.brand),
+                              style: TextStyle(color: t.brand, fontSize: 14),
                             ),
                           ),
                         ],
@@ -105,6 +106,10 @@ class AdminQuestionRow extends StatelessWidget {
                   ],
                 ),
               ),
+              if (!waiting) ...[
+                const SizedBox(width: 8),
+                Icon(Icons.chevron_right, size: 20, color: t.muted),
+              ],
             ],
           ),
         ),

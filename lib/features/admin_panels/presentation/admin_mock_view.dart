@@ -45,14 +45,15 @@ class AdminMockView extends ConsumerWidget {
               style: TextStyle(color: SisBrand.of(context).muted),
             ),
             onTap: () => showAdminPreview(context, m.id),
-            onLongPress: () => _askDelete(context, ref, m),
+            onLongPress: () => askDeleteAdminMock(context, ref, m),
           ),
       ],
     );
   }
 }
 
-Future<void> _askDelete(
+/// The long-press delete sheet of a mock (public so tests can open it).
+Future<void> askDeleteAdminMock(
   BuildContext context,
   WidgetRef ref,
   AdminFileEntry m,

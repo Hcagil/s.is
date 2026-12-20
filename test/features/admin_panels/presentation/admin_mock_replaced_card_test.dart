@@ -423,4 +423,41 @@ void main() {
     expect(find.byKey(const ValueKey('admin-panel-5')), findsNothing);
     expect(find.text(replacedEn), findsOneWidget);
   });
+
+  testWidgets('C11 a replaced card has ONE screen-reader label', (
+    WidgetTester tester,
+  ) async {
+    // 2-space indentation inside main()
+    final sem = tester.ensureSemantics();
+    final h = _Host();
+    await mount(tester, h);
+    await replaceOld(tester, h);
+    await openConv(tester, 'c1');
+    expect(
+      find.bySemanticsLabel(RegExp('^Open the newest version of Old login')),
+      findsOneWidget,
+    );
+    // only the newest mock's own node remains, the replaced card adds none
+    expect(find.bySemanticsLabel(RegExp('Open Mock-M-00005')), findsOneWidget);
+    sem.dispose();
+  });
+
+  testWidgets('C12 an unreplaced card keeps its open node', (tester) async {
+    final h = _Host();
+    await mount(tester, h);
+    await addMock(
+      tester,
+      h,
+      mockItem('f3', 5, 'New login', hex3),
+      '/tmp/in/c.zip',
+    );
+    await openConv(tester, 'c1');
+    final sem = tester.ensureSemantics();
+    expect(find.bySemanticsLabel(RegExp('Open Mock-M-00005')), findsWidgets);
+    expect(
+      find.bySemanticsLabel(RegExp('^Open the newest version')),
+      findsNothing,
+    );
+    sem.dispose();
+  });
 }

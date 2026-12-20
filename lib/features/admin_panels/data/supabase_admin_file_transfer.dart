@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -19,14 +20,17 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   SupabaseAdminFileTransfer(
     this._client, {
     Future<Directory> Function()? root,
+    Future<Directory> Function()? pickerRoot,
     http.Client Function()? httpClient,
     DateTime Function()? clock,
   }) : _root = root ?? getApplicationSupportDirectory,
+       _pickerRoot = pickerRoot ?? getApplicationDocumentsDirectory,
        _httpClient = httpClient ?? http.Client.new,
        _clock = clock ?? DateTime.now;
 
   final SupabaseClient _client;
   final Future<Directory> Function() _root;
+  final Future<Directory> Function() _pickerRoot;
   final http.Client Function() _httpClient;
   final DateTime Function() _clock;
 
@@ -229,6 +233,13 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
 
   @override
   Future<void> deleteFile(String path) async {
+    if (!await _deletable(path)) {
+      dev.log(
+        'admin file delete refused: outside the allowed folders',
+        name: 'sis.adminFiles',
+      );
+      return;
+    }
     try {
       await File(path).delete();
     } on PathNotFoundException {
@@ -236,6 +247,37 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     } catch (_) {
       throw const SessionStoreFailure();
     }
+  }
+
+  /// True when [path] has no `..` part and, after normalising and resolving
+  /// symlinks where the file exists, lies inside the admin files folder or the
+  /// picker's copy folder.
+  Future<bool> _deletable(String path) async {
+    if (p.split(path).contains('..')) return false;
+    final file = File(path);
+    var real = p.normalize(file.absolute.path);
+    try {
+      if (await file.exists()) real = await file.resolveSymbolicLinks();
+    } on FileSystemException {
+      return false;
+    }
+    final roots = [Directory(p.join((await _root()).path, 'admin_files'))];
+    try {
+      roots.add(Directory(p.join((await _pickerRoot()).path, 'files')));
+    } catch (_) {
+      // No picker folder known (a unit test without the plugin): only the
+      // admin files folder is allowed.
+    }
+    for (final root in roots) {
+      var base = p.normalize(root.absolute.path);
+      try {
+        if (await root.exists()) base = await root.resolveSymbolicLinks();
+      } on FileSystemException {
+        continue;
+      }
+      if (p.isWithin(base, real)) return true;
+    }
+    return false;
   }
 
   @override

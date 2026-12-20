@@ -104,7 +104,7 @@ void main() {
     await prepareInitial([cardItem('C-1', 'alpha rule')]);
     await _pump(tester, container);
     final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(navBar.destinations.length, 5);
+    expect(navBar.destinations.length, 6);
     final dest = navBar.destinations[4] as NavigationDestination;
     expect(dest.label, l.adminCards);
     final icon = dest.icon as Icon;

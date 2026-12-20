@@ -26,16 +26,21 @@ import 'features/autodownload/data/connectivity_network_probe.dart';
 import 'features/autodownload/data/shared_prefs_auto_download_store.dart';
 import 'features/admin_panels/application/admin_drafts.dart';
 import 'features/admin_panels/application/admin_files_controller.dart';
+import 'features/admin_panels/application/admin_mock_update.dart';
 import 'features/admin_panels/application/admin_panels_controller.dart';
 import 'features/admin_panels/data/admin_key_store.dart';
 import 'features/admin_panels/data/drift_admin_seen_store.dart';
 import 'features/admin_panels/data/drift_admin_snapshot_store.dart';
 import 'features/admin_panels/data/local_auth_unlock.dart';
+import 'features/admin_panels/data/preview_mock_updater.dart';
+import 'features/admin_panels/data/preview_session.dart';
 import 'features/admin_panels/data/secure_admin_draft_store.dart';
 import 'features/admin_panels/data/secure_admin_file_store.dart';
 import 'features/admin_panels/data/supabase_admin_file_transfer.dart';
 import 'features/admin_panels/data/supabase_admin_panels_repository.dart';
 import 'features/admin_panels/data/supabase_admin_push.dart';
+import 'features/admin_panels/data/webview_preview.dart';
+import 'features/admin_panels/presentation/admin_preview_page.dart';
 import 'features/auth/application/session_controller.dart';
 import 'features/auth/data/file_last_session_store.dart';
 import 'features/auth/data/secure_session_storage.dart';
@@ -183,6 +188,13 @@ List<Override> platformOverrides(
 Future<void> main() async {
   StartupMarks.mark('main');
   WidgetsFlutterBinding.ensureInitialized();
+  // A killed app can leave an unpacked live preview behind: delete it now.
+  unawaited(
+    PreviewSession.sweep().catchError(
+      (Object e) =>
+          log('preview sweep failed: ${e.runtimeType}', name: 'sis.preview'),
+    ),
+  );
   // The bundled fonts are OFL: their licences ship with them.
   LicenseRegistry.addLicense(() async* {
     for (final font in ['inter', 'sora']) {
@@ -452,6 +464,13 @@ Future<void> main() async {
           ),
           videoSurfaceProvider.overrideWithValue(videoSurface),
           videoEmbedViewProvider.overrideWithValue(webViewVideoEmbed),
+          previewOpenerProvider.overrideWithValue(PreviewSession.open),
+          mockUpdaterProvider.overrideWithValue(PreviewMockUpdater()),
+          mockSweepProvider.overrideWithValue(
+            (tracked, before) =>
+                sweepUntrackedInbox(tracked: tracked, before: before),
+          ),
+          previewViewProvider.overrideWithValue(webViewPreview),
           locationShareRepositoryProvider.overrideWithValue(
             SupabaseLocationShareRepository(client),
           ),

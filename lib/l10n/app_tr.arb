@@ -244,6 +244,7 @@
   "lastSeenToday": "son görülme bugün {time}",
   "lastSeenYesterday": "son görülme dün {time}",
   "dayChipToday": "Bugün",
+  "dayChipYesterday": "Dün",
   "seenYesterdayAt": "dün {time}",
   "seenDateAt": "{date} {time}",
   "lastSeenDate": "son görülme {date}",
@@ -1002,5 +1003,15 @@
   "inviteRemovedTitle": "Gruptan çıkarıldınız",
   "inviteRemovedBody": "Sizi yalnızca bir grup yöneticisi yeniden ekleyebilir.",
   "messageShowMore": "Devamını oku",
-  "messageShowLess": "Daha az göster"
+  "messageShowLess": "Daha az göster",
+  "adminPreviewClose": "Kapat",
+  "adminPreviewTitle": "Önizleme",
+  "adminPreviewError": "Bu önizleme açılamadı.",
+  "adminMockTab": "Mock",
+  "adminMockLabel": "Mock {n}",
+  "adminMockEmpty": "Henüz mock yok",
+  "adminMockUpdated": "Mock güncellendi",
+  "adminMockUpdateFailed": "Mock güncellenemedi. Eski sürüm duruyor.",
+  "adminMockTalk": "Talk",
+  "adminMockTalkA11y": "Bu mock hakkındaki konuşmayı aç"
 }

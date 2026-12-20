@@ -21,6 +21,10 @@ class _FailingFile implements File {
   @override
   Uri get uri => _real.uri;
   @override
+  Future<String> resolveSymbolicLinks() => _real.resolveSymbolicLinks();
+  @override
+  String resolveSymbolicLinksSync() => _real.resolveSymbolicLinksSync();
+  @override
   Directory get parent => _real.parent;
   @override
   Future<bool> exists() => _real.exists();
@@ -73,6 +77,10 @@ class _FailingDir implements Directory {
   Directory get absolute => _real.absolute;
   @override
   Uri get uri => _real.uri;
+  @override
+  Future<String> resolveSymbolicLinks() => _real.resolveSymbolicLinks();
+  @override
+  String resolveSymbolicLinksSync() => _real.resolveSymbolicLinksSync();
   @override
   Directory get parent => _real.parent;
   @override

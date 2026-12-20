@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
+import '../../chat/domain/message.dart';
 import '../../chat/presentation/file_card.dart';
 import '../../chat/presentation/video_card.dart';
 import '../application/admin_chat_message.dart';
@@ -11,10 +12,18 @@ import '../domain/admin_models.dart';
 /// One Admin Talk file drawn with the normal chat's FileCard or VideoCard.
 /// Needs the ProviderScope of adminChatOverrides() above it.
 class AdminFileBubble extends StatelessWidget {
-  const AdminFileBubble({super.key, required this.entry, this.caption});
+  const AdminFileBubble({
+    super.key,
+    required this.entry,
+    this.caption,
+    this.at,
+  });
 
   final AdminFileEntry entry;
   final AdminMessage? caption;
+
+  /// The item's time (the message's), else the file's own.
+  final DateTime? at;
 
   @override
   Widget build(BuildContext context) {
@@ -23,10 +32,8 @@ class AdminFileBubble extends StatelessWidget {
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
-    final hh = m.createdAt.hour.toString().padLeft(2, '0');
-    final mm = m.createdAt.minute.toString().padLeft(2, '0');
     final time = Text(
-      '$hh:$mm',
+      clockTime(at ?? m.createdAt),
       style: TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.7)),
     );
 

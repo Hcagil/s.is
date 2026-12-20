@@ -942,6 +942,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     return true;
   }
 
+  /// Opens [id] in the Talk tab (a tapped admin notification); forgotten after [adminTalkWait] like the one [talkAbout] sets.
+  void openTalkConversation(String id) {
+    state = state.copyWith(talkOpenConv: id);
+    _talkOpenTimer?.cancel();
+    _talkOpenTimer = Timer(adminTalkWait, clearTalkOpen);
+  }
+
   /// The Talk tab opened [AdminPanelsState.talkOpenConv] (or gave up): forget it.
   void clearTalkOpen() {
     _talkOpenTimer?.cancel();

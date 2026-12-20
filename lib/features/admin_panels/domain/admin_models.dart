@@ -361,6 +361,8 @@ final class AdminMessage {
     required this.from,
     required this.text,
     required this.conv,
+    this.sent,
+    this.seq,
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -371,7 +373,20 @@ final class AdminMessage {
     final text = f['text'] is String ? f['text'] as String : '';
     final conv = f['conv'] is String ? f['conv'] as String? : null;
 
-    return AdminMessage(id: id, at: at, from: from, text: text, conv: conv);
+    final sent = f['sent'] is int && (f['sent'] as int) > 0
+        ? f['sent'] as int
+        : null;
+    final seq = f['seq'] is int ? f['seq'] as int : null;
+
+    return AdminMessage(
+      id: id,
+      at: at,
+      from: from,
+      text: text,
+      conv: conv,
+      sent: sent,
+      seq: seq,
+    );
   }
 
   /// The message id.
@@ -388,4 +403,32 @@ final class AdminMessage {
 
   /// The conversation this message belongs to, if any.
   final String? conv;
+
+  /// Unix seconds the message was really sent (the computer adds it; null on old messages).
+  final int? sent;
+
+  /// Running number the computer gave the message, unique; null on old messages.
+  final int? seq;
+
+  /// The time to show and order by.
+  int get shownAt => sent ?? at;
+
+  /// Order inside the same second.
+  int get tie => seq ?? _idNumber(id);
+
+  static int _idNumber(String id) {
+    final matches = RegExp(r'\d+').allMatches(id);
+    if (matches.isEmpty) return 0;
+    final last = matches.last;
+    return int.tryParse(id.substring(last.start, last.end)) ?? 0;
+  }
+}
+
+/// Oldest first: by sent time, then running number; old messages by at, then the number in their id.
+int compareAdminMessages(AdminMessage a, AdminMessage b) {
+  final cmp = a.shownAt.compareTo(b.shownAt);
+  if (cmp != 0) return cmp;
+  final tieCmp = a.tie.compareTo(b.tie);
+  if (tieCmp != 0) return tieCmp;
+  return a.id.compareTo(b.id);
 }

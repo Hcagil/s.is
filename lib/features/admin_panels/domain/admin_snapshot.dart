@@ -89,7 +89,7 @@ final class AdminSnapshot {
         .where((item) => item.kind == 'talk' && item.fields['conv'] != true)
         .map((item) => AdminMessage.fromFields(item.fields))
         .toList();
-    list.sort((a, b) => a.at.compareTo(b.at));
+    list.sort(compareAdminMessages);
     return list;
   }
 

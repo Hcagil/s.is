@@ -1,0 +1,104 @@
+import 'admin_file_entry.dart';
+import 'admin_file_rules.dart';
+import 'admin_models.dart';
+
+/// A single row in the admin talk feed.
+final class TalkFeedItem {
+  const TalkFeedItem({required this.at, this.message, this.file});
+
+  /// Local time shown on the row.
+  final DateTime at;
+
+  /// Null when the row is only a file.
+  final AdminMessage? message;
+
+  /// Null when the row is only text.
+  final AdminFileEntry? file;
+}
+
+/// A file whose card replaces its own text line.
+bool talkFileReplacesLine(AdminFileEntry f) =>
+    !f.isMock &&
+    switch (f.state) {
+      AdminFileState.sending ||
+      AdminFileState.sent ||
+      AdminFileState.receiving ||
+      AdminFileState.ready => true,
+      _ => false,
+    };
+
+DateTime talkTimeOfMessage(AdminMessage m) =>
+    DateTime.fromMillisecondsSinceEpoch(m.shownAt * 1000);
+
+/// The time of the last message of each conversation.
+Map<String, DateTime> lastTimeByConv(List<AdminMessage> messages) {
+  final Map<String, AdminMessage> last = {};
+  for (final m in messages) {
+    final conv = m.conv;
+    if (conv == null) continue;
+    final existing = last[conv];
+    if (existing == null || compareAdminMessages(existing, m) < 0) {
+      last[conv] = m;
+    }
+  }
+  return {for (final e in last.entries) e.key: talkTimeOfMessage(e.value)};
+}
+
+/// The rows of one conversation, oldest first. A down file that has a message with its own id is ONE row (the file's card carries the message's time); a card replaces the text line, any other state keeps the line and puts the file row right after it.
+List<TalkFeedItem> buildTalkFeed(
+  List<AdminMessage> messages,
+  List<AdminFileEntry> files,
+) {
+  final byId = {for (final m in messages) m.id: m};
+  final rows = <({int secs, int tie, int sub, TalkFeedItem item})>[];
+  final replaced = <String>{};
+
+  for (final f in files) {
+    final m = f.dir == AdminFileDir.down ? byId[f.id] : null;
+    if (m != null) {
+      final replaces = talkFileReplacesLine(f);
+      if (replaces) replaced.add(m.id);
+      rows.add((
+        secs: m.shownAt,
+        tie: m.tie,
+        sub: replaces ? 0 : 1,
+        item: TalkFeedItem(at: talkTimeOfMessage(m), file: f),
+      ));
+    } else {
+      rows.add((
+        secs: f.at ~/ 1000,
+        tie: f.at,
+        sub: 1,
+        item: TalkFeedItem(
+          at: DateTime.fromMillisecondsSinceEpoch(f.at),
+          file: f,
+        ),
+      ));
+    }
+  }
+
+  for (final m in messages) {
+    if (!replaced.contains(m.id)) {
+      rows.add((
+        secs: m.shownAt,
+        tie: m.tie,
+        sub: 0,
+        item: TalkFeedItem(at: talkTimeOfMessage(m), message: m),
+      ));
+    }
+  }
+
+  // List.sort is not stable: the row index is the last tie-break.
+  final order = List<int>.generate(rows.length, (i) => i)
+    ..sort((a, b) {
+      final x = rows[a], y = rows[b];
+      final c = x.secs != y.secs
+          ? x.secs.compareTo(y.secs)
+          : x.tie != y.tie
+          ? x.tie.compareTo(y.tie)
+          : x.sub.compareTo(y.sub);
+      return c != 0 ? c : a.compareTo(b);
+    });
+
+  return [for (final i in order) rows[i].item];
+}

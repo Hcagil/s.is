@@ -12,6 +12,12 @@ import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
 import '../application/admin_chat_overrides.dart';
 import '../domain/admin_file_entry.dart';
+import '../domain/admin_talk_feed.dart';
+import '../../chat/presentation/day_chip.dart';
+import 'admin_mock_row.dart';
+import '../../../core/date_label.dart';
+import '../../chat/domain/message.dart';
+import 'admin_talk_time.dart';
 
 final _chatOverrides = adminChatOverrides();
 
@@ -47,30 +53,40 @@ class AdminConversationView extends ConsumerWidget {
         ? msgs.length < c.n
         : s.snapshot.truncated;
 
-    // Messages carry seconds; a file row carries milliseconds.
-    final rows = <(int, Widget)>[
-      for (final m in msgs)
-        (
-          m.at,
+    final now = DateTime.now();
+    // Oldest first: one row per message or file, day lines between days.
+    final feed = buildTalkFeed(msgs, files);
+    final rows = <Widget>[];
+    DateTime? prev;
+    for (final item in feed) {
+      if (prev == null || !isSameLocalDay(prev, item.at)) {
+        rows.add(
+          DayChip(
+            key: ValueKey(
+              'admin-day-${item.at.toLocal().toIso8601String().substring(0, 10)}',
+            ),
+            at: item.at,
+            now: now,
+            label: adminDayLabel(l, item.at, now),
+          ),
+        );
+      }
+      prev = item.at;
+      final f = item.file;
+      final m = item.message;
+      if (f != null) {
+        rows.add(_fileRow(f, item.at));
+      } else if (m != null) {
+        rows.add(
           _Bubble(
             key: ValueKey('admin-msg-${m.id}'),
             text: m.text,
             mine: m.from == 'owner',
+            time: clockTime(item.at),
           ),
-        ),
-      for (final f in files)
-        (
-          f.at ~/ 1000,
-          switch (f.state) {
-            AdminFileState.sending ||
-            AdminFileState.sent ||
-            AdminFileState.receiving ||
-            AdminFileState.ready => AdminFileBubble(entry: f),
-            // Failed, expired and update-needed keep the row with its retry.
-            _ => AdminFileRow(entry: f),
-          },
-        ),
-    ]..sort((a, b) => b.$1.compareTo(a.$1));
+        );
+      }
+    }
 
     return Column(
       children: [
@@ -124,7 +140,7 @@ class AdminConversationView extends ConsumerWidget {
             child: ListView(
               reverse: true,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              children: [for (final r in rows) r.$2],
+              children: rows.reversed.toList(),
             ),
           ),
         ),
@@ -136,11 +152,33 @@ class AdminConversationView extends ConsumerWidget {
   }
 }
 
+/// The widget of one file row. Mock rows keep their own line; the chat card draws the states that carry a file; the rest keeps the row with its retry.
+Widget _fileRow(AdminFileEntry f, DateTime at) {
+  if (f.isMock) {
+    return f.opensPreview ? AdminMockRow(entry: f) : AdminFileRow(entry: f);
+  }
+  return switch (f.state) {
+    AdminFileState.sending ||
+    AdminFileState.sent ||
+    AdminFileState.receiving ||
+    AdminFileState.ready => AdminFileBubble(entry: f, at: at),
+    _ => AdminFileRow(entry: f),
+  };
+}
+
 class _Bubble extends StatelessWidget {
-  const _Bubble({super.key, required this.text, required this.mine});
+  const _Bubble({
+    super.key,
+    required this.text,
+    required this.mine,
+    required this.time,
+  });
 
   final String text;
   final bool mine;
+
+  /// The clock time (HH:mm), shown small at the bottom right.
+  final String time;
 
   @override
   Widget build(BuildContext context) {
@@ -160,9 +198,22 @@ class _Bubble extends StatelessWidget {
           color: bg,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: mine
-            ? Text(text, style: TextStyle(color: fg))
-            : SisMarkdown(text, color: fg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            mine
+                ? Text(text, style: TextStyle(color: fg))
+                : SisMarkdown(text, color: fg),
+            Text(
+              time,
+              style: TextStyle(
+                fontSize: SisTokens.timeFontSize,
+                color: fg.withValues(alpha: SisTokens.timeOpacity),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

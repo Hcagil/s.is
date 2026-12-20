@@ -9,7 +9,6 @@ import 'package:sis/l10n/app_localizations.dart';
 import 'package:sis/features/admin_panels/application/admin_files_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
-import 'package:sis/features/admin_panels/domain/admin_file.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
@@ -74,15 +73,14 @@ class _Fixed extends AdminFilesController {
 }
 
 final _phoneFile = AdminFileEntry(
-  id: 'f1',
-  dir: AdminFileDir.down,
+  id: 'uabc',
+  dir: AdminFileDir.up,
   name: 'a.pdf',
   size: 100,
-  state: AdminFileState.ready,
+  state: AdminFileState.sent,
   at: 1797508800,
   conv: 'c1',
   localPath: '/tmp/in/a.pdf',
-  meta: AdminFileMeta(fileId: 'abc'),
 );
 
 void main() {
@@ -178,7 +176,7 @@ void main() {
       'from': from,
       'text': 'Phone note ZED',
       'conv': 'c1',
-      'fileId': 'abc',
+      'file_id': 'abc',
     },
   );
 
@@ -188,7 +186,11 @@ void main() {
     await openTalk(tester);
     await openConv(tester, 'c1');
     expect(find.text('Phone note ZED'), findsOneWidget);
-    expect(find.byKey(const ValueKey('file-f1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('admin-msg-l1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('admin-file-bubble-uabc')),
+      findsOneWidget,
+    );
   });
 
   scene('owner line with a fileId merges into its file card', (tester) async {
@@ -196,7 +198,11 @@ void main() {
     await _pump(tester, container);
     await openTalk(tester);
     await openConv(tester, 'c1');
-    expect(find.byKey(const ValueKey('file-f1')), findsOneWidget);
-    // OPEN: the line text still shows outside the card (see QA report).
+    expect(find.byKey(const ValueKey('admin-msg-l1')), findsNothing);
+    expect(find.text('Phone note ZED'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('admin-file-bubble-uabc')),
+      findsOneWidget,
+    );
   });
 }

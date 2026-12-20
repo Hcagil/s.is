@@ -13,7 +13,7 @@ import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/autodownload/application/auto_download_controller.dart';
 import 'package:sis/features/autodownload/domain/auto_download_settings.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
-import 'package:sis/features/chat/application/chat_drafts.dart';
+import 'package:sis/features/chat/domain/video.dart';
 import 'package:sis/l10n/app_localizations.dart';
 
 import '../../../support/file_fakes.dart';
@@ -195,7 +195,10 @@ void main() {
         ],
       );
       addTearDown(c.dispose);
-      c.read(sendQueueProvider.notifier).enqueueVideo('c1', videoSource('f1'));
+      c.listen(videoProgressProvider, (_, _) {});
+      c
+          .read(videoProgressProvider.notifier)
+          .set('f1', const VideoProgress(VideoStage.compressing));
       await t.pumpWidget(
         UncontrolledProviderScope(
           container: c,

@@ -17,7 +17,8 @@ void main() {
 
   setUp(() async {
     rig = Rig()..init();
-    pickerDir = Directory.systemTemp.createTempSync('picker');
+    pickerDir = Directory('${rig.picker.path}/files')
+      ..createSync(recursive: true);
   });
 
   tearDown(() async {

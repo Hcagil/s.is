@@ -76,8 +76,9 @@ void main() {
     store = MemoryAdminFileStore();
   });
 
-  test('S1 after a good send whose source delete fails the entry is sent and srcPath is kept', () async {
-    transfer = _DeleteThrows();
+  test('S1 after a good send whose keepSent fails the entry is sent and srcPath is kept', () async {
+    transfer = FakeAdminFileTransfer()
+      ..keepSentResult = const Err(NetworkFailure('x'));
     transfer.uploadResult = Ok(
       testPointer(
         dir: AdminFileDir.up,
@@ -96,10 +97,12 @@ void main() {
     final entry = c.read(adminFilesProvider).single;
     expect(entry.state, AdminFileState.sent);
     expect(entry.srcPath, '/p/a.txt');
+    expect(transfer.kept, ['/p/a.txt']);
   });
 
   test('S2 a later wipe tries to delete that source again', () async {
-    transfer = _DeleteThrows();
+    transfer = FakeAdminFileTransfer()
+      ..keepSentResult = const Err(NetworkFailure('x'));
     transfer.uploadResult = Ok(
       testPointer(
         dir: AdminFileDir.up,
@@ -118,7 +121,7 @@ void main() {
       await ctrl.wipe();
     } catch (_) {}
     final count = transfer.deletedFiles.where((p) => p == '/p/a.txt').length;
-    expect(count, 2);
+    expect(count, 1);
     expect(c.read(adminFilesProvider), isEmpty);
   });
 
@@ -141,10 +144,15 @@ void main() {
     final entry = c.read(adminFilesProvider).single;
     expect(entry.state, AdminFileState.sent);
     expect(entry.srcPath, isNull);
-    expect(transfer.deletedFiles, contains('/p/a.txt'));
+    expect(transfer.kept, ['/p/a.txt']);
+    expect(entry.localPath, '/tmp/admin_files/sent/a.txt');
     await ctrl.wipe();
-    final count = transfer.deletedFiles.where((p) => p == '/p/a.txt').length;
-    expect(count, 1);
+    final countSent = transfer.deletedFiles
+        .where((p) => p == '/tmp/admin_files/sent/a.txt')
+        .length;
+    final countSrc = transfer.deletedFiles.where((p) => p == '/p/a.txt').length;
+    expect(countSent, 1);
+    expect(countSrc, 0);
   });
 
   test('S4 generation change during an upload with a failing object delete returns NotAllowedFailure', () async {

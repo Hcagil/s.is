@@ -91,8 +91,9 @@ void main() {
     store = MemoryAdminFileStore();
   });
 
-  test('B1 send ok survives a failed delete of the source file', () async {
-    transfer = _DeleteThrows();
+  test('B1 send ok survives a failed keepSent', () async {
+    transfer = FakeAdminFileTransfer()
+      ..keepSentResult = const Err(NetworkFailure('x'));
     transfer.uploadResult = Ok(
       testPointer(
         dir: AdminFileDir.up,
@@ -108,7 +109,7 @@ void main() {
       conv: 'c1',
     );
     expect(result, isNull);
-    expect(transfer.deletedFiles, contains('/p/a.txt'));
+    expect(transfer.kept, ['/p/a.txt']);
     expect(repo.sent.length, 1);
   });
 
@@ -184,7 +185,7 @@ void main() {
   });
 
   test(
-    'B6 all delete and save work: send returns null and deletes the source',
+    'B6 all keep and save work: send returns null and keeps the source copy',
     () async {
       transfer = FakeAdminFileTransfer();
       transfer.uploadResult = Ok(
@@ -203,7 +204,7 @@ void main() {
         conv: 'c1',
       );
       expect(result, isNull);
-      expect(transfer.deletedFiles, contains('/p/a.txt'));
+      expect(transfer.kept, ['/p/a.txt']);
     },
   );
 }

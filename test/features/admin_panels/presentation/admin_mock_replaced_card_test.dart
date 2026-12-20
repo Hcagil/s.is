@@ -87,12 +87,17 @@ Future<void> mount(WidgetTester t, _Host h) async {
 }
 
 Future<void> tapTab(WidgetTester t, String label) async {
-  await t.tap(
-    find.descendant(
-      of: find.byKey(const ValueKey('admin-bottom-bar')),
-      matching: find.text(label),
-    ),
+  final item = find.descendant(
+    of: find.byKey(const ValueKey('admin-bottom-bar')),
+    matching: find.text(label),
   );
+  // the bar shows 5 buttons; the 6th (Mock) is reached by scrolling the row
+  await t.dragUntilVisible(
+    item,
+    find.byKey(const ValueKey('admin-bottom-bar')),
+    const Offset(-150, 0),
+  );
+  await t.tap(item);
   await t.pumpAndSettle();
 }
 
@@ -216,7 +221,7 @@ void main() {
       await mount(tester, h);
       await replaceOld(tester, h);
       await openConv(tester, 'c1');
-      expect(find.textContaining('Mock 5: Old login'), findsOneWidget);
+      expect(find.textContaining('Mock-M-00005: Old login'), findsOneWidget);
       expect(find.text(replacedEn), findsOneWidget);
       expect(find.byIcon(Icons.refresh), findsNothing);
       expect(find.byType(AdminFileRow), findsNothing);
@@ -240,7 +245,7 @@ void main() {
     await replaceOld(tester, h);
     await openConv(tester, 'c1');
     expect(
-      tester.getSemantics(find.bySemanticsLabel(openEn)),
+      tester.getSemantics(find.bySemanticsLabel(RegExp('^$openEn'))),
       isSemantics(isButton: true),
     );
     sem.dispose();
@@ -258,7 +263,9 @@ void main() {
     expect(find.byIcon(Icons.refresh), findsNothing);
     expect(
       tester.getSemantics(
-        find.bySemanticsLabel("Old login adlı mock'un en yeni sürümünü aç"),
+        find.bySemanticsLabel(
+          RegExp("^Old login adlı mock'un en yeni sürümünü aç"),
+        ),
       ),
       isSemantics(isButton: true),
     );
@@ -280,10 +287,7 @@ void main() {
     expect(h.opened, ['/tmp/in/c.zip']);
     await tester.tap(find.text(l.adminPreviewClose));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      5,
-    );
+    expect(find.byKey(const ValueKey('admin-panel-5')), findsOneWidget);
   });
 
   testWidgets('C5 with no ready same-number mock the tap does nothing', (
@@ -299,17 +303,11 @@ void main() {
     await tester.pumpAndSettle();
     await openConv(tester, 'c1');
     expect(find.text(replacedEn), findsOneWidget);
-    final before = tester
-        .widget<NavigationBar>(find.byType(NavigationBar))
-        .selectedIndex;
     await tester.tap(find.text(replacedEn));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(h.opened, isEmpty);
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      before,
-    );
+    expect(find.byKey(const ValueKey('admin-panel-5')), findsNothing);
   });
 
   testWidgets('C5b a same-number mock still downloading is not opened', (
@@ -338,17 +336,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('admin-conv-tile-c1')));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text(replacedEn), findsOneWidget);
-    final before = tester
-        .widget<NavigationBar>(find.byType(NavigationBar))
-        .selectedIndex;
     await tester.tap(find.text(replacedEn));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(h.opened, isEmpty);
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      before,
-    );
+    expect(find.byKey(const ValueKey('admin-panel-5')), findsNothing);
     await h.run(tester, () async {
       h.transfer.receiveHold!.complete(const Ok('/tmp/in/e.zip'));
       await Future<void>.delayed(const Duration(milliseconds: 50));

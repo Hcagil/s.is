@@ -11,6 +11,9 @@ import '../domain/admin_item.dart';
 import 'admin_mock_update.dart';
 import 'admin_panels_controller.dart';
 
+/// How long a download waits for the bridge uid of the snapshot before it fails (a retry starts it again when the uid shows up).
+const adminFileUidWait = Duration(seconds: 20);
+
 final adminFileTransferProvider = Provider<AdminFileTransfer>(
   (_) => throw UnimplementedError('override in main'),
 );
@@ -25,6 +28,12 @@ final adminFilesProvider =
 class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<String, String> _mime = {};
   final Set<String> _running = {};
+  // Downloads that failed only because the bridge uid was not known yet.
+  final Set<String> _waitingUid = {};
+  ProviderSubscription<Object?>? _uidSub;
+  // The uid an ingest brought (the snapshot may not show it yet); wakes a waiting download.
+  String? _hintUid;
+  Completer<String?>? _uidWaiter;
   final Map<int, Future<void>> _mergeTail = {};
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
@@ -204,6 +213,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   /// [bridgeUid] comes from the sealed snapshot only; a file whose path is not under it is dropped, and with no [bridgeUid] (old computer) files need an update.
   Future<void> ingest(List<AdminItem> items, {String? bridgeUid}) async {
     final now = ref.read(adminClockProvider)();
+    _noteUid(bridgeUid);
     final added = <AdminFileEntry>[];
     for (final item in items) {
       if (item.kind != 'file' || item.removed) continue;
@@ -273,7 +283,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     ];
     await _persist();
     for (final e in added) {
-      if (e.state == AdminFileState.receiving) await _download(e.id);
+      if (e.state == AdminFileState.receiving) {
+        await _download(e.id, knownUid: bridgeUid);
+      }
     }
   }
 
@@ -527,7 +539,59 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (firstError != null) Error.throwWithStackTrace(firstError!, firstStack!);
   }
 
-  Future<void> _download(String id) async {
+  String? _bridgeUidNow() =>
+      ref.read(adminPanelsProvider).snapshot.dashboard?.bridgeUid ?? _hintUid;
+
+  void _noteUid(String? uid) {
+    if (uid == null) return;
+    _hintUid = uid;
+    final w = _uidWaiter;
+    if (w != null && !w.isCompleted) w.complete(uid);
+  }
+
+  /// The bridge uid from the sealed snapshot. If it is not known yet, waits for it
+  /// at most [adminFileUidWait] (null then). While an earlier wait has timed out
+  /// and the uid is still unknown, it answers null at once (no wait per file).
+  Future<String?> _awaitBridgeUid() async {
+    final known = _bridgeUidNow();
+    if (known != null || _uidSub != null) return known;
+    final done = _uidWaiter = Completer<String?>();
+    final sub = ref.listen(adminPanelsProvider, (_, _) {
+      final u = _bridgeUidNow();
+      if (u != null && !done.isCompleted) done.complete(u);
+    });
+    try {
+      return await done.future.timeout(adminFileUidWait, onTimeout: () => null);
+    } finally {
+      sub.close();
+      _uidWaiter = null;
+    }
+  }
+
+  /// After a wait timed out: when the uid shows up, the downloads that waited for it start again.
+  void _retryWhenUidKnown(String id) {
+    _waitingUid.add(id);
+    _uidSub ??= ref.listen(adminPanelsProvider, (_, _) {
+      if (_bridgeUidNow() == null) return;
+      _uidSub?.close();
+      _uidSub = null;
+      final ids = _waitingUid.toList();
+      _waitingUid.clear();
+      for (final w in ids) {
+        final e = state.where((x) => x.id == w).firstOrNull;
+        if (e != null &&
+            e.state == AdminFileState.failed &&
+            e.pointer != null) {
+          _set(w, (x) => x.copyWith(state: AdminFileState.receiving));
+          unawaited(_download(w));
+        }
+      }
+    });
+  }
+
+  /// [knownUid]: the bridge uid the caller already has (ingest); without it the
+  /// download waits for the snapshot's uid.
+  Future<void> _download(String id, {String? knownUid}) async {
     if (!_running.add(id)) return;
     final gen = _gen;
     try {
@@ -535,15 +599,27 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       final p = e?.pointer;
       if (e == null || p == null) return;
       _set(id, (x) => x.copyWith(state: AdminFileState.receiving, progress: 0));
+      final uid = knownUid ?? await _awaitBridgeUid();
+      if (gen != _gen) return;
+      if (uid == null) {
+        // Not an error of the file: it starts again when the uid is known.
+        dev.log(
+          'admin files download waits: no_bridge_uid',
+          name: 'sis.adminFiles',
+        );
+        _set(
+          id,
+          (x) => x.copyWith(state: AdminFileState.failed, clearProgress: true),
+        );
+        _retryWhenUidKnown(id);
+        await _persist();
+        return;
+      }
       final r = await ref
           .read(adminFileTransferProvider)
           .receive(
             p,
-            bridgeUid: ref
-                .read(adminPanelsProvider)
-                .snapshot
-                .dashboard
-                ?.bridgeUid,
+            bridgeUid: uid,
             onProgress: (f) => _set(id, (x) => x.copyWith(progress: f)),
           );
       if (gen != _gen) {
@@ -573,7 +649,16 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             );
             await _settleMock(id);
           }
-        case Err():
+        case Err(:final failure):
+          final reason = switch (failure) {
+            NetworkFailure(:final reason) => reason,
+            NotAllowedFailure(:final reason) => reason,
+            _ => null,
+          };
+          dev.log(
+            'admin files download failed: ${failure.runtimeType} ${reason ?? '-'}',
+            name: 'sis.adminFiles',
+          );
           _set(
             id,
             (x) =>

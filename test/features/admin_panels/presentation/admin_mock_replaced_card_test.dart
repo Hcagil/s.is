@@ -406,4 +406,21 @@ void main() {
     expect(row('f1'), findsNothing);
     expect(row('f3'), findsOneWidget);
   });
+
+  testWidgets('C10 press and hold on a replaced card shows no menu', (
+    tester,
+  ) async {
+    final h = _Host();
+    await mount(tester, h);
+    await replaceOld(tester, h);
+    await openConv(tester, 'c1');
+    expect(find.text(replacedEn), findsOneWidget);
+    await tester.longPress(find.text(replacedEn));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('admin-file-menu-share')), findsNothing);
+    expect(find.byKey(const ValueKey('admin-file-menu-save')), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byKey(const ValueKey('admin-panel-5')), findsNothing);
+    expect(find.text(replacedEn), findsOneWidget);
+  });
 }

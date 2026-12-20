@@ -1,3 +1,4 @@
+import 'admin_file_entry.dart';
 import 'admin_snapshot.dart';
 
 /// A tab's item ids; talk counts only messages not written by the owner.
@@ -26,3 +27,35 @@ Map<String, int> adminNewCounts(
           : e.value.difference(seen[e.key] ?? const {}).length,
   };
 }
+
+/// The ids of the tab buttons in the order the owner set (the bar button ids
+/// 0..5). Kept in the seen map under 'bar' (shortcut: a Set keeps its insertion
+/// order, so no new store; upgrade when the bar needs more than an order).
+const adminBarIds = [0, 1, 2, 3, 4, 5];
+
+List<int> adminBarOrder(Map<String, Set<String>>? seen) {
+  final saved = [
+    for (final x in seen?['bar'] ?? const <String>{})
+      if (int.tryParse(x) case final n? when adminBarIds.contains(n)) n,
+  ];
+  return [...saved, ...adminBarIds.where((n) => !saved.contains(n))];
+}
+
+/// The seen mark of one mock: its entry and version (a new version is not seen).
+String adminMockMark(AdminFileEntry e) => '${e.id}#${e.version ?? 0}';
+
+/// How many mocks in [entries] are not seen yet (the Mock button's number).
+int adminNewMockCount(
+  Iterable<AdminFileEntry> entries,
+  Map<String, Set<String>>? seen,
+) {
+  if (seen == null) return 0;
+  final done = seen['mock'] ?? const <String>{};
+  return entries
+      .where((e) => e.opensPreview && e.mock != null && e.mockName != null)
+      .where((e) => !done.contains(adminMockMark(e)))
+      .length;
+}
+
+/// A mock number as the phone shows it: 5 digits (the "Mock-M-00001" form).
+String adminMockNumber(int n) => n.toString().padLeft(5, '0');

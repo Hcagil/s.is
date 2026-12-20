@@ -117,15 +117,26 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
       if (uid == null) return const Err(DeniedFailure());
 
       final key = p.keyBytes;
-      if (key == null) return const Err(NotAllowedFailure());
+      if (key == null) return const Err(NotAllowedFailure(reason: 'no_key'));
 
-      if (p.dir != AdminFileDir.down) return const Err(NotAllowedFailure());
+      if (p.dir != AdminFileDir.down) {
+        return const Err(NotAllowedFailure(reason: 'not_down'));
+      }
       if (adminFileExpiry(p.exp, _clock()) != AdminFileExp.ok) {
-        return Err(NetworkFailure.localized((s) => s.failFileUnavailable));
+        return Err(
+          NetworkFailure.localized(
+            (s) => s.failFileUnavailable,
+            reason: 'expired',
+          ),
+        );
       }
 
       if (!adminDownPathOk(p.path, bridgeUid: bridgeUid, ownUid: uid)) {
-        return const Err(NotAllowedFailure());
+        return Err(
+          NotAllowedFailure(
+            reason: bridgeUid == null ? 'no_bridge_uid' : 'bad_path',
+          ),
+        );
       }
 
       final client = _httpClient();
@@ -153,14 +164,19 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
             await sink.close();
           } catch (_) {}
           await _quiet(deleteFile(tmpPath));
-          return Err(NetworkFailure.localized((s) => s.failFileUnavailable));
+          return Err(
+            NetworkFailure.localized(
+              (s) => s.failFileUnavailable,
+              reason: 'http_${response.statusCode}',
+            ),
+          );
         }
 
         if (response.contentLength != null &&
             response.contentLength! > p.csize) {
           await sink.close();
           await _quiet(deleteFile(tmpPath));
-          return const Err(NotAllowedFailure());
+          return const Err(NotAllowedFailure(reason: 'size'));
         }
 
         await for (final chunk in response.stream) {
@@ -168,7 +184,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
           if (received > p.csize) {
             await sink.close();
             await _quiet(deleteFile(tmpPath));
-            return const Err(NotAllowedFailure());
+            return const Err(NotAllowedFailure(reason: 'size'));
           }
           sink.add(chunk);
           if (p.csize > 0 && onProgress != null) {
@@ -179,26 +195,33 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
 
         if (received != p.csize) {
           await _quiet(deleteFile(tmpPath));
-          return const Err(NotAllowedFailure());
+          return const Err(NotAllowedFailure(reason: 'size'));
         }
 
         final inDir = await _dir('in');
         final target = '${inDir.path}/${_hex(16)}${adminFileExtension(p.name)}';
         final part = '${tmpDir.path}/${_hex(16)}.part';
         dest = part;
-        final actualSize = await adminFileDecrypt(
-          srcPath: tmpPath,
-          dstPath: part,
-          key: key,
-          dir: AdminFileDir.down.aad,
-          csize: BigInt.from(p.csize),
-          digest: p.digest,
-        );
+        final BigInt actualSize;
+        try {
+          actualSize = await adminFileDecrypt(
+            srcPath: tmpPath,
+            dstPath: part,
+            key: key,
+            dir: AdminFileDir.down.aad,
+            csize: BigInt.from(p.csize),
+            digest: p.digest,
+          );
+        } catch (_) {
+          await _quiet(deleteFile(part));
+          await _quiet(deleteFile(tmpPath));
+          return const Err(NotAllowedFailure(reason: 'decrypt'));
+        }
 
         if (actualSize.toInt() != p.size) {
           await _quiet(deleteFile(part));
           await _quiet(deleteFile(tmpPath));
-          return const Err(NotAllowedFailure());
+          return const Err(NotAllowedFailure(reason: 'size'));
         }
 
         await File(part).rename(target);
@@ -282,6 +305,13 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
 
   @override
   Future<void> wipe() async {
+    // share_plus leaves the decrypted copy in cacheDir/share_plus; best effort.
+    try {
+      final share = Directory(
+        p.join((await getTemporaryDirectory()).path, 'share_plus'),
+      );
+      if (await share.exists()) await share.delete(recursive: true);
+    } catch (_) {}
     try {
       final root = await _root();
       final dir = Directory('${root.path}/admin_files');

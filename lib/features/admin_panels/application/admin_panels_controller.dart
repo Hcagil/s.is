@@ -107,6 +107,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
   bool _pickerOpen = false;
 
+  /// True while the owner's own file picker is open (see [holdForPicker]).
+  bool get pickerOpen => _pickerOpen;
+
   /// The app went to the background while the picker was open (the hold timer runs).
   bool _heldPause = false;
 
@@ -687,6 +690,25 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     unawaited(ref.read(adminSeenStoreProvider).save(next));
   }
 
+  /// The owner moved a bar button: keep the new order on this phone.
+  void setBarOrder(List<int> order) =>
+      _saveSeen('bar', {for (final n in order) '$n'});
+
+  /// The owner opened a mock: it (this version) is seen.
+  void markMockSeen(String mark) {
+    final done = state.seen?['mock'] ?? const <String>{};
+    if (done.contains(mark)) return;
+    _saveSeen('mock', {...done, mark});
+  }
+
+  void _saveSeen(String key, Set<String> ids) {
+    final seen = state.seen;
+    if (seen == null) return;
+    final next = {...seen, key: ids};
+    state = state.copyWith(seen: next);
+    unawaited(ref.read(adminSeenStoreProvider).save(next));
+  }
+
   /// Asks the computer for a full snapshot, at most once a minute.
   Future<void> _resync() async {
     final lockedAt = _lockCount;
@@ -941,6 +963,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     return true;
   }
+
+  /// Asks the Talk tab to open conversation [conv] (the "From c-NN" link); no server call.
+  void openTalkConv(String conv) => openTalkConversation(conv);
 
   /// Opens [id] in the Talk tab (a tapped admin notification); forgotten after [adminTalkWait] like the one [talkAbout] sets.
   void openTalkConversation(String id) {

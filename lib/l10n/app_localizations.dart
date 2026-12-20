@@ -3122,6 +3122,54 @@ abstract class AppLocalizations {
   /// **'Update SIS to view this file'**
   String get adminTalkFileUpdateNeeded;
 
+  /// Talk file card: press-and-hold menu item to save the file
+  ///
+  /// In en, this message translates to:
+  /// **'Save to Downloads'**
+  String get adminTalkFileSaveToDownloads;
+
+  /// Talk file card: notice after the file is saved successfully
+  ///
+  /// In en, this message translates to:
+  /// **'File saved to Downloads.'**
+  String get adminTalkFileSaved;
+
+  /// Talk file card: notice when saving the file fails
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the file. Try again.'**
+  String get adminTalkFileSaveFailed;
+
+  /// Talk file card: notice when no app on the phone can open the file
+  ///
+  /// In en, this message translates to:
+  /// **'No app on this phone can open this file.'**
+  String get adminTalkFileNoApp;
+
+  /// Talk file card: notice when the text viewer cannot read the file
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this file.'**
+  String get adminTalkFileOpenFailed;
+
+  /// Talk file text viewer: screen reader label of the back arrow
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get adminTalkFileViewerBack;
+
+  /// Talk mock card of an older push a newer version replaced: quiet line, no retry
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced by a newer version'**
+  String get adminFileReplaced;
+
+  /// Screen-reader label of a replaced mock card; opens the newest version
+  ///
+  /// In en, this message translates to:
+  /// **'Open the newest version of {mockName}'**
+  String adminFileReplacedA11y(String mockName);
+
   /// Admin Talk paper-clip button name
   ///
   /// In en, this message translates to:
@@ -5075,7 +5123,7 @@ abstract class AppLocalizations {
   /// Admin panels screen text
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Send 1 answer} other{Send {count} answers}}'**
+  /// **'{count, plural, =0{Send} other{Send ({count})}}'**
   String adminSend(int count);
 
   /// Admin panels screen text
@@ -5083,6 +5131,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sent, not read yet'**
   String get adminWaiting;
+
+  /// Admin question page top bar: position
+  ///
+  /// In en, this message translates to:
+  /// **'{i} of {n}'**
+  String adminQuestionPosition(int i, int n);
+
+  /// Admin questions list: sort note
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get adminQuestionNewestFirst;
+
+  /// Admin question page: heading of the why box
+  ///
+  /// In en, this message translates to:
+  /// **'Why we ask'**
+  String get adminQuestionWhy;
+
+  /// Admin question page: save a written answer
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get adminSave;
+
+  /// Admin question page: placeholder of the write box
+  ///
+  /// In en, this message translates to:
+  /// **'Write your answer'**
+  String get adminWriteAnswer;
+
+  /// Admin questions: headline of the last page
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Question answered} other{All {n} questions answered}}'**
+  String adminAllAnsweredTitle(int n);
+
+  /// Admin questions: headline of the last page when some questions are not answered
+  ///
+  /// In en, this message translates to:
+  /// **'{a} of {n, plural, =1{1 question} other{{n} questions}} answered'**
+  String adminSomeAnsweredTitle(int a, int n);
+
+  /// Admin questions: hint on the last page
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe right to go back and change an answer.'**
+  String get adminAllAnsweredHint;
 
   /// Admin panels screen text
   ///
@@ -5107,6 +5203,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{n} to answer'**
   String adminQuestionCountText(int n);
+
+  /// Admin question group header: every question answered, not sent yet
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to send'**
+  String get adminQuestionsReadyToSend;
+
+  /// Admin question group header: everything of the group is sent
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get adminQuestionsSent;
+
+  /// Admin questions end page: heading of the topics with unsent answers
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent yet'**
+  String get adminQuestionsNotSentYet;
+
+  /// Admin questions end page: no topic has unsent answers
+  ///
+  /// In en, this message translates to:
+  /// **'All answers sent'**
+  String get adminQuestionsAllSent;
 
   /// Admin panels screen text
   ///
@@ -5954,11 +6074,23 @@ abstract class AppLocalizations {
   /// **'Mock'**
   String get adminMockTab;
 
-  /// Name of one live mock, n is its number (copy-lead final)
+  /// Name of one live mock, n is its number as 5 digits, e.g. 00001 (owner Q-M-00518)
   ///
   /// In en, this message translates to:
-  /// **'Mock {n}'**
-  String adminMockLabel(int n);
+  /// **'Mock-M-{n}'**
+  String adminMockLabel(String n);
+
+  /// Talk: the button under a mock message that opens that mock (copy-lead final)
+  ///
+  /// In en, this message translates to:
+  /// **'Open mock'**
+  String get adminMockOpen;
+
+  /// Screen-reader label of the Open mock button
+  ///
+  /// In en, this message translates to:
+  /// **'Open {mockName}'**
+  String adminMockOpenA11y(String mockName);
 
   /// Mock tab: shown when no mock is stored
   ///
@@ -5989,6 +6121,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open the conversation about this mock'**
   String get adminMockTalkA11y;
+
+  /// Mock viewer: top bar button to approve the version
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get adminMockApprove;
+
+  /// Mock viewer: quiet mark shown after approving
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get adminMockApproved;
+
+  /// Mock viewer: screen reader label of the Approve button
+  ///
+  /// In en, this message translates to:
+  /// **'Approve this version'**
+  String get adminMockApproveA11y;
+
+  /// Mock viewer: screen reader label of the Approved mark
+  ///
+  /// In en, this message translates to:
+  /// **'This version is approved'**
+  String get adminMockApprovedA11y;
+
+  /// Mock viewer: notice when sending the approval failed
+  ///
+  /// In en, this message translates to:
+  /// **'Approval not sent. Tap Approve to try again.'**
+  String get adminMockApproveNotSent;
 }
 
 class _AppLocalizationsDelegate

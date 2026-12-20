@@ -44,6 +44,10 @@ class AdminConversationView extends ConsumerWidget {
         .watch(adminFilesProvider)
         .where((f) => f.conv == conv)
         .toList();
+    final replaced = ref
+        .watch(adminReplacedProvider)
+        .where((f) => f.conv == conv)
+        .toList();
     final c = s.snapshot.conversations.where((c) => c.id == conv).firstOrNull;
 
     final loading = s.histPending.contains(conv);
@@ -55,7 +59,8 @@ class AdminConversationView extends ConsumerWidget {
 
     final now = DateTime.now();
     // Oldest first: one row per message or file, day lines between days.
-    final feed = buildTalkFeed(msgs, files);
+    final feed = buildTalkFeed(msgs, [...files, ...replaced]);
+    final replacedIds = {for (final f in replaced) f.id};
     final rows = <Widget>[];
     DateTime? prev;
     for (final item in feed) {
@@ -75,7 +80,7 @@ class AdminConversationView extends ConsumerWidget {
       final f = item.file;
       final m = item.message;
       if (f != null) {
-        rows.add(_fileRow(f, item.at));
+        rows.add(_fileRow(f, item.at, replacedIds.contains(f.id)));
       } else if (m != null) {
         rows.add(
           _Bubble(
@@ -153,7 +158,8 @@ class AdminConversationView extends ConsumerWidget {
 }
 
 /// The widget of one file row. Mock rows keep their own line; the chat card draws the states that carry a file; the rest keeps the row with its retry.
-Widget _fileRow(AdminFileEntry f, DateTime at) {
+Widget _fileRow(AdminFileEntry f, DateTime at, bool replaced) {
+  if (replaced) return AdminMockRow(entry: f);
   if (f.isMock) {
     return f.opensPreview ? AdminMockRow(entry: f) : AdminFileRow(entry: f);
   }

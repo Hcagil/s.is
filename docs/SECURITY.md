@@ -586,6 +586,8 @@ Logging is limited. The function logs only counts (`admin note sent X of Y`). Th
 
 Accepted leftovers: Google, Apple and our server can see the timing and fixed size of a note. Our server learns the kind name `status` and the owner's user id, which is already in every push. A stolen bridge session can send at most 12 pushes an hour and cannot make the phone show any text, because it lacks the computer private key. Ending the bridge session or removing the `admin_view_bridge` row stops it. Data-only high-priority delivery in the background is not verified on Huawei/microG.
 
+Accepted residual (admin files, Low): Save to Downloads makes a plaintext copy that the SIS wipe does not remove (the owner asked for it, Q-M-00543). On Android 10 apps with storage-read permission can read it; on Android 11 and newer only apps with all-files access can.
+
 ### Secrets
 
 No secrets in the app or repository. Service-role keys and signing material

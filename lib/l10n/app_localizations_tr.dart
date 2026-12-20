@@ -1758,6 +1758,32 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu dosyayı görüntülemek için SIS\'i güncelleyin';
 
   @override
+  String get adminTalkFileSaveToDownloads => 'İndirilenler\'e kaydet';
+
+  @override
+  String get adminTalkFileSaved => 'Dosya İndirilenler\'e kaydedildi.';
+
+  @override
+  String get adminTalkFileSaveFailed => 'Dosya kaydedilemedi. Tekrar deneyin.';
+
+  @override
+  String get adminTalkFileNoApp => 'Bu dosyayı açacak uygulamanız yok.';
+
+  @override
+  String get adminTalkFileOpenFailed => 'Bu dosya açılamadı.';
+
+  @override
+  String get adminTalkFileViewerBack => 'Geri';
+
+  @override
+  String get adminFileReplaced => 'Daha yeni bir sürümle değiştirildi';
+
+  @override
+  String adminFileReplacedA11y(String mockName) {
+    return '$mockName adlı mock\'un en yeni sürümünü aç';
+  }
+
+  @override
   String get adminTalkAttach => 'Dosya gönder';
 
   @override
@@ -2899,14 +2925,51 @@ class AppLocalizationsTr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count yanıtı gönder',
-      one: '1 yanıtı gönder',
+      other: 'Gönder ($count)',
+      zero: 'Gönder',
     );
     return '$_temp0';
   }
 
   @override
   String get adminWaiting => 'Gönderildi, henüz okunmadı';
+
+  @override
+  String adminQuestionPosition(int i, int n) {
+    return '$i / $n';
+  }
+
+  @override
+  String get adminQuestionNewestFirst => 'Önce yeniler';
+
+  @override
+  String get adminQuestionWhy => 'Neden soruyoruz';
+
+  @override
+  String get adminSave => 'Kaydet';
+
+  @override
+  String get adminWriteAnswer => 'Yanıtınızı yazın';
+
+  @override
+  String adminAllAnsweredTitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n sorunun hepsi yanıtlandı',
+      one: 'Soru yanıtlandı',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminSomeAnsweredTitle(int a, int n) {
+    return '$a / $n soru yanıtlandı';
+  }
+
+  @override
+  String get adminAllAnsweredHint =>
+      'Geri dönüp bir yanıtı değiştirmek için sağa kaydırın.';
 
   @override
   String get adminTalkAbout => 'Bunun hakkında konuş';
@@ -2923,6 +2986,18 @@ class AppLocalizationsTr extends AppLocalizations {
   String adminQuestionCountText(int n) {
     return '$n soru yanıt bekliyor';
   }
+
+  @override
+  String get adminQuestionsReadyToSend => 'Göndermeye hazır';
+
+  @override
+  String get adminQuestionsSent => 'Gönderildi';
+
+  @override
+  String get adminQuestionsNotSentYet => 'Henüz gönderilmedi';
+
+  @override
+  String get adminQuestionsAllSent => 'Tüm yanıtlar gönderildi';
 
   @override
   String get adminBoxM => 'Manager';
@@ -3408,8 +3483,16 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminMockTab => 'Mock';
 
   @override
-  String adminMockLabel(int n) {
-    return 'Mock $n';
+  String adminMockLabel(String n) {
+    return 'Mock-M-$n';
+  }
+
+  @override
+  String get adminMockOpen => 'Mock\'u aç';
+
+  @override
+  String adminMockOpenA11y(String mockName) {
+    return '$mockName adlı mock\'u aç';
   }
 
   @override
@@ -3427,4 +3510,20 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminMockTalkA11y => 'Bu mock hakkındaki konuşmayı aç';
+
+  @override
+  String get adminMockApprove => 'Onayla';
+
+  @override
+  String get adminMockApproved => 'Onaylandı';
+
+  @override
+  String get adminMockApproveA11y => 'Bu sürümü onayla';
+
+  @override
+  String get adminMockApprovedA11y => 'Bu sürüm onaylandı';
+
+  @override
+  String get adminMockApproveNotSent =>
+      'Onay gönderilemedi. Tekrar denemek için Onayla\'ya dokunun.';
 }

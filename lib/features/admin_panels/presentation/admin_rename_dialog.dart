@@ -20,7 +20,11 @@ Future<String?> showAdminRenameDialog(
   required String initial,
 }) => showDialog<String>(
   context: context,
-  builder: (_) => _AdminRenameDialog(initial: initial),
+  builder: (_) => Localizations.override(
+    context: context,
+    locale: const Locale('en'),
+    child: _AdminRenameDialog(initial: initial),
+  ),
 );
 
 class _AdminRenameDialog extends StatefulWidget {

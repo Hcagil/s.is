@@ -9,6 +9,7 @@ import '../application/admin_panels_controller.dart';
 import 'admin_talk_composer.dart';
 import 'admin_answer_status.dart';
 import 'admin_file_row.dart';
+import 'admin_mock_row.dart';
 
 class AdminConversationView extends ConsumerWidget {
   const AdminConversationView({
@@ -53,7 +54,13 @@ class AdminConversationView extends ConsumerWidget {
             mine: m.from == 'owner',
           ),
         ),
-      for (final f in files) (f.at ~/ 1000, AdminFileRow(entry: f)),
+      for (final f in files)
+        (
+          f.at ~/ 1000,
+          f.isMock && f.opensPreview
+              ? AdminMockRow(entry: f)
+              : AdminFileRow(entry: f),
+        ),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
 
     return Column(

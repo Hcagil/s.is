@@ -3391,4 +3391,37 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get messageShowLess => 'Daha az göster';
+
+  @override
+  String get adminPreviewClose => 'Kapat';
+
+  @override
+  String get adminPreviewTitle => 'Önizleme';
+
+  @override
+  String get adminPreviewError => 'Bu önizleme açılamadı.';
+
+  @override
+  String get adminMockTab => 'Mock';
+
+  @override
+  String adminMockLabel(int n) {
+    return 'Mock $n';
+  }
+
+  @override
+  String get adminMockEmpty => 'Henüz mock yok';
+
+  @override
+  String get adminMockUpdated => 'Mock güncellendi';
+
+  @override
+  String get adminMockUpdateFailed =>
+      'Mock güncellenemedi. Eski sürüm duruyor.';
+
+  @override
+  String get adminMockTalk => 'Talk';
+
+  @override
+  String get adminMockTalkA11y => 'Bu mock hakkındaki konuşmayı aç';
 }

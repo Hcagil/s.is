@@ -26,6 +26,10 @@ final class AdminFileEntry {
     this.pointer,
     this.localPath,
     this.progress,
+    this.preview = false,
+    this.mock,
+    this.mockName,
+    this.version,
   });
 
   /// Up: client-made id; down: the item id.
@@ -55,6 +59,29 @@ final class AdminFileEntry {
   /// 0..1 while sending/receiving, NOT persisted.
   final double? progress;
 
+  /// Down only: the pointer carried the preview mark (set at ingest, kept after the pointer is dropped).
+  final bool preview;
+
+  /// Live mock number 1..999999 (only with [preview]).
+  final int? mock;
+
+  /// The mock's one-line feature name (only with [mock]).
+  final String? mockName;
+
+  /// The mock's version counter, when the computer sent one (only with [mock]).
+  final int? version;
+
+  /// True for a received down mock: it shows in the Mock tab.
+  bool get isMock =>
+      dir == AdminFileDir.down && preview && mock != null && mockName != null;
+
+  /// True only for a received down file with the mark: the viewer may open it.
+  bool get opensPreview =>
+      dir == AdminFileDir.down &&
+      state == AdminFileState.ready &&
+      preview &&
+      localPath != null;
+
   AdminFileEntry copyWith({
     AdminFileState? state,
     double? progress,
@@ -76,6 +103,10 @@ final class AdminFileEntry {
       pointer: clearPointer ? null : pointer,
       localPath: localPath ?? this.localPath,
       progress: clearProgress ? null : (progress ?? this.progress),
+      preview: preview,
+      mock: mock,
+      mockName: mockName,
+      version: version,
     );
   }
 
@@ -95,6 +126,10 @@ final class AdminFileEntry {
       map['ptr'] = pointer!.toJson();
     }
     if (localPath != null) map['path'] = localPath;
+    if (preview) map['view'] = 'preview';
+    if (mock != null) map['mock'] = mock;
+    if (mockName != null) map['mockName'] = mockName;
+    if (version != null) map['version'] = version;
     return map;
   }
 
@@ -139,6 +174,29 @@ final class AdminFileEntry {
     final conv = j['conv'];
     final src = j['src'];
     final path = j['path'];
+    final mockRaw = j['mock'];
+    final nameRaw = j['mockName'];
+    // The mock rules are checked again here: bad stored fields make a plain file.
+    final int? mock =
+        dir == AdminFileDir.down &&
+            j['view'] == 'preview' &&
+            mockRaw is int &&
+            adminMockNumberOk(mockRaw)
+        ? mockRaw
+        : null;
+    final String? mockName =
+        mock != null && nameRaw is String && adminMockNameOk(nameRaw)
+        ? nameRaw
+        : null;
+    final isMock = mock != null && mockName != null;
+    final versionRaw = j['version'];
+    final version =
+        isMock &&
+            versionRaw is int &&
+            versionRaw >= 1 &&
+            versionRaw <= 2147483647
+        ? versionRaw
+        : null;
     return AdminFileEntry(
       id: id,
       dir: dir,
@@ -150,6 +208,10 @@ final class AdminFileEntry {
       srcPath: src is String ? src : null,
       pointer: pointer,
       localPath: path is String ? path : null,
+      preview: isMock,
+      mock: isMock ? mock : null,
+      mockName: isMock ? mockName : null,
+      version: version,
     );
   }
 }

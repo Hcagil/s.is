@@ -5923,6 +5923,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show less'**
   String get messageShowLess;
+
+  /// Preview viewer top bar: closes the preview (copy-lead final)
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get adminPreviewClose;
+
+  /// Preview viewer top bar: fixed label (copy-lead final)
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get adminPreviewTitle;
+
+  /// Preview viewer: the preview is broken or too big (copy-lead final)
+  ///
+  /// In en, this message translates to:
+  /// **'This preview could not be opened.'**
+  String get adminPreviewError;
+
+  /// Admin Panels bottom bar: the tab that lists live mocks (copy-lead final)
+  ///
+  /// In en, this message translates to:
+  /// **'Mock'**
+  String get adminMockTab;
+
+  /// Name of one live mock, n is its number (copy-lead final)
+  ///
+  /// In en, this message translates to:
+  /// **'Mock {n}'**
+  String adminMockLabel(int n);
+
+  /// Mock tab: shown when no mock is stored
+  ///
+  /// In en, this message translates to:
+  /// **'No mocks yet'**
+  String get adminMockEmpty;
+
+  /// Open mock: short line when a newer version replaced it
+  ///
+  /// In en, this message translates to:
+  /// **'Mock updated'**
+  String get adminMockUpdated;
+
+  /// Open mock: short line when an update failed and the old version stays
+  ///
+  /// In en, this message translates to:
+  /// **'Mock not updated. The old version is still here.'**
+  String get adminMockUpdateFailed;
+
+  /// Open mock: button that opens the Talk conversation of this mock (also its tooltip)
+  ///
+  /// In en, this message translates to:
+  /// **'Talk'**
+  String get adminMockTalk;
+
+  /// Open mock: screen-reader label of the Talk button
+  ///
+  /// In en, this message translates to:
+  /// **'Open the conversation about this mock'**
+  String get adminMockTalkA11y;
 }
 
 class _AppLocalizationsDelegate

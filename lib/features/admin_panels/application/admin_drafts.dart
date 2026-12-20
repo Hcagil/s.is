@@ -48,12 +48,13 @@ class AdminDrafts {
     });
   }
 
-  Future<String> read(String key) async => (await _all())[key] ?? '';
+  // Once loaded, the copy in memory is used at once (no wait for the load future).
+  Future<String> read(String key) async => (_cache ?? await _all())[key] ?? '';
 
   /// Blank text removes the draft; longer text is cut to [adminDraftMax].
   Future<void> write(String key, String text) async {
     final gen = _gen;
-    final m = await _all();
+    final m = _cache ?? await _all();
     if (gen != _gen) return;
     _removed.remove(key);
     if (text.trim().isEmpty) {

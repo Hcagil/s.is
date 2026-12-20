@@ -327,12 +327,12 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   @override
   Future<void> wipe() async {
     // share_plus leaves the decrypted copy in cacheDir/share_plus; best effort.
-    try {
+    await _quiet(() async {
       final share = Directory(
         p.join((await getTemporaryDirectory()).path, 'share_plus'),
       );
       if (await share.exists()) await share.delete(recursive: true);
-    } catch (_) {}
+    }());
     try {
       final root = await _root();
       final dir = Directory('${root.path}/admin_files');

@@ -66,7 +66,7 @@ Future<void> askDeleteAdminMock(
         child: ListTile(
           key: const ValueKey('admin-mock-delete'),
           leading: const Icon(Icons.delete_outline_rounded),
-          title: Text(AppLocalizations.of(ctx).adminDelete),
+          title: Text(AppLocalizations.of(context).adminDelete),
           onTap: () => Navigator.of(ctx).pop(true),
         ),
       ),

@@ -6,4 +6,3 @@ analyzer:
     - android/**
     - ios/**
     - rust_builder/cargokit/**
-    - web/**

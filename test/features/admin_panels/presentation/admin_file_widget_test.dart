@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/domain/admin_file.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
+import 'package:sis/features/admin_panels/domain/admin_item.dart';
 import 'package:sis/l10n/app_localizations.dart';
 
 import '../application/admin_file_fakes.dart';
@@ -177,15 +178,28 @@ void main() {
   });
 
   // Interaction tests
-  testWidgets('N open ready', (tester) async {
+  testWidgets('N open ready: a non-text file opens in a phone app', (
+    tester,
+  ) async {
     final h = FileHost();
     await h.pump(tester);
     final sem = tester.ensureSemantics();
     h.transfer.receiveResult = const Ok('/tmp/in/x.bin');
-    await h.run(
-      tester,
-      () => h.ctrl.ingest([fileItem('f1')], bridgeUid: bridge),
+    final bin = AdminItem(
+      id: 'f1',
+      kind: 'file',
+      seq: 1,
+      removed: false,
+      fields: {
+        ...testPointer(
+          name: 'x.bin',
+          mime: 'application/octet-stream',
+        ).toJson(),
+        'kind': 'file',
+        'v': 1,
+      },
     );
+    await h.run(tester, () => h.ctrl.ingest([bin], bridgeUid: bridge));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('admin-file-f1')));
     await tester.pump();

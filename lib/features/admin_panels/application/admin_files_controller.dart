@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/failure.dart';
 import '../domain/admin_file.dart';
+import '../domain/admin_file_actions.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_item.dart';
@@ -18,6 +19,11 @@ const adminFileUidWait = Duration(seconds: 20);
 const adminReplacedKeep = Duration(days: 7);
 
 final adminFileTransferProvider = Provider<AdminFileTransfer>(
+  (_) => throw UnimplementedError('override in main'),
+);
+
+/// Share, save and read text for a received file (the real one is set in main.dart).
+final adminFileActionsProvider = Provider<AdminFileActions>(
   (_) => throw UnimplementedError('override in main'),
 );
 final adminFileStoreProvider = Provider<AdminFileStore>(
@@ -282,6 +288,32 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       return null;
     }
     return null;
+  }
+
+  /// Remembers that the owner approved this mock version (kept with the entry, so it survives a restart).
+  Future<void> markApproved(String id) async {
+    _set(id, (e) => e.copyWith(approved: true));
+    await _persist();
+  }
+
+  /// The kept file of [id], downloading it first when it is not on this phone yet (a download already running is waited for). Null when there is no such file, no way to fetch it, or the download failed.
+  Future<String?> localPathFor(String id) async {
+    AdminFileEntry? find() => state.where((x) => x.id == id).firstOrNull;
+    final first = find();
+    if (first == null) return null;
+    if (first.state == AdminFileState.ready) return first.localPath;
+    if (first.pointer == null) return null;
+    if (_running.contains(id)) {
+      // shortcut: polls every 200 ms, fine for one file; use a completer map if many callers wait.
+      while (_running.contains(id)) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        if (!ref.mounted) return null;
+      }
+    } else {
+      await _download(id);
+    }
+    final done = find();
+    return done?.state == AdminFileState.ready ? done?.localPath : null;
   }
 
   /// [bridgeUid] comes from the sealed snapshot only; a file whose path is not under it is dropped, and with no [bridgeUid] (old computer) files need an update.

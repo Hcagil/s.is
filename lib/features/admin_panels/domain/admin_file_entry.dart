@@ -34,6 +34,7 @@ final class AdminFileEntry {
     this.mock,
     this.mockName,
     this.version,
+    this.approved = false,
     this.seq,
   });
 
@@ -76,6 +77,9 @@ final class AdminFileEntry {
   /// The mock's version counter, when the computer sent one (only with [mock]).
   final int? version;
 
+  /// The owner approved this mock version (only with [mock]); a newer version is a new entry, so it starts unapproved.
+  final bool approved;
+
   /// The send order of the push (the item's `seq`), when known; a higher number was sent later.
   final int? seq;
 
@@ -98,6 +102,7 @@ final class AdminFileEntry {
     bool clearPointer = false,
     bool clearSrcPath = false,
     bool clearProgress = false,
+    bool? approved,
   }) {
     return AdminFileEntry(
       id: id,
@@ -115,6 +120,7 @@ final class AdminFileEntry {
       mock: mock,
       mockName: mockName,
       version: version,
+      approved: approved ?? this.approved,
       seq: seq,
     );
   }
@@ -139,6 +145,7 @@ final class AdminFileEntry {
     if (mock != null) map['mock'] = mock;
     if (mockName != null) map['mockName'] = mockName;
     if (version != null) map['version'] = version;
+    if (approved) map['approved'] = true;
     if (seq != null) map['seq'] = seq;
     return map;
   }
@@ -222,6 +229,7 @@ final class AdminFileEntry {
       mock: isMock ? mock : null,
       mockName: isMock ? mockName : null,
       version: version,
+      approved: isMock && j['approved'] == true,
       seq: j['seq'] is int ? j['seq'] as int : null,
     );
   }

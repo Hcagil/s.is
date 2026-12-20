@@ -11,6 +11,7 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_mock_update.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
+import '../domain/admin_mock_approval.dart';
 import '../domain/admin_marks.dart';
 import '../domain/preview_viewer.dart';
 import 'admin_conversation_view.dart';
@@ -57,6 +58,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
   String? _notice;
   late String _entryId = widget.entryId;
   Timer? _noticeTimer;
+  bool _approving = false;
 
   @override
   void initState() {
@@ -139,6 +141,33 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         },
       ).whenComplete(() => _sheet = null),
     );
+  }
+
+  Future<void> _approve() async {
+    final entry = ref
+        .read(adminFilesProvider)
+        .where((e) => e.id == _entryId)
+        .firstOrNull;
+    if (entry == null ||
+        entry.conv == null ||
+        entry.mock == null ||
+        _approving) {
+      return;
+    }
+    _approving = true;
+    final panels = ref.read(adminPanelsProvider.notifier);
+    final files = ref.read(adminFilesProvider.notifier);
+    final id = entry.id;
+    final f = await panels.sendTalk(
+      adminMockApprovalText(entry.mock!, entry.version),
+      conv: entry.conv,
+    );
+    _approving = false;
+    if (f == null) {
+      await files.markApproved(id);
+    } else {
+      _showNotice('approveFailed');
+    }
   }
 
   void _showNotice(String kind) {
@@ -253,6 +282,11 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         (s) => s.where((e) => e.id == _entryId).firstOrNull?.conv != null,
       ),
     );
+    final approved = ref.watch(
+      adminFilesProvider.select(
+        (s) => s.where((e) => e.id == _entryId).firstOrNull?.approved ?? false,
+      ),
+    );
     final Widget body;
     if (_closing || (_handle == null && !_error)) {
       body = const Align(
@@ -287,6 +321,32 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
           title: Text(l.adminPreviewTitle),
           actions: [
             if (hasConv && _handle != null && !_closing)
+              approved
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Semantics(
+                          label: l.adminMockApprovedA11y,
+                          excludeSemantics: true,
+                          child: Text(
+                            l.adminMockApproved,
+                            key: const ValueKey('admin-preview-approved'),
+                            style: TextStyle(color: SisBrand.of(context).muted),
+                          ),
+                        ),
+                      ),
+                    )
+                  : Semantics(
+                      label: l.adminMockApproveA11y,
+                      button: true,
+                      excludeSemantics: true,
+                      child: TextButton(
+                        key: const ValueKey('admin-preview-approve'),
+                        onPressed: _approve,
+                        child: Text(l.adminMockApprove),
+                      ),
+                    ),
+            if (hasConv && _handle != null && !_closing)
               IconButton(
                 key: const ValueKey('admin-preview-chat'),
                 tooltip: l.adminMockTalk,
@@ -309,11 +369,11 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                   vertical: 8,
                 ),
                 color: Theme.of(context).colorScheme.secondaryContainer,
-                child: Text(
-                  _notice == 'updated'
-                      ? l.adminMockUpdated
-                      : l.adminMockUpdateFailed,
-                ),
+                child: Text(switch (_notice) {
+                  'updated' => l.adminMockUpdated,
+                  'approveFailed' => l.adminMockApproveNotSent,
+                  _ => l.adminMockUpdateFailed,
+                }),
               ),
             Expanded(child: body),
           ],

@@ -35,6 +35,7 @@ import 'features/admin_panels/data/local_auth_unlock.dart';
 import 'features/admin_panels/data/preview_mock_updater.dart';
 import 'features/admin_panels/data/preview_session.dart';
 import 'features/admin_panels/data/secure_admin_draft_store.dart';
+import 'features/admin_panels/data/platform_admin_file_actions.dart';
 import 'features/admin_panels/data/secure_admin_file_store.dart';
 import 'features/admin_panels/data/supabase_admin_file_transfer.dart';
 import 'features/admin_panels/data/supabase_admin_panels_repository.dart';
@@ -524,6 +525,9 @@ Future<void> main() async {
           }),
           adminDraftStoreProvider.overrideWithValue(SecureAdminDraftStore()),
           adminFileStoreProvider.overrideWithValue(SecureAdminFileStore()),
+          adminFileActionsProvider.overrideWithValue(
+            PlatformAdminFileActions(),
+          ),
           adminFileTransferProvider.overrideWithValue(
             SupabaseAdminFileTransfer(client),
           ),

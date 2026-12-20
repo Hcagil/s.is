@@ -1755,6 +1755,24 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu dosyayı görüntülemek için SIS\'i güncelleyin';
 
   @override
+  String get adminTalkFileSaveToDownloads => 'İndirilenler\'e kaydet';
+
+  @override
+  String get adminTalkFileSaved => 'Dosya İndirilenler\'e kaydedildi.';
+
+  @override
+  String get adminTalkFileSaveFailed => 'Dosya kaydedilemedi. Tekrar deneyin.';
+
+  @override
+  String get adminTalkFileNoApp => 'Bu dosyayı açacak uygulamanız yok.';
+
+  @override
+  String get adminTalkFileOpenFailed => 'Bu dosya açılamadı.';
+
+  @override
+  String get adminTalkFileViewerBack => 'Geri';
+
+  @override
   String get adminFileReplaced => 'Daha yeni bir sürümle değiştirildi';
 
   @override
@@ -3489,4 +3507,20 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminMockTalkA11y => 'Bu mock hakkındaki konuşmayı aç';
+
+  @override
+  String get adminMockApprove => 'Onayla';
+
+  @override
+  String get adminMockApproved => 'Onaylandı';
+
+  @override
+  String get adminMockApproveA11y => 'Bu sürümü onayla';
+
+  @override
+  String get adminMockApprovedA11y => 'Bu sürüm onaylandı';
+
+  @override
+  String get adminMockApproveNotSent =>
+      'Onay gönderilemedi. Tekrar denemek için Onayla\'ya dokunun.';
 }

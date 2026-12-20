@@ -212,13 +212,14 @@ void main() {
   });
 
   test('O3 retry of an older entry does not replace the newer one', () async {
-    await store.save([
-      stored('fA', hexA, now - 100, AdminFileState.failed),
-      stored('fB', hexB, now, AdminFileState.ready, localPath: '/tmp/in/b.zip'),
-    ]);
-    // Resume (if it tries) fails; only the retry below can finish it.
     start();
     await seedBridge();
+    transfer.results['$bridge/$hexB'] = const Ok('/tmp/in/b.zip');
+    // Newer push is ready; the older one (seq 10) is seen later and its
+    // first download fails, so it may stay as a failed entry.
+    await arrive(push('fB', hexB, seq: 11));
+    await pump();
+    await arrive(push('fA', hexA, seq: 10));
     await pump();
     transfer.receives.clear();
     transfer.results['$bridge/$hexA'] = const Ok('/tmp/in/a.zip');

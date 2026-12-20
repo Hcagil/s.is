@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/brand.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../admin_panels/application/admin_entry_provider.dart';
+import '../../admin_panels/presentation/admin_english.dart';
 import '../../admin_panels/presentation/admin_entry_button.dart';
 import '../../admin_panels/presentation/admin_panels_screen.dart';
 import '../../auth/domain/member.dart';
@@ -123,9 +124,12 @@ Future<void> openFromNotification(
     if (!isOwner || !context.mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => AdminPanelsScreen(
-          initialTab: 1,
-          initialConversation: _adminConvShape.hasMatch(conv) ? conv : null,
+        builder: (ctx) => adminEnglish(
+          ctx,
+          AdminPanelsScreen(
+            initialTab: 1,
+            initialConversation: _adminConvShape.hasMatch(conv) ? conv : null,
+          ),
         ),
       ),
     );

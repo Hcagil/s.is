@@ -5081,7 +5081,7 @@ abstract class AppLocalizations {
   /// Admin panels screen text
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Send 1 answer} other{Send {count} answers}}'**
+  /// **'{count, plural, =0{Send} other{Send ({count})}}'**
   String adminSend(int count);
 
   /// Admin panels screen text
@@ -5089,6 +5089,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sent, not read yet'**
   String get adminWaiting;
+
+  /// Admin question page top bar: position
+  ///
+  /// In en, this message translates to:
+  /// **'{i} of {n}'**
+  String adminQuestionPosition(int i, int n);
+
+  /// Admin questions list: sort note
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get adminQuestionNewestFirst;
+
+  /// Admin question page: heading of the why box
+  ///
+  /// In en, this message translates to:
+  /// **'Why we ask'**
+  String get adminQuestionWhy;
+
+  /// Admin question page: save a written answer
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get adminSave;
+
+  /// Admin question page: placeholder of the write box
+  ///
+  /// In en, this message translates to:
+  /// **'Write your answer'**
+  String get adminWriteAnswer;
+
+  /// Admin questions: headline of the last page
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Question answered} other{All {n} questions answered}}'**
+  String adminAllAnsweredTitle(int n);
+
+  /// Admin questions: headline of the last page when some questions are not answered
+  ///
+  /// In en, this message translates to:
+  /// **'{a} of {n, plural, =1{1 question} other{{n} questions}} answered'**
+  String adminSomeAnsweredTitle(int a, int n);
+
+  /// Admin questions: hint on the last page
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe right to go back and change an answer.'**
+  String get adminAllAnsweredHint;
 
   /// Admin panels screen text
   ///
@@ -5113,6 +5161,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{n} to answer'**
   String adminQuestionCountText(int n);
+
+  /// Admin question group header: every question answered, not sent yet
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to send'**
+  String get adminQuestionsReadyToSend;
+
+  /// Admin question group header: everything of the group is sent
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get adminQuestionsSent;
+
+  /// Admin questions end page: heading of the topics with unsent answers
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent yet'**
+  String get adminQuestionsNotSentYet;
+
+  /// Admin questions end page: no topic has unsent answers
+  ///
+  /// In en, this message translates to:
+  /// **'All answers sent'**
+  String get adminQuestionsAllSent;
 
   /// Admin panels screen text
   ///
@@ -5960,11 +6032,23 @@ abstract class AppLocalizations {
   /// **'Mock'**
   String get adminMockTab;
 
-  /// Name of one live mock, n is its number (copy-lead final)
+  /// Name of one live mock, n is its number as 5 digits, e.g. 00001 (owner Q-M-00518)
   ///
   /// In en, this message translates to:
-  /// **'Mock {n}'**
-  String adminMockLabel(int n);
+  /// **'Mock-M-{n}'**
+  String adminMockLabel(String n);
+
+  /// Talk: the button under a mock message that opens that mock (copy-lead final)
+  ///
+  /// In en, this message translates to:
+  /// **'Open mock'**
+  String get adminMockOpen;
+
+  /// Screen-reader label of the Open mock button
+  ///
+  /// In en, this message translates to:
+  /// **'Open {mockName}'**
+  String adminMockOpenA11y(String mockName);
 
   /// Mock tab: shown when no mock is stored
   ///

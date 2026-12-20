@@ -246,7 +246,9 @@ void main() {
     expect(find.textContaining(md, findRichText: true), findsOneWidget);
   });
 
-  scene('3 Question with markdown in question and context', (tester) async {
+  scene('3 Question page with markdown in question and context', (
+    tester,
+  ) async {
     final q = AdminItem(
       id: 'q:Q-1',
       kind: 'question',
@@ -261,6 +263,9 @@ void main() {
     );
     await loadQuestions(tester, [q]);
     await tester.pumpAndSettle();
+    // the page shows the whole question and its context
+    await tester.tap(find.textContaining('alpha', findRichText: true));
+    await tester.pumpAndSettle();
     expect(
       find.textContaining('alpha bold and code beta', findRichText: true),
       findsOneWidget,
@@ -271,42 +276,6 @@ void main() {
     );
     expect(find.textContaining('**', findRichText: true), findsNothing);
     expect(find.textContaining('`', findRichText: true), findsNothing);
-  });
-
-  scene('4 Question collapsed shows only first line', (tester) async {
-    final q1 = AdminItem(
-      id: 'q:Q-1',
-      kind: 'question',
-      seq: 1,
-      removed: false,
-      fields: {
-        'id': 'Q-1',
-        'question': 'first',
-        'answers': ['a', 'b'],
-      },
-    );
-    final q2 = AdminItem(
-      id: 'q:Q-2',
-      kind: 'question',
-      seq: 1,
-      removed: false,
-      fields: {
-        'id': 'Q-2',
-        'question': md,
-        'ctx': 'ctx **bold2**',
-        'answers': ['a', 'b'],
-      },
-    );
-    await loadQuestions(tester, [q1, q2]);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(ValueKey('admin-question-header-Q-2')),
-        matching: find.textContaining('alpha', findRichText: true),
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('bold2', findRichText: true), findsNothing);
   });
 
   scene('5 Task with markdown in change', (tester) async {

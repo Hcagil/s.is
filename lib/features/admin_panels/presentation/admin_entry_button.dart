@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -90,9 +92,7 @@ class _AdminEntryButtonState extends ConsumerState<AdminEntryButton>
       key: const ValueKey('home-admin'),
       tooltip: AppLocalizations.of(context).adminTitle,
       icon: total == 0 ? icon : Badge(label: Text('$total'), child: icon),
-      onPressed: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const AdminPanelsScreen()),
-      ),
+      onPressed: () => unawaited(showAdminPanels(context)),
     );
   }
 }

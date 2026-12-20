@@ -21,6 +21,10 @@ class FakeAdminFileTransfer implements AdminFileTransfer {
   final List<String> deletedObjects = [];
   final List<String> deletedFiles = [];
   int wipes = 0;
+  final List<String> kept = [];
+
+  /// Null: succeed with a path under admin_files/sent named like the source.
+  Result<String>? keepSentResult;
 
   @override
   Future<Result<AdminFilePointer>> upload({
@@ -65,6 +69,13 @@ class FakeAdminFileTransfer implements AdminFileTransfer {
   @override
   Future<void> deleteFile(String path) async {
     deletedFiles.add(path);
+  }
+
+  @override
+  Future<Result<String>> keepSent(String srcPath) async {
+    kept.add(srcPath);
+    return keepSentResult ??
+        Ok('/tmp/admin_files/sent/${srcPath.split('/').last}');
   }
 
   @override

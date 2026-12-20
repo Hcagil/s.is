@@ -8,58 +8,37 @@ class AdminQuestionGroupHeader extends StatelessWidget {
     super.key,
     required this.title,
     required this.count,
-    required this.expanded,
-    required this.onToggle,
-    this.indent = 0,
-    this.trailing,
   });
 
   final String title;
   final int count;
-  final bool expanded;
-  final VoidCallback onToggle;
-  final double indent;
-
-  /// The group's Send button, when it has one.
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final t = SisBrand.of(context);
 
     return Padding(
-      padding: EdgeInsets.only(left: indent, top: 8, bottom: 8),
-      child: InkWell(
-        onTap: onToggle,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: indent == 0
-                    ? Theme.of(context).textTheme.titleLarge
-                    : Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(color: t.muted),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+      padding: const EdgeInsets.only(top: 20, bottom: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            Flexible(
-              child: Text(
-                AppLocalizations.of(context).adminQuestionCountText(count),
-                style: TextStyle(color: t.muted),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              AppLocalizations.of(context).adminQuestionCountText(count),
+              style: TextStyle(color: t.muted),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(width: 8),
-            if (trailing != null) ...[trailing!, const SizedBox(width: 8)],
-            Icon(
-              expanded ? Icons.expand_less : Icons.expand_more,
-              color: t.muted,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

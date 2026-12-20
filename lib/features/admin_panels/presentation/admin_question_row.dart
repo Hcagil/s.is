@@ -59,10 +59,6 @@ class AdminQuestionRow extends StatelessWidget {
                       spacing: 12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          question.id,
-                          style: TextStyle(color: t.muted, fontSize: 12),
-                        ),
                         if (conv != null && onOpenConv != null)
                           InkWell(
                             key: convKey,
@@ -109,7 +105,6 @@ class AdminQuestionRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!waiting) Icon(Icons.chevron_right, color: t.muted),
             ],
           ),
         ),

@@ -47,7 +47,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   final Map<String, int> _sel = {};
   final Map<String, TextEditingController> _ctl = {};
   bool _sending = false;
-  final Set<String> _gClosed = {};
   final Set<String> _saved = {}; // written answers saved with Save
   final _talking = <String>{};
   List<AdminQuestion> _pageable = const [];
@@ -237,62 +236,35 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   }
 
   List<Widget> _groups(List<AdminQuestion> list, AdminPanelsState s) {
-    bool open(String key) => !_gClosed.contains(key);
-    void toggle(String key) => setState(() {
-      if (!_gClosed.remove(key)) _gClosed.add(key);
-    });
-    int waitingCount(Iterable<AdminQuestion> qs) =>
-        qs.where((q) => !q.waiting && !s.sentQuestions.contains(q.id)).length;
-
+    String cap(String x) => x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
     final out = <Widget>[];
     for (final t in groupAdminQuestions(list)) {
-      final tKey = adminTopicKey(t.name);
-      final tOn = open(tKey);
-      final noSub = t.subs.where((x) => x.name.isEmpty).firstOrNull;
-      out.add(
-        AdminQuestionGroupHeader(
-          key: ValueKey('admin-question-topic-${t.name}'),
-          title: t.name,
-          count: waitingCount(t.questions),
-          expanded: tOn,
-          onToggle: () => toggle(tKey),
-          trailing: noSub == null
-              ? null
-              : _sendFor(
-                  noSub.questions,
-                  s,
-                  needAll: false,
-                  key: ValueKey('admin-send-topic-${t.name}'),
-                ),
-        ),
-      );
-      if (!tOn) continue;
       for (final sub in t.subs) {
-        if (sub.name.isEmpty) {
-          out.addAll([for (final q in sub.questions) ..._rows(q, s)]);
-          continue;
-        }
-        final sKey = adminSubKey(t.name, sub.name);
-        final sOn = open(sKey);
+        final gKey = adminSubKey(t.name, sub.name);
+        final key = sub.name.isEmpty
+            ? ValueKey('admin-send-topic-${t.name}')
+            : ValueKey('admin-send-sub-$gKey');
         out.add(
           AdminQuestionGroupHeader(
-            key: ValueKey('admin-question-sub-$sKey'),
-            title: sub.name,
-            count: waitingCount(sub.questions),
-            expanded: sOn,
-            onToggle: () => toggle(sKey),
-            indent: 16,
-            trailing: _sendFor(
-              sub.questions,
-              s,
-              needAll: false,
-              key: ValueKey('admin-send-sub-$sKey'),
+            key: ValueKey('admin-question-group-$gKey'),
+            title: sub.name.isEmpty
+                ? cap(t.name)
+                : '${cap(t.name)} · ${sub.name}',
+            count: sub.questions
+                .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
+                .length,
+          ),
+        );
+        out.addAll([for (final q in sub.questions) ..._rows(q, s)]);
+        out.add(
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: _sendFor(sub.questions, s, needAll: false, key: key),
             ),
           ),
         );
-        if (sOn) {
-          out.addAll([for (final q in sub.questions) ..._rows(q, s)]);
-        }
       }
     }
     return out;

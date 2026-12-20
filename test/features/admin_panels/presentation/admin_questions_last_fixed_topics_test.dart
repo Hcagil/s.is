@@ -44,38 +44,4 @@ void main() {
 
     expect(find.text('text Q-1'), findsOneWidget);
   });
-
-  rig.scene('topic title is bigger than the sub title and the sub is grey', (
-    tester,
-  ) async {
-    rig.load([rig.q('Q-1', topic: 'chat', sub: 's1', at: 1)]);
-    await rig.open(tester);
-
-    final topicStyle = tester
-        .renderObject<RenderParagraph>(find.text('chat'))
-        .text
-        .style!;
-    final subStyle = tester
-        .renderObject<RenderParagraph>(find.text('s1'))
-        .text
-        .style!;
-
-    expect(topicStyle.fontSize, greaterThan(subStyle.fontSize!));
-    expect(topicStyle.color, isNot(equals(subStyle.color)));
-  });
-
-  rig.scene('a topic can be closed and opened', (tester) async {
-    rig.load([rig.q('Q-1', topic: 'chat', sub: 's1', at: 1)]);
-    await rig.open(tester);
-
-    // close
-    await tester.tap(find.text('chat'));
-    await tester.pumpAndSettle();
-    expect(find.text('text Q-1'), findsNothing);
-
-    // open again
-    await tester.tap(find.text('chat'));
-    await tester.pumpAndSettle();
-    expect(find.text('text Q-1'), findsOneWidget);
-  });
 }

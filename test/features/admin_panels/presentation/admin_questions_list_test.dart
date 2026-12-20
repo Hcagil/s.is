@@ -31,17 +31,18 @@ void main() {
     expect(dy3 < dy1, isTrue);
   });
 
-  rig.scene('three levels', (tester) async {
+  rig.scene('two topics with subs give two titles and no topic row', (
+    tester,
+  ) async {
     rig.load([
       rig.q('Q-1', topic: 'chat', sub: 's1'),
       rig.q('Q-2', topic: 'tools', sub: 's2'),
     ]);
     await rig.open(tester);
 
-    expect(find.textContaining('chat', skipOffstage: false), findsWidgets);
-    expect(find.textContaining('s1', skipOffstage: false), findsWidgets);
-    expect(find.textContaining('tools', skipOffstage: false), findsWidgets);
-    expect(find.textContaining('s2', skipOffstage: false), findsWidgets);
+    expect(find.text('Chat · s1'), findsOneWidget);
+    expect(find.text('Tools · s2'), findsOneWidget);
+    expect(find.text('chat'), findsNothing);
     expect(find.text('text Q-1'), findsOneWidget);
     expect(find.text('text Q-2'), findsOneWidget);
   });

@@ -118,6 +118,7 @@ Future<void> mountAndOpen(
   bool mark = true,
   bool gate = true,
   String id = 'f1',
+  Locale locale = const Locale('en'),
 }) async {
   host.transfer.receiveResult = const Ok('/tmp/in/mock.zip');
   await host.run(tester, () async {
@@ -133,6 +134,7 @@ Future<void> mountAndOpen(
       container: host.container,
       child: MaterialApp(
         theme: sisTheme(Brightness.light),
+        locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const Scaffold(body: Text('below')),
@@ -165,6 +167,13 @@ void expectClosedOnce(WidgetTester tester, _Host host) {
 }
 
 void main() {
+  testWidgets('the mock viewer is English under a Turkish app', (tester) async {
+    final host = _Host();
+    await mountAndOpen(tester, host, locale: const Locale('tr'));
+    expect(find.text('Close'), findsOneWidget);
+    expect(find.text('Kapat'), findsNothing);
+  });
+
   testWidgets(
     'a marked ready down file opens: opener gets the local path, view gets the entry url',
     (tester) async {

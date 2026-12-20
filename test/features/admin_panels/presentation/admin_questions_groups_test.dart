@@ -7,8 +7,8 @@ void main() {
   final rig = QRig();
   setUp(rig.setUp);
 
-  // 1. everything is open by default
-  rig.scene('everything is open by default', (tester) async {
+  // 1. one title per sub
+  rig.scene('one title per sub', (tester) async {
     rig.load([
       rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
       rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
@@ -20,140 +20,189 @@ void main() {
     ]);
     await rig.open(tester, size: const Size(412, 2000));
 
-    // topic headers
+    expect(
+      find.byKey(const ValueKey('admin-question-group-chat|a')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('admin-question-group-chat|b')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('admin-question-group-tools|')),
+      findsOneWidget,
+    );
+
+    expect(find.text('Chat · a'), findsOneWidget);
+    expect(find.text('Chat · b'), findsOneWidget);
+    expect(find.text('Tools'), findsOneWidget);
+  });
+
+  // 2. no topic header and no fold arrow
+  rig.scene('no topic header and no fold arrow', (tester) async {
+    rig.load([
+      rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
+      rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
+      rig.q('Q-5', topic: 'chat', sub: 'b', at: 6),
+      rig.q('Q-3', topic: 'tools', at: 5),
+      rig.q('Q-4', topic: 'tools', at: 4),
+      rig.q('Q-6', topic: 'tools', at: 3),
+      rig.q('Q-7', topic: 'tools', at: 2),
+    ]);
+    await rig.open(tester, size: const Size(412, 2000));
+
     expect(
       find.byKey(const ValueKey('admin-question-topic-chat')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const ValueKey('admin-question-topic-tools')),
-      findsOneWidget,
+      findsNothing,
     );
-
-    // sub headers
     expect(
       find.byKey(const ValueKey('admin-question-sub-chat|a')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const ValueKey('admin-question-sub-chat|b')),
-      findsOneWidget,
+      findsNothing,
     );
 
-    // all question texts
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    expect(find.byIcon(Icons.expand_more), findsNothing);
+    expect(find.byIcon(Icons.expand_less), findsNothing);
+    expect(find.byIcon(Icons.keyboard_arrow_down), findsNothing);
+    expect(find.byIcon(Icons.keyboard_arrow_up), findsNothing);
+  });
+
+  // 3. one count per title
+  rig.scene('one count per title', (tester) async {
+    rig.load([
+      rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
+      rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
+      rig.q('Q-5', topic: 'chat', sub: 'b', at: 6),
+      rig.q('Q-3', topic: 'tools', at: 5),
+      rig.q('Q-4', topic: 'tools', at: 4),
+      rig.q('Q-6', topic: 'tools', at: 3),
+      rig.q('Q-7', topic: 'tools', at: 2),
+    ]);
+    await rig.open(tester, size: const Size(412, 2000));
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-question-group-chat|a')),
+        matching: find.text('1 to answer'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-question-group-chat|b')),
+        matching: find.text('2 to answer'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-question-group-tools|')),
+        matching: find.text('4 to answer'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  // 4. rows show only the text
+  rig.scene('rows show only the text', (tester) async {
+    rig.load([
+      rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
+      rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
+      rig.q('Q-5', topic: 'chat', sub: 'b', at: 6),
+      rig.q('Q-3', topic: 'tools', at: 5),
+      rig.q('Q-4', topic: 'tools', at: 4),
+      rig.q('Q-6', topic: 'tools', at: 3),
+      rig.q('Q-7', topic: 'tools', at: 2),
+    ]);
+    await rig.open(tester, size: const Size(412, 2000));
+
     for (var id in ['Q-1', 'Q-2', 'Q-3', 'Q-4', 'Q-5', 'Q-6', 'Q-7']) {
       expect(find.text('text $id'), findsOneWidget);
     }
+    expect(find.text('Q-1'), findsNothing);
+    expect(find.text('Q-3'), findsNothing);
   });
 
-  // 2. tapping a topic closes and opens it
-  rig.scene('tapping a topic closes and opens it', (tester) async {
+  // 5. tapping a title does not hide its questions
+  rig.scene('tapping a title does not hide its questions', (tester) async {
+    rig.load([
+      rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
+      rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
+      rig.q('Q-5', topic: 'chat', sub: 'b', at: 6),
+    ]);
+    await rig.open(tester, size: const Size(412, 2000));
+
+    await tester.tap(find.byKey(const ValueKey('admin-question-group-chat|b')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('text Q-2'), findsOneWidget);
+    expect(find.text('text Q-5'), findsOneWidget);
+    expect(find.text('text Q-1'), findsOneWidget);
+  });
+
+  // 6. a title sits above its questions and its Send below them
+  rig.scene('title above questions and Send below', (tester) async {
+    rig.load([
+      rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
+      rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
+      rig.q('Q-5', topic: 'chat', sub: 'b', at: 6),
+      rig.q('Q-3', topic: 'tools', at: 5),
+      rig.q('Q-4', topic: 'tools', at: 4),
+      rig.q('Q-6', topic: 'tools', at: 3),
+      rig.q('Q-7', topic: 'tools', at: 2),
+    ]);
+    await rig.open(tester, size: const Size(412, 2000));
+
+    final titleKey = const ValueKey('admin-question-group-chat|b');
+    final sendKey = const ValueKey('admin-send-sub-chat|b');
+
+    final titleDy = tester.getTopLeft(find.byKey(titleKey)).dy;
+    final q2Dy = tester.getTopLeft(find.text('text Q-2')).dy;
+    final q5Dy = tester.getTopLeft(find.text('text Q-5')).dy;
+    final sendDy = tester.getTopLeft(find.byKey(sendKey)).dy;
+
+    expect(titleDy < q2Dy, isTrue);
+    expect(titleDy < q5Dy, isTrue);
+    expect(q2Dy < sendDy, isTrue);
+    expect(q5Dy < sendDy, isTrue);
+
+    final toolsTitleDy = tester
+        .getTopLeft(find.byKey(const ValueKey('admin-question-group-tools|')))
+        .dy;
+    expect(toolsTitleDy > sendDy, isTrue);
+  });
+
+  // 7. a question without sub has its Send under it
+  rig.scene('question without sub has Send under it', (tester) async {
     rig.load([
       rig.q('Q-3', topic: 'tools', at: 5),
       rig.q('Q-4', topic: 'tools', at: 4),
       rig.q('Q-6', topic: 'tools', at: 3),
       rig.q('Q-7', topic: 'tools', at: 2),
     ]);
-    await rig.open(tester);
+    await rig.open(tester, size: const Size(412, 2000));
 
-    final topicKey = const ValueKey('admin-question-topic-tools');
-    await tester.tap(find.byKey(topicKey));
-    await tester.pumpAndSettle();
+    final sendKey = const ValueKey('admin-send-topic-tools');
+    final q7Dy = tester.getTopLeft(find.text('text Q-7')).dy;
+    final sendDy = tester.getTopLeft(find.byKey(sendKey)).dy;
 
-    expect(find.text('text Q-3'), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byKey(topicKey),
-        matching: find.text('4 to answer'),
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.byKey(topicKey));
-    await tester.pumpAndSettle();
-
-    expect(find.text('text Q-3'), findsOneWidget);
+    expect(sendDy > q7Dy, isTrue);
   });
 
-  // 3. tapping a sub closes and opens only that sub
-  rig.scene('tapping a sub closes and opens only that sub', (tester) async {
-    rig.load([
-      rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
-      rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
-      rig.q('Q-5', topic: 'chat', sub: 'b', at: 6),
-    ]);
-    await rig.open(tester);
-
-    final subKey = const ValueKey('admin-question-sub-chat|b');
-    await tester.tap(find.byKey(subKey));
-    await tester.pumpAndSettle();
-
-    expect(find.text('text Q-2'), findsNothing);
-    expect(find.text('text Q-5'), findsNothing);
-    expect(find.text('text Q-1'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(subKey),
-        matching: find.text('2 to answer'),
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.byKey(subKey));
-    await tester.pumpAndSettle();
-
-    expect(find.text('text Q-2'), findsOneWidget);
-  });
-
-  // 4. closing a topic hides its subs questions
-  rig.scene('closing a topic hides its subs questions', (tester) async {
-    rig.load([
-      rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
-      rig.q('Q-2', topic: 'chat', sub: 'b', at: 7),
-      rig.q('Q-5', topic: 'chat', sub: 'b', at: 6),
-      rig.q('Q-3', topic: 'tools', at: 5),
-    ]);
-    await rig.open(tester);
-
-    final topicKey = const ValueKey('admin-question-topic-chat');
-    await tester.tap(find.byKey(topicKey));
-    await tester.pumpAndSettle();
-
-    expect(find.text('text Q-1'), findsNothing);
-    expect(find.text('text Q-2'), findsNothing);
-    expect(find.text('text Q-5'), findsNothing);
-    expect(find.text('text Q-3'), findsOneWidget);
-  });
-
-  // 5. a question without sub sits directly under its topic
-  rig.scene('a question without sub sits directly under its topic', (
-    tester,
-  ) async {
-    rig.load([
-      rig.q('Q-3', topic: 'tools', at: 5),
-      rig.q('Q-1', topic: 'chat', sub: 'a', at: 8),
-    ]);
-    await rig.open(tester);
-
-    expect(
-      find.byKey(const ValueKey('admin-question-sub-tools|')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const ValueKey('admin-question-sub-chat|')),
-      findsNothing,
-    );
-  });
-
-  // 6. an unknown topic goes to other
-  rig.scene('an unknown topic goes to other', (tester) async {
+  // 8. an unknown topic goes to Other
+  rig.scene('an unknown topic goes to Other', (tester) async {
     rig.load([rig.q('Q-1', topic: 'nonsense', at: 1)]);
-    await rig.open(tester);
+    await rig.open(tester, size: const Size(412, 2000));
 
-    expect(
-      find.byKey(const ValueKey('admin-question-topic-other')),
-      findsOneWidget,
-    );
+    expect(find.text('Other'), findsOneWidget);
     expect(find.text('text Q-1'), findsOneWidget);
   });
 }

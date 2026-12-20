@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/admin_questions_rig.dart';
 
-import 'package:flutter/rendering.dart';
 
 void main() {
   final rig = QRig();

@@ -37,7 +37,9 @@ class AdminAnswerOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final t = SisBrand.of(context);
+    final savedText = saved && selected == question.answers.length
+        ? controller.text.trim()
+        : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -75,19 +77,16 @@ class AdminAnswerOptions extends StatelessWidget {
             groupValue: selected,
             onChanged: onSelected,
             title: l.adminOther,
+            body: savedText.isEmpty
+                ? null
+                : Text(
+                    savedText,
+                    key: ValueKey('admin-question-other-saved-${question.id}'),
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
           ),
-          if (saved &&
-              selected == question.answers.length &&
-              controller.text.trim().isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Text(
-                controller.text.trim(),
-                key: ValueKey('admin-question-other-saved-${question.id}'),
-                style: TextStyle(color: t.brand),
-              ),
-            )
-          else if (adminShowsWriteBox(question, selected, saved))
+          if (savedText.isEmpty &&
+              adminShowsWriteBox(question, selected, saved))
             _field(l),
         ],
       ],

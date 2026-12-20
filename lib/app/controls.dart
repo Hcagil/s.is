@@ -96,6 +96,7 @@ class SisChoiceCard<T> extends StatelessWidget {
     required this.onChanged,
     required this.title,
     this.subtitle,
+    this.body,
   });
 
   final T value;
@@ -103,6 +104,7 @@ class SisChoiceCard<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final String title;
   final String? subtitle;
+  final Widget? body;
 
   bool get _selected => value == groupValue;
 
@@ -144,6 +146,7 @@ class SisChoiceCard<T> extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(subtitle!, style: TextStyle(color: t.muted)),
                         ],
+                        if (body != null) ...[const SizedBox(height: 4), body!],
                       ],
                     ),
                   ),

@@ -13,7 +13,11 @@ Future<void> showAdminCardsFilterSheet(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: builder,
+  builder: (_) => Localizations.override(
+    context: context,
+    locale: const Locale('en'),
+    child: Builder(builder: builder),
+  ),
 );
 
 class AdminCardsFilterSheet extends StatelessWidget {

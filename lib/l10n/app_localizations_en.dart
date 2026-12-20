@@ -1796,6 +1796,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminTalkFileViewerBack => 'Back';
 
   @override
+  String get adminFileReplaced => 'Replaced by a newer version';
+
+  @override
+  String adminFileReplacedA11y(String mockName) {
+    return 'Open the newest version of $mockName';
+  }
+
+  @override
   String get adminTalkAttach => 'Send files';
 
   @override
@@ -2937,14 +2945,57 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Send $count answers',
-      one: 'Send 1 answer',
+      other: 'Send ($count)',
+      zero: 'Send',
     );
     return '$_temp0';
   }
 
   @override
   String get adminWaiting => 'Sent, not read yet';
+
+  @override
+  String adminQuestionPosition(int i, int n) {
+    return '$i of $n';
+  }
+
+  @override
+  String get adminQuestionNewestFirst => 'Newest first';
+
+  @override
+  String get adminQuestionWhy => 'Why we ask';
+
+  @override
+  String get adminSave => 'Save';
+
+  @override
+  String get adminWriteAnswer => 'Write your answer';
+
+  @override
+  String adminAllAnsweredTitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'All $n questions answered',
+      one: 'Question answered',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminSomeAnsweredTitle(int a, int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n questions',
+      one: '1 question',
+    );
+    return '$a of $_temp0 answered';
+  }
+
+  @override
+  String get adminAllAnsweredHint =>
+      'Swipe right to go back and change an answer.';
 
   @override
   String get adminTalkAbout => 'Talk about this';
@@ -2961,6 +3012,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String adminQuestionCountText(int n) {
     return '$n to answer';
   }
+
+  @override
+  String get adminQuestionsReadyToSend => 'Ready to send';
+
+  @override
+  String get adminQuestionsSent => 'Sent';
+
+  @override
+  String get adminQuestionsNotSentYet => 'Not sent yet';
+
+  @override
+  String get adminQuestionsAllSent => 'All answers sent';
 
   @override
   String get adminBoxM => 'Manager';
@@ -3445,8 +3508,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminMockTab => 'Mock';
 
   @override
-  String adminMockLabel(int n) {
-    return 'Mock $n';
+  String adminMockLabel(String n) {
+    return 'Mock-M-$n';
+  }
+
+  @override
+  String get adminMockOpen => 'Open mock';
+
+  @override
+  String adminMockOpenA11y(String mockName) {
+    return 'Open $mockName';
   }
 
   @override

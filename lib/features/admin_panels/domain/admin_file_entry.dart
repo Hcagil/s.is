@@ -10,6 +10,10 @@ enum AdminFileState {
   ready,
   expired,
   updateNeeded,
+
+  /// An older mock push that a newer one replaced. Only a tombstone (kept so the
+  /// push is never added or downloaded again); never in the list.
+  replaced,
 }
 
 /// One file row of a Talk conversation (either direction).
@@ -31,6 +35,7 @@ final class AdminFileEntry {
     this.mockName,
     this.version,
     this.approved = false,
+    this.seq,
   });
 
   /// Up: client-made id; down: the item id.
@@ -75,6 +80,9 @@ final class AdminFileEntry {
   /// The owner approved this mock version (only with [mock]); a newer version is a new entry, so it starts unapproved.
   final bool approved;
 
+  /// The send order of the push (the item's `seq`), when known; a higher number was sent later.
+  final int? seq;
+
   /// True for a received down mock: it shows in the Mock tab.
   bool get isMock =>
       dir == AdminFileDir.down && preview && mock != null && mockName != null;
@@ -113,6 +121,7 @@ final class AdminFileEntry {
       mockName: mockName,
       version: version,
       approved: approved ?? this.approved,
+      seq: seq,
     );
   }
 
@@ -137,6 +146,7 @@ final class AdminFileEntry {
     if (mockName != null) map['mockName'] = mockName;
     if (version != null) map['version'] = version;
     if (approved) map['approved'] = true;
+    if (seq != null) map['seq'] = seq;
     return map;
   }
 
@@ -220,6 +230,7 @@ final class AdminFileEntry {
       mockName: isMock ? mockName : null,
       version: version,
       approved: isMock && j['approved'] == true,
+      seq: j['seq'] is int ? j['seq'] as int : null,
     );
   }
 }

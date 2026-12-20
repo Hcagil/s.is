@@ -82,19 +82,14 @@ void main() {
   );
 
   /// Finder for a badge with a given label and number.
-  Finder badge(String label, String n) => find.descendant(
-    of: find.widgetWithText(NavigationDestination, label),
-    matching: find.text(n),
-  );
+  Finder badge(String label, String n) =>
+      find.descendant(of: barItem(label), matching: find.text(n));
 
   /// Expect that no badge exists for the given label.
   void expectNoBadge(String label) {
-    expect(find.widgetWithText(NavigationDestination, label), findsOneWidget);
+    expect(barItem(label), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.widgetWithText(NavigationDestination, label),
-        matching: find.byType(Badge),
-      ),
+      find.descendant(of: barItem(label), matching: find.byType(Badge)),
       findsNothing,
     );
   }
@@ -213,3 +208,14 @@ void main() {
     expect(badge('Questions', '3'), findsOneWidget);
   });
 }
+
+/// The bottom-bar button that shows [label] (the bar's items carry the key
+/// 'admin-bar-ID').
+Finder barItem(String label) => find.ancestor(
+  of: find.text(label),
+  matching: find.byWidgetPredicate(
+    (w) =>
+        w.key is ValueKey<String> &&
+        (w.key! as ValueKey<String>).value.startsWith('admin-bar-'),
+  ),
+);

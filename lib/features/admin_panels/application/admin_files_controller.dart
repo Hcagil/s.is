@@ -12,6 +12,12 @@ import '../domain/admin_item.dart';
 import 'admin_mock_update.dart';
 import 'admin_panels_controller.dart';
 
+/// How long a download waits for the bridge uid of the snapshot before it fails (a retry starts it again when the uid shows up).
+const adminFileUidWait = Duration(seconds: 20);
+
+/// How long a replaced (older) mock push is remembered so the next snapshot does not add it again (the pointer itself lives 7 days).
+const adminReplacedKeep = Duration(days: 7);
+
 final adminFileTransferProvider = Provider<AdminFileTransfer>(
   (_) => throw UnimplementedError('override in main'),
 );
@@ -28,9 +34,28 @@ final adminFilesProvider =
       AdminFilesController.new,
     );
 
+final adminReplacedProvider =
+    NotifierProvider<AdminReplaced, List<AdminFileEntry>>(AdminReplaced.new);
+
+/// The replaced (older) mock pushes, so Talk can show them as a quiet card.
+class AdminReplaced extends Notifier<List<AdminFileEntry>> {
+  @override
+  List<AdminFileEntry> build() => const [];
+  void set(List<AdminFileEntry> v) => state = v;
+}
+
 class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<String, String> _mime = {};
   final Set<String> _running = {};
+  // Downloads that failed only because the bridge uid was not known yet.
+  final Set<String> _waitingUid = {};
+  // Replaced older mock pushes by item id: never listed, never downloaded again; saved with the entries.
+  final Map<String, AdminFileEntry> _replaced = {};
+  ProviderSubscription<Object?>? _uidSub;
+  // The uid an ingest brought (the snapshot may not show it yet); wakes a waiting download.
+  String? _hintUid;
+  Completer<String?>? _uidWaiter;
+  Future<String?>? _uidWait;
   final Map<int, Future<void>> _mergeTail = {};
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
@@ -44,8 +69,16 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   Future<void> _load() async {
     final gen = _gen;
     final started = ref.read(adminClockProvider)();
-    final saved = await ref.read(adminFileStoreProvider).load();
+    final all = await ref.read(adminFileStoreProvider).load();
     if (!ref.mounted || gen != _gen) return;
+    final saved = [
+      for (final e in all)
+        if (e.state != AdminFileState.replaced) e,
+    ];
+    for (final e in all) {
+      if (e.state == AdminFileState.replaced) _replaced[e.id] = e;
+    }
+    _expireTombstones();
     final now = ref.read(adminClockProvider)();
     // Entries added while the store was loading (an early ingest or send) stay.
     final fresh = state.where((c) => !saved.any((s) => s.id == c.id)).toList();
@@ -66,14 +99,22 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           if (e.localPath != null) e.localPath!,
       }, started),
     );
-    for (final e in [...state]) {
+    final resume = [
+      for (final e in state)
+        if (e.dir == AdminFileDir.down &&
+            e.pointer != null &&
+            (e.state == AdminFileState.receiving ||
+                e.state == AdminFileState.failed))
+          e.id,
+    ];
+    if (resume.isEmpty) return;
+    // Wait once (at most 20 s) for the bridge uid for the whole resume; a file
+    // never waits again after that.
+    final uid = _bridgeUidNow() ?? await _awaitBridgeUid();
+    for (final id in resume) {
       if (gen != _gen) return;
-      if (e.dir == AdminFileDir.down &&
-          e.pointer != null &&
-          (e.state == AdminFileState.receiving ||
-              e.state == AdminFileState.failed)) {
-        await _download(e.id);
-      }
+      if (await _dropIfOlder(id)) continue;
+      await _download(id, knownUid: uid, waited: true);
     }
   }
 
@@ -82,9 +123,50 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     state = [for (final e in state) e.id == id ? f(e) : e];
   }
 
+  void _publishReplaced() {
+    if (ref.mounted) {
+      ref.read(adminReplacedProvider.notifier).set(_replaced.values.toList());
+    }
+  }
+
+  /// Remembers [e] (an older mock push that was replaced) so ingest skips it.
+  void _tombstone(AdminFileEntry e) {
+    final now = ref.read(adminClockProvider)().millisecondsSinceEpoch;
+    _replaced[e.id] = AdminFileEntry(
+      id: e.id,
+      dir: e.dir,
+      name: e.name,
+      size: e.size,
+      state: AdminFileState.replaced,
+      at: now,
+      conv: e.conv,
+      preview: e.preview,
+      mock: e.mock,
+      mockName: e.mockName,
+      version: e.version,
+      seq: e.seq,
+    );
+    _publishReplaced();
+  }
+
+  void _expireTombstones() {
+    final cut =
+        ref.read(adminClockProvider)().millisecondsSinceEpoch -
+        adminReplacedKeep.inMilliseconds;
+    _replaced.removeWhere((_, t) => t.at < cut);
+    _publishReplaced();
+  }
+
   Future<void> _persist() async {
     if (!ref.mounted) return;
-    await _quiet(() => ref.read(adminFileStoreProvider).save(state), 'save');
+    _expireTombstones();
+    await _quiet(
+      () => ref.read(adminFileStoreProvider).save([
+        ...state,
+        ..._replaced.values,
+      ]),
+      'save',
+    );
   }
 
   /// Best-effort step: logs the error type only, never the message (it can hold paths).
@@ -200,6 +282,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (entry.dir == AdminFileDir.down &&
         entry.state == AdminFileState.failed &&
         entry.pointer != null) {
+      if (await _dropIfOlder(id)) return null;
       _set(id, (e) => e.copyWith(state: AdminFileState.receiving));
       unawaited(_download(id));
       return null;
@@ -236,9 +319,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   /// [bridgeUid] comes from the sealed snapshot only; a file whose path is not under it is dropped, and with no [bridgeUid] (old computer) files need an update.
   Future<void> ingest(List<AdminItem> items, {String? bridgeUid}) async {
     final now = ref.read(adminClockProvider)();
+    _noteUid(bridgeUid);
     final added = <AdminFileEntry>[];
     for (final item in items) {
       if (item.kind != 'file' || item.removed) continue;
+      if (_replaced.containsKey(item.id)) continue;
       final old = state.where((e) => e.id == item.id).firstOrNull;
       // An update-needed entry (the pointer came before the bridge uid) is replaced by a later, valid pointer.
       final replace =
@@ -293,6 +378,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             mock: p.mock,
             mockName: p.mockName,
             version: p.version,
+            seq: item.seq,
           ),
         );
       }
@@ -305,7 +391,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     ];
     await _persist();
     for (final e in added) {
-      if (e.state == AdminFileState.receiving) await _download(e.id);
+      if (e.state == AdminFileState.receiving) {
+        await _download(e.id, knownUid: bridgeUid);
+      }
     }
   }
 
@@ -326,14 +414,21 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
                   e.state == AdminFileState.ready,
             )
             .toList()
-          ..sort((a, b) => b.at.compareTo(a.at));
+          ..sort((a, b) => _sentAfter(a, b) ? -1 : (_sentAfter(b, a) ? 1 : 0));
     final cur = olds.firstOrNull;
     final updater = ref.read(mockUpdaterProvider);
+    // A push sent before one that is already ready never replaces it.
+    if (_newerReady(fresh)) {
+      _tombstone(fresh);
+      await _dropEntry(id);
+      return;
+    }
     // A full push that carries a version never replaces a newer or equal one;
     // one without a version always replaces.
     if (cur != null &&
         fresh.version != null &&
         fresh.version! <= (cur.version ?? 0)) {
+      _tombstone(fresh);
       await _dropEntry(id);
       return;
     }
@@ -399,6 +494,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
                 ..sort((a, b) => b.at.compareTo(a.at)))
               .firstOrNull;
       if (cur != null && (fresh.version ?? 0) <= (cur.version ?? 0)) {
+        _tombstone(fresh);
         await _dropDelta(id, zip); // old news, no message
         return;
       }
@@ -478,6 +574,42 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (ref.mounted) ref.read(adminMockUpdateProvider.notifier).emit(e);
   }
 
+  /// True when [a] was sent after [b]: by the push's send order when both are
+  /// known and differ, otherwise by when this phone first saw them.
+  bool _sentAfter(AdminFileEntry a, AdminFileEntry b) {
+    final sa = a.seq;
+    final sb = b.seq;
+    if (sa != null && sb != null && sa != sb) return sa > sb;
+    return a.at > b.at;
+  }
+
+  /// A ready entry of the same mock that was sent after [e] exists.
+  bool _newerReady(AdminFileEntry e) => state.any(
+    (o) =>
+        o.id != e.id &&
+        o.isMock &&
+        o.mock == e.mock &&
+        o.state == AdminFileState.ready &&
+        o.localPath != null &&
+        _sentAfter(o, e),
+  );
+
+  /// A not yet received mock that an already ready one outdates is removed
+  /// without a download. True when it was removed.
+  Future<bool> _dropIfOlder(String id) async {
+    final e = state.where((x) => x.id == id).firstOrNull;
+    if (e == null || !e.isMock || e.pointer?.base != null || !_newerReady(e)) {
+      return false;
+    }
+    _tombstone(e);
+    state = [
+      for (final x in state)
+        if (x.id != id) x,
+    ];
+    await _persist();
+    return true;
+  }
+
   /// A mock with the same number replaces the older ones: their entries and stored zips go.
   Future<void> _dropOlderMocks(String id) async {
     final fresh = state.where((e) => e.id == id).firstOrNull;
@@ -487,7 +619,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         // A delta still waiting for its merge is not older: it merges next.
         .where(
           (e) =>
-              e.id != id && e.isMock && e.mock == n && e.pointer?.base == null,
+              e.id != id &&
+              e.isMock &&
+              e.mock == n &&
+              e.pointer?.base == null &&
+              !_sentAfter(e, fresh),
         )
         .toList();
     if (older.isEmpty) return;
@@ -495,6 +631,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       for (final e in state)
         if (!older.any((o) => o.id == e.id)) e,
     ];
+    older.forEach(_tombstone);
     for (final o in older) {
       final path = o.localPath;
       if (path != null) {
@@ -530,6 +667,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     state = const [];
     _mime.clear();
     _running.clear();
+    _replaced.clear();
+    _publishReplaced();
     Object? firstError;
     StackTrace? firstStack;
     Future<void> step(Future<void> Function() f) async {
@@ -559,7 +698,69 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (firstError != null) Error.throwWithStackTrace(firstError!, firstStack!);
   }
 
-  Future<void> _download(String id) async {
+  String? _bridgeUidNow() =>
+      ref.read(adminPanelsProvider).snapshot.dashboard?.bridgeUid ?? _hintUid;
+
+  void _noteUid(String? uid) {
+    if (uid == null) return;
+    _hintUid = uid;
+    final w = _uidWaiter;
+    if (w != null && !w.isCompleted) w.complete(uid);
+  }
+
+  /// The bridge uid from the sealed snapshot. If it is not known yet, waits for it
+  /// at most [adminFileUidWait] (null then). Callers that ask while a wait runs
+  /// share it; a call after a timeout starts a new wait.
+  Future<String?> _awaitBridgeUid() {
+    final known = _bridgeUidNow();
+    if (known != null) return Future.value(known);
+    return _uidWait ??= _waitForUid();
+  }
+
+  Future<String?> _waitForUid() async {
+    final done = _uidWaiter = Completer<String?>();
+    final sub = ref.listen(adminPanelsProvider, (_, _) {
+      final u = _bridgeUidNow();
+      if (u != null && !done.isCompleted) done.complete(u);
+    });
+    try {
+      return await done.future.timeout(adminFileUidWait, onTimeout: () => null);
+    } finally {
+      sub.close();
+      _uidWaiter = null;
+      _uidWait = null;
+    }
+  }
+
+  /// After a wait timed out: when the uid shows up, the downloads that waited for it start again.
+  void _retryWhenUidKnown(String id) {
+    _waitingUid.add(id);
+    _uidSub ??= ref.listen(adminPanelsProvider, (_, _) {
+      if (_bridgeUidNow() == null) return;
+      _uidSub?.close();
+      _uidSub = null;
+      final ids = _waitingUid.toList();
+      _waitingUid.clear();
+      for (final w in ids) {
+        final e = state.where((x) => x.id == w).firstOrNull;
+        if (e != null &&
+            e.state == AdminFileState.failed &&
+            e.pointer != null) {
+          _set(w, (x) => x.copyWith(state: AdminFileState.receiving));
+          unawaited(_download(w));
+        }
+      }
+    });
+  }
+
+  /// [knownUid]: the bridge uid the caller already has (ingest); without it the
+  /// download waits for the snapshot's uid.
+  /// [waited]: the caller has already waited for the uid; do not wait again.
+  Future<void> _download(
+    String id, {
+    String? knownUid,
+    bool waited = false,
+  }) async {
     if (!_running.add(id)) return;
     final gen = _gen;
     try {
@@ -567,15 +768,27 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       final p = e?.pointer;
       if (e == null || p == null) return;
       _set(id, (x) => x.copyWith(state: AdminFileState.receiving, progress: 0));
+      final uid = knownUid ?? (waited ? null : await _awaitBridgeUid());
+      if (gen != _gen) return;
+      if (uid == null) {
+        // Not an error of the file: it starts again when the uid is known.
+        dev.log(
+          'admin files download waits: no_bridge_uid',
+          name: 'sis.adminFiles',
+        );
+        _set(
+          id,
+          (x) => x.copyWith(state: AdminFileState.failed, clearProgress: true),
+        );
+        _retryWhenUidKnown(id);
+        await _persist();
+        return;
+      }
       final r = await ref
           .read(adminFileTransferProvider)
           .receive(
             p,
-            bridgeUid: ref
-                .read(adminPanelsProvider)
-                .snapshot
-                .dashboard
-                ?.bridgeUid,
+            bridgeUid: uid,
             onProgress: (f) => _set(id, (x) => x.copyWith(progress: f)),
           );
       if (gen != _gen) {
@@ -605,7 +818,16 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             );
             await _settleMock(id);
           }
-        case Err():
+        case Err(:final failure):
+          final reason = switch (failure) {
+            NetworkFailure(:final reason) => reason,
+            NotAllowedFailure(:final reason) => reason,
+            _ => null,
+          };
+          dev.log(
+            'admin files download failed: ${failure.runtimeType} ${reason ?? '-'}',
+            name: 'sis.adminFiles',
+          );
           _set(
             id,
             (x) =>

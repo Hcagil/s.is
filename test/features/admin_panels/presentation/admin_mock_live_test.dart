@@ -389,14 +389,17 @@ void main() {
   }
 
   scene(
-    'Talk opens the mock conversation in a half-screen sheet titled Mock N: name',
+    'Talk opens the mock conversation in a half-screen sheet titled Mock-M-NNNNN: name',
     (tester) async {
       final h = _Host();
       await openMock(tester, h);
       await openChat(tester);
       expect(sheet(), findsOneWidget);
       expect(
-        find.descendant(of: sheet(), matching: find.textContaining('Mock 12')),
+        find.descendant(
+          of: sheet(),
+          matching: find.textContaining('Mock-M-00012'),
+        ),
         findsWidgets,
       );
       expect(

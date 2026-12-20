@@ -103,12 +103,20 @@ void main() {
   scene('Cards is the fifth tab', (tester) async {
     await prepareInitial([cardItem('C-1', 'alpha rule')]);
     await _pump(tester, container);
-    final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(navBar.destinations.length, 6);
-    final dest = navBar.destinations[4] as NavigationDestination;
-    expect(dest.label, l.adminCards);
-    final icon = dest.icon as Icon;
-    expect(icon.icon, Icons.style_outlined);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-bar-4')),
+        matching: find.text(l.adminCards),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-bar-4')),
+        matching: find.byIcon(Icons.style_outlined),
+      ),
+      findsOneWidget,
+    );
     final barKey = const ValueKey('admin-bottom-bar');
     final cardsDx = tester
         .getCenter(
@@ -133,8 +141,6 @@ void main() {
     await openCardsTab(tester);
     expect(find.byKey(const ValueKey('admin-panel-4')), findsOneWidget);
     expect(find.byType(AdminCardsView), findsOneWidget);
-    final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(navBar.selectedIndex, 4);
     expect(find.byKey(const ValueKey('admin-card-tile-C-1')), findsOneWidget);
     expect(find.byType(AdminDashboardView), findsNothing);
   });
@@ -149,10 +155,7 @@ void main() {
     await tester.pumpAndSettle();
     final barKey = const ValueKey('admin-bottom-bar');
     expect(
-      find.descendant(
-        of: find.widgetWithText(NavigationDestination, l.adminCards),
-        matching: find.byType(Badge),
-      ),
+      find.descendant(of: barItem(l.adminCards), matching: find.byType(Badge)),
       findsNothing,
     );
     expect(
@@ -173,18 +176,12 @@ void main() {
     await tester.pump(adminPollEvery);
     await tester.pumpAndSettle();
     expect(
-      find.descendant(
-        of: find.widgetWithText(NavigationDestination, 'Tasks'),
-        matching: find.text('1'),
-      ),
+      find.descendant(of: barItem('Tasks'), matching: find.text('1')),
       findsOneWidget,
     );
     await openCardsTab(tester);
     expect(
-      find.descendant(
-        of: find.widgetWithText(NavigationDestination, 'Tasks'),
-        matching: find.text('1'),
-      ),
+      find.descendant(of: barItem('Tasks'), matching: find.text('1')),
       findsOneWidget,
     );
   });
@@ -200,10 +197,21 @@ void main() {
     );
     await prepareInitial([cardItem('C-1', 'alpha rule')]);
     await _pump(tester, customContainer);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byKey(const ValueKey('admin-bottom-bar')), findsNothing);
     expect(find.text(l.adminCards), findsNothing);
     expect(find.byKey(const ValueKey('admin-panel-4')), findsNothing);
     await tester.pumpWidget(const SizedBox());
     customContainer.dispose();
   });
 }
+
+/// The bottom-bar button that shows [label] (the bar's items carry the key
+/// 'admin-bar-ID').
+Finder barItem(String label) => find.ancestor(
+  of: find.text(label),
+  matching: find.byWidgetPredicate(
+    (w) =>
+        w.key is ValueKey<String> &&
+        (w.key! as ValueKey<String>).value.startsWith('admin-bar-'),
+  ),
+);

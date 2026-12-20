@@ -12,8 +12,10 @@ import '../application/admin_mock_update.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../domain/admin_mock_approval.dart';
+import '../domain/admin_marks.dart';
 import '../domain/preview_viewer.dart';
 import 'admin_conversation_view.dart';
+import 'admin_english.dart';
 
 /// Opens a received preview file (the real one is set in main.dart).
 final previewOpenerProvider = Provider<PreviewOpener>(
@@ -31,7 +33,8 @@ Future<void> showAdminPreview(BuildContext context, String entryId) =>
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => AdminPreviewPage(entryId: entryId),
+        builder: (_) =>
+            adminEnglish(context, AdminPreviewPage(entryId: entryId)),
       ),
     );
 
@@ -110,7 +113,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         .firstOrNull;
     final conv = entry?.conv;
     if (entry == null || conv == null || entry.mock == null) return;
-    final label = AppLocalizations.of(context).adminMockLabel(entry.mock!);
+    final label = AppLocalizations.of(context)
+        .adminMockLabel(adminMockNumber(entry.mock!));
     final title = '$label: ${entry.mockName}';
     unawaited(
       showModalBottomSheet<void>(
@@ -118,16 +122,19 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         isScrollControlled: true,
         builder: (ctx) {
           _sheet = ModalRoute.of(ctx) as Route<void>?;
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
-            ),
-            child: SizedBox(
-              height: MediaQuery.sizeOf(ctx).height * 0.5,
-              child: AdminConversationView(
-                conv: conv,
-                topic: title,
-                onBack: () => Navigator.of(ctx).pop(),
+          return adminEnglish(
+            context,
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+              ),
+              child: SizedBox(
+                height: MediaQuery.sizeOf(ctx).height * 0.5,
+                child: AdminConversationView(
+                  conv: conv,
+                  topic: title,
+                  onBack: () => Navigator.of(ctx).pop(),
+                ),
               ),
             ),
           );
@@ -192,6 +199,13 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      // The owner's own file picker is in front: the app is only paused for it.
+      final panels = ref.read(adminPanelsProvider.notifier);
+      if (panels.pickerOpen) {
+        // Same as the panels screen: the lock waits for the picker to end.
+        panels.lock();
+        return;
+      }
       unawaited(_close(immediate: true));
     }
   }

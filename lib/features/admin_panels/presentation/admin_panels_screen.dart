@@ -10,6 +10,9 @@ import '../application/admin_drafts.dart';
 import '../application/admin_mock_request.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
+import '../application/admin_files_controller.dart';
+import '../domain/admin_marks.dart';
+import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
 import 'admin_dashboard_view.dart';
 import 'admin_link_view.dart';
@@ -19,8 +22,18 @@ import 'admin_questions_view.dart';
 import 'admin_talk_view.dart';
 import 'admin_tasks_view.dart';
 
-Future<void> showAdminPanels(BuildContext context) => Navigator.of(context)
-    .push<void>(MaterialPageRoute(builder: (_) => const AdminPanelsScreen()));
+/// Opens Admin Panels. Everything inside is English whatever the app language
+/// is (owner Q-M-00509); sheets and dialogs opened from inside re-apply it.
+Future<void> showAdminPanels(BuildContext context) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (ctx) => Localizations.override(
+          context: ctx,
+          locale: const Locale('en'),
+          child: const AdminPanelsScreen(),
+        ),
+      ),
+    );
 
 class AdminPanelsScreen extends ConsumerStatefulWidget {
   const AdminPanelsScreen({
@@ -43,6 +56,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     with WidgetsBindingObserver {
   late int _index = widget.initialTab;
   late String? _pendingConv = widget.initialConversation;
+  bool _questionPage = false; // a question page hides the bars
   bool _locked = false;
   late final AdminPanelsController _panels;
 
@@ -121,20 +135,28 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       });
     }
 
+    final mockCount = adminNewMockCount(
+      ref.watch(adminFilesProvider),
+      panels.seen,
+    );
+    final full = _questionPage && _index == 2 && gate == AdminGate.ready;
     return Scaffold(
       backgroundColor: t.background,
-      appBar: AppBar(
-        title: Text(l.adminTitle),
-        actions: [
-          if (gate == AdminGate.ready)
-            _ConnIcon(
-              panels.conn,
-              t.muted,
-              () =>
-                  unawaited(ref.read(adminPanelsProvider.notifier).reconnect()),
+      appBar: full
+          ? null
+          : AppBar(
+              title: Text(l.adminTitle),
+              actions: [
+                if (gate == AdminGate.ready)
+                  _ConnIcon(
+                    panels.conn,
+                    t.muted,
+                    () => unawaited(
+                      ref.read(adminPanelsProvider.notifier).reconnect(),
+                    ),
+                  ),
+              ],
             ),
-        ],
-      ),
       body: SafeArea(
         child: switch (gate) {
           AdminGate.checking => const Align(
@@ -159,6 +181,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
             2 => AdminQuestionsView(
               key: const ValueKey('admin-panel-1'),
               onOpenTalk: () => setState(() => _index = 1),
+              onQuestionPage: (on) => setState(() => _questionPage = on),
             ),
             3 => const AdminTasksView(key: ValueKey('admin-panel-2')),
             4 => const AdminCardsView(key: ValueKey('admin-panel-4')),
@@ -167,20 +190,19 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
           },
         },
       ),
-      bottomNavigationBar: gate == AdminGate.ready
-          ? NavigationBar(
-              key: const ValueKey('admin-bottom-bar'),
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              backgroundColor: t.surface,
-              indicatorColor: t.surfaceHigh,
-              destinations: [
-                NavigationDestination(
+      bottomNavigationBar: gate == AdminGate.ready && !full
+          ? AdminBottomBar(
+              order: adminBarOrder(panels.seen),
+              selected: _index,
+              onSelected: (i) => setState(() => _index = i),
+              onReorder: ref.read(adminPanelsProvider.notifier).setBarOrder,
+              destinations: {
+                0: NavigationDestination(
                   icon: const Icon(Icons.dashboard_outlined),
                   selectedIcon: const Icon(Icons.dashboard_rounded),
                   label: l.adminDashboard,
                 ),
-                NavigationDestination(
+                1: NavigationDestination(
                   icon: _badged(
                     const Icon(Icons.chat_bubble_outline_rounded),
                     openTab == 'talk' ? 0 : counts['talk'] ?? 0,
@@ -188,7 +210,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                   selectedIcon: const Icon(Icons.chat_bubble_rounded),
                   label: l.adminTalk,
                 ),
-                NavigationDestination(
+                2: NavigationDestination(
                   icon: _badged(
                     const Icon(Icons.help_outline_rounded),
                     panels.unansweredQuestions,
@@ -199,7 +221,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                   ),
                   label: l.adminQuestions,
                 ),
-                NavigationDestination(
+                3: NavigationDestination(
                   icon: _badged(
                     const Icon(Icons.checklist_rounded),
                     openTab == 'tasks' ? 0 : counts['tasks'] ?? 0,
@@ -207,17 +229,20 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                   selectedIcon: const Icon(Icons.checklist_rounded),
                   label: l.adminTasks,
                 ),
-                NavigationDestination(
+                4: NavigationDestination(
                   icon: const Icon(Icons.style_outlined),
                   selectedIcon: const Icon(Icons.style_rounded),
                   label: l.adminCards,
                 ),
-                NavigationDestination(
-                  icon: const Icon(Icons.science_outlined),
-                  selectedIcon: const Icon(Icons.science_rounded),
+                5: NavigationDestination(
+                  icon: _badged(const Icon(Icons.science_outlined), mockCount),
+                  selectedIcon: _badged(
+                    const Icon(Icons.science_rounded),
+                    mockCount,
+                  ),
                   label: l.adminMockTab,
                 ),
-              ],
+              },
             )
           : null,
     );

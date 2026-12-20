@@ -62,6 +62,8 @@ class AdminMockRow extends ConsumerWidget {
               onTap: onTap,
               child: InkWell(
                 onTap: onTap,
+                // A hold must not count as a tap on a replaced card.
+                onLongPress: replaced ? () {} : null,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,15 +88,19 @@ class AdminMockRow extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Semantics(
-              label: l.adminMockOpenA11y(
-                l.adminMockLabel(adminMockNumber(entry.mock!)),
-              ),
-              excludeSemantics: true,
-              child: FilledButton(
-                key: ValueKey('admin-mock-open-${entry.id}'),
-                onPressed: onTap,
-                child: Text(l.adminMockOpen),
+            // The replaced card's own label already opens the newest version: one node.
+            ExcludeSemantics(
+              excluding: replaced,
+              child: Semantics(
+                label: l.adminMockOpenA11y(
+                  l.adminMockLabel(adminMockNumber(entry.mock!)),
+                ),
+                excludeSemantics: true,
+                child: FilledButton(
+                  key: ValueKey('admin-mock-open-${entry.id}'),
+                  onPressed: onTap,
+                  child: Text(l.adminMockOpen),
+                ),
               ),
             ),
           ],

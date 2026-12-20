@@ -15,12 +15,12 @@ class DownloadsSaver(private val context: Context) {
         val src = File(path).canonicalFile
         if (!src.isFile) return false
         val srcPath = src.canonicalPath
-        val filesPrefix = context.filesDir.canonicalPath + File.separator
-        val cachePrefix = context.cacheDir.canonicalPath + File.separator
-        if (!srcPath.startsWith(filesPrefix) && !srcPath.startsWith(cachePrefix)) return false
+        val adminPrefix = File(context.filesDir, "admin_files").canonicalPath + File.separator
+        if (!srcPath.startsWith(adminPrefix)) return false
 
         val clean = name.substringAfterLast('/').substringAfterLast('\\').trim()
         if (clean.isEmpty() || clean.length > 200) return false
+        if (clean == "." || clean == ".." || clean.any { it.isISOControl() }) return false
 
         val ext = if (clean.contains('.')) clean.substringAfterLast('.').lowercase() else ""
         val mime = if (ext == "md") {
@@ -47,7 +47,9 @@ class DownloadsSaver(private val context: Context) {
                 ?: throw java.io.IOException("no output stream")
             out.use { o -> src.inputStream().use { input -> input.copyTo(o) } }
             val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-            resolver.update(inserted, done, null, null)
+            if (resolver.update(inserted, done, null, null) < 1) {
+                throw java.io.IOException("not un-pended")
+            }
             true
         } catch (e: Exception) {
             uri?.let { u ->

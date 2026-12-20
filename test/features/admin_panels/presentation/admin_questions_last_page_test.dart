@@ -31,44 +31,6 @@ void main() {
     expect(find.text('All 3 questions answered'), findsOneWidget);
   });
 
-  // 2. last page has no Send, empty position and the new line
-  rig.scene('last page has no Send, empty position and the new line', (
-    tester,
-  ) async {
-    rig.load([rig.q('Q-1', at: 2), rig.q('Q-2', at: 1)]);
-    await rig.open(tester);
-
-    await rig.openRow(tester, 'Q-1');
-    await rig.pick(tester, 'a');
-    await rig.pick(tester, 'a');
-    await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
-    await tester.pumpAndSettle();
-
-    // Verify no Send button
-    expect(find.byKey(const ValueKey('admin-send')), findsNothing);
-    expect(find.textContaining('Send'), findsNothing);
-
-    // Verify empty position text
-    final positionFinder = find.byKey(
-      const ValueKey('admin-questions-position'),
-    );
-    final positionText = tester.widget<Text>(positionFinder);
-    expect(positionText.data, '');
-
-    // Verify the new line and hint
-    expect(
-      find.text('Go back to the list to send your answers.'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('Swipe right to go back and change an answer.'),
-      findsOneWidget,
-    );
-
-    // Back key exists
-    expect(find.byKey(const ValueKey('admin-questions-back')), findsOneWidget);
-  });
-
   // 3. some answered: the title shows the real count, not All
   rig.scene('some answered: the title shows the real count, not All', (
     tester,

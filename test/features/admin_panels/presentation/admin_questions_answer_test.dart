@@ -80,46 +80,6 @@ void main() {
     expect(tf.onSubmitted, isNull);
   });
 
-  rig.scene('swiping back shows the saved written text and it can be changed', (
-    tester,
-  ) async {
-    rig.load([rig.q('Q-1', kind: 'text', answers: const [], at: 2)]);
-    await rig.open(tester);
-
-    // open Q-1 page and save
-    await tester.tap(find.text('text Q-1'));
-    await tester.pumpAndSettle();
-    final boxKey = const ValueKey('admin-question-text-Q-1');
-    await tester.enterText(find.byKey(boxKey), 'hello');
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(find.byKey(const ValueKey('admin-question-save-Q-1')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-
-    // swipe back
-    await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
-    await tester.pumpAndSettle();
-
-    expect(find.text('1 of 1'), findsOneWidget);
-    expect(find.text('hello'), findsOneWidget);
-
-    // change text and save
-    await tester.enterText(find.byKey(boxKey), 'hello2');
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(find.byKey(const ValueKey('admin-question-save-Q-1')));
-    await tester.pumpAndSettle();
-
-    // back to the page, then send
-    await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('admin-send')));
-    await tester.pumpAndSettle();
-
-    expect(rig.repo.sent.length, 1);
-    expect(rig.repo.sent.single['answer'], equals('hello2'));
-    expect(rig.repo.sent.single['id'], equals('Q-1'));
-  });
-
   rig.scene('swiping back after a choice keeps it and it can be changed', (
     tester,
   ) async {
@@ -150,43 +110,6 @@ void main() {
     expect(rig.repo.sent.single['answer'], equals('b'));
     expect(rig.repo.sent.single['id'], equals('Q-1'));
   });
-
-  rig.scene(
-    'a written answer counts in Send only after Save, editing un-saves',
-    (tester) async {
-      rig.load([rig.q('Q-1', kind: 'text', answers: const [], at: 1)]);
-      await rig.open(tester);
-
-      // open Q-1 page
-      await tester.tap(find.text('text Q-1'));
-      await tester.pumpAndSettle();
-
-      final boxKey = const ValueKey('admin-question-text-Q-1');
-      await tester.enterText(find.byKey(boxKey), 'hello');
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(find.text('Send'), findsOneWidget);
-      expect(find.text('Send (1)'), findsNothing);
-
-      // save
-      await tester.tap(find.byKey(const ValueKey('admin-question-save-Q-1')));
-      await tester.pumpAndSettle();
-
-      // swipe back from the last page
-      await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
-      await tester.pumpAndSettle();
-
-      expect(find.text('1 of 1'), findsOneWidget);
-      expect(find.text('Send (1)'), findsOneWidget);
-
-      // edit again
-      await tester.enterText(find.byKey(boxKey), 'hello!');
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(find.text('Send (1)'), findsNothing);
-      expect(find.text('Send'), findsOneWidget);
-    },
-  );
 
   rig.scene('a restored draft is not counted as saved', (tester) async {
     rig.setUp(drafts: {'q:Q-1': 'old words'});

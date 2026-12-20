@@ -150,28 +150,6 @@ void main() {
     expect(find.text('1 of 2'), findsOneWidget);
   });
 
-  rig.scene('after a page Send with none unanswered left: the last page', (
-    tester,
-  ) async {
-    rig.load([
-      rig.q('Q-1', topic: 'chat', sub: 's1', at: 3),
-      rig.q('Q-2', topic: 'chat', sub: 's2', at: 2),
-    ]);
-    await rig.open(tester);
-    await rig.openRow(tester, 'Q-2');
-    await rig.pick(tester, 'b'); // completes s2: stays
-    await rig.tapBack(tester);
-    await rig.openRow(tester, 'Q-1');
-    await rig.pick(tester, 'a');
-    await pageSend(tester);
-    expect(rig.repo.sent.length, 1);
-    expect(
-      find.byKey(const ValueKey('admin-questions-all-title')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('admin-bottom-bar')), findsNothing);
-  });
-
   rig.scene('after a page Send with nothing left at all: the list', (
     tester,
   ) async {

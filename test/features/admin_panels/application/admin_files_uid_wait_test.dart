@@ -318,4 +318,55 @@ void main() {
       expect(entries().single.state, AdminFileState.failed);
     });
   });
+
+  // repro: retry after an earlier timeout must wait
+  // R3: a second download while the listener exists waits too
+  test('R3 a second download while the listener exists waits too', () async {
+    final entryA = AdminFileEntry(
+      id: 'a',
+      dir: AdminFileDir.down,
+      name: 'a.txt',
+      size: 100,
+      state: AdminFileState.receiving,
+      at: testNowSeconds,
+      localPath: null,
+      pointer: testPointer(),
+    );
+    final entryB = AdminFileEntry(
+      id: 'b',
+      dir: AdminFileDir.down,
+      name: 'b.txt',
+      size: 200,
+      state: AdminFileState.failed,
+      at: testNowSeconds,
+      localPath: null,
+      pointer: testPointer(path: '$bridge/fedcba9876543210fedcba9876543210'),
+    );
+    await store.save([entryA, entryB]);
+
+    fakeAsync((fa) {
+      start();
+      fa.flushMicrotasks();
+
+      fa.elapse(const Duration(seconds: 21));
+      expect(entries().length, 2);
+      expect(entries().every((e) => e.state == AdminFileState.failed), isTrue);
+      expect(transfer.receives, isEmpty);
+
+      unawaited(ctrl.retry('b'));
+      fa.flushMicrotasks();
+      fa.elapse(const Duration(seconds: 1));
+      expect(
+        entries().firstWhere((e) => e.id == 'b').state,
+        AdminFileState.receiving,
+      );
+      expect(transfer.receives, isEmpty);
+
+      unawaited(seedBridge());
+      fa.flushMicrotasks();
+
+      expect(transfer.receives.length, greaterThanOrEqualTo(1));
+      expect(transfer.receives.every((r) => r.bridgeUid == bridge), isTrue);
+    });
+  });
 }

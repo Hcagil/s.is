@@ -157,8 +157,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           pageBuilder: (context, q, advance) => AdminQuestionPage(
             question: q,
             selected: _sel[q.id] ?? -1,
+            saved: _saved.contains(q.id),
             controller: _controller(q.id),
-            onSelected: (i) => setState(() => _sel[q.id] = i),
+            onSelected: (i) => setState(() {
+              _sel[q.id] = i;
+              // Tapping Other again reopens the saved text for editing.
+              if (i == q.answers.length) _saved.remove(q.id);
+            }),
             onTextChanged: () {
               _saved.remove(q.id);
               unawaited(

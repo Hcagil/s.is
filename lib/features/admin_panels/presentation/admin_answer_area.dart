@@ -9,7 +9,7 @@ import '../domain/admin_models.dart';
 import '../domain/admin_write_option.dart';
 
 bool adminShowsWriteBox(AdminQuestion q, int selected, bool saved) {
-  if (q.kind == 'text') return true;
+  if (q.kind == 'text') return !saved;
   if (q.kind == 'action') return false;
   return !saved && selected == q.answers.length;
 }
@@ -37,7 +37,8 @@ class AdminAnswerOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final savedText = saved && selected == question.answers.length
+    final isText = question.kind == 'text';
+    final savedText = saved && (isText || selected == question.answers.length)
         ? controller.text.trim()
         : '';
     return Column(
@@ -53,8 +54,21 @@ class AdminAnswerOptions extends StatelessWidget {
             },
             child: Text(selected == 0 ? '${l.adminDone} ✓' : l.adminDone),
           )
-        else if (question.kind == 'text') ...[
-          _field(l),
+        else if (isText) ...[
+          if (savedText.isEmpty)
+            _field(l)
+          else
+            SisChoiceCard<int>(
+              key: ValueKey('admin-question-text-card-${question.id}'),
+              value: 0,
+              groupValue: 0,
+              onChanged: (_) => onSelected(question.answers.length),
+              body: Text(
+                savedText,
+                key: ValueKey('admin-question-text-saved-${question.id}'),
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
         ] else ...[
           for (int i = 0; i < question.answers.length; i++)
             if (!adminAnswerAsksToWrite(question.answers[i]))

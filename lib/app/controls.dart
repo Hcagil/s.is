@@ -94,7 +94,7 @@ class SisChoiceCard<T> extends StatelessWidget {
     required this.value,
     required this.groupValue,
     required this.onChanged,
-    required this.title,
+    this.title,
     this.subtitle,
     this.body,
   });
@@ -102,7 +102,7 @@ class SisChoiceCard<T> extends StatelessWidget {
   final T value;
   final T groupValue;
   final ValueChanged<T> onChanged;
-  final String title;
+  final String? title;
   final String? subtitle;
   final Widget? body;
 
@@ -138,15 +138,19 @@ class SisChoiceCard<T> extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                        if (title != null)
+                          Text(
+                            title!,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
                         if (subtitle != null) ...[
                           const SizedBox(height: 2),
                           Text(subtitle!, style: TextStyle(color: t.muted)),
                         ],
-                        if (body != null) ...[const SizedBox(height: 4), body!],
+                        if (body != null) ...[
+                          if (title != null) const SizedBox(height: 4),
+                          body!,
+                        ],
                       ],
                     ),
                   ),

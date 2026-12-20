@@ -162,7 +162,8 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             onSelected: (i) => setState(() {
               _sel[q.id] = i;
               // Tapping Other again reopens the saved text for editing.
-              if (i == q.answers.length) _saved.remove(q.id);
+              if (i == q.answers.length || q.kind == 'text')
+                _saved.remove(q.id);
             }),
             onTextChanged: () {
               _saved.remove(q.id);

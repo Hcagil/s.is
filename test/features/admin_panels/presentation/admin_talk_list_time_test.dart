@@ -8,7 +8,6 @@ import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart'
 import 'package:sis/l10n/app_localizations.dart';
 import 'package:sis/features/admin_panels/application/admin_files_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
-import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';

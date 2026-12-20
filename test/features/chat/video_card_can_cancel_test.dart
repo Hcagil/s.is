@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sis/features/chat/presentation/video_card.dart';
-import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/l10n/app_localizations.dart';
 import 'package:sis/app/theme.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';

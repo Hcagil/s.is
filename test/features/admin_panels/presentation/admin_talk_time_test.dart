@@ -364,4 +364,33 @@ void main() {
     expect(find.text(long(day(2, 12, 0), 'en')), findsOneWidget);
     expect(find.text('December 18, ${now.year - 1}'), findsOneWidget);
   });
+
+  scene('day lines stay English on a Turkish phone', (tester) async {
+    await prepareInitial([
+      convItem('c1', histAt: 1),
+      msg('d0', at: secs(day(0, 8, 0)), sent: secs(day(0, 8, 0))),
+      msg('d1', at: secs(day(1, 8, 0)), sent: secs(day(1, 8, 0)), itemSeq: 3),
+      msg('d2', at: secs(day(2, 12, 0)), sent: secs(day(2, 12, 0)), itemSeq: 4),
+      msg(
+        'd3',
+        at: secs(DateTime(now.year - 1, 12, 18, 12)),
+        sent: secs(DateTime(now.year - 1, 12, 18, 12)),
+        itemSeq: 5,
+      ),
+    ]);
+    files = [];
+    container = make();
+    await _pump(
+      tester,
+      container,
+      locale: const Locale('tr'),
+      size: const Size(800, 1600),
+    );
+    await openTalk(tester);
+    await openConv(tester, 'c1');
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text(long(day(2, 12, 0), 'en')), findsOneWidget);
+    expect(find.text('December 18, ${now.year - 1}'), findsOneWidget);
+  });
 }

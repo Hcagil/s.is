@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/delivery_tick.dart';
 import '../../../app/theme.dart';
+import '../../chat/domain/delivery.dart';
 import '../../chat/domain/message.dart';
 import '../../chat/presentation/file_card.dart';
 import '../../chat/presentation/video_card.dart';
@@ -34,10 +36,24 @@ class AdminFileBubble extends ConsumerWidget {
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
-    final time = Text(
-      clockTime(at ?? m.createdAt),
-      style: TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.7)),
-    );
+    final timeStyle = TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.7));
+    final clock = Text(clockTime(at ?? m.createdAt), style: timeStyle);
+    // Like the normal chat: the pending tick while our file goes up.
+    final time = mine && entry.state == AdminFileState.sending
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              clock,
+              const SizedBox(width: 4),
+              DeliveryTick(
+                key: ValueKey('tick-${entry.id}'),
+                delivery: Delivery.pending,
+                color: timeStyle.color,
+                size: 14,
+              ),
+            ],
+          )
+        : clock;
 
     final card = m.file!.isVideo
         ? VideoCard(

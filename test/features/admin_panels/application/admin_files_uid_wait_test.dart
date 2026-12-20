@@ -253,4 +253,69 @@ void main() {
       expect(transfer.receives.length, 2);
     });
   });
+
+  // R1: retry waits for the uid then downloads
+  test('R1 retry waits for the uid then downloads', () async {
+    final entry = AdminFileEntry(
+      id: 'f1',
+      dir: AdminFileDir.down,
+      name: 'a.txt',
+      size: 100,
+      state: AdminFileState.failed,
+      at: testNowSeconds,
+      localPath: null,
+      pointer: testPointer(),
+    );
+    await store.save([entry]);
+
+    fakeAsync((fa) {
+      start();
+      fa.flushMicrotasks();
+
+      unawaited(ctrl.retry('f1'));
+      fa.flushMicrotasks();
+      expect(entries().single.state, AdminFileState.receiving);
+
+      fa.elapse(const Duration(seconds: 5));
+      expect(transfer.receives, isEmpty);
+
+      unawaited(seedBridge());
+      fa.flushMicrotasks();
+
+      expect(transfer.receives.length, 1);
+      expect(transfer.receives.single.bridgeUid, bridge);
+    });
+  });
+
+  // R2: retry with no uid for 20 s ends failed without receive
+  test('R2 retry with no uid for 20 s ends failed without receive', () async {
+    final entry = AdminFileEntry(
+      id: 'f1',
+      dir: AdminFileDir.down,
+      name: 'a.txt',
+      size: 100,
+      state: AdminFileState.failed,
+      at: testNowSeconds,
+      localPath: null,
+      pointer: testPointer(),
+    );
+    await store.save([entry]);
+
+    fakeAsync((fa) {
+      start();
+      fa.flushMicrotasks();
+
+      unawaited(ctrl.retry('f1'));
+      fa.flushMicrotasks();
+      expect(entries().single.state, AdminFileState.receiving);
+
+      fa.elapse(const Duration(seconds: 19));
+      expect(transfer.receives, isEmpty);
+      expect(entries().single.state, AdminFileState.receiving);
+
+      fa.elapse(const Duration(seconds: 2));
+      expect(transfer.receives, isEmpty);
+      expect(entries().single.state, AdminFileState.failed);
+    });
+  });
 }

@@ -3116,6 +3116,42 @@ abstract class AppLocalizations {
   /// **'Update SIS to view this file'**
   String get adminTalkFileUpdateNeeded;
 
+  /// Talk file card: press-and-hold menu item to save the file
+  ///
+  /// In en, this message translates to:
+  /// **'Save to Downloads'**
+  String get adminTalkFileSaveToDownloads;
+
+  /// Talk file card: notice after the file is saved successfully
+  ///
+  /// In en, this message translates to:
+  /// **'File saved to Downloads.'**
+  String get adminTalkFileSaved;
+
+  /// Talk file card: notice when saving the file fails
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the file. Try again.'**
+  String get adminTalkFileSaveFailed;
+
+  /// Talk file card: notice when no app on the phone can open the file
+  ///
+  /// In en, this message translates to:
+  /// **'No app on this phone can open this file.'**
+  String get adminTalkFileNoApp;
+
+  /// Talk file card: notice when the text viewer cannot read the file
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this file.'**
+  String get adminTalkFileOpenFailed;
+
+  /// Talk file text viewer: screen reader label of the back arrow
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get adminTalkFileViewerBack;
+
   /// Admin Talk paper-clip button name
   ///
   /// In en, this message translates to:
@@ -5983,6 +6019,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open the conversation about this mock'**
   String get adminMockTalkA11y;
+
+  /// Mock viewer: top bar button to approve the version
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get adminMockApprove;
+
+  /// Mock viewer: quiet mark shown after approving
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get adminMockApproved;
+
+  /// Mock viewer: screen reader label of the Approve button
+  ///
+  /// In en, this message translates to:
+  /// **'Approve this version'**
+  String get adminMockApproveA11y;
+
+  /// Mock viewer: screen reader label of the Approved mark
+  ///
+  /// In en, this message translates to:
+  /// **'This version is approved'**
+  String get adminMockApprovedA11y;
+
+  /// Mock viewer: notice when sending the approval failed
+  ///
+  /// In en, this message translates to:
+  /// **'Approval not sent. Tap Approve to try again.'**
+  String get adminMockApproveNotSent;
 }
 
 class _AppLocalizationsDelegate

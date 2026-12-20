@@ -29,6 +29,7 @@ private const val SHARE_CHANNEL = "sis/share_intake"
 private const val REPLY_CHANNEL = "sis/encrypted_reply"
 private const val LAUNCH_TAP_CHANNEL = "sis/launch_tap"
 private const val DEVICE_FACTS_CHANNEL = "sis/device_facts"
+private const val DOWNLOADS_CHANNEL = "sis/downloads"
 private const val REQUEST_TONE = 9103
 private const val REQUEST_ATTACHMENTS = 9101
 private const val REQUEST_PICTURE = 9102
@@ -134,6 +135,18 @@ class MainActivity : FlutterFragmentActivity() {
         replyChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, REPLY_CHANNEL).also {
             it.setMethodCallHandler { call, result -> if (call.method == "take") result.success(EncryptedReplyInbox.take()) else result.notImplemented() }
         }
+        // Admin Talk "Save to Downloads": copies one private file into the public Downloads folder (MediaStore), off the main thread.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DOWNLOADS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "save") return@setMethodCallHandler result.notImplemented()
+                val path = call.argument<String>("path")
+                val name = call.argument<String>("name")
+                if (path == null || name == null) return@setMethodCallHandler result.success(false)
+                pickExecutor.execute {
+                    val ok = try { DownloadsSaver(this).save(path, name) } catch (_: Exception) { false }
+                    runOnUiThread { result.success(ok) }
+                }
+            }
         // A cold start from a notification tap: Dart reads the chat id at once, without waiting for Firebase. Taken once (the action is cleared) so a recreate or a launch from history does not reopen the chat.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LAUNCH_TAP_CHANNEL)
             .setMethodCallHandler { call, result ->

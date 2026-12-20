@@ -535,6 +535,12 @@
   "adminTalkFileTapToOpen": "Açmak için dokunun",
   "adminTalkFileExpired": "Süresi doldu. Dosyalar 7 gün saklanır.",
   "adminTalkFileUpdateNeeded": "Bu dosyayı görüntülemek için SIS'i güncelleyin",
+  "adminTalkFileSaveToDownloads": "İndirilenler'e kaydet",
+  "adminTalkFileSaved": "Dosya İndirilenler'e kaydedildi.",
+  "adminTalkFileSaveFailed": "Dosya kaydedilemedi. Tekrar deneyin.",
+  "adminTalkFileNoApp": "Bu dosyayı açacak uygulamanız yok.",
+  "adminTalkFileOpenFailed": "Bu dosya açılamadı.",
+  "adminTalkFileViewerBack": "Geri",
   "adminTalkAttach": "Dosya gönder",
   "fileCannotOpen": "Bu telefonda bu dosyayı açabilen bir uygulama yok.",
   "filePhotoTapToDownload": "Fotoğrafı indirmek için dokunun",
@@ -1012,5 +1018,10 @@
   "adminMockUpdated": "Mock güncellendi",
   "adminMockUpdateFailed": "Mock güncellenemedi. Eski sürüm duruyor.",
   "adminMockTalk": "Talk",
-  "adminMockTalkA11y": "Bu mock hakkındaki konuşmayı aç"
+  "adminMockTalkA11y": "Bu mock hakkındaki konuşmayı aç",
+  "adminMockApprove": "Onayla",
+  "adminMockApproved": "Onaylandı",
+  "adminMockApproveA11y": "Bu sürümü onayla",
+  "adminMockApprovedA11y": "Bu sürüm onaylandı",
+  "adminMockApproveNotSent": "Onay gönderilemedi. Tekrar denemek için Onayla'ya dokunun."
 }

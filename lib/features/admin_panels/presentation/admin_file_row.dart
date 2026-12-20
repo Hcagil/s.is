@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
-import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/file_attachment.dart';
 import '../application/admin_files_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
+import 'admin_file_flow.dart';
 
 /// One file row of an admin panel: name, size and a state icon (no words: states are icons).
 /// Tap: opens a received file, or retries a failed one.
@@ -97,10 +96,7 @@ class AdminFileRow extends ConsumerWidget {
 
     Future<void> onTap() async {
       if (entry.state == AdminFileState.ready && entry.localPath != null) {
-        final ok = await ref.read(deviceFilesProvider).open(entry.localPath!);
-        if (!ok && context.mounted) {
-          showSisNotice(context, l.fileCannotOpen, isError: true);
-        }
+        await openAdminFile(context, ref, entry, entry.localPath!);
       } else if (entry.state == AdminFileState.failed) {
         await ref.read(adminFilesProvider.notifier).retry(entry.id);
       }
@@ -124,8 +120,10 @@ class AdminFileRow extends ConsumerWidget {
           button: true,
           excludeSemantics: true,
           onTap: onTap,
+          onLongPress: () => holdAdminFile(context, ref, entry),
           child: InkWell(
             onTap: onTap,
+            onLongPress: () => holdAdminFile(context, ref, entry),
             child: Row(
               children: [
                 leading,

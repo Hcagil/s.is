@@ -1778,6 +1778,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminTalkFileUpdateNeeded => 'Update SIS to view this file';
 
   @override
+  String get adminTalkFileSaveToDownloads => 'Save to Downloads';
+
+  @override
+  String get adminTalkFileSaved => 'File saved to Downloads.';
+
+  @override
+  String get adminTalkFileSaveFailed => 'Could not save the file. Try again.';
+
+  @override
+  String get adminTalkFileNoApp => 'No app on this phone can open this file.';
+
+  @override
+  String get adminTalkFileOpenFailed => 'Could not open this file.';
+
+  @override
+  String get adminTalkFileViewerBack => 'Back';
+
+  @override
   String get adminTalkAttach => 'Send files';
 
   @override
@@ -3446,4 +3464,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminMockTalkA11y => 'Open the conversation about this mock';
+
+  @override
+  String get adminMockApprove => 'Approve';
+
+  @override
+  String get adminMockApproved => 'Approved';
+
+  @override
+  String get adminMockApproveA11y => 'Approve this version';
+
+  @override
+  String get adminMockApprovedA11y => 'This version is approved';
+
+  @override
+  String get adminMockApproveNotSent =>
+      'Approval not sent. Tap Approve to try again.';
 }

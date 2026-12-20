@@ -6,7 +6,6 @@ import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/l10n/app_localizations.dart';
 import 'package:sis/app/theme.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
-import 'package:sis/features/chat/domain/video.dart';
 
 import '../../support/file_fakes.dart';
 import '../../support/l10n.dart';

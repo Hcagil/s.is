@@ -16,8 +16,18 @@ import 'admin_questions_view.dart';
 import 'admin_talk_view.dart';
 import 'admin_tasks_view.dart';
 
-Future<void> showAdminPanels(BuildContext context) => Navigator.of(context)
-    .push<void>(MaterialPageRoute(builder: (_) => const AdminPanelsScreen()));
+/// Opens Admin Panels. Everything inside is English whatever the app language
+/// is (owner Q-M-00509); sheets and dialogs opened from inside re-apply it.
+Future<void> showAdminPanels(BuildContext context) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (ctx) => Localizations.override(
+          context: ctx,
+          locale: const Locale('en'),
+          child: const AdminPanelsScreen(),
+        ),
+      ),
+    );
 
 class AdminPanelsScreen extends ConsumerStatefulWidget {
   const AdminPanelsScreen({super.key});

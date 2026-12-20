@@ -18,6 +18,7 @@ class AdminAnswerArea extends StatelessWidget {
     required this.onTextChanged,
     required this.onAdvance,
     required this.onSave,
+    this.maxHeight,
   });
 
   final AdminQuestion question;
@@ -29,6 +30,10 @@ class AdminAnswerArea extends StatelessWidget {
 
   /// The written answer was saved (Save button).
   final VoidCallback onSave;
+
+  /// Tallest the area may be (the page passes half of its own height, so the
+  /// text above keeps room when the keyboard is up); null = half the screen.
+  final double? maxHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +47,7 @@ class AdminAnswerArea extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+          maxHeight: maxHeight ?? MediaQuery.sizeOf(context).height * 0.5,
         ),
         child: SingleChildScrollView(
           child: Column(

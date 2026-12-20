@@ -46,6 +46,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   List<AdminQuestion> _pageable = const [];
   List<AdminQuestion> _pageList = const [];
   int? _page;
+  int _pagerGen = 0; // new value = the pager restarts on _page
 
   TextEditingController _controller(String id) =>
       _ctl.putIfAbsent(id, TextEditingController.new);
@@ -137,14 +138,14 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           if (!didPop) _closePage();
         },
         child: AdminQuestionsPager(
-          key: const ValueKey('admin-questions-pager'),
+          key: ValueKey('admin-questions-pager-$_pagerGen'),
           questions: _pageList,
           initialPage: _page!,
           answeredCount: _pageList.where((q) => _answerOf(q) != null).length,
           sendBuilder: (context, cur) => _sendFor(
             _pageList.where((x) => x.topic == cur.topic && x.sub == cur.sub),
             s,
-            needAll: true,
+            needAll: false,
           ),
           onBack: _closePage,
           pageBuilder: (context, q, advance) => AdminQuestionPage(
@@ -162,7 +163,9 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               );
               setState(() {});
             },
-            onAdvance: advance,
+            onAdvance: () {
+              if (!_subComplete(q)) advance();
+            },
             onSave: () => setState(() => _saved.add(q.id)),
             onTalk: _managerQuestion.hasMatch(q.id) ? () => _talk(q.id) : null,
             onOpenConv: q.conv == null
@@ -320,6 +323,41 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     widget.onQuestionPage?.call(true);
   }
 
+  /// Every open question of [q]'s sub is saved (the page then stays, so the
+  /// owner sees the green Send).
+  bool _subComplete(AdminQuestion q) => _pageList
+      .where((x) => x.topic == q.topic && x.sub == q.sub)
+      .every((x) => _answerOf(x) != null);
+
+  /// After a Send from a page: open the next unanswered question after that
+  /// sub (list order); none left: the last page. Nothing left: the list.
+  void _afterPageSend(Set<String> sent) {
+    final old = _pageList;
+    final first = old.firstWhere((q) => sent.contains(q.id));
+    final last = old.lastIndexWhere(
+      (q) => q.topic == first.topic && q.sub == first.sub,
+    );
+    final next = [
+      for (final q in old)
+        if (!sent.contains(q.id)) q,
+    ];
+    if (next.isEmpty) {
+      _closePage();
+      return;
+    }
+    final after = old
+        .skip(last + 1)
+        .where((q) => !sent.contains(q.id) && _answerOf(q) == null)
+        .firstOrNull;
+    setState(() {
+      _pageList = next;
+      _page = after == null
+          ? next.length
+          : next.indexWhere((q) => q.id == after.id);
+      _pagerGen++;
+    });
+  }
+
   void _closePage() {
     setState(() => _page = null);
     widget.onQuestionPage?.call(false);
@@ -378,7 +416,9 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     }
     if (mounted) {
       setState(() => _sending = false);
-      if (mounted && !failed && _page != null) _closePage();
+      if (mounted && !failed && _page != null) {
+        _afterPageSend({for (final q in ready) q.id});
+      }
     }
   }
 }

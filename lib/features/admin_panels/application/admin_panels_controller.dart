@@ -107,6 +107,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
   bool _pickerOpen = false;
 
+  /// True while the owner's own file picker is open (see [holdForPicker]).
+  bool get pickerOpen => _pickerOpen;
+
   /// The app went to the background while the picker was open (the hold timer runs).
   bool _heldPause = false;
 

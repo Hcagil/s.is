@@ -163,6 +163,13 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      // The owner's own file picker is in front: the app is only paused for it.
+      final panels = ref.read(adminPanelsProvider.notifier);
+      if (panels.pickerOpen) {
+        // Same as the panels screen: the lock waits for the picker to end.
+        panels.lock();
+        return;
+      }
       unawaited(_close(immediate: true));
     }
   }

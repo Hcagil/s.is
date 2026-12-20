@@ -21,6 +21,7 @@ class _FakeController extends AdminPanelsController {
     gate: AdminGate.ready,
     conn: AdminConn.connected,
     hasSnapshot: true,
+    seen: const {},
     snapshot: AdminSnapshot.full(_items, cursor: 13, truncated: false),
   );
 

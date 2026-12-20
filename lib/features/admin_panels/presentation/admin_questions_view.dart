@@ -35,7 +35,14 @@ class AdminQuestionsView extends ConsumerStatefulWidget {
 }
 
 class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
-  late final _drafts = ref.read(adminDraftsProvider);
+  late final AdminDrafts _drafts;
+
+  @override
+  void initState() {
+    super.initState();
+    _drafts = ref.read(adminDraftsProvider); // read now: dispose cannot use ref
+  }
+
   final Set<String> _restored = {};
   final Map<String, int> _sel = {};
   final Map<String, TextEditingController> _ctl = {};

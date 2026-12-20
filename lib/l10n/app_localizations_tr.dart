@@ -1755,6 +1755,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu dosyayı görüntülemek için SIS\'i güncelleyin';
 
   @override
+  String get adminFileReplaced => 'Daha yeni bir sürümle değiştirildi';
+
+  @override
+  String adminFileReplacedA11y(String mockName) {
+    return '$mockName adlı mock\'un en yeni sürümünü aç';
+  }
+
+  @override
   String get adminTalkAttach => 'Dosya gönder';
 
   @override

@@ -37,6 +37,8 @@ class AdminFileRow extends ConsumerWidget {
       AdminFileState.receiving => l.adminTalkFileDownloading,
       AdminFileState.ready => l.adminTalkFileTapToOpen,
       AdminFileState.expired => l.adminTalkFileExpired,
+      // Replaced mocks are shown by AdminMockRow, never here.
+      AdminFileState.replaced => l.adminTalkFileExpired,
       AdminFileState.updateNeeded => l.adminTalkFileUpdateNeeded,
     };
 
@@ -61,6 +63,7 @@ class AdminFileRow extends ConsumerWidget {
           child: Icon(Icons.refresh_rounded, color: fg),
         );
       case AdminFileState.expired:
+      case AdminFileState.replaced:
         leading = SizedBox(
           width: 44,
           height: 44,

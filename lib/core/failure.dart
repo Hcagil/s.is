@@ -19,13 +19,18 @@ sealed class Failure {
 }
 
 final class NetworkFailure extends Failure {
-  const NetworkFailure(this.message, {this.retryable = false});
+  const NetworkFailure(this.message, {this.retryable = false, this.reason});
 
   /// A fixed text from the app texts in the current language (the data layer passes a picker like `(s) => s.failCanceled`, never error text).
   factory NetworkFailure.localized(
     String Function(AppLocalizations s) pick, {
     bool retryable = false,
-  }) => NetworkFailure(pick(failureStrings), retryable: retryable);
+    String? reason,
+  }) => NetworkFailure(
+    pick(failureStrings),
+    retryable: retryable,
+    reason: reason,
+  );
 
   @override
   final String message;
@@ -35,6 +40,9 @@ final class NetworkFailure extends Failure {
   /// server answering with a refusal. Set by `readableFailure` in
   /// `lib/data/failures.dart`, the one place that classifies an SDK error.
   final bool retryable;
+
+  /// A short fixed code for the log only (for example http_404); never shown.
+  final String? reason;
 }
 
 final class DeniedFailure extends Failure {
@@ -46,7 +54,10 @@ final class DeniedFailure extends Failure {
 
 /// The server says this account is not on the allowed list ('not_allowed'): never allowed, or removed. The session controller decides which screen by the stored last-session marker.
 final class NotAllowedFailure extends Failure {
-  const NotAllowedFailure();
+  const NotAllowedFailure({this.reason});
+
+  /// A short fixed code for the log only (for example http_404); never shown.
+  final String? reason;
 
   @override
   String get message => failureStrings.failDenied;

@@ -3116,6 +3116,18 @@ abstract class AppLocalizations {
   /// **'Update SIS to view this file'**
   String get adminTalkFileUpdateNeeded;
 
+  /// Talk mock card of an older push a newer version replaced: quiet line, no retry
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced by a newer version'**
+  String get adminFileReplaced;
+
+  /// Screen-reader label of a replaced mock card; opens the newest version
+  ///
+  /// In en, this message translates to:
+  /// **'Open the newest version of {mockName}'**
+  String adminFileReplacedA11y(String mockName);
+
   /// Admin Talk paper-clip button name
   ///
   /// In en, this message translates to:

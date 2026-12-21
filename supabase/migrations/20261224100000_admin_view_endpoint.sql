@@ -21,7 +21,7 @@ begin
   if not exists (select 1 from app_private.admin_view_keys k where k.only_row = true and k.phone_pub is not null and k.computer_pub is not null and k.epoch = p_epoch) then
     raise exception 'invalid request' using errcode = '22023';
   end if;
-  if exists (select 1 from app_private.admin_view_keys k where k.only_row = true and k.epoch = p_epoch and k.endpoint_seq is not null and p_seq <= k.endpoint_seq) then
+  if exists (select 1 from app_private.admin_view_keys k where k.only_row = true and k.endpoint_epoch = p_epoch and k.endpoint_seq is not null and p_seq <= k.endpoint_seq) then
     raise exception 'invalid request' using errcode = '22023';
   end if;
   update app_private.admin_view_keys set endpoint = p_body, endpoint_epoch = p_epoch, endpoint_seq = p_seq, updated_at = now() where only_row = true;

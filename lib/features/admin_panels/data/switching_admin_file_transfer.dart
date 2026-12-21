@@ -1,0 +1,89 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/failure.dart';
+import '../domain/admin_file.dart';
+import '../domain/admin_file_entry.dart';
+import 'admin_tunnel.dart';
+import 'supabase_admin_file_transfer.dart';
+
+/// Tunnel first, cloud fallback; file path rule and uid unchanged.
+final class SwitchingAdminFileTransfer implements AdminFileTransfer {
+  SwitchingAdminFileTransfer(this._cloud, this._tunnel, this._main);
+  final SupabaseAdminFileTransfer _cloud;
+  final AdminTunnel _tunnel;
+  final SupabaseClient _main;
+
+  SupabaseAdminFileTransfer? _directCache;
+  SupabaseClient? _directFor;
+
+  AdminFileTransfer? get _direct {
+    final c = _tunnel.client;
+    if (c == null) return null;
+    if (!identical(_directFor, c)) {
+      _directCache = SupabaseAdminFileTransfer(
+        c,
+        uid: () => _main.auth.currentUser?.id,
+        token: () => _tunnel.endpoint?.token,
+      );
+      _directFor = c;
+    }
+    return _directCache;
+  }
+
+  @override
+  Future<Result<AdminFilePointer>> upload({
+    required String srcPath,
+    required String name,
+    required String mime,
+    String? conv,
+    String? text,
+    void Function(double fraction)? onProgress,
+  }) {
+    return (_direct ?? _cloud).upload(
+      srcPath: srcPath,
+      name: name,
+      mime: mime,
+      conv: conv,
+      text: text,
+      onProgress: onProgress,
+    );
+  }
+
+  @override
+  Future<Result<String>> receive(
+    AdminFilePointer p, {
+    required String? bridgeUid,
+    void Function(double fraction)? onProgress,
+  }) async {
+    final d = _direct;
+    if (d != null) {
+      final r = await d.receive(
+        p,
+        bridgeUid: bridgeUid,
+        onProgress: onProgress,
+      );
+      if (r is Ok<String>) return r;
+    }
+    return _cloud.receive(p, bridgeUid: bridgeUid, onProgress: onProgress);
+  }
+
+  @override
+  Future<void> deleteObject(String path) async {
+    final d = _direct;
+    if (d != null) {
+      try {
+        await d.deleteObject(path);
+      } catch (_) {}
+    }
+    await _cloud.deleteObject(path);
+  }
+
+  @override
+  Future<void> deleteFile(String path) => _cloud.deleteFile(path);
+
+  @override
+  Future<Result<String>> keepSent(String srcPath) => _cloud.keepSent(srcPath);
+
+  @override
+  Future<void> wipe() => _cloud.wipe();
+}

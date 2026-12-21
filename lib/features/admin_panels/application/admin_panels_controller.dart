@@ -98,6 +98,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// When the last full resync was asked.
   DateTime? _resyncAt;
+
+  /// The way (cloud or direct) whose change was already handled in this screen session.
+  AdminRail? _railHandled;
   final _assembler = AdminAssembler();
   int _answerCounter = 0;
 
@@ -346,6 +349,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           _epoch = s.epoch;
           if (state.gate == AdminGate.checking) {
             await _loadSaved(s.epoch);
+            if (!ref.mounted || _lockCount != lockedAt) return;
+          }
+          if (s.railChanged && _railHandled != s.rail) {
+            // The other way has its own row ids and down numbers: read from the start and ask for a full snapshot.
+            _railHandled = s.rail;
+            _lastId = 0;
+            _sessionSeq = null;
+            _resyncAt = null;
+            unawaited(_push?.cancel());
+            _push = null;
+            _syncPush();
+            await _resync();
             if (!ref.mounted || _lockCount != lockedAt) return;
           }
           final fetched = await repo.fetch(_lastId);

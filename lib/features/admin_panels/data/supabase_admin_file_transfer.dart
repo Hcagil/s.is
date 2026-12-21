@@ -19,6 +19,8 @@ import '../domain/admin_file_rules.dart';
 final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   SupabaseAdminFileTransfer(
     this._client, {
+    this._uid,
+    this._token,
     Future<Directory> Function()? root,
     Future<Directory> Function()? pickerRoot,
     http.Client Function()? httpClient,
@@ -29,6 +31,15 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
        _clock = clock ?? DateTime.now;
 
   final SupabaseClient _client;
+
+  /// Where the user id and the bearer token come from when this client has no sign-in (the direct tunnel client); null = the client's own session.
+  final String? Function()? _uid;
+  final String? Function()? _token;
+
+  String? _userId() => _uid != null ? _uid() : _client.auth.currentUser?.id;
+  String _bearer() =>
+      (_token != null ? _token() : _client.auth.currentSession?.accessToken) ??
+      '';
   final Future<Directory> Function() _root;
   final Future<Directory> Function() _pickerRoot;
   final http.Client Function() _httpClient;
@@ -43,7 +54,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     String? text,
     void Function(double fraction)? onProgress,
   }) async {
-    final uid = _client.auth.currentUser?.id;
+    final uid = _userId();
     if (uid == null) return const Err(DeniedFailure());
 
     late final int size;
@@ -113,7 +124,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     void Function(double fraction)? onProgress,
   }) async {
     try {
-      final uid = _client.auth.currentUser?.id;
+      final uid = _userId();
       if (uid == null) return const Err(DeniedFailure());
 
       final key = p.keyBytes;
@@ -155,8 +166,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
           ),
         );
         request.headers.addAll(_client.storage.headers);
-        request.headers['Authorization'] =
-            'Bearer ${_client.auth.currentSession?.accessToken ?? ''}';
+        request.headers['Authorization'] = 'Bearer ${_bearer()}';
 
         final response = await client.send(request);
         if (response.statusCode != 200) {
@@ -371,8 +381,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
               Uri.parse('${_client.storage.url}/object/admin-files/$path'),
             )
             ..headers.addAll(_client.storage.headers)
-            ..headers['Authorization'] =
-                'Bearer ${_client.auth.currentSession?.accessToken ?? ''}'
+            ..headers['Authorization'] = 'Bearer ${_bearer()}'
             ..headers['x-upsert'] = 'false'
             ..files.add(
               http.MultipartFile(

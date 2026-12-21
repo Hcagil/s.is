@@ -29,6 +29,7 @@ import 'features/admin_panels/application/admin_files_controller.dart';
 import 'features/admin_panels/application/admin_mock_update.dart';
 import 'features/admin_panels/application/admin_panels_controller.dart';
 import 'features/admin_panels/data/admin_key_store.dart';
+import 'features/admin_panels/data/admin_tunnel.dart';
 import 'features/admin_panels/data/drift_admin_seen_store.dart';
 import 'features/admin_panels/data/drift_admin_snapshot_store.dart';
 import 'features/admin_panels/data/local_auth_unlock.dart';
@@ -40,6 +41,9 @@ import 'features/admin_panels/data/secure_admin_file_store.dart';
 import 'features/admin_panels/data/supabase_admin_file_transfer.dart';
 import 'features/admin_panels/data/supabase_admin_panels_repository.dart';
 import 'features/admin_panels/data/supabase_admin_push.dart';
+import 'features/admin_panels/data/switching_admin_file_transfer.dart';
+import 'features/admin_panels/data/switching_admin_panels_repository.dart';
+import 'features/admin_panels/data/switching_admin_push.dart';
 import 'features/admin_panels/data/webview_preview.dart';
 import 'features/admin_panels/presentation/admin_preview_page.dart';
 import 'features/auth/application/session_controller.dart';
@@ -336,6 +340,8 @@ Future<void> main() async {
           await DriftOlmPickleStore(builtStore!).load() != null,
     );
     final adminKeyStore = AdminKeyStore();
+    // The direct (private tunnel) way to the computer: tried first, the cloud way stays as the fallback.
+    final adminTunnel = AdminTunnel(adminKeyStore);
 
     // One Olm engine for key publishing and for sessions.
     final olm = OlmKeyEngine();
@@ -389,9 +395,14 @@ Future<void> main() async {
             ),
           ),
           adminPanelsRepositoryProvider.overrideWithValue(
-            SupabaseAdminPanelsRepository(client, adminKeyStore),
+            SwitchingAdminPanelsRepository(
+              SupabaseAdminPanelsRepository(client, adminKeyStore),
+              adminTunnel,
+            ),
           ),
-          adminPushProvider.overrideWithValue(SupabaseAdminPush(client)),
+          adminPushProvider.overrideWithValue(
+            SwitchingAdminPush(SupabaseAdminPush(client), adminTunnel),
+          ),
           adminUnlockProvider.overrideWithValue(LocalAuthUnlock()),
           adminChatRepositoryProvider.overrideWithValue(
             SupabaseAdminChatRepository(client),
@@ -529,7 +540,11 @@ Future<void> main() async {
             PlatformAdminFileActions(),
           ),
           adminFileTransferProvider.overrideWithValue(
-            SupabaseAdminFileTransfer(client),
+            SwitchingAdminFileTransfer(
+              SupabaseAdminFileTransfer(client),
+              adminTunnel,
+              client,
+            ),
           ),
           adminSeenStoreProvider.overrideWith((ref) {
             ref.watch(messageStoreProvider);

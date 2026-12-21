@@ -10,14 +10,26 @@ import '../domain/admin_item.dart';
 import '../domain/admin_link_phase.dart';
 import '../domain/admin_panels_repository.dart';
 import 'admin_bytes.dart';
+import 'admin_endpoint.dart';
 import 'admin_key_store.dart';
 
 /// [AdminPanelsRepository] backed by Supabase RPCs.
 final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
-  SupabaseAdminPanelsRepository(this._client, this._keys);
+  SupabaseAdminPanelsRepository(
+    this._client,
+    this._keys, {
+    this._rail = AdminRail.cloud,
+    int Function()? nowSec,
+  }) : _nowSec =
+           nowSec ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000);
 
   final SupabaseClient _client;
   final AdminKeyStore _keys;
+
+  /// Which server this client talks to. The direct rail has its own down numbers, never reads the endpoint, and never deletes the key on a refused number.
+  final AdminRail _rail;
+  final int Function() _nowSec;
+  DateTime? _endpointAt;
 
   Future<void> _lockTail = Future<void>.value();
 
@@ -88,6 +100,9 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
             hasPin: k?.pinned != null,
             pinMatches: sameBytes(k?.pinned, computer),
           );
+          if (_rail == AdminRail.cloud && phase == AdminLinkPhase.linked) {
+            await refreshEndpoint();
+          }
           final showCode =
               (phase == AdminLinkPhase.confirm ||
                   phase == AdminLinkPhase.changed) &&
@@ -103,6 +118,53 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
         } catch (e) {
           return Err(readableFailure(e));
         }
+    }
+  }
+
+  /// Reads the sealed direct door from the cloud and keeps it in the key store (at most every 10 minutes unless [force]). A missing door clears the stored one. Never throws: the direct way is optional.
+  Future<void> refreshEndpoint({bool force = false}) async {
+    if (_rail != AdminRail.cloud) return;
+    final last = _endpointAt;
+    final now = DateTime.now();
+    if (!force &&
+        last != null &&
+        now.difference(last) < const Duration(minutes: 10)) {
+      return;
+    }
+    _endpointAt = now;
+    try {
+      final res = await _client.rpc('admin_view_endpoint') as List<dynamic>;
+      final k = await _keys.load();
+      if (k == null) return;
+      if (res.isEmpty) {
+        if (k.endpoint != null) {
+          await _keys.save(k.copyWith(clearEndpoint: true));
+        }
+        return;
+      }
+      final r = res[0] as Map<String, dynamic>;
+      final wire = byteaBytes(r['body']);
+      final epoch = r['epoch'] as int;
+      final seq = r['seq'] as int;
+      if (wire == null) return;
+      final opened = openAdminEndpoint(
+        keys: k,
+        epoch: epoch,
+        seq: seq,
+        wire: wire,
+        nowSec: _nowSec(),
+      );
+      if (opened == null) return;
+      final old = k.endpoint;
+      // A sealed note never goes back in time within one epoch.
+      if (old != null &&
+          old.epoch == opened.epoch &&
+          opened.issued < old.issued) {
+        return;
+      }
+      await _keys.save(k.copyWith(endpoint: opened));
+    } catch (_) {
+      // The direct way is optional: the cloud way keeps working.
     }
   }
 
@@ -315,6 +377,7 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
         } on PostgrestException catch (e) {
           // 22023 = the server refused our sequence or epoch; delete our key unless only the computer side changed.
           if (e.code == '22023') {
+            if (_rail == AdminRail.direct) return Err(_asFailure(e));
             final s = await _state();
             // State unknown: keep the key.
             if (s case Err(:final failure)) return Err(failure);
@@ -336,7 +399,11 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
   @override
   Future<int> lastDownSeq(int epoch) async {
     final k = await _keys.load();
-    return k != null && k.downEpoch == epoch ? k.downSeq : 0;
+    if (k == null) return 0;
+    if (_rail == AdminRail.direct) {
+      return k.localDownEpoch == epoch ? k.localDownSeq : 0;
+    }
+    return k.downEpoch == epoch ? k.downSeq : 0;
   }
 
   @override
@@ -346,8 +413,28 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
   Future<void> _saveLastDownSeqBody(int epoch, int seq) async {
     final k = await _keys.load();
     if (k == null) return;
-    if (k.downEpoch != epoch || seq > k.downSeq) {
-      await _keys.save(k.copyWith(downEpoch: epoch, downSeq: seq));
+    if (_rail == AdminRail.direct) {
+      if (k.localDownEpoch != epoch || seq > k.localDownSeq || !k.directRail) {
+        await _keys.save(
+          k.copyWith(
+            localDownEpoch: epoch,
+            localDownSeq: seq > k.localDownSeq || k.localDownEpoch != epoch
+                ? seq
+                : k.localDownSeq,
+            directRail: true,
+          ),
+        );
+      }
+      return;
+    }
+    if (k.downEpoch != epoch || seq > k.downSeq || k.directRail) {
+      await _keys.save(
+        k.copyWith(
+          downEpoch: epoch,
+          downSeq: seq > k.downSeq || k.downEpoch != epoch ? seq : k.downSeq,
+          directRail: false,
+        ),
+      );
     }
   }
 

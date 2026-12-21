@@ -20,10 +20,25 @@ enum AdminLinkPhase {
   changed,
 }
 
+/// Which way the phone talks to the computer: through the cloud, or straight over the private tunnel.
+enum AdminRail { cloud, direct }
+
 /// The link state plus what the Link screen needs.
 final class AdminStatus {
-  const AdminStatus(this.phase, {this.code, this.epoch = 0});
+  const AdminStatus(
+    this.phase, {
+    this.code,
+    this.epoch = 0,
+    this.rail = AdminRail.cloud,
+    this.railChanged = false,
+  });
   final AdminLinkPhase phase;
+
+  /// The way chosen by this status call; a change means the down numbers start over (the controller asks for a full snapshot).
+  final AdminRail rail;
+
+  /// The saved down numbers and row ids belong to the other way: start over with a full snapshot.
+  final bool railChanged;
 
   /// 60 digits, only in phase confirm.
   final String? code;

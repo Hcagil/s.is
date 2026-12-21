@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:sis/features/admin_panels/data/admin_endpoint.dart';
 import 'package:sis/features/admin_panels/data/admin_key_store.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
@@ -96,10 +96,10 @@ class FakeRustApi implements RustLibApi {
     final id = wire[0];
     final sealed = _store[id];
     if (sealed == null) throw Exception('open failed');
-    if (!const ListEquality().equals(mySecret, sealed.recipientSecret)) {
+    if (!listEquals(mySecret, sealed.recipientSecret)) {
       throw Exception('open failed');
     }
-    if (!const ListEquality().equals(peerPublic, sealed.sealerPub)) {
+    if (!listEquals(peerPublic, sealed.sealerPub)) {
       throw Exception('open failed');
     }
     if (dir != sealed.dir) throw Exception('open failed');

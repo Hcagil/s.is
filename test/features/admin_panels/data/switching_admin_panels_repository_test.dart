@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sis/core/failure.dart';
@@ -9,8 +10,9 @@ import 'package:sis/features/admin_panels/data/admin_tunnel.dart';
 import 'package:sis/features/admin_panels/data/switching_admin_panels_repository.dart';
 
 class RecRepo implements AdminCloudRepository {
-  Result<AdminStatus?> statusResult =
-      const Ok(AdminStatus(AdminLinkPhase.linked, epoch: 7));
+  Result<AdminStatus?> statusResult = const Ok(
+    AdminStatus(AdminLinkPhase.linked, epoch: 7),
+  );
   Result<List<AdminRow>> fetchResult = const Ok(<AdminRow>[]);
   Result<AdminSentRef?> sendResult = const Ok(AdminSentRef(7, 1));
   Completer<void>? sendHold;
@@ -91,8 +93,7 @@ class FakeRail implements AdminDirectRail {
   AdminRail get rail => _rail;
 
   @override
-  AdminPanelsRepository? get repo =>
-      _rail == AdminRail.direct ? direct : null;
+  AdminPanelsRepository? get repo => _rail == AdminRail.direct ? direct : null;
 
   @override
   SupabaseClient? get client => null;
@@ -109,8 +110,10 @@ class FakeRail implements AdminDirectRail {
       : null;
 
   @override
-  Future<AdminRail> choose(AdminStatus cloud,
-      {required Future<void> Function() rereadEndpoint}) async {
+  Future<AdminRail> choose(
+    AdminStatus cloud, {
+    required Future<void> Function() rereadEndpoint,
+  }) async {
     chooseCalls++;
     seenCloud = cloud;
     if (callReread) await rereadEndpoint();

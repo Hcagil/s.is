@@ -52,12 +52,7 @@ void main() {
         },
       ];
       final rawWithoutRails = [
-        {
-          'up_seq': 44,
-          'epoch': 3,
-          'ok': true,
-          'code': null,
-        },
+        {'up_seq': 44, 'epoch': 3, 'ok': true, 'code': null},
       ];
       final withRails = parseAnswerResults(rawWithRails);
       final withoutRails = parseAnswerResults(rawWithoutRails);
@@ -80,12 +75,7 @@ void main() {
           'code': null,
           'rails': ['local'],
         },
-        {
-          'up_seq': 2,
-          'epoch': 1,
-          'ok': false,
-          'code': 'bad_request',
-        },
+        {'up_seq': 2, 'epoch': 1, 'ok': false, 'code': 'bad_request'},
       ];
       final results = parseAnswerResults(raw);
       expect(results, hasLength(2));

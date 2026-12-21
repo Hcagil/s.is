@@ -31,13 +31,23 @@ class FakeDoor {
         if (isProbe) probes++;
         if (revoked) {
           final r = errorAnswer('PGRST301', 401);
-          return http.Response(r.body, r.statusCode, headers: r.headers, request: req);
+          return http.Response(
+            r.body,
+            r.statusCode,
+            headers: r.headers,
+            request: req,
+          );
         }
         if (isProbe) {
           await Future.delayed(delay);
           final next = answers.length > 1 ? answers.removeAt(0) : answers.first;
           final r = next(req);
-          return http.Response(r.body, r.statusCode, headers: r.headers, request: req);
+          return http.Response(
+            r.body,
+            r.statusCode,
+            headers: r.headers,
+            request: req,
+          );
         }
         calls++;
         return http.Response(
@@ -103,7 +113,8 @@ class CloudRepo implements AdminCloudRepository {
   int refreshCalls = 0;
 
   @override
-  Future<Result<AdminStatus?>> status() async => Ok(AdminStatus(AdminLinkPhase.linked, epoch: 7));
+  Future<Result<AdminStatus?>> status() async =>
+      Ok(AdminStatus(AdminLinkPhase.linked, epoch: 7));
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) async {
@@ -132,10 +143,12 @@ class CloudRepo implements AdminCloudRepository {
   Future<void> forget() async {}
 
   @override
-  Future<Result<AdminStatus>> startLink() async => Ok(AdminStatus(AdminLinkPhase.linked, epoch: 7));
+  Future<Result<AdminStatus>> startLink() async =>
+      Ok(AdminStatus(AdminLinkPhase.linked, epoch: 7));
 
   @override
-  Future<Result<AdminStatus>> confirmLink(String shownCode) async => Ok(AdminStatus(AdminLinkPhase.linked, epoch: 7));
+  Future<Result<AdminStatus>> confirmLink(String shownCode) async =>
+      Ok(AdminStatus(AdminLinkPhase.linked, epoch: 7));
 }
 
 void main() {

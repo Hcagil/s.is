@@ -14,7 +14,7 @@ import 'admin_endpoint.dart';
 import 'admin_key_store.dart';
 
 /// [AdminPanelsRepository] backed by Supabase RPCs.
-final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
+final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   SupabaseAdminPanelsRepository(
     this._client,
     this._keys, {
@@ -122,6 +122,7 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
   }
 
   /// Reads the sealed direct door from the cloud and keeps it in the key store (at most every 10 minutes unless [force]). A missing door clears the stored one. Never throws: the direct way is optional.
+  @override
   Future<void> refreshEndpoint({bool force = false}) async {
     if (_rail != AdminRail.cloud) return;
     final last = _endpointAt;

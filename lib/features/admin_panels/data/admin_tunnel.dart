@@ -11,7 +11,21 @@ import 'supabase_admin_panels_repository.dart';
 /// What one probe of the direct door found.
 enum AdminProbe { ok, unauthorized, down }
 
-final class AdminTunnel {
+/// What the switching classes need from the direct rail (so a test can fake it).
+abstract interface class AdminDirectRail {
+  AdminRail get rail;
+  SupabaseClient? get client;
+  AdminPanelsRepository? get repo;
+  AdminEndpoint? get endpoint;
+  Future<AdminRail> choose(
+    AdminStatus cloud, {
+    required Future<void> Function() rereadEndpoint,
+  });
+  Future<bool> savedRailDiffers(AdminRail rail);
+  Future<void> reset();
+}
+
+final class AdminTunnel implements AdminDirectRail {
   AdminTunnel(
     this._keys, {
     this._timeout = const Duration(seconds: 3),
@@ -33,18 +47,22 @@ final class AdminTunnel {
   AdminEndpoint? _endpoint;
 
   /// The rail chosen by the last [choose]; cloud until then.
+  @override
   AdminRail get rail => _rail;
 
   /// The direct client, only while the rail is direct.
+  @override
   SupabaseClient? get client => _rail == AdminRail.direct ? _client : null;
 
   /// The repository on the direct client, only while the rail is direct.
-  SupabaseAdminPanelsRepository? get repo =>
-      _rail == AdminRail.direct ? _repo : null;
+  @override
+  AdminPanelsRepository? get repo => _rail == AdminRail.direct ? _repo : null;
 
   /// The endpoint in use, only while the rail is direct.
+  @override
   AdminEndpoint? get endpoint => _rail == AdminRail.direct ? _endpoint : null;
 
+  @override
   Future<AdminRail> choose(
     AdminStatus cloud, {
     required Future<void> Function() rereadEndpoint,
@@ -101,11 +119,13 @@ final class AdminTunnel {
   }
 
   /// True when the down numbers saved last belong to the other rail than [rail].
+  @override
   Future<bool> savedRailDiffers(AdminRail rail) async {
     final k = await _keys.load();
     return k != null && k.directRail != (rail == AdminRail.direct);
   }
 
+  @override
   Future<void> reset() async {
     final oldClient = _client;
     _rail = AdminRail.cloud;

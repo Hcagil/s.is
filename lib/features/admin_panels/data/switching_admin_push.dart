@@ -7,7 +7,7 @@ import 'supabase_admin_push.dart';
 final class SwitchingAdminPush implements AdminPush {
   SwitchingAdminPush(this._cloud, this._tunnel);
   final AdminPush _cloud;
-  final AdminTunnel _tunnel;
+  final AdminDirectRail _tunnel;
 
   @override
   Future<Result<Stream<void>>> listen() async {

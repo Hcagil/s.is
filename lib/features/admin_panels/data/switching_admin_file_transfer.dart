@@ -9,8 +9,8 @@ import 'supabase_admin_file_transfer.dart';
 /// Tunnel first, cloud fallback; file path rule and uid unchanged.
 final class SwitchingAdminFileTransfer implements AdminFileTransfer {
   SwitchingAdminFileTransfer(this._cloud, this._tunnel, this._main);
-  final SupabaseAdminFileTransfer _cloud;
-  final AdminTunnel _tunnel;
+  final AdminFileTransfer _cloud;
+  final AdminDirectRail _tunnel;
   final SupabaseClient _main;
 
   SupabaseAdminFileTransfer? _directCache;

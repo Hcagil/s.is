@@ -2,7 +2,6 @@ import '../../../core/failure.dart';
 import '../domain/admin_panels_repository.dart';
 import '../domain/admin_answer.dart';
 import 'admin_tunnel.dart';
-import 'supabase_admin_panels_repository.dart';
 
 /// Switches between tunnel (direct) and cloud repositories.
 /// Tunnel is chosen once per [status] call; cloud is the fallback.
@@ -10,10 +9,10 @@ import 'supabase_admin_panels_repository.dart';
 final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
   SwitchingAdminPanelsRepository(this._cloud, this._tunnel);
 
-  final SupabaseAdminPanelsRepository _cloud;
-  final AdminTunnel _tunnel;
+  final AdminCloudRepository _cloud;
+  final AdminDirectRail _tunnel;
 
-  SupabaseAdminPanelsRepository get _active => _tunnel.repo ?? _cloud;
+  AdminPanelsRepository get _active => _tunnel.repo ?? _cloud;
 
   Future<void> _lockTail = Future<void>.value();
   Future<T> _locked<T>(Future<T> Function() body) {

@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
-import 'package:sis/features/admin_panels/application/admin_panels_state.dart';
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 import 'package:sis/core/failure.dart';
 
@@ -15,8 +14,6 @@ void main() {
   late AdminPanelsController ctrl;
 
   Future<void> openIt() => ctrl.open('reason');
-
-  AdminPanelsState st() => c.read(adminPanelsProvider);
 
   int resyncs() => repo.sent.where((m) => m['kind'] == 'resync').length;
 
@@ -64,6 +61,9 @@ void main() {
   });
 
   test('same rail change seen twice sends no second resync', () async {
+    // Open and settle on the cloud rail first, so the first-refresh resync is already counted.
+    await openIt();
+    await ctrl.refresh();
     // First rail change
     repo.statusResult = const Ok(
       AdminStatus(

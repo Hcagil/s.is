@@ -38,8 +38,21 @@ final class SwitchingAdminFileTransfer implements AdminFileTransfer {
     String? conv,
     String? text,
     void Function(double fraction)? onProgress,
-  }) {
-    return (_direct ?? _cloud).upload(
+  }) async {
+    final d = _direct;
+    if (d != null) {
+      final r = await d.upload(
+        srcPath: srcPath,
+        name: name,
+        mime: mime,
+        conv: conv,
+        text: text,
+        onProgress: onProgress,
+      );
+      if (r is Ok<AdminFilePointer>) return r;
+      // The computer takes files from both rails and dedupes by digest.
+    }
+    return _cloud.upload(
       srcPath: srcPath,
       name: name,
       mime: mime,

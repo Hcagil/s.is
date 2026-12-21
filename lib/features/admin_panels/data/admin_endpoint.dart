@@ -58,10 +58,11 @@ AdminEndpoint? openAdminEndpoint({
   if (uri.scheme != 'https') return null;
   if (uri.host.isEmpty) return null;
   if (uri.userInfo.isNotEmpty) return null;
-  if (uri.query.isNotEmpty) return null;
-  if (uri.fragment.isNotEmpty) return null;
+  if (uri.hasQuery || uri.query.isNotEmpty) return null;
+  if (uri.hasFragment || uri.fragment.isNotEmpty) return null;
 
-  if (t <= nowSec) return null;
+  // The computer issues 24 h tokens; refuse anything over 48 h ahead.
+  if (t <= nowSec || t > nowSec + 48 * 3600) return null;
 
   final cleanUrl = u.replaceAll(RegExp(r'/+$'), '');
 

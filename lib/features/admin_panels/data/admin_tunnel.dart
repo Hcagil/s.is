@@ -91,11 +91,14 @@ final class AdminTunnel implements AdminDirectRail {
       await rereadEndpoint();
       final keys2 = await _keys.load();
       final ep2 = keys2?.endpoint;
-      if (ep2 == null) {
+      if (ep2 == null ||
+          keys2 == null ||
+          ep2.epoch != cloud.epoch ||
+          ep2.exp <= _nowSec() + 60) {
         await reset();
         return AdminRail.cloud;
       }
-      r = await _probe(ep2, keys2!, cloud.epoch);
+      r = await _probe(ep2, keys2, cloud.epoch);
       // Use ep2 for the rest of this block
       if (r == AdminProbe.ok) {
         await _ensureClientAndRepo(ep2);

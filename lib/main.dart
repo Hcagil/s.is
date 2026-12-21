@@ -43,7 +43,6 @@ import 'features/admin_panels/data/supabase_admin_panels_repository.dart';
 import 'features/admin_panels/data/supabase_admin_push.dart';
 import 'features/admin_panels/data/switching_admin_file_transfer.dart';
 import 'features/admin_panels/data/switching_admin_panels_repository.dart';
-import 'features/admin_panels/data/switching_admin_push.dart';
 import 'features/admin_panels/data/webview_preview.dart';
 import 'features/admin_panels/presentation/admin_preview_page.dart';
 import 'features/auth/application/session_controller.dart';
@@ -400,9 +399,7 @@ Future<void> main() async {
               adminTunnel,
             ),
           ),
-          adminPushProvider.overrideWithValue(
-            SwitchingAdminPush(SupabaseAdminPush(client), adminTunnel),
-          ),
+          adminPushProvider.overrideWithValue(SupabaseAdminPush(client)),
           adminUnlockProvider.overrideWithValue(LocalAuthUnlock()),
           adminChatRepositoryProvider.overrideWithValue(
             SupabaseAdminChatRepository(client),

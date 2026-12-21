@@ -31,14 +31,8 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   final int Function() _nowSec;
   DateTime? _endpointAt;
 
-  Future<void> _lockTail = Future<void>.value();
-
-  /// Runs [body] after every earlier locked call finished; a failure of one call never blocks the next.
-  Future<T> _locked<T>(Future<T> Function() body) {
-    final result = _lockTail.then((_) => body());
-    _lockTail = result.then((_) {}, onError: (_) {});
-    return result;
-  }
+  /// Every read-modify-write of the key record goes through the store's one queue.
+  Future<T> _locked<T>(Future<T> Function() body) => _keys.locked(body);
 
   Failure _asFailure(Object e) => switch (e) {
     PostgrestException(:final code) when code == 'RLMT1' =>
@@ -87,9 +81,15 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
                 'admin_view_set_phone_key',
                 params: {'p_pub': byteaParam(k.public)},
               );
-              // Re-read: a send may have moved the counters during the call.
-              k = (await _keys.load() ?? k).copyWith(ownerSet: true);
-              await _keys.save(k);
+              // Re-read under the queue: a send may have moved the counters during the call.
+              k = await _locked<AdminKeys?>(() async {
+                final cur = await _keys.load();
+                // Forgotten meanwhile: stays forgotten.
+                if (cur == null) return null;
+                final next = cur.copyWith(ownerSet: true);
+                await _keys.save(next);
+                return next;
+              });
             } catch (_) {} // tried again at the next status
           }
           final computer = value.computerPub;
@@ -135,35 +135,39 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     _endpointAt = now;
     try {
       final res = await _client.rpc('admin_view_endpoint') as List<dynamic>;
-      final k = await _keys.load();
-      if (k == null) return;
-      if (res.isEmpty) {
-        if (k.endpoint != null) {
-          await _keys.save(k.copyWith(clearEndpoint: true));
+      // No key record: nothing to do, and the queue is skipped.
+      if (await _keys.load() == null) return;
+      await _locked(() async {
+        final k = await _keys.load(); // re-read under the queue: a forget wins
+        if (k == null) return;
+        if (res.isEmpty) {
+          if (k.endpoint != null) {
+            await _keys.save(k.copyWith(clearEndpoint: true));
+          }
+          return;
         }
-        return;
-      }
-      final r = res[0] as Map<String, dynamic>;
-      final wire = byteaBytes(r['body']);
-      final epoch = r['epoch'] as int;
-      final seq = r['seq'] as int;
-      if (wire == null) return;
-      final opened = openAdminEndpoint(
-        keys: k,
-        epoch: epoch,
-        seq: seq,
-        wire: wire,
-        nowSec: _nowSec(),
-      );
-      if (opened == null) return;
-      final old = k.endpoint;
-      // A sealed note never goes back in time within one epoch.
-      if (old != null &&
-          old.epoch == opened.epoch &&
-          opened.issued < old.issued) {
-        return;
-      }
-      await _keys.save(k.copyWith(endpoint: opened));
+        final r = res[0] as Map<String, dynamic>;
+        final wire = byteaBytes(r['body']);
+        final epoch = r['epoch'] as int;
+        final seq = r['seq'] as int;
+        if (wire == null) return;
+        final opened = openAdminEndpoint(
+          keys: k,
+          epoch: epoch,
+          seq: seq,
+          wire: wire,
+          nowSec: _nowSec(),
+        );
+        if (opened == null) return;
+        final old = k.endpoint;
+        // A sealed note never goes back in time within one epoch.
+        if (old != null &&
+            old.epoch == opened.epoch &&
+            opened.issued < old.issued) {
+          return;
+        }
+        await _keys.save(k.copyWith(endpoint: opened));
+      });
     } catch (_) {
       // The direct way is optional: the cloud way keeps working.
     }

@@ -14,6 +14,7 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
 
   AdminPanelsRepository get _active => _tunnel.repo ?? _cloud;
 
+  /// Orders a send and a forget against each other. The key record itself is guarded by the key store's own queue (inside each repository), so saveLastDownSeq does not use this one.
   Future<void> _lockTail = Future<void>.value();
   Future<T> _locked<T>(Future<T> Function() body) {
     final result = _lockTail.then((_) => body());
@@ -63,7 +64,7 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
 
   @override
   Future<void> saveLastDownSeq(int epoch, int seq) =>
-      _locked(() => _active.saveLastDownSeq(epoch, seq));
+      _active.saveLastDownSeq(epoch, seq);
 
   @override
   Future<void> forget() => _locked(() async {

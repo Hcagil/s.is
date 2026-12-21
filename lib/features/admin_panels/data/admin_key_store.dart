@@ -156,6 +156,15 @@ final class AdminKeyStore {
   static const _name = 'sis.admin.panels';
   final FlutterSecureStorage _storage;
 
+  Future<void> _lockTail = Future<void>.value();
+
+  /// Runs [body] after every earlier locked call on this store finished (one queue for the one stored record, shared by every repository on it); a failure never blocks the next. Keep slow network calls outside.
+  Future<T> locked<T>(Future<T> Function() body) {
+    final result = _lockTail.then((_) => body());
+    _lockTail = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
   Future<AdminKeys?> load() async {
     final raw = await _storage.read(key: _name);
     if (raw == null) return null;

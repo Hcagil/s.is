@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,6 +18,9 @@ import '../domain/admin_models.dart';
 import '../domain/admin_talk_feed.dart';
 import '../../chat/presentation/day_chip.dart';
 import 'admin_mock_row.dart';
+import 'admin_anchor_flash.dart';
+import 'admin_id_link_open.dart';
+import '../domain/admin_id_links.dart';
 import '../../../core/date_label.dart';
 import '../../chat/domain/message.dart';
 import 'admin_talk_time.dart';
@@ -31,6 +35,7 @@ class AdminConversationView extends ConsumerWidget {
     required this.onBack,
     this.about,
     this.freeHeight,
+    this.anchorId,
   });
 
   /// Set only when very little height is left (keyboard on a phone on its
@@ -43,6 +48,9 @@ class AdminConversationView extends ConsumerWidget {
   final String conv;
   final String topic;
   final VoidCallback onBack;
+
+  /// A question id: the view opens at the first manager message that holds it, when that message is loaded.
+  final String? anchorId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,6 +68,11 @@ class AdminConversationView extends ConsumerWidget {
         .where((f) => f.conv == conv)
         .toList();
     final c = s.snapshot.conversations.where((c) => c.id == conv).firstOrNull;
+    final linkable = adminLinkableIds(
+      questions: s.snapshot.questions,
+      sent: s.sentQuestions,
+      files: ref.watch(adminFilesProvider),
+    );
 
     final room = freeHeight;
     final head = room == null || room >= 210;
@@ -75,6 +88,7 @@ class AdminConversationView extends ConsumerWidget {
     final feed = buildTalkFeed(msgs, [...files, ...replaced]);
     final replacedIds = {for (final f in replaced) f.id};
     final rows = <Widget>[];
+    var anchored = false;
     DateTime? prev;
     for (final item in feed) {
       if (prev == null || !isSameLocalDay(prev, item.at)) {
@@ -97,14 +111,27 @@ class AdminConversationView extends ConsumerWidget {
           _fileRow(f, item.at, replacedIds.contains(f.id), item.captionFrom),
         );
       } else if (m != null) {
+        final bubble = _Bubble(
+          key: ValueKey('admin-msg-${m.id}'),
+          text: m.text,
+          mine: m.from == 'owner',
+          about: m.about,
+          time: clockTime(item.at),
+          linkable: linkable,
+        );
+        final isAnchor =
+            !anchored &&
+            anchorId != null &&
+            m.from != 'owner' &&
+            m.text.contains(anchorId!);
+        anchored = anchored || isAnchor;
         rows.add(
-          _Bubble(
-            key: ValueKey('admin-msg-${m.id}'),
-            text: m.text,
-            mine: m.from == 'owner',
-            about: m.about,
-            time: clockTime(item.at),
-          ),
+          isAnchor
+              ? AdminAnchorFlash(
+                  key: ValueKey('admin-anchor-${m.id}'),
+                  child: bubble,
+                )
+              : bubble,
         );
       }
     }
@@ -161,6 +188,10 @@ class AdminConversationView extends ConsumerWidget {
             overrides: _chatOverrides,
             child: ListView(
               reverse: true,
+              // shortcut: with an anchor every row is built so it can scroll there; upgrade if a conversation gets thousands of rows.
+              scrollCacheExtent: anchorId == null
+                  ? null
+                  : const ScrollCacheExtent.pixels(double.infinity),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               children: rows.reversed.toList(),
             ),
@@ -209,13 +240,14 @@ Widget _fileRow(
   };
 }
 
-class _Bubble extends StatelessWidget {
+class _Bubble extends ConsumerWidget {
   const _Bubble({
     super.key,
     required this.text,
     required this.mine,
     required this.time,
     this.about,
+    required this.linkable,
   });
 
   final AdminMockAbout? about;
@@ -226,8 +258,11 @@ class _Bubble extends StatelessWidget {
   /// The clock time (HH:mm), shown small at the bottom right.
   final String time;
 
+  /// Ids that may be tapped (open questions and mocks).
+  final Set<String> linkable;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = SisBrand.of(context);
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
@@ -251,7 +286,11 @@ class _Bubble extends StatelessWidget {
             if (mine && about != null) AdminAboutLine(about!, color: fg),
             mine
                 ? Text(text, style: TextStyle(color: fg))
-                : SisMarkdown(text, color: fg),
+                : SisMarkdown(
+                    linkifyAdminIds(text, linkable),
+                    color: fg,
+                    onOtherLink: (id) => openAdminIdLink(context, ref, id),
+                  ),
             Text(
               time,
               style: TextStyle(

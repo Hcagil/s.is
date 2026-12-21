@@ -106,11 +106,15 @@ class SisMarkdown extends ConsumerWidget {
     super.key,
     this.color,
     this.selectable = false,
+    this.onOtherLink,
   });
 
   final String text;
   final Color? color;
   final bool selectable;
+
+  /// Called with the href of a link that is not a web link (the caller's own in-app links); such links are ignored when null.
+  final ValueChanged<String>? onOtherLink;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -157,7 +161,11 @@ class SisMarkdown extends ConsumerWidget {
       ),
       onTapLink: (label, href, title) {
         final uri = href == null ? null : Uri.tryParse(href);
-        if (uri == null || !isSafeMarkdownLink(uri)) return;
+        if (uri == null) return;
+        if (!isSafeMarkdownLink(uri)) {
+          onOtherLink?.call(href!);
+          return;
+        }
         unawaited(ref.read(linkOpenerProvider).open(uri));
       },
       imageBuilder: (uri, title, alt) => (alt == null || alt.isEmpty)

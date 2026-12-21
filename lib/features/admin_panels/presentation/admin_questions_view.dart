@@ -18,13 +18,22 @@ import '../domain/admin_write_option.dart';
 import 'admin_end_summary.dart';
 import 'admin_question_group_header.dart';
 import 'admin_question_page.dart';
+import 'admin_conversation_page.dart';
 import 'admin_question_row.dart';
 import 'admin_questions_pager.dart';
 import 'admin_send_button.dart';
 import 'admin_answer_status.dart';
 
 class AdminQuestionsView extends ConsumerStatefulWidget {
-  const AdminQuestionsView({super.key, this.onOpenTalk, this.onQuestionPage});
+  const AdminQuestionsView({
+    super.key,
+    this.onOpenTalk,
+    this.onQuestionPage,
+    this.onlyQuestionId,
+  });
+
+  /// Set when this view is a pushed page for one question (an id link in Talk): it opens that question's page at once and closing the page pops the route.
+  final String? onlyQuestionId;
 
   /// Called when a conversation is opened in the Talk tab: the screen switches to it.
   final VoidCallback? onOpenTalk;
@@ -60,6 +69,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   List<String> _round = const [];
   int? _page;
   int _pagerGen = 0; // new value = the pager restarts on _page
+  bool _onlyTried = false; // onlyQuestionId was looked up once
 
   TextEditingController _controller(String id) =>
       _ctl.putIfAbsent(id, TextEditingController.new);
@@ -222,6 +232,21 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             if (!q.waiting && !s.sentQuestions.contains(q.id)) q,
     ];
 
+    final only = widget.onlyQuestionId;
+    if (only != null && !_onlyTried) {
+      _onlyTried = true;
+      final i = _pageable.indexWhere((x) => x.id == only);
+      if (i >= 0) {
+        _pageList = List.of(_pageable);
+        _page = i;
+      } else {
+        // The question is gone (answered meanwhile): nothing to show.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) Navigator.of(context).pop();
+        });
+      }
+    }
+
     if (_page != null) {
       return PopScope(
         canPop: false,
@@ -271,12 +296,12 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               _persist(q);
             }),
             onTalk: _managerQuestion.hasMatch(q.id) ? () => _talk(q.id) : null,
-            onOpenConv: q.conv == null
+            convTitle: _convTitle(s, q.conv),
+            onOpenConv: _convTitle(s, q.conv) == null
                 ? null
-                : () {
-                    _closePage();
-                    _openConv(q.conv!);
-                  },
+                : () => unawaited(
+                    pushAdminConversation(context, q.conv!, anchorId: q.id),
+                  ),
           ),
         ),
       );
@@ -560,7 +585,16 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     });
   }
 
+  /// The topic (name) of conversation [conv] when it is on the phone, else null.
+  String? _convTitle(AdminPanelsState s, String? conv) => conv == null
+      ? null
+      : s.snapshot.conversations.where((c) => c.id == conv).firstOrNull?.topic;
+
   void _closePage() {
+    if (widget.onlyQuestionId != null) {
+      Navigator.of(context).pop();
+      return;
+    }
     setState(() => _page = null);
     widget.onQuestionPage?.call(false);
   }

@@ -19,6 +19,7 @@ class AdminQuestionPage extends StatelessWidget {
     required this.onSave,
     this.onTalk,
     this.onOpenConv,
+    this.convTitle,
   });
 
   final AdminQuestion question;
@@ -32,6 +33,9 @@ class AdminQuestionPage extends StatelessWidget {
 
   /// "Talk in the Box": shown only when set (manager questions).
   final VoidCallback? onTalk;
+
+  /// The title of the conversation the question came from; null when that conversation is not on the phone (the line is then grey and cannot be tapped).
+  final String? convTitle;
   final VoidCallback? onOpenConv;
 
   @override
@@ -74,7 +78,7 @@ class AdminQuestionPage extends StatelessWidget {
                       child: Text(l.adminQuestionTalkInBox),
                     ),
                   ),
-                if (question.conv != null && onOpenConv != null)
+                if (question.conv != null)
                   InkWell(
                     key: ValueKey('admin-question-conv-${question.id}'),
                     onTap: onOpenConv,
@@ -84,13 +88,16 @@ class AdminQuestionPage extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            l.adminQuestionFromLabel(question.conv!),
+                            '${l.adminTalk}: ${convTitle ?? question.conv}',
                             style: TextStyle(
-                              color: t.brand,
-                              decoration: TextDecoration.underline,
+                              color: onOpenConv != null ? t.brand : t.muted,
+                              decoration: onOpenConv != null
+                                  ? TextDecoration.underline
+                                  : null,
                             ),
                           ),
-                          Icon(Icons.chevron_right, size: 18, color: t.brand),
+                          if (onOpenConv != null)
+                            Icon(Icons.chevron_right, size: 18, color: t.brand),
                         ],
                       ),
                     ),

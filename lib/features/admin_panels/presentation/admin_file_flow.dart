@@ -8,7 +8,9 @@ import '../../chat/domain/file_attachment.dart';
 import '../application/admin_files_controller.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_file_entry.dart';
+import '../application/admin_chat_message.dart';
 import 'admin_file_menu.dart';
+import 'admin_photo_viewer.dart';
 import 'admin_text_viewer.dart';
 
 /// Tap on a received file that is on this phone: .txt and .md open in our own viewer, everything else in a phone app.
@@ -33,6 +35,9 @@ Future<void> openAdminFile(
       text: text,
       markdown: type == 'MD',
     );
+  } else if (adminChatMessage(entry).file!.mime.startsWith('image/')) {
+    // Our own picture viewer (card R-160), not a phone app.
+    await showAdminPhoto(context, path);
   } else {
     final ok = await ref.read(deviceFilesProvider).open(path);
     if (!ok && context.mounted) {

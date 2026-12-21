@@ -133,6 +133,7 @@ class FakeSupabase implements SupabaseClient {
 
 class Rig {
   final Directory tmp = Directory.systemTemp.createTempSync('xfer');
+  final Directory picker = Directory.systemTemp.createTempSync('pick');
   final List<String> events = [];
   final List<String> requests = [];
   final FakeRustApi rust = FakeRustApi();
@@ -143,6 +144,7 @@ class Rig {
   late final SupabaseAdminFileTransfer transfer = SupabaseAdminFileTransfer(
     FakeSupabase(events),
     root: () async => tmp,
+    pickerRoot: () async => picker,
     clock: () => DateTime.fromMillisecondsSinceEpoch(1000000000000),
     httpClient: () => MockClient.streaming((request, body) async {
       await body.drain<void>();
@@ -177,6 +179,7 @@ class Rig {
 
   void dispose() {
     if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    if (picker.existsSync()) picker.deleteSync(recursive: true);
   }
 
   void init() {

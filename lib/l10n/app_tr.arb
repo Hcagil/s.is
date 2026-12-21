@@ -244,6 +244,7 @@
   "lastSeenToday": "son görülme bugün {time}",
   "lastSeenYesterday": "son görülme dün {time}",
   "dayChipToday": "Bugün",
+  "dayChipYesterday": "Dün",
   "seenYesterdayAt": "dün {time}",
   "seenDateAt": "{date} {time}",
   "lastSeenDate": "son görülme {date}",

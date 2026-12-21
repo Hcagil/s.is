@@ -19,10 +19,13 @@ String dayChipLabel(AppLocalizations l, DateTime at, DateTime now) {
 
 /// The centred pill above the first message of a local day. Its 4 px padding plus the bubble's own 4 px margin make the 8 px gap.
 class DayChip extends StatelessWidget {
-  const DayChip({super.key, required this.at, required this.now});
+  const DayChip({super.key, required this.at, required this.now, this.label});
 
   final DateTime at;
   final DateTime now;
+
+  /// Replaces the chat's own text (the Admin Talk panel adds Yesterday).
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +41,7 @@ class DayChip extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             child: Text(
-              dayChipLabel(AppLocalizations.of(context), at, now),
+              label ?? dayChipLabel(AppLocalizations.of(context), at, now),
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,

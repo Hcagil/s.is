@@ -1562,6 +1562,12 @@ abstract class AppLocalizations {
   /// **'Today'**
   String get dayChipToday;
 
+  /// Day line above the first message of yesterday, and the time of a conversation whose last message was yesterday, in the Admin Talk panel
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get dayChipYesterday;
+
   /// Read time, yesterday
   ///
   /// In en, this message translates to:

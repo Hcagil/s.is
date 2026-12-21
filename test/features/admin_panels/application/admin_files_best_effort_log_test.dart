@@ -32,20 +32,6 @@ AdminItem fileItem(String id) => AdminItem(
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 40));
 
-class _DeleteThrows extends FakeAdminFileTransfer {
-  @override
-  Future<void> deleteFile(String path) async {
-    deletedFiles.add(path);
-    throw StateError('/data/SECRET-leak-77.bin');
-  }
-
-  @override
-  Future<void> deleteObject(String path) async {
-    deletedObjects.add(path);
-    throw StateError('/data/SECRET-leak-77.bin');
-  }
-}
-
 class _SaveThrows implements AdminFileStore {
   int saves = 0;
 
@@ -137,8 +123,9 @@ void main() {
     records.clear();
   });
 
-  test('L1 delete failure after a good send logs its type only', () async {
-    transfer = _DeleteThrows();
+  test('L1 keepSent failure after a good send logs its type only', () async {
+    transfer = FakeAdminFileTransfer()
+      ..keepSentResult = const Err(NetworkFailure('/data/SECRET-leak-77.bin'));
     transfer.uploadResult = Ok(
       testPointer(
         dir: AdminFileDir.up,
@@ -155,10 +142,7 @@ void main() {
     );
     await waitForLog();
     expect(fileLogs().length, 1);
-    expect(
-      fileLogs().single.message!.valueAsString,
-      'admin files delete failed: StateError',
-    );
+    expect(fileLogs().single.message!.valueAsString, 'admin files keep failed');
     expectNoLeak();
   });
 

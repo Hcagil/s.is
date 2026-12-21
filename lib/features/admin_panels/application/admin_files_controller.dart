@@ -242,9 +242,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         await _persist();
         return failure;
       case Ok(:final value):
-        final f = await ref
-            .read(adminPanelsProvider.notifier)
-            .sendFilePointer(value.toJson());
+        final f = await ref.read(adminPanelsProvider.notifier).sendFilePointer({
+          ...value.toJson(),
+          // The id after the 'u' is digits only: valid hex, so the computer's line can name this file.
+          'fileId': id.substring(1),
+        });
         if (f != null) {
           await _quiet(() => transfer.deleteObject(value.path), 'delete');
           _set(id, (e) => e.copyWith(state: AdminFileState.failed));
@@ -255,17 +257,13 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           id,
           (e) => e.copyWith(state: AdminFileState.sent, clearProgress: true),
         );
-        var deleted = true;
-        try {
-          await transfer.deleteFile(entry.srcPath!);
-        } catch (e) {
-          deleted = false;
-          dev.log(
-            'admin files delete failed: ${e.runtimeType}',
-            name: 'sis.adminFiles',
-          );
+        // Keep the sent file inside the admin files folder (Wipe clears it), so its bubble still opens.
+        final kept = await transfer.keepSent(entry.srcPath!);
+        if (kept case Ok(:final value)) {
+          _set(id, (e) => e.copyWith(localPath: value, clearSrcPath: true));
+        } else {
+          dev.log('admin files keep failed', name: 'sis.adminFiles');
         }
-        if (deleted) _set(id, (e) => e.copyWith(clearSrcPath: true));
         await _persist();
         return null;
     }
@@ -374,6 +372,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             at: now.millisecondsSinceEpoch,
             conv: p.conv,
             pointer: p,
+            meta: p.meta.isEmpty ? null : p.meta,
             preview: p.preview,
             mock: p.mock,
             mockName: p.mockName,

@@ -809,6 +809,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get dayChipToday => 'Bugün';
 
   @override
+  String get dayChipYesterday => 'Dün';
+
+  @override
   String seenYesterdayAt(String time) {
     return 'dün $time';
   }

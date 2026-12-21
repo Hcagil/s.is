@@ -30,6 +30,7 @@ final class AdminFileEntry {
     this.pointer,
     this.localPath,
     this.progress,
+    this.meta,
     this.preview = false,
     this.mock,
     this.mockName,
@@ -64,6 +65,9 @@ final class AdminFileEntry {
 
   /// 0..1 while sending/receiving, NOT persisted.
   final double? progress;
+
+  /// Down only: optional media fields of the pointer, kept after the pointer (and its key) is dropped.
+  final AdminFileMeta? meta;
 
   /// Down only: the pointer carried the preview mark (set at ingest, kept after the pointer is dropped).
   final bool preview;
@@ -116,6 +120,7 @@ final class AdminFileEntry {
       pointer: clearPointer ? null : pointer,
       localPath: localPath ?? this.localPath,
       progress: clearProgress ? null : (progress ?? this.progress),
+      meta: meta,
       preview: preview,
       mock: mock,
       mockName: mockName,
@@ -140,6 +145,7 @@ final class AdminFileEntry {
     if (dir == AdminFileDir.down && pointer != null) {
       map['ptr'] = pointer!.toJson();
     }
+    if (meta != null && !meta!.isEmpty) map['meta'] = meta!.toJson();
     if (localPath != null) map['path'] = localPath;
     if (preview) map['view'] = 'preview';
     if (mock != null) map['mock'] = mock;
@@ -191,6 +197,10 @@ final class AdminFileEntry {
     final conv = j['conv'];
     final src = j['src'];
     final path = j['path'];
+    final metaRaw = j['meta'];
+    final meta = metaRaw is Map
+        ? AdminFileMeta.fromJson(Map<String, Object?>.from(metaRaw))
+        : null;
     final mockRaw = j['mock'];
     final nameRaw = j['mockName'];
     // The mock rules are checked again here: bad stored fields make a plain file.
@@ -225,6 +235,7 @@ final class AdminFileEntry {
       srcPath: src is String ? src : null,
       pointer: pointer,
       localPath: path is String ? path : null,
+      meta: meta,
       preview: isMock,
       mock: isMock ? mock : null,
       mockName: isMock ? mockName : null,
@@ -283,6 +294,9 @@ abstract interface class AdminFileTransfer {
 
   /// Best-effort delete of the local file [path].
   Future<void> deleteFile(String path);
+
+  /// Copies the sent own file [srcPath] into the admin files folder (so Wipe clears it), then deletes [srcPath]. Ok = the new path; Err = nothing changed (the picker copy is kept).
+  Future<Result<String>> keepSent(String srcPath);
 
   /// Deletes every received file and every temp file this transfer made.
   Future<void> wipe();

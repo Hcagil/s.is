@@ -2,6 +2,72 @@ import 'dart:convert';
 
 import 'admin_file_rules.dart';
 
+/// Optional media fields the computer adds to a pointer; old pointers have none.
+final class AdminFileMeta {
+  const AdminFileMeta({
+    this.media,
+    this.w,
+    this.h,
+    this.durationMs,
+    this.caption,
+    this.fileId,
+  });
+
+  final String? media;
+  final int? w;
+  final int? h;
+  final int? durationMs;
+  final String? caption;
+  final String? fileId;
+
+  /// True when all six fields are null.
+  bool get isEmpty =>
+      media == null &&
+      w == null &&
+      h == null &&
+      durationMs == null &&
+      caption == null &&
+      fileId == null;
+
+  /// Parses [j] leniently. Never throws; a wrong-typed or out-of-range value becomes null.
+  static AdminFileMeta fromJson(Map<String, Object?> j) {
+    final media = j['media'];
+    final w = j['w'];
+    final h = j['h'];
+    final durationMs = j['durationMs'];
+    final caption = j['caption'];
+    final fileId = j['fileId'];
+    return AdminFileMeta(
+      media:
+          media is String &&
+              const {'image', 'video', 'audio', 'file'}.contains(media)
+          ? media
+          : null,
+      w: w is int && w >= 1 && w <= 65535 ? w : null,
+      h: h is int && h >= 1 && h <= 65535 ? h : null,
+      durationMs: durationMs is int && durationMs >= 0 && durationMs <= 86400000
+          ? durationMs
+          : null,
+      caption: caption is String && caption.isNotEmpty && caption.length <= 2000
+          ? caption
+          : null,
+      fileId: fileId is String && RegExp(r'^[0-9a-f]{1,32}$').hasMatch(fileId)
+          ? fileId
+          : null,
+    );
+  }
+
+  /// Only the non-null fields.
+  Map<String, Object?> toJson() => {
+    'media': ?media,
+    'w': ?w,
+    'h': ?h,
+    'durationMs': ?durationMs,
+    'caption': ?caption,
+    'fileId': ?fileId,
+  };
+}
+
 /// The pointer to an encrypted file, carried inside a sealed admin-view item (spec docs/ADMIN_VIEW_FILES.md section 1).
 final class AdminFilePointer {
   const AdminFilePointer({
@@ -16,6 +82,7 @@ final class AdminFilePointer {
     required this.exp,
     this.conv,
     this.text,
+    this.meta = const AdminFileMeta(),
     this.preview = false,
     this.mock,
     this.mockName,
@@ -43,6 +110,9 @@ final class AdminFilePointer {
   final int exp;
   final String? conv;
   final String? text;
+
+  /// Optional fields of the computer; old pointers have none.
+  final AdminFileMeta meta;
 
   /// True when the sealed pointer carries "view":"preview" (a live mock the viewer may open).
   final bool preview;
@@ -149,6 +219,7 @@ final class AdminFilePointer {
       text: text is String
           ? (text.length > 4000 ? text.substring(0, 4000) : text)
           : null,
+      meta: AdminFileMeta.fromJson(j),
       // A preview mark without valid mock fields is a normal file.
       preview: mock != null && !versionBad,
       mock: versionBad ? null : mock,
@@ -173,6 +244,7 @@ final class AdminFilePointer {
     'exp': exp,
     'conv': ?conv,
     'text': ?text,
+    ...meta.toJson(),
     if (preview) 'view': 'preview',
     if (mock != null) 'mock': mock,
     if (mockName != null) 'mockName': mockName,

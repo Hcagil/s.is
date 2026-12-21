@@ -14,9 +14,11 @@ import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../domain/admin_answer.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_talk_feed.dart';
 import 'admin_conversation_view.dart';
 import 'admin_rename_dialog.dart';
 import 'admin_talk_composer.dart';
+import 'admin_talk_time.dart';
 import 'admin_answer_status.dart';
 import 'admin_work_colors.dart';
 
@@ -80,6 +82,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
       );
     }
 
+    final last = lastTimeByConv(s.snapshot.messages);
     return Column(
       children: [
         Expanded(
@@ -88,7 +91,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
               : ListView(
                   key: const PageStorageKey('admin-talk-list'),
                   children: [
-                    for (final c in s.talkOrder) _tile(c, s),
+                    for (final c in s.talkOrder) _tile(c, s, last),
                     if (s.doneList.isNotEmpty) ...[
                       SisSettingsRow(
                         key: const ValueKey('admin-done-header'),
@@ -101,7 +104,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                       ),
                       const FadeDivider(),
                       if (_showDone)
-                        for (final c in s.doneList) _tile(c, s),
+                        for (final c in s.doneList) _tile(c, s, last),
                     ],
                   ],
                 ),
@@ -113,7 +116,11 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
     );
   }
 
-  Widget _tile(AdminConversation c, AdminPanelsState s) {
+  Widget _tile(
+    AdminConversation c,
+    AdminPanelsState s,
+    Map<String, DateTime> last,
+  ) {
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
     final unread = c.isUnread(s.readUpto[c.id] ?? 0);
@@ -150,6 +157,23 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                 ),
               ),
             ),
+            if (last[c.id] != null || c.at > 0)
+              Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Text(
+                  adminListTime(
+                    l,
+                    last[c.id] ??
+                        DateTime.fromMillisecondsSinceEpoch(c.at * 1000),
+                    DateTime.now(),
+                  ),
+                  key: ValueKey('admin-conv-time-${c.id}'),
+                  style: TextStyle(
+                    fontSize: SisTokens.timeFontSize,
+                    color: t.muted,
+                  ),
+                ),
+              ),
             if (s.isPinned(c) && !s.isDone(c))
               Padding(
                 padding: const EdgeInsets.only(right: 16),

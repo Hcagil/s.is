@@ -40,19 +40,21 @@ void main() {
   AdminEndpoint ep(String url, String token) =>
       AdminEndpoint(url: url, token: token, exp: 0, issued: 0, epoch: 7);
 
-  test('rpc goes to the endpoint url with token as key and bearer, schema panels',
-      () async {
-    final c = buildTunnelClient(ep(base, 'tok-test-1'));
-    await c.rpc('admin_view_state');
-    expect(seen.length, 1);
-    final req = seen.first;
-    expect(req['method'], 'POST');
-    expect(req['path'], '/rest/v1/rpc/admin_view_state');
-    expect(req['apikey'], 'tok-test-1');
-    expect(req['auth'], 'Bearer tok-test-1');
-    expect(req['content'], 'panels');
-    await c.dispose();
-  });
+  test(
+    'rpc goes to the endpoint url with token as key and bearer, schema panels',
+    () async {
+      final c = buildTunnelClient(ep(base, 'tok-test-1'));
+      await c.rpc('admin_view_state');
+      expect(seen.length, 1);
+      final req = seen.first;
+      expect(req['method'], 'POST');
+      expect(req['path'], '/rest/v1/rpc/admin_view_state');
+      expect(req['apikey'], 'tok-test-1');
+      expect(req['auth'], 'Bearer tok-test-1');
+      expect(req['content'], 'panels');
+      await c.dispose();
+    },
+  );
 
   test('select sends accept profile panels', () async {
     final c = buildTunnelClient(ep(base, 'tok-test-2'));

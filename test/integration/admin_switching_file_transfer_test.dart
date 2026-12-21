@@ -220,9 +220,10 @@ void main() {
   );
 
   test(
-    'direct rail, no signed-in main user: Denied, no cloud upload',
+    'direct rail, no signed-in main user: falls back to the cloud once',
     () async {
-      final cloud = RecCloud();
+      final cloud = RecCloud()
+        ..uploadResult = Ok(testPointer(dir: AdminFileDir.up));
       final x = SwitchingAdminFileTransfer(
         cloud,
         Rail(
@@ -234,12 +235,61 @@ void main() {
       );
       final f = await src();
       final r = await upload(x, f);
-      expect(r, isA<Err<AdminFilePointer>>());
-      expect((r as Err<AdminFilePointer>).failure, isA<DeniedFailure>());
-      expect(cloud.uploads, isEmpty);
+      expect(r, isA<Ok<AdminFilePointer>>());
+      expect(cloud.uploads.length, 1);
       expect(doorHits, isEmpty);
     },
   );
+
+  test(
+    'direct rail, direct upload fails: cloud once, its result returned',
+    () async {
+      final want = testPointer(dir: AdminFileDir.up);
+      final cloud = RecCloud()..uploadResult = Ok(want);
+      final x = SwitchingAdminFileTransfer(
+        cloud,
+        Rail(
+          AdminRail.direct,
+          client: buildTunnelClient(ep(doorUrl(), 'door-tok-3')),
+          endpoint: ep(doorUrl(), 'door-tok-3'),
+        ),
+        owner,
+      );
+      final r = await upload(x, await src());
+      expect(r, isA<Ok<AdminFilePointer>>());
+      expect((r as Ok<AdminFilePointer>).value.path, want.path);
+      expect(cloud.uploads.length, 1);
+      expect(doorHits, isNotEmpty);
+    },
+  );
+
+  test('direct rail, direct and cloud both fail: the cloud failure', () async {
+    final cloud = RecCloud();
+    final x = SwitchingAdminFileTransfer(
+      cloud,
+      Rail(
+        AdminRail.direct,
+        client: buildTunnelClient(ep(doorUrl(), 'door-tok-3')),
+        endpoint: ep(doorUrl(), 'door-tok-3'),
+      ),
+      owner,
+    );
+    final r = await upload(x, await src());
+    expect(r, isA<Err<AdminFilePointer>>());
+    expect((r as Err<AdminFilePointer>).failure, isA<NetworkFailure>());
+    expect(cloud.uploads.length, 1);
+    expect(doorHits, isNotEmpty);
+  });
+
+  test('direct rail with no direct client: cloud only', () async {
+    final want = testPointer(dir: AdminFileDir.up);
+    final cloud = RecCloud()..uploadResult = Ok(want);
+    final x = SwitchingAdminFileTransfer(cloud, Rail(AdminRail.direct), owner);
+    final r = await upload(x, await src());
+    expect(r, isA<Ok<AdminFilePointer>>());
+    expect(cloud.uploads.length, 1);
+    expect(doorHits, isEmpty);
+  });
 
   test('cloud rail: upload goes to the cloud', () async {
     final cloud = RecCloud()

@@ -1,5 +1,5 @@
 begin;
-select plan(35);
+select plan(40);
 
 create or replace function test_as(uid uuid, sid text) returns void language plpgsql as $$
 begin
@@ -151,5 +151,15 @@ select is(try_exec('select public.admin_view_bridge_set_endpoint(3,1,bytes(1073)
 select as_own();
 select is((select seq from public.admin_view_endpoint()), 1::bigint, 'own sees seq 1 in epoch 3');
 
+select as_brg();
+select alike(try_exec('select public.admin_view_bridge_set_endpoint(null,2,bytes(1073))'), 'err:%', 'null epoch refused');
+select is(try_exec('select public.admin_view_bridge_set_endpoint(3,2,bytes(1073))'), 'ok:1', 'same call with epoch 3 is accepted (control)');
+select as_own();
+select is((select seq from public.admin_view_endpoint()), 2::bigint, 'only the epoch 3 write landed, seq 2');
+select is(try_exec('select * from public.admin_view_endpoint()'), 'ok:1', 'own reads the endpoint before removal (control)');
+reset role;
+delete from app_private.allowlist where email = 'own@mail.test';
+select as_own();
+select is(try_exec('select * from public.admin_view_endpoint()'), 'ok:0', 'owner off the allowlist reads nothing with an active session');
 reset role;
 select * from finish(); rollback;

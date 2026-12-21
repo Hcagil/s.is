@@ -304,6 +304,77 @@ void main() {
       expect(door.probes, 2);
     });
 
+    Future<void> Function() rereadWith(AdminEndpoint e) => () async {
+      rereads++;
+      final current = (await store.load())!;
+      await store.save(current.copyWith(endpoint: e));
+    };
+
+    Future<void> run403Then(Future<void> Function() rr) async {
+      await store.save(goodKeys);
+      door.answers.addAll([
+        (req) => errorAnswer('42501', 403),
+        (req) => goodAnswer(phonePub, compPub),
+      ]);
+      await tunnel.choose(cloudLinked, rereadEndpoint: rr);
+    }
+
+    void expectCloudNoSecondProbe() {
+      expect(tunnel.rail, AdminRail.cloud);
+      expect(door.probes, 1);
+      expect(rereads, 1);
+    }
+
+    test('reread gives wrong epoch -> cloud, no second probe', () async {
+      await run403Then(rereadWith(ep(epoch: 8, token: 'tok-test-2')));
+      expectCloudNoSecondProbe();
+    });
+
+    test('reread gives exp == now + 60 -> cloud, no second probe', () async {
+      await run403Then(rereadWith(ep(exp: now + 60, token: 'tok-test-2')));
+      expectCloudNoSecondProbe();
+    });
+
+    test('reread gives expired endpoint -> cloud, no second probe', () async {
+      await run403Then(rereadWith(ep(exp: now - 10, token: 'tok-test-2')));
+      expectCloudNoSecondProbe();
+    });
+
+    test('reread gives exp == now + 61 -> direct', () async {
+      await run403Then(rereadWith(ep(exp: now + 61, token: 'tok-test-2')));
+      expect(tunnel.rail, AdminRail.direct);
+      expect(door.probes, 2);
+      expect(rereads, 1);
+    });
+
+    test('reread leaves no stored keys -> cloud, no second probe', () async {
+      await run403Then(() async {
+        rereads++;
+        FlutterSecureStorage.setMockInitialValues({});
+      });
+      expectCloudNoSecondProbe();
+    });
+
+    test(
+      'reread leaves keys without endpoint -> cloud, no second probe',
+      () async {
+        await run403Then(() async {
+          rereads++;
+          await store.save(
+            AdminKeys(
+              secret: phoneSecret,
+              public: phonePub,
+              pinned: compPub,
+              published: true,
+              ownerSet: true,
+              pinnedEpoch: 7,
+            ),
+          );
+        });
+        expectCloudNoSecondProbe();
+      },
+    );
+
     test('after direct choose, reset() -> cloud', () async {
       await store.save(goodKeys);
       door.answers.add((req) => goodAnswer(phonePub, compPub));

@@ -371,6 +371,54 @@ void main() {
     expect(result, isNull);
   });
 
+  test('null when u is an empty query https://door.example.test/p?', () {
+    final wire = createWire(body(u: 'https://door.example.test/p?'));
+    final result = openAdminEndpoint(
+      keys: keys,
+      epoch: epoch,
+      seq: defaultSeq,
+      wire: wire,
+      nowSec: now,
+    );
+    expect(result, isNull);
+  });
+
+  test('null when u is an empty fragment https://door.example.test/p#', () {
+    final wire = createWire(body(u: 'https://door.example.test/p#'));
+    final result = openAdminEndpoint(
+      keys: keys,
+      epoch: epoch,
+      seq: defaultSeq,
+      wire: wire,
+      nowSec: now,
+    );
+    expect(result, isNull);
+  });
+
+  test('opens when t == now + 48h', () {
+    final wire = createWire(body(t: now + 48 * 3600));
+    final result = openAdminEndpoint(
+      keys: keys,
+      epoch: epoch,
+      seq: defaultSeq,
+      wire: wire,
+      nowSec: now,
+    );
+    expect(result, isNotNull);
+  });
+
+  test('null when t == now + 48h + 1', () {
+    final wire = createWire(body(t: now + 48 * 3600 + 1));
+    final result = openAdminEndpoint(
+      keys: keys,
+      epoch: epoch,
+      seq: defaultSeq,
+      wire: wire,
+      nowSec: now,
+    );
+    expect(result, isNull);
+  });
+
   test('opens when t == now + 1', () {
     final wire = createWire(body(t: now + 1));
     final result = openAdminEndpoint(

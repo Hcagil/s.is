@@ -1,5 +1,5 @@
 begin;
-select plan(29);
+select plan(35);
 
 create or replace function test_as(uid uuid, sid text) returns void language plpgsql as $$
 begin
@@ -139,6 +139,17 @@ select is(try_exec('select public.admin_view_bridge_set_endpoint(2,5,bytes(1073)
 select as_own();
 select is((select epoch from public.admin_view_endpoint()), 2, 'own sees new epoch 2');
 select is((select seq from public.admin_view_endpoint()), 5::bigint, 'own sees seq 5');
+
+reset role;
+-- K
+select as_brg();
+select is(try_exec('select public.admin_view_bridge_set_endpoint(2,5,bytes(1073))'), 'err:22023', 'same epoch equal seq refused 22023');
+select is(try_exec('select public.admin_view_bridge_set_endpoint(2,4,bytes(1073))'), 'err:22023', 'same epoch lower seq refused 22023');
+select is(try_exec('select public.admin_view_bridge_set_key(k(''ee''))'), 'ok:1', 'bridge sets new key, epoch 3');
+select alike(try_exec('select public.admin_view_bridge_set_endpoint(3,0,bytes(1073))'), 'err:%', 'seq 0 refused in a new epoch');
+select is(try_exec('select public.admin_view_bridge_set_endpoint(3,1,bytes(1073))'), 'ok:1', 'seq 1 accepted in a new epoch');
+select as_own();
+select is((select seq from public.admin_view_endpoint()), 1::bigint, 'own sees seq 1 in epoch 3');
 
 reset role;
 select * from finish(); rollback;

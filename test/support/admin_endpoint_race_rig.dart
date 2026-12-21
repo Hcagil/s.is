@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -83,10 +84,51 @@ class RaceRustApi implements RustLibApi {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+/// In-memory secure storage. After [armPark], the next read takes the stored
+/// value, then waits for [release] before answering (a slow storage read).
+class ParkingStorage implements FlutterSecureStorage {
+  final Map<String, String> data = {};
+  bool _armed = false;
+  final Completer<void> reached = Completer<void>();
+  final Completer<void> _release = Completer<void>();
+
+  void armPark() => _armed = true;
+  void release() => _release.complete();
+
+  @override
+  dynamic noSuchMethod(Invocation i) {
+    final key = i.namedArguments[#key] as String?;
+    switch (i.memberName) {
+      case #read:
+        final value = data[key];
+        if (!_armed) return Future<String?>.value(value);
+        _armed = false;
+        return () async {
+          reached.complete();
+          await _release.future;
+          return value;
+        }();
+      case #write:
+        data[key!] = i.namedArguments[#value] as String;
+        return Future<void>.value();
+      case #delete:
+        data.remove(key);
+        return Future<void>.value();
+      case #containsKey:
+        return Future<bool>.value(data.containsKey(key));
+      case #readAll:
+        return Future<Map<String, String>>.value(Map.of(data));
+      default:
+        return super.noSuchMethod(i);
+    }
+  }
+}
+
 class EndpointRig {
   final RaceRustApi fake = RaceRustApi();
   final int nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   bool holdRead = false;
+  ParkingStorage? parkAfterAnswer;
   final Completer<void> reached = Completer<void>();
   final Completer<void> hold = Completer<void>();
   final List<String> otherPaths = [];
@@ -113,6 +155,7 @@ class EndpointRig {
         seq: nowSec - 5,
         epoch: 7,
       );
+      parkAfterAnswer?.armPark();
       final hex = wire.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
       return http.Response(
         jsonEncode([

@@ -158,4 +158,45 @@ void main() {
       expect(k.downSeq, 0);
     },
   );
+
+  group('storage read parked after the endpoint answer (expected red)', () {
+    late ParkingStorage storage;
+    late AdminKeyStore pStore;
+    late SwitchingAdminPanelsRepository pRepo;
+
+    setUp(() {
+      storage = ParkingStorage();
+      rig.parkAfterAnswer = storage;
+      pStore = AdminKeyStore(storage);
+      final real = SupabaseAdminPanelsRepository(rig.client, pStore);
+      rail = RaceRail(SupabaseAdminPanelsRepository(rig.client, pStore));
+      rail.callReread = true;
+      pRepo = SwitchingAdminPanelsRepository(HeldCloud(real), rail);
+    });
+
+    test(
+      'a down number saved while the key record read is parked is kept',
+      () async {
+        await pStore.save(rig.keysWith(directRail: false));
+        final st = pRepo.status();
+        await storage.reached.future.timeout(const Duration(seconds: 5));
+        await pRepo.saveLastDownSeq(7, 9).timeout(const Duration(seconds: 5));
+        storage.release();
+        await st.timeout(const Duration(seconds: 5));
+        final k = (await pStore.load())!;
+        expect(k.downSeq, 9, reason: 'saved during the parked read');
+        expect(k.endpoint?.token, 'tok-new');
+      },
+    );
+
+    test('forget during the parked key record read stays forgotten', () async {
+      await pStore.save(rig.keysWith(directRail: false));
+      final st = pRepo.status();
+      await storage.reached.future.timeout(const Duration(seconds: 5));
+      await pRepo.forget().timeout(const Duration(seconds: 5));
+      storage.release();
+      await st.timeout(const Duration(seconds: 5));
+      expect(await pStore.load(), isNull, reason: 'forget must win');
+    });
+  });
 }

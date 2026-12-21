@@ -222,7 +222,6 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
     final wipedAt = panels.wipeCount;
-    final transfer = ref.read(adminFileTransferProvider);
     var viaGrid = false;
     var pick = const VideoPick();
     List<VideoSource> chosen = [];
@@ -288,30 +287,10 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       return;
     }
     var tooBig = 0;
-    setState(() => _busy = true);
     for (final video in chosen) {
-      final r = await device.compress(video);
-      switch (r) {
-        case Ok(:final value):
-          if (value.size > adminFileMaxBytes) {
-            tooBig++;
-            await transfer.deleteFile(value.path);
-          } else {
-            unawaited(
-              files.send(
-                path: value.path,
-                name: value.name,
-                mime: value.mime,
-                size: value.size,
-                conv: conv,
-              ),
-            );
-          }
-        case Err(:final failure):
-          if (failure is VideoTooBigFailure) tooBig++;
-      }
+      final f = await files.sendVideo(video, conv: conv);
+      if (f is VideoTooBigFailure || f is NotAllowedFailure) tooBig++;
     }
-    if (mounted) setState(() => _busy = false);
     if (tooBig > 0 && mounted) {
       showSisNotice(
         context,

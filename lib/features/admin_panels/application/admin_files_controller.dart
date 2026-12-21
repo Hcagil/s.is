@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/failure.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/attachment.dart';
+import '../../chat/domain/video.dart';
 import '../domain/admin_file.dart';
 import '../domain/admin_file_actions.dart';
 import '../domain/admin_file_entry.dart';
@@ -214,6 +215,77 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     _mime[id] = mime;
     await _persist();
     return await _upload(id);
+  }
+
+  /// Shows the Talk row at once, shrinks [video] like the chat (progress on the row), then uploads the result like any file. The shrink failure or a result still over 25 MB removes the row and is returned (nothing sent).
+  Future<Failure?> sendVideo(VideoSource video, {String? conv}) async {
+    final now = ref.read(adminClockProvider)();
+    final id = 'u${now.microsecondsSinceEpoch}';
+    state = [
+      ...state,
+      AdminFileEntry(
+        id: id,
+        dir: AdminFileDir.up,
+        name: videoFileName(video.name),
+        size: video.size,
+        state: AdminFileState.sending,
+        at: now.millisecondsSinceEpoch,
+        conv: conv,
+        progress: 0,
+        meta: AdminFileMeta(media: 'video', durationMs: video.durationMs),
+      ),
+    ];
+    final gen = _gen;
+    final r = await ref
+        .read(deviceVideosProvider)
+        .compress(
+          video,
+          onProgress: (f) => _set(id, (e) => e.copyWith(progress: f * 0.5)),
+        );
+    if (gen != _gen || !ref.mounted) return const NotAllowedFailure();
+    void drop() {
+      if (ref.mounted) {
+        state = [
+          for (final e in state)
+            if (e.id != id) e,
+        ];
+      }
+    }
+
+    switch (r) {
+      case Err(:final failure):
+        drop();
+        return failure;
+      case Ok(:final value):
+        if (value.size > adminFileMaxBytes) {
+          await _quiet(
+            () => ref.read(adminFileTransferProvider).deleteFile(value.path),
+            'delete',
+          );
+          drop();
+          return const NotAllowedFailure();
+        }
+        state = [
+          for (final e in state)
+            e.id == id
+                ? AdminFileEntry(
+                    id: id,
+                    dir: AdminFileDir.up,
+                    name: value.name,
+                    size: value.size,
+                    state: AdminFileState.sending,
+                    at: e.at,
+                    conv: conv,
+                    srcPath: value.path,
+                    progress: 0.5,
+                    meta: e.meta,
+                  )
+                : e,
+        ];
+        _mime[id] = value.mime;
+        await _persist();
+        return await _upload(id);
+    }
   }
 
   /// Writes the picked photo to the app's file folder and sends it like a file (JPEG). [tag] makes the name unique within one pick.

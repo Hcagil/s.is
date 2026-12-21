@@ -369,6 +369,7 @@ final class AdminMessage {
     this.sent,
     this.seq,
     this.fileId,
+    this.caption,
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -388,6 +389,8 @@ final class AdminMessage {
         ? fid
         : null;
 
+    final cap = f['caption'];
+
     return AdminMessage(
       id: id,
       at: at,
@@ -397,6 +400,9 @@ final class AdminMessage {
       sent: sent,
       seq: seq,
       fileId: fileId,
+      caption: cap is String && cap.isNotEmpty && cap.length <= 2000
+          ? cap
+          : null,
     );
   }
 
@@ -423,6 +429,9 @@ final class AdminMessage {
 
   /// The phone's own id of the file this line is about (lowercase hex), when the computer says so; null otherwise.
   final String? fileId;
+
+  /// The caption of the phone-sent file this line is about (the computer echoes it here, not in a pointer); null when none.
+  final String? caption;
 
   /// The time to show and order by.
   int get shownAt => sent ?? at;

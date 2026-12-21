@@ -5,7 +5,7 @@ import '../domain/admin_file_rules.dart';
 import '../domain/admin_models.dart';
 
 /// The chat-shaped [Message] of one Admin Talk file, so the normal chat's FileCard and VideoCard can draw it.
-/// [caption] is the Talk message carrying the caption text, or null.
+/// [caption] is the Talk line that names a phone-sent file; its `caption` field is shown under the card, or null.
 Message adminChatMessage(AdminFileEntry entry, {AdminMessage? caption}) {
   final meta = entry.pointer?.meta ?? entry.meta;
   final mime =
@@ -18,7 +18,7 @@ Message adminChatMessage(AdminFileEntry entry, {AdminMessage? caption}) {
     id: entry.id,
     conversationId: entry.conv ?? '',
     senderId: entry.dir == AdminFileDir.up ? 'owner' : 'manager',
-    body: meta?.caption ?? caption?.text ?? '',
+    body: meta?.caption ?? caption?.caption ?? '',
     createdAt: DateTime.fromMillisecondsSinceEpoch(entry.at),
     sending: entry.state == AdminFileState.sending,
     attachmentPath: entry.dir == AdminFileDir.down && entry.localPath == null

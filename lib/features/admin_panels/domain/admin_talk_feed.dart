@@ -4,7 +4,12 @@ import 'admin_models.dart';
 
 /// A single row in the admin talk feed.
 final class TalkFeedItem {
-  const TalkFeedItem({required this.at, this.message, this.file});
+  const TalkFeedItem({
+    required this.at,
+    this.message,
+    this.file,
+    this.captionFrom,
+  });
 
   /// Local time shown on the row.
   final DateTime at;
@@ -14,6 +19,9 @@ final class TalkFeedItem {
 
   /// Null when the row is only text.
   final AdminFileEntry? file;
+
+  /// The line that names a phone-sent file (it carries the caption); null otherwise.
+  final AdminMessage? captionFrom;
 }
 
 /// A file whose card replaces its own text line.
@@ -69,7 +77,11 @@ List<TalkFeedItem> buildTalkFeed(
         secs: m.shownAt,
         tie: m.tie,
         sub: replaces ? 0 : 1,
-        item: TalkFeedItem(at: talkTimeOfMessage(m), file: f),
+        item: TalkFeedItem(
+          at: talkTimeOfMessage(m),
+          file: f,
+          captionFrom: f.dir == AdminFileDir.up ? m : null,
+        ),
       ));
     } else {
       rows.add((

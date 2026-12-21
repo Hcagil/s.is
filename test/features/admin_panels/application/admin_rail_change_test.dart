@@ -2,8 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_state.dart';
-import 'package:sis/features/admin_panels/domain/admin_snapshot.dart';
-import 'package:sis/features/admin_panels/domain/admin_snapshot_store.dart';
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 import 'package:sis/core/failure.dart';
 
@@ -19,11 +17,6 @@ void main() {
   Future<void> openIt() => ctrl.open('reason');
 
   AdminPanelsState st() => c.read(adminPanelsProvider);
-
-  List<String> ids() => [
-    for (final i in st().snapshot.toJson()['items'] as List)
-      (i as Map)['id'] as String,
-  ];
 
   int resyncs() => repo.sent.where((m) => m['kind'] == 'resync').length;
 

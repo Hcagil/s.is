@@ -7,9 +7,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/application/chat_controllers.dart';
+import '../../chat/domain/attachment.dart';
 import '../../chat/domain/file_attachment.dart';
+import '../../chat/domain/video.dart';
+import '../../chat/presentation/attachment_sheet.dart';
+import '../../chat/presentation/video_grid_page.dart';
+import '../../chat/presentation/video_review_page.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
@@ -29,6 +35,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   late final _drafts = ref.read(adminDraftsProvider);
   late final _key = adminTalkDraftKey(widget.conv);
   final _focus = FocusNode();
+  final _attachKey = GlobalKey();
 
   @override
   void initState() {
@@ -69,11 +76,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
           child: Row(
             children: [
-              IconButton(
-                key: const ValueKey('admin-talk-attach'),
-                icon: const Icon(Icons.attach_file_rounded),
-                tooltip: l.adminTalkAttach,
-                onPressed: _busy || !hasBridge ? null : _attach,
+              KeyedSubtree(
+                key: _attachKey,
+                child: IconButton(
+                  key: const ValueKey('admin-talk-attach'),
+                  icon: const Icon(Icons.attach_file_rounded),
+                  tooltip: l.adminTalkAttach,
+                  onPressed: _busy || !hasBridge ? null : _attach,
+                ),
               ),
               Expanded(
                 child: TextField(
@@ -108,8 +118,28 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     );
   }
 
-  /// Picks files and sends each one (the file row in the conversation shows progress, failure and retry; a file over 25 MB is refused by the controller before any upload).
   Future<void> _attach() async {
+    final box = _attachKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final choice = await showAttachMenu(
+      context,
+      anchor: anchor,
+      mediaOnly: true,
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case 'photo':
+        await _photos();
+      case 'video':
+        await _videos();
+      case 'file':
+        await _files();
+    }
+  }
+
+  /// Picks files and sends each one (the file row in the conversation shows progress, failure and retry; a file over 25 MB is refused by the controller before any upload).
+  Future<void> _files() async {
     // Read before the await: the send must not depend on this widget living on.
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
@@ -145,6 +175,143 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         ),
       );
     }
+    if (tooBig > 0 && mounted) {
+      showSisNotice(
+        context,
+        AppLocalizations.of(context).adminTalkFileTooBig(tooBig),
+        isError: true,
+      );
+    }
+  }
+
+  /// The chat's photo grid; each ticked photo goes out as its own Talk message in tick order, the caption with the first.
+  Future<void> _photos() async {
+    final files = ref.read(adminFilesProvider.notifier);
+    final panels = ref.read(adminPanelsProvider.notifier);
+    final conv = widget.conv;
+    final wipedAt = panels.wipeCount;
+    final textAtSend = _c.text;
+    _focus.unfocus();
+    panels.holdForPicker(true);
+    final ({List<PickedImage> images, int dropped, String caption}) picked;
+    try {
+      picked = await showAttachmentSheet(context, caption: _c.text);
+    } finally {
+      panels.holdForPicker(false);
+    }
+    if (picked.images.isEmpty || panels.wipeCount != wipedAt) return;
+    if (mounted && _c.text == textAtSend) {
+      _c.clear();
+      unawaited(_drafts.remove(_key));
+    }
+    final caption = picked.caption.trim();
+    for (var i = 0; i < picked.images.length; i++) {
+      await files.sendImage(
+        picked.images[i],
+        tag: '$i',
+        conv: conv,
+        caption: i == 0 && caption.isNotEmpty ? caption : null,
+      );
+    }
+  }
+
+  /// The chat's video picker and review page; each chosen video is shrunk like in the chat, then sent as one Talk message (still over 25 MB: not sent).
+  Future<void> _videos() async {
+    final device = ref.read(deviceVideosProvider);
+    final files = ref.read(adminFilesProvider.notifier);
+    final panels = ref.read(adminPanelsProvider.notifier);
+    final conv = widget.conv;
+    final wipedAt = panels.wipeCount;
+    final transfer = ref.read(adminFileTransferProvider);
+    var viaGrid = false;
+    var pick = const VideoPick();
+    List<VideoSource> chosen = [];
+    panels.holdForPicker(true);
+    try {
+      if (ref.read(videoGridEnabledProvider)) {
+        final grid = await showVideoGrid(context);
+        if (!mounted) {
+          if (grid != null && !grid.phonePicker) {
+            for (final video in grid.pick.videos) {
+              await device.discard(video);
+            }
+          }
+          return;
+        }
+        if (grid == null) return;
+        if (!grid.phonePicker) {
+          pick = grid.pick;
+          viaGrid = true;
+        }
+      }
+      if (!viaGrid) pick = await device.pick();
+      if (!mounted) {
+        for (final video in pick.videos) {
+          await device.discard(video);
+        }
+        return;
+      }
+      if (pick.tooLong > 0) {
+        showSisNotice(
+          context,
+          AppLocalizations.of(context).videoTooLong(pick.tooLong),
+          isError: true,
+        );
+      }
+      if (pick.failed > 0) {
+        showSisNotice(
+          context,
+          AppLocalizations.of(context).videoPickFailed(pick.failed),
+          isError: true,
+        );
+      }
+      if (pick.videos.isEmpty) return;
+      chosen = viaGrid
+          ? pick.videos
+          : await showVideoReview(context, pick.videos) ?? const [];
+      for (final video in pick.videos) {
+        if (!chosen.contains(video)) await device.discard(video);
+      }
+      if (!mounted) {
+        for (final video in chosen) {
+          await device.discard(video);
+        }
+        return;
+      }
+    } finally {
+      panels.holdForPicker(false);
+    }
+    if (panels.wipeCount != wipedAt) {
+      for (final video in chosen) {
+        await device.discard(video);
+      }
+      return;
+    }
+    var tooBig = 0;
+    setState(() => _busy = true);
+    for (final video in chosen) {
+      final r = await device.compress(video);
+      switch (r) {
+        case Ok(:final value):
+          if (value.size > adminFileMaxBytes) {
+            tooBig++;
+            await transfer.deleteFile(value.path);
+          } else {
+            unawaited(
+              files.send(
+                path: value.path,
+                name: value.name,
+                mime: value.mime,
+                size: value.size,
+                conv: conv,
+              ),
+            );
+          }
+        case Err(:final failure):
+          if (failure is VideoTooBigFailure) tooBig++;
+      }
+    }
+    if (mounted) setState(() => _busy = false);
     if (tooBig > 0 && mounted) {
       showSisNotice(
         context,

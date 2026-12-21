@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:developer' as dev;
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/failure.dart';
+import '../../chat/application/chat_controllers.dart';
+import '../../chat/domain/attachment.dart';
 import '../domain/admin_file.dart';
 import '../domain/admin_file_actions.dart';
 import '../domain/admin_file_entry.dart';
@@ -187,6 +190,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     required String mime,
     required int size,
     String? conv,
+    String? caption,
   }) async {
     if (size > adminFileMaxBytes) {
       return const NotAllowedFailure();
@@ -202,11 +206,41 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       at: now.millisecondsSinceEpoch,
       conv: conv,
       srcPath: path,
+      meta: caption != null && caption.isNotEmpty
+          ? AdminFileMeta(caption: caption)
+          : null,
     );
     state = [...state, entry];
     _mime[id] = mime;
     await _persist();
     return await _upload(id);
+  }
+
+  /// Writes the picked photo to the app's file folder and sends it like a file (JPEG). [tag] makes the name unique within one pick.
+  Future<Failure?> sendImage(
+    PickedImage image, {
+    required String tag,
+    String? conv,
+    String? caption,
+  }) async {
+    final us = ref.read(adminClockProvider)().microsecondsSinceEpoch;
+    final name = 'IMG_${us}_$tag.${image.extension}';
+    final path = await ref
+        .read(deviceFilesProvider)
+        .pathFor('talk-$tag-$us', name);
+    try {
+      await File(path).writeAsBytes(image.bytes);
+    } catch (_) {
+      return const NotAllowedFailure();
+    }
+    return send(
+      path: path,
+      name: name,
+      mime: image.contentType,
+      size: image.bytes.length,
+      conv: conv,
+      caption: caption,
+    );
   }
 
   Future<Failure?> _upload(String id) async {
@@ -244,6 +278,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       case Ok(:final value):
         final f = await ref.read(adminPanelsProvider.notifier).sendFilePointer({
           ...value.toJson(),
+          ...?entry.meta?.toJson(),
           // The id after the 'u' is digits only: valid hex, so the computer's line can name this file.
           'fileId': id.substring(1),
         });

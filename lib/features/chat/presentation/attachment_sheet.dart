@@ -50,18 +50,24 @@ showAttachmentSheet(
 /// Opens the attach card above [anchor] (the paperclip's global rect). The
 /// result is 'photo', 'video', 'file', 'contact' or 'poll' for the tile
 /// tapped, null when closed without choosing. Those five are live, the others
-/// are greyed.
-Future<String?> showAttachMenu(BuildContext context, {required Rect anchor}) =>
-    showFloatingCard<String>(
-      context,
-      anchor: anchor,
-      keepFocus: true,
-      cardKey: const ValueKey('attach-menu'),
-      child: const _AttachMenu(),
-    );
+/// are greyed. With [mediaOnly] only the first three tiles (photo, video,
+/// file) are shown (Admin Talk).
+Future<String?> showAttachMenu(
+  BuildContext context, {
+  required Rect anchor,
+  bool mediaOnly = false,
+}) => showFloatingCard<String>(
+  context,
+  anchor: anchor,
+  keepFocus: true,
+  cardKey: const ValueKey('attach-menu'),
+  child: _AttachMenu(mediaOnly: mediaOnly),
+);
 
 class _AttachMenu extends StatelessWidget {
-  const _AttachMenu();
+  const _AttachMenu({required this.mediaOnly});
+
+  final bool mediaOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -147,7 +153,7 @@ class _AttachMenu extends StatelessWidget {
               label: l.attachPoll,
             ),
           ),
-        ],
+        ].take(mediaOnly ? 3 : 7).toList(),
       ),
     );
   }

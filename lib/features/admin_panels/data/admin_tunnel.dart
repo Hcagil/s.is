@@ -59,6 +59,9 @@ final class AdminTunnel implements AdminDirectRail {
   AdminEndpoint? _stalled;
   int _stalledUntil = 0;
 
+  /// How long a door that refused or did not answer is left alone.
+  static const _stallSeconds = 300;
+
   /// Drops [_stalled] from memory when its wait is over.
   Timer? _stallTimer;
 
@@ -224,9 +227,12 @@ final class AdminTunnel implements AdminDirectRail {
           // Forgotten since: the old door and token must not come back into memory.
           if (resets != _resets) return;
           _stalled = ep;
-          _stalledUntil = _nowSec() + 300;
+          _stalledUntil = _nowSec() + _stallSeconds;
           _stallTimer?.cancel();
-          _stallTimer = Timer(const Duration(seconds: 300), _forgetStall);
+          _stallTimer = Timer(
+            const Duration(seconds: _stallSeconds),
+            _forgetStall,
+          );
           // Leave at once: the next message goes by the cloud. Not when another door is in use by now.
           if (_endpoint?.url == ep.url && _endpoint?.token == ep.token) {
             unawaited(drop());

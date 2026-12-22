@@ -215,7 +215,8 @@ void main() {
       final status2 = (s2 as Ok<AdminStatus?>).value!;
       expect(status2.rail, AdminRail.cloud);
       expect(status2.phase, AdminLinkPhase.linked);
-      expect(cloud.refreshCalls, 1);
+      // New rule: the address is read again at the normal time, not at once.
+      expect(cloud.refreshCalls, 0);
 
       final r3 = await repo.fetch(0);
       expect(r3, isA<Ok<List<AdminRow>>>());

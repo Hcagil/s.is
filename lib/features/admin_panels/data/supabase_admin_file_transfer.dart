@@ -87,7 +87,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         dir: AdminFileDir.up.aad,
       );
     } catch (e) {
-      return Err(readableFailure(e));
+      return Err(_readable(e));
     }
 
     if (sealed.csize.toInt() != adminFileCsize(size)) {
@@ -98,7 +98,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     try {
       await _uploadAdminFile(tmp, objectPath, onProgress);
     } catch (e) {
-      return Err(readableFailure(e));
+      return Err(_readable(e));
     } finally {
       await _quiet(deleteFile(tmpPath));
     }
@@ -249,12 +249,12 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         await _quiet(deleteFile(tmpPath));
         final d = dest;
         if (d != null) await _quiet(deleteFile(d));
-        return Err(readableFailure(e));
+        return Err(_readable(e));
       } finally {
         client.close();
       }
     } catch (e) {
-      return Err(readableFailure(e));
+      return Err(_readable(e));
     }
   }
 
@@ -284,11 +284,11 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         if (await File(srcPath).exists()) throw const SessionStoreFailure();
       } catch (e) {
         await _quiet(deleteFile(target));
-        return Err(readableFailure(e));
+        return Err(_readable(e));
       }
       return Ok(target);
     } catch (e) {
-      return Err(readableFailure(e));
+      return Err(_readable(e));
     }
   }
 
@@ -431,9 +431,11 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     }
   }
 
+  /// The direct client has its own token getter: its errors are logged by type only.
+  Failure _readable(Object e) => readableFailure(e, typeOnly: _token != null);
+
   Future<Directory> _dir(String sub) async {
-    final root = await _root();
-    final dir = Directory('${root.path}/admin_files/$sub');
+    final dir = _adminDir(await _root(), sub);
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
@@ -449,5 +451,38 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     return _randomBytes(n)
         .map((b) => b.toRadixString(16).padLeft(2, '0'))
         .join();
+  }
+}
+
+/// A folder of this module under the app's support directory.
+Directory _adminDir(Directory root, String sub) =>
+    Directory(p.join(root.path, 'admin_files', sub));
+
+/// Deletes the sealed or half-opened files in `<support>/admin_files/tmp` that were last changed before [before] (the app's start): a killed transfer leaves them. Only this module's names. Never throws; logs only the error type.
+Future<void> sweepAdminTmp({
+  required DateTime before,
+  Future<Directory> Function()? root,
+}) async {
+  void failed(Object e) =>
+      dev.log('tmp sweep failed: ${e.runtimeType}', name: 'sis.adminFiles');
+  try {
+    final rootDir = await (root ?? getApplicationSupportDirectory)();
+    final dir = _adminDir(rootDir, 'tmp');
+    if (!await dir.exists()) return;
+    // File times have whole seconds: a file of this second is not older.
+    final cut = DateTime.fromMillisecondsSinceEpoch(
+      before.millisecondsSinceEpoch ~/ 1000 * 1000,
+    );
+    final ours = RegExp(r'^[0-9a-f]{32}\.(up|dl|part)$');
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is! File || !ours.hasMatch(p.basename(entity.path))) continue;
+      try {
+        if ((await entity.lastModified()).isBefore(cut)) await entity.delete();
+      } catch (e) {
+        failed(e);
+      }
+    }
+  } catch (e) {
+    failed(e);
   }
 }

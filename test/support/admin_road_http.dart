@@ -16,9 +16,12 @@ class RoadHttp {
   final Set<String> silent = {}; // functions that never answer
   final Map<String, Duration> slow = {}; // functions that answer after a delay
   final Set<String> failing = {}; // functions that answer an error
+  final Map<String, (int, String)> refusing =
+      {}; // functions refused with this status and error code
   String?
   silentFrom; // from the first call of this function on, nothing is answered
   bool dead = false;
+  bool noOwner = false; // admin_view_state answers no row
   String Function()? endpointRow; // the answer of admin_view_endpoint
   String phonePub = pubHex(2);
   String? computerPub = pubHex(3);
@@ -59,7 +62,22 @@ class RoadHttp {
         request: req,
       );
     }
+    final refusal = refusing[name];
+    if (refusal != null) {
+      return http.Response(
+        jsonEncode({
+          'code': refusal.$2,
+          'message': 'refused',
+          'details': null,
+          'hint': null,
+        }),
+        refusal.$1,
+        headers: {'content-type': 'application/json'},
+        request: req,
+      );
+    }
     final body = switch (name) {
+      'admin_view_state' when noOwner => '[]',
       'admin_view_state' => jsonEncode([
         {'epoch': epoch, 'phone_pub': phonePub, 'computer_pub': computerPub},
       ]),

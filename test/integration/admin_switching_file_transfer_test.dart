@@ -125,6 +125,9 @@ class Rail implements AdminDirectRail {
 
   @override
   Future<void> reset() async {}
+
+  @override
+  Future<void> drop() async {}
 }
 
 late SupabaseClient owner;

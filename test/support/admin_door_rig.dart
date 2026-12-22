@@ -16,6 +16,21 @@ class LinkRustApi extends RaceRustApi {
     current = this;
   }
 
+  /// Every message the phone sealed, in order (read from the plain text).
+  final List<Map<String, dynamic>> sealed = [];
+
+  void _record(Invocation i) {
+    for (final v in i.namedArguments.values) {
+      if (v is! List<int>) continue;
+      final text = utf8.decode(v, allowMalformed: true);
+      final end = text.lastIndexOf('}');
+      if (!text.startsWith('{') || end < 0) continue;
+      sealed.add(
+        jsonDecode(text.substring(0, end + 1)) as Map<String, dynamic>,
+      );
+    }
+  }
+
   /// The one the running test gave to RustLib.initMock.
   static late LinkRustApi current;
 
@@ -30,6 +45,7 @@ class LinkRustApi extends RaceRustApi {
     }
     if (name.contains('AdminViewCode')) return '1' * 60;
     if (name.contains('AdminViewSeal')) {
+      _record(i);
       return Uint8List.fromList(List<int>.filled(1073, 9));
     }
     return super.noSuchMethod(i);

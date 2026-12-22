@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../chat/data/store/drift_message_store.dart';
 import '../../chat/data/store/store_database.dart';
+import '../domain/admin_panels_repository.dart';
 import '../domain/admin_snapshot.dart';
 import '../domain/admin_snapshot_store.dart';
 
@@ -35,6 +36,7 @@ class DriftAdminSnapshotStore implements AdminSnapshotStore {
             epoch: epoch,
             lastId: lastId,
             snapshot: snapshot,
+            rail: map['direct'] == true ? AdminRail.direct : AdminRail.cloud,
           );
         } catch (_) {
           // Corrupt JSON: clear and return null.
@@ -48,6 +50,7 @@ class DriftAdminSnapshotStore implements AdminSnapshotStore {
     final json = jsonEncode({
       'epoch': saved.epoch,
       'lastId': saved.lastId,
+      if (saved.rail == AdminRail.direct) 'direct': true,
       'snapshot': saved.snapshot.toJson(),
     });
     try {

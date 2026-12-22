@@ -137,6 +137,9 @@ class FakeRail implements AdminDirectRail {
     resetCalls++;
     _rail = AdminRail.cloud;
   }
+
+  @override
+  Future<void> drop() async => _rail = AdminRail.cloud;
 }
 
 const tok = 'zq-door-tok-58Hv';

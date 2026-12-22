@@ -192,6 +192,8 @@ List<Override> platformOverrides(
 Future<void> main() async {
   StartupMarks.mark('main');
   WidgetsFlutterBinding.ensureInitialized();
+  // A killed transfer can leave a temp file of the admin panels behind.
+  unawaited(sweepAdminTmp(before: DateTime.now()));
   // A killed app can leave an unpacked live preview behind: delete it now.
   unawaited(
     PreviewSession.sweep().catchError(

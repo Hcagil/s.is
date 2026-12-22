@@ -31,6 +31,12 @@ class RoadServer implements AdminCloudRepository {
   final List<AdminRow> rows = [];
   List<AdminRow> snapshotOnResync = [];
   Failure? resyncFailure;
+
+  /// The owner's own messages in the order they reached this road.
+  final List<Map<String, Object?>> sent = [];
+
+  /// When set, an own message is recorded but answered with this failure.
+  Failure? sendFailure;
   final List<int> fetchCalls = [];
   int resyncs = 0;
   int _upSeq = 0;
@@ -72,6 +78,9 @@ class RoadServer implements AdminCloudRepository {
       if (resyncFailure != null) return Err(resyncFailure!);
       rows.addAll(snapshotOnResync);
       snapshotOnResync = [];
+    } else {
+      sent.add(message);
+      if (sendFailure != null) return Err(sendFailure!);
     }
     _upSeq++;
     return Ok(AdminSentRef(1, _upSeq));
@@ -153,6 +162,11 @@ class TwoRoadRail implements AdminDirectRail {
 
   @override
   Future<void> reset() async {
+    _rail = AdminRail.cloud;
+  }
+
+  @override
+  Future<void> drop() async {
     _rail = AdminRail.cloud;
   }
 }

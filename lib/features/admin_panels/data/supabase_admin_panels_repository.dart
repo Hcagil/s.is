@@ -11,6 +11,7 @@ import '../domain/admin_item.dart';
 import '../domain/admin_link_phase.dart';
 import '../domain/admin_panels_repository.dart';
 import 'admin_bytes.dart';
+import 'admin_cloud_repository.dart';
 import 'admin_endpoint.dart';
 import 'admin_key_store.dart';
 
@@ -20,7 +21,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     this._client,
     this._keys, {
     this._rail = AdminRail.cloud,
-    this._onFetchTimeout,
+    this._onRoadFailed,
     int Function()? nowSec,
   }) : _nowSec =
            nowSec ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000);
@@ -31,8 +32,8 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// Which server this client talks to. The direct rail has its own down numbers, never reads the endpoint, and never deletes the key on a refused number.
   final AdminRail _rail;
 
-  /// Called when a fetch ended because the server did not answer in time (the direct road is then left for a while).
-  final void Function()? _onFetchTimeout;
+  /// Called when the server refused or did not answer a send or a fetch (the direct road is then left for a while). Only the direct repository has it.
+  final void Function()? _onRoadFailed;
   final int Function() _nowSec;
   DateTime? _endpointAt;
 
@@ -41,9 +42,6 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   /// A dead network must not keep the key queue for ever: the call ends as the offline failure.
   static const _netLimit = Duration(seconds: 30);
-
-  /// The last state read ended by timeout.
-  bool _stateTimedOut = false;
 
   Future<dynamic> _rpc(String fn, {Map<String, dynamic>? params}) {
     Future<dynamic> call() async => await _client.rpc(fn, params: params);
@@ -55,11 +53,18 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       NetworkFailure.localized((s) => s.adminRate),
     PostgrestException(:final code) when code == '42501' =>
       const DeniedFailure(),
-    _ => readableFailure(e),
+    _ => readableFailure(e, typeOnly: _rail == AdminRail.direct),
   };
 
-  Future<Result<_ServerState?>> _state() async {
-    _stateTimedOut = false;
+  /// A rate limit is no fault of the road.
+  void _roadFailed(Object e) {
+    if (e is PostgrestException && e.code == 'RLMT1') return;
+    _onRoadFailed?.call();
+  }
+
+  Future<Result<_ServerState?>> _state([
+    void Function(Object)? onFailed,
+  ]) async {
     try {
       final res = await _rpc('admin_view_state') as List<dynamic>;
       if (res.isEmpty) return const Ok(null);
@@ -72,9 +77,10 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
         ),
       );
     } on PostgrestException catch (e) {
+      onFailed?.call(e);
       return Err(_asFailure(e));
     } catch (e) {
-      _stateTimedOut = e is TimeoutException;
+      onFailed?.call(e);
       return Err(_asFailure(e));
     }
   }
@@ -82,12 +88,15 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   @override
   Future<Result<AdminStatus?>> status() => _status(held: false);
 
-  Future<Result<AdminStatus?>> _status({required bool held}) async {
+  Future<Result<AdminStatus?>> _status({
+    required bool held,
+    void Function(Object)? onFailed,
+  }) async {
     // A wiped phone sends nothing with the direct door's token, even from a pass that still holds this repository.
     if (_rail == AdminRail.direct && await _keys.load() == null) {
       return const Ok(null);
     }
-    final s = await _state();
+    final s = await _state(onFailed);
     switch (s) {
       case Err(:final failure):
         return Err(failure);
@@ -143,7 +152,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
               : null;
           return Ok(AdminStatus(phase, code: code, epoch: value.epoch));
         } catch (e) {
-          return Err(readableFailure(e));
+          return Err(readableFailure(e, typeOnly: _rail == AdminRail.direct));
         }
     }
   }
@@ -323,13 +332,18 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   /// The keys and the epoch, only while the link is confirmed and the pinned
   /// computer key is still the one on the server.
-  Future<Result<(AdminKeys, int)>> _requireLinked({required bool held}) async {
-    final r = await _status(held: held);
+  Future<Result<(AdminKeys, int)>> _requireLinked({
+    required bool held,
+    void Function(Object)? onFailed,
+  }) async {
+    final r = await _status(held: held, onFailed: onFailed);
     switch (r) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: final st):
         if (st == null || st.phase != AdminLinkPhase.linked) {
+          // The door itself says "not linked": the cloud decides that, so leave the road.
+          onFailed?.call(const DeniedFailure());
           return const Err(DeniedFailure());
         }
         final k = await _keys.load();
@@ -340,10 +354,9 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) async {
-    final linked = await _requireLinked(held: false);
+    final linked = await _requireLinked(held: false, onFailed: _roadFailed);
     switch (linked) {
       case Err(:final failure):
-        if (_stateTimedOut) _onFetchTimeout?.call();
         return Err(failure);
       case Ok(value: final pair):
         final (k, _) = pair;
@@ -382,12 +395,8 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             rows.add(AdminRow(id: id, epoch: e, seq: seq, message: m));
           }
           return Ok(rows);
-        } on TimeoutException catch (e) {
-          _onFetchTimeout?.call();
-          return Err(_asFailure(e));
-        } on PostgrestException catch (e) {
-          return Err(_asFailure(e));
         } catch (e) {
+          _roadFailed(e);
           return Err(_asFailure(e));
         }
     }
@@ -398,7 +407,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       _locked(() => _sendBody(message));
 
   Future<Result<AdminSentRef?>> _sendBody(Map<String, Object?> message) async {
-    final linked = await _requireLinked(held: true);
+    final linked = await _requireLinked(held: true, onFailed: _roadFailed);
     switch (linked) {
       case Err(:final failure):
         return Err(failure);
@@ -416,16 +425,22 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             seq: BigInt.from(seq),
             plaintext: utf8.encode(jsonEncode(message)),
           );
-          await _rpc(
-            'admin_view_send',
-            params: {
-              'p_epoch': epoch,
-              'p_seq': seq,
-              'p_body': byteaParam(wire),
-              // Read marks have their own server limit; everything else counts as 'other'.
-              'p_kind': message['kind'] == 'read' ? 'read' : 'other',
-            },
-          );
+          try {
+            await _rpc(
+              'admin_view_send',
+              params: {
+                'p_epoch': epoch,
+                'p_seq': seq,
+                'p_body': byteaParam(wire),
+                // Read marks have their own server limit; everything else counts as 'other'.
+                'p_kind': message['kind'] == 'read' ? 'read' : 'other',
+              },
+            );
+          } catch (e) {
+            // Its result may be unknown: it is never sent again by itself.
+            _roadFailed(e);
+            rethrow;
+          }
           return Ok(AdminSentRef(epoch, seq));
         } on PostgrestException catch (e) {
           // 22023 = the server refused our sequence or epoch; delete our key unless only the computer side changed.

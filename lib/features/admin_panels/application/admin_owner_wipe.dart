@@ -24,6 +24,7 @@ final adminOwnerWipeProvider = Provider<void>((ref) {
 Future<void> _wipe(Ref ref) async {
   try {
     await wipeSignOutKeys([
+      () async => countAdminWipe(ref.read(adminFileTransferProvider)),
       () async {
         if (ref.exists(adminPanelsProvider)) {
           ref.read(adminPanelsProvider.notifier)

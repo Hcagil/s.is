@@ -54,6 +54,11 @@ class LinkRustApi extends RaceRustApi {
 
 /// The production wiring over two fake servers, with the real tunnel between.
 class DoorRig {
+  DoorRig({this.probeLimit = const Duration(seconds: 5)});
+
+  /// How long one test call to the door may take (the app itself uses 3 s).
+  final Duration probeLimit;
+
   final EndpointRig base = EndpointRig();
   final AdminKeyStore store = AdminKeyStore(ParkingStorage());
   final RoadHttp cloudHttp = RoadHttp();
@@ -66,7 +71,7 @@ class DoorRig {
       );
   late final AdminTunnel tunnel = AdminTunnel(
     store,
-    timeout: const Duration(seconds: 5),
+    timeout: probeLimit,
     nowSec: () => nowSec,
     build: (e) => doorHttp.client(e.url, e.token),
   );

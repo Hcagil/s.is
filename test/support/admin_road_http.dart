@@ -26,6 +26,10 @@ class RoadHttp {
   String phonePub = pubHex(2);
   String? computerPub = pubHex(3);
   int epoch = 7;
+
+  final Map<String, List<ScriptedCall>> next = {}; // the fate of the next calls of a function, one entry per call; empty = normal
+  bool cut = false; // every call fails at once: the computer cannot be reached
+
   int count(String name) => calls.where((c) => c == name).length;
   SupabaseClient client(String url, String key) =>
       SupabaseClient(url, key, httpClient: MockClient(_handle));
@@ -47,9 +51,26 @@ class RoadHttp {
     log.add(logEntry.toString());
     if (name == silentFrom) dead = true;
     if (dead || silent.contains(name)) await Completer<void>().future;
+    if (cut) throw http.ClientException('no route', req.url);
+    final script = next[name];
+    var scriptedError = false;
+    if (script != null && script.isNotEmpty) {
+      final one = script.removeAt(0);
+      if (one.after > Duration.zero) await Future<void>.delayed(one.after);
+      switch (one.what) {
+        case OneCall.lost:
+          await Completer<void>().future;
+        case OneCall.broken:
+          throw http.ClientException('connection closed', req.url);
+        case OneCall.error:
+          scriptedError = true;
+        case OneCall.ok:
+          break;
+      }
+    }
     final wait = slow[name];
     if (wait != null) await Future<void>.delayed(wait);
-    if (failing.contains(name)) {
+    if (scriptedError || failing.contains(name)) {
       return http.Response(
         jsonEncode({
           'code': 'XX000',
@@ -97,3 +118,14 @@ class RoadHttp {
     );
   }
 }
+
+/// What happens to one single call.
+enum OneCall { ok, lost, broken, error }
+
+/// The answer of one single call: [what] happens [after] this time.
+typedef ScriptedCall = ({Duration after, OneCall what});
+
+const ScriptedCall lostCall = (after: Duration.zero, what: OneCall.lost);
+const ScriptedCall brokenCall = (after: Duration.zero, what: OneCall.broken);
+const ScriptedCall errorCall = (after: Duration.zero, what: OneCall.error);
+ScriptedCall lateCall(Duration after) => (after: after, what: OneCall.ok);

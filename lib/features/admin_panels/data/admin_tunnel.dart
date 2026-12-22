@@ -8,14 +8,10 @@ import 'admin_endpoint.dart';
 import 'admin_key_store.dart';
 import 'supabase_admin_panels_repository.dart';
 
+export 'admin_cloud_repository.dart';
+
 /// What one probe of the direct door found.
 enum AdminProbe { ok, unauthorized, down }
-
-/// The cloud side of the switching repository: the panels plus re-reading the sealed direct door.
-abstract interface class AdminCloudRepository implements AdminPanelsRepository {
-  /// Reads the sealed direct door from the cloud into the key store (at most every 10 minutes unless [force]). Never throws.
-  Future<void> refreshEndpoint({bool force = false});
-}
 
 /// What the switching classes need from the direct rail (so a test can fake it).
 abstract interface class AdminDirectRail {
@@ -29,6 +25,9 @@ abstract interface class AdminDirectRail {
   });
   Future<bool> savedRailDiffers(AdminRail rail);
   Future<void> reset();
+
+  /// Leaves the direct road but keeps the wait after a stalled fetch.
+  Future<void> drop();
 }
 
 final class AdminTunnel implements AdminDirectRail {
@@ -144,21 +143,19 @@ final class AdminTunnel implements AdminDirectRail {
         cloud.epoch,
         sameDoor ? client : null,
       );
-      final r2 = probe2.$1;
-      final client2 = probe2.$2;
-      if (generation != _generation) {
-        _discard(client2);
-        return AdminRail.cloud;
-      }
-      if (r2 == AdminProbe.ok) {
-        _adopt(ep2, client2);
-        return AdminRail.direct;
-      }
-      _discard(client2);
-      await drop();
-      return AdminRail.cloud;
+      return _finish(probe2.$1, ep2, probe2.$2, generation);
     }
 
+    return _finish(r, ep, client, generation);
+  }
+
+  /// Ends one probe: the direct road on success, else the cloud. A reset or drop meanwhile wins.
+  Future<AdminRail> _finish(
+    AdminProbe r,
+    AdminEndpoint ep,
+    SupabaseClient client,
+    int generation,
+  ) async {
     if (generation != _generation) {
       _discard(client);
       return AdminRail.cloud;
@@ -167,7 +164,6 @@ final class AdminTunnel implements AdminDirectRail {
       _adopt(ep, client);
       return AdminRail.direct;
     }
-
     _discard(client);
     await drop();
     return AdminRail.cloud;
@@ -187,7 +183,7 @@ final class AdminTunnel implements AdminDirectRail {
     await drop();
   }
 
-  /// Leaves the direct road but keeps the wait after a stalled fetch.
+  @override
   Future<void> drop() async {
     _generation++;
     final oldClient = _client;

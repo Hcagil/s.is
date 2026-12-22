@@ -11,9 +11,9 @@ import '../domain/admin_item.dart';
 import '../domain/admin_link_phase.dart';
 import '../domain/admin_panels_repository.dart';
 import 'admin_bytes.dart';
+import 'admin_cloud_repository.dart';
 import 'admin_endpoint.dart';
 import 'admin_key_store.dart';
-import 'admin_tunnel.dart';
 
 /// [AdminPanelsRepository] backed by Supabase RPCs.
 final class SupabaseAdminPanelsRepository implements AdminCloudRepository {

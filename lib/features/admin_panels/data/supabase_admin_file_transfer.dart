@@ -435,8 +435,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   Failure _readable(Object e) => readableFailure(e, typeOnly: _token != null);
 
   Future<Directory> _dir(String sub) async {
-    final root = await _root();
-    final dir = Directory('${root.path}/admin_files/$sub');
+    final dir = _adminDir(await _root(), sub);
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
@@ -455,6 +454,10 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   }
 }
 
+/// A folder of this module under the app's support directory.
+Directory _adminDir(Directory root, String sub) =>
+    Directory(p.join(root.path, 'admin_files', sub));
+
 /// Deletes the sealed or half-opened files in `<support>/admin_files/tmp` that were last changed before [before] (the app's start): a killed transfer leaves them. Only this module's names. Never throws; logs only the error type.
 Future<void> sweepAdminTmp({
   required DateTime before,
@@ -464,7 +467,7 @@ Future<void> sweepAdminTmp({
       dev.log('tmp sweep failed: ${e.runtimeType}', name: 'sis.adminFiles');
   try {
     final rootDir = await (root ?? getApplicationSupportDirectory)();
-    final dir = Directory(p.join(rootDir.path, 'admin_files', 'tmp'));
+    final dir = _adminDir(rootDir, 'tmp');
     if (!await dir.exists()) return;
     // File times have whole seconds: a file of this second is not older.
     final cut = DateTime.fromMillisecondsSinceEpoch(

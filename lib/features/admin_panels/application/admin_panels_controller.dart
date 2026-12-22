@@ -111,6 +111,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// A request failed in this pass: the next poll asks again, not this one.
   bool _resyncFailed = false;
+
+  /// Failed resend requests in a row, and when the last one failed (slows retries so the hourly send limit is not used up).
+  int _resyncFails = 0;
+  DateTime? _resyncFailedAt;
   final _assembler = AdminAssembler();
   int _answerCounter = 0;
 
@@ -379,6 +383,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             _assembler.reset();
             _awaiting = true;
             _resyncDue = true;
+            _resyncFails = 0;
             unawaited(_push?.cancel());
             _push = null;
             _syncPush();
@@ -396,7 +401,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               if (!ref.mounted || _lockCount != lockedAt) return;
             }
           }
-          if (_resyncDue) {
+          // The request went through but no snapshot came: ask again every 2 minutes.
+          final asked = _resyncAt;
+          final overdue =
+              _awaiting &&
+              asked != null &&
+              ref.read(adminClockProvider)().difference(asked) >=
+                  const Duration(minutes: 2);
+          if (_resyncDue || overdue) {
             await _resync(road);
             if (!ref.mounted || _lockCount != lockedAt) return;
           }
@@ -785,14 +797,23 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final at = _resyncAt;
     state = state.copyWith(syncing: true);
     if (_resyncFailed) return;
+    final failedAt = _resyncFailedAt;
+    if (_resyncFails >= 10 &&
+        failedAt != null &&
+        now.difference(failedAt) < const Duration(seconds: 30)) {
+      return;
+    }
     if (at != null && now.difference(at) < const Duration(seconds: 60)) return;
     _resyncAt = now;
     final r = await road.send({'kind': 'resync'});
     if (!ref.mounted || _lockCount != lockedAt) return;
     _resyncDue = r is Err<AdminSentRef?>;
+    if (!_resyncDue) _resyncFails = 0;
     if (r is Err<AdminSentRef?>) {
       _resyncAt = null;
       _resyncFailed = true;
+      _resyncFails++;
+      _resyncFailedAt = now;
       state = state.copyWith(failure: r.failure);
     }
   }
@@ -951,7 +972,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     {'kind': 'switch', 'switch': name, 'on': on},
   );
 
-  /// Ids of owner messages whose send failed, by content.
+  /// Ids of question answers and task decisions whose send failed, by content. Talk is not here: the owner's words must never be dropped as a repeat.
   final _unsent = <String, String>{};
 
   Future<Failure?> _sendOnce(Map<String, Object?> message) async {
@@ -1064,8 +1085,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// One message from the owner to the manager, into [conv] when one is open.
-  Future<Failure?> sendTalk(String text, {String? conv}) =>
-      _sendOnce({'kind': 'talk', 'text': text, 'conv': ?conv});
+  Future<Failure?> sendTalk(String text, {String? conv}) => _send({
+    'answer_id': _newAnswerId(),
+    'kind': 'talk',
+    'text': text,
+    'conv': ?conv,
+  });
 
   /// Sends one file pointer sealed like any up message. Never tracked in the answers list: the pointer holds the file key, and a retry must seal a NEW pointer (new key, new path).
   Future<Failure?> sendFilePointer(Map<String, Object?> pointer) =>

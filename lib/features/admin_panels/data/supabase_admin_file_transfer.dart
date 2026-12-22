@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as dev;
 import 'dart:io';
@@ -29,6 +30,9 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
        _pickerRoot = pickerRoot ?? getApplicationDocumentsDirectory,
        _httpClient = httpClient ?? http.Client.new,
        _clock = clock ?? DateTime.now;
+
+  /// A transfer that moves no bytes for this long has failed (the total time has no limit).
+  static const _stallLimit = Duration(seconds: 60);
 
   final SupabaseClient _client;
 
@@ -168,7 +172,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         request.headers.addAll(_client.storage.headers);
         request.headers['Authorization'] = 'Bearer ${_bearer()}';
 
-        final response = await client.send(request);
+        final response = await client.send(request).timeout(_stallLimit);
         if (response.statusCode != 200) {
           try {
             await sink.close();
@@ -189,7 +193,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
           return const Err(NotAllowedFailure(reason: 'size'));
         }
 
-        await for (final chunk in response.stream) {
+        await for (final chunk in response.stream.timeout(_stallLimit)) {
           received += chunk.length;
           if (received > p.csize) {
             await sink.close();
@@ -258,7 +262,10 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   @override
   Future<void> deleteObject(String path) async {
     try {
-      await _client.storage.from('admin-files').remove([path]);
+      await _client.storage
+          .from('admin-files')
+          .remove([path])
+          .timeout(_stallLimit);
     } catch (_) {
       throw NetworkFailure.localized((s) => s.failFileUnavailable);
     }
@@ -372,6 +379,17 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     void Function(double fraction)? onProgress,
   ) async {
     final client = _httpClient();
+    final stalled = Completer<Never>();
+    Timer? timer;
+    void alive() {
+      timer?.cancel();
+      timer = Timer(_stallLimit, () {
+        if (!stalled.isCompleted) {
+          stalled.completeError(TimeoutException('upload stalled'));
+        }
+      });
+    }
+
     try {
       final total = await file.length();
       var sent = 0;
@@ -387,6 +405,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
               http.MultipartFile(
                 '',
                 file.openRead().map((chunk) {
+                  alive();
                   sent += chunk.length;
                   if (total > 0) onProgress?.call(sent / total);
                   return chunk;
@@ -395,15 +414,19 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
                 filename: 'blob',
               ),
             );
-      final response = await http.Response.fromStream(
-        await client.send(request),
-      );
+      alive();
+      // Future.any drops the loser's later error; client.close() below aborts the request.
+      final response = await Future.any([
+        client.send(request).then(http.Response.fromStream),
+        stalled.future,
+      ]);
       if (response.statusCode >= 200 && response.statusCode < 300) return;
       throw StorageException(
         'Upload failed',
         statusCode: '${response.statusCode}',
       );
     } finally {
+      timer?.cancel();
       client.close();
     }
   }

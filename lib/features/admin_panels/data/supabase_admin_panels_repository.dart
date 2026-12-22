@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -36,6 +37,12 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   /// A dead network must not keep the key queue for ever: the call ends as the offline failure.
   static const _netLimit = Duration(seconds: 30);
+
+  /// One page of down rows; the server returns at most this many.
+  static const _fetchPage = 200;
+
+  /// Rows asked at once; smaller after a timeout, so a slow line still gets through.
+  int _page = _fetchPage;
 
   Future<dynamic> _rpc(String fn, {Map<String, dynamic>? params}) {
     Future<dynamic> call() async => await _client.rpc(fn, params: params);
@@ -85,8 +92,9 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
         if (value == null) return const Ok(null);
         try {
           var k = await _keys.load();
-          // Already-linked owners: tell the server once (same key, idempotent) so owner_uid fills.
-          if (k != null &&
+          // Already-linked owners: tell the server once (same key, idempotent) so owner_uid fills. Cloud only: ownerSet is one flag, and the cloud is the server that must know.
+          if (_rail == AdminRail.cloud &&
+              k != null &&
               k.published &&
               !k.ownerSet &&
               sameBytes(value.phonePub, k.public)) {
@@ -336,10 +344,15 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       case Ok(value: final pair):
         final (k, _) = pair;
         try {
-          final res = await _client.rpc(
+          final call = _client.rpc(
             'admin_view_fetch',
             params: {'p_after_id': afterId},
-          ) as List<dynamic>;
+          );
+          Future<dynamic> page() async => _page < _fetchPage
+              ? await call.order('id', ascending: true).limit(_page)
+              : await call;
+          final res = await page().timeout(_netLimit * 2) as List<dynamic>;
+          _page = _fetchPage;
           final rows = <AdminRow>[];
           for (final row in res) {
             final r = row as Map<String, dynamic>;
@@ -366,6 +379,9 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             rows.add(AdminRow(id: id, epoch: e, seq: seq, message: m));
           }
           return Ok(rows);
+        } on TimeoutException catch (e) {
+          _page = _page > 4 ? _page ~/ 4 : 1;
+          return Err(_asFailure(e));
         } on PostgrestException catch (e) {
           return Err(_asFailure(e));
         } catch (e) {

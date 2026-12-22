@@ -103,6 +103,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// The way the last pass fetched on: [_lastId] and [_sessionSeq] belong to it.
   AdminRail? _fetchRail;
 
+  /// The road a saved [_lastId] was loaded for, until the first pass compared it.
+  AdminRail? _lastIdRail;
+
   /// The way changed and its full snapshot has not arrived: its deltas are not listed.
   bool _awaiting = false;
 
@@ -216,41 +219,45 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
     final st = await ref.read(adminPanelsRepositoryProvider).status();
     if (!ref.mounted || _lockCount != lockedAt) return;
-    await _apply(st);
+    await _apply(st, lockedAt);
   }
 
   /// Makes this phone's key and publishes it.
   Future<void> startLink() async {
     state = state.copyWith(linkBusy: true, clearFailure: true);
+    final lockedAt = _lockCount;
     final r = await ref.read(adminPanelsRepositoryProvider).startLink();
-    if (!ref.mounted) return;
+    if (!ref.mounted || _lockCount != lockedAt) return;
     switch (r) {
       case Err(:final failure):
         state = state.copyWith(linkBusy: false, failure: failure);
       case Ok(value: final s):
-        await _apply(Ok(s));
+        await _apply(Ok(s), lockedAt);
     }
   }
 
   /// The owner tapped Matches on the code [shownCode] he saw.
   Future<void> confirmLink(String shownCode) async {
     state = state.copyWith(linkBusy: true, clearFailure: true);
+    final lockedAt = _lockCount;
     final r = await ref
         .read(adminPanelsRepositoryProvider)
         .confirmLink(shownCode);
-    if (!ref.mounted) return;
+    if (!ref.mounted || _lockCount != lockedAt) return;
     switch (r) {
       case Err(:final failure):
         state = state.copyWith(linkBusy: false, failure: failure);
       case Ok(value: final s):
-        await _apply(Ok(s));
+        await _apply(Ok(s), lockedAt);
     }
   }
 
   /// Asks the status again (the link screen while it waits for the computer).
   Future<void> checkLink() async {
     if (state.gate != AdminGate.link || state.linkBusy) return;
-    await _apply(await ref.read(adminPanelsRepositoryProvider).status());
+    final lockedAt = _lockCount;
+    final st = await ref.read(adminPanelsRepositoryProvider).status();
+    await _apply(st, lockedAt);
   }
 
   /// True while the screen is on top and the app is in the foreground; the poll runs only then.
@@ -323,6 +330,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _lockCount++;
     _stop();
     _lastId = 0;
+    _lastIdRail = null;
     _sessionSeq = null;
     _epoch = null;
     _resyncAt = null;
@@ -357,7 +365,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           }
           if (s == null || s.phase != AdminLinkPhase.linked) {
             _resetSync();
-            await _apply(st);
+            await _apply(st, lockedAt);
             return;
           }
           if (_epoch != null && _epoch != s.epoch) {
@@ -372,10 +380,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           }
           // This whole pass stays on the way status() chose.
           final road = s.road ?? AdminRoad.of(repo);
-          final moved = _fetchRail == null
-              ? s.railChanged
-              : _fetchRail != s.rail;
+          // status() is asked again after the saved position was loaded: its road may differ.
+          final loadedFor = _lastIdRail;
+          final moved =
+              (loadedFor != null && loadedFor != s.rail) ||
+              (_fetchRail == null ? s.railChanged : _fetchRail != s.rail);
           _fetchRail = s.rail;
+          _lastIdRail = null;
           _resyncFailed = false;
           if (moved) {
             // The other way has its own row ids and down numbers: read from the start and ask for a full snapshot.
@@ -720,6 +731,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   void _resetSync() {
     _lastId = 0;
+    _lastIdRail = null;
     _sessionSeq = null;
     _resyncAt = null;
     _awaiting = false;
@@ -758,6 +770,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       _resyncDue = true;
     }
     _lastId = waiting ? 0 : saved.lastId;
+    _lastIdRail = rail;
     state = state.copyWith(snapshot: saved.snapshot, hasSnapshot: true);
     await _ensureSeen();
   }
@@ -855,7 +868,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final r = await repo.send(message);
     // A refused sequence number made the repository forget the key: show the Link screen again.
     if (r case Err(failure: DeniedFailure()) when _lockCount == lockedAt) {
-      await _apply(await repo.status());
+      await _apply(await repo.status(), lockedAt);
     }
     switch (r) {
       case Err(:final failure):
@@ -1133,9 +1146,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     return f;
   }
 
-  Future<void> _apply(Result<AdminStatus?> r) async {
-    if (!ref.mounted) return;
-    final lockedAt = _lockCount;
+  /// [lockedAt] is [_lockCount] from BEFORE the call that gave [r]: after a lock meanwhile nothing is opened.
+  Future<void> _apply(Result<AdminStatus?> r, int lockedAt) async {
+    if (!ref.mounted || _lockCount != lockedAt) return;
     switch (r) {
       case Err(:final failure):
         state = state.copyWith(

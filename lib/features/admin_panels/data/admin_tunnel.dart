@@ -59,6 +59,9 @@ final class AdminTunnel implements AdminDirectRail {
   AdminEndpoint? _stalled;
   int _stalledUntil = 0;
 
+  /// Drops [_stalled] from memory when its wait is over.
+  Timer? _stallTimer;
+
   /// The rail chosen by the last [choose]; cloud until then.
   @override
   AdminRail get rail => _rail;
@@ -95,6 +98,7 @@ final class AdminTunnel implements AdminDirectRail {
       return AdminRail.cloud;
     }
     if (ep == null || ep.epoch != cloud.epoch || ep.exp <= now + 60) {
+      _forgetStall();
       await drop();
       return AdminRail.cloud;
     }
@@ -126,6 +130,7 @@ final class AdminTunnel implements AdminDirectRail {
       if (ep2 == null ||
           ep2.epoch != cloud.epoch ||
           ep2.exp <= _nowSec() + 60) {
+        _forgetStall();
         _discard(client);
         await drop();
         return AdminRail.cloud;
@@ -169,6 +174,12 @@ final class AdminTunnel implements AdminDirectRail {
     return AdminRail.cloud;
   }
 
+  void _forgetStall() {
+    _stallTimer?.cancel();
+    _stallTimer = null;
+    _stalled = null;
+  }
+
   /// True when the down numbers saved last belong to the other rail than [rail].
   @override
   Future<bool> savedRailDiffers(AdminRail rail) async {
@@ -179,7 +190,7 @@ final class AdminTunnel implements AdminDirectRail {
   @override
   Future<void> reset() async {
     _resets++;
-    _stalled = null;
+    _forgetStall();
     await drop();
   }
 
@@ -214,6 +225,8 @@ final class AdminTunnel implements AdminDirectRail {
           if (resets != _resets) return;
           _stalled = ep;
           _stalledUntil = _nowSec() + 300;
+          _stallTimer?.cancel();
+          _stallTimer = Timer(const Duration(seconds: 300), _forgetStall);
         },
       );
       if (old != null) _discard(old);

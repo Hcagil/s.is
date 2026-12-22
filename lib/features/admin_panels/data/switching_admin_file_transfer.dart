@@ -7,7 +7,8 @@ import 'admin_tunnel.dart';
 import 'supabase_admin_file_transfer.dart';
 
 /// Tunnel first, cloud fallback; file path rule and uid unchanged.
-final class SwitchingAdminFileTransfer implements AdminFileTransfer {
+final class SwitchingAdminFileTransfer
+    implements AdminFileTransfer, AdminWipeAware {
   SwitchingAdminFileTransfer(this._cloud, this._tunnel, this._main);
   final AdminFileTransfer _cloud;
   final AdminDirectRail _tunnel;
@@ -103,10 +104,15 @@ final class SwitchingAdminFileTransfer implements AdminFileTransfer {
   Future<Result<String>> keepSent(String srcPath) => _cloud.keepSent(srcPath);
 
   @override
-  Future<void> wipe() {
+  void beginWipe() {
     _wipes++;
     _directCache = null;
     _directFor = null;
+  }
+
+  @override
+  Future<void> wipe() {
+    beginWipe();
     return _cloud.wipe();
   }
 }

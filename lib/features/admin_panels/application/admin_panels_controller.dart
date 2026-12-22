@@ -18,6 +18,7 @@ import '../domain/admin_snapshot_store.dart';
 import 'admin_drafts.dart';
 import 'admin_files_controller.dart';
 import 'admin_panels_state.dart';
+import 'admin_send_log.dart';
 
 /// The repository for the owner-only panels (set in main).
 final adminPanelsRepositoryProvider = Provider<AdminPanelsRepository>(
@@ -104,6 +105,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// The way changed and its full snapshot has not arrived: its deltas are not listed.
   bool _awaiting = false;
+
+  /// False until the awaited road was read once: what it holds then is older than our request.
+  bool _drained = false;
 
   /// A full resend is still to be asked (the last request failed or none was sent).
   bool _resyncDue = false;
@@ -363,7 +367,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           }
           _epoch = s.epoch;
           if (state.gate == AdminGate.checking) {
-            await _loadSaved(s.epoch);
+            await _loadSaved(s.epoch, s.rail);
             if (!ref.mounted || _lockCount != lockedAt) return;
           }
           // This whole pass stays on the way status() chose.
@@ -380,6 +384,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             _resyncAt = null;
             _assembler.reset();
             _awaiting = true;
+            _drained = false;
             _resyncDue = true;
             _resyncFails = 0;
             unawaited(_push?.cancel());
@@ -394,6 +399,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
                       epoch: s.epoch,
                       lastId: -1,
                       snapshot: state.snapshot,
+                      rail: s.rail,
                     ),
                   );
               if (!ref.mounted || _lockCount != lockedAt) return;
@@ -406,7 +412,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               asked != null &&
               ref.read(adminClockProvider)().difference(asked) >=
                   const Duration(minutes: 2);
-          if (_resyncDue || overdue) {
+          // A road being waited for is read once before it is asked.
+          if ((_resyncDue || overdue) && !(_awaiting && !_drained)) {
             await _resync(road);
             if (!ref.mounted || _lockCount != lockedAt) return;
           }
@@ -441,6 +448,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     var gap = false;
     var replayed = false;
     var applied = 0;
+    final old = _awaiting && !_drained;
 
     final results = <AdminAnswerResult>[];
     final files = <AdminItem>[];
@@ -471,14 +479,17 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           results.addAll(part.results);
           files.addAll(part.files);
           final done = _assembler.addPart(part);
-          if (done != null) {
+          // One that was there before we ask shows only when nothing else can, and never ends the wait.
+          if (done != null && !(old && has)) {
             // A resync carries only the last 200 messages: keep the older ones already stored.
             snap = done.keepOlderMessages(snap);
             has = true;
-            completed = true;
             gap = false;
-            _awaiting = false;
-            _resyncDue = false;
+            if (!old) {
+              completed = true;
+              _awaiting = false;
+              _resyncDue = false;
+            }
           }
         case final AdminDelta d:
           results.addAll(d.results);
@@ -490,6 +501,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           break;
       }
     }
+
+    if (_awaiting) _drained = true;
 
     if (replayed && applied == 0 && !(has && _awaiting)) {
       // No saved snapshot to replay onto: fetch a fresh one instead of locking the owner out.
@@ -514,6 +527,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               epoch: epoch,
               lastId: _awaiting ? -1 : _lastId,
               snapshot: snap,
+              rail: _fetchRail ?? AdminRail.cloud,
             ),
           );
     }
@@ -554,7 +568,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
     await _ensureSeen();
     if (!ref.mounted || _lockCount != lockedAt) return;
-    if (!has || gap) await _resync(road);
+    if (!has || gap || (_awaiting && _resyncDue)) await _resync(road);
   }
 
   /// Drops the Done and switch choices the snapshot [snap] now shows (or whose conversation is gone).
@@ -722,7 +736,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// Shows the snapshot saved on the phone at once (only when it belongs to [epoch]); later rows are fetched after its last id.
-  Future<void> _loadSaved(int epoch) async {
+  Future<void> _loadSaved(int epoch, AdminRail rail) async {
     if (state.hasSnapshot) return;
     final lockedAt = _lockCount;
     final store = ref.read(adminSnapshotStoreProvider);
@@ -736,12 +750,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       return;
     }
     _epoch = epoch;
-    // -1: the way changed before its snapshot arrived (also across a lock or restart).
-    if (saved.lastId < 0) {
+    // -1: the way changed before its snapshot arrived. A position read on the other road counts the same: its row ids are not this road's (also when saving the -1 failed).
+    final waiting = saved.lastId < 0 || saved.rail != rail;
+    if (waiting) {
       _awaiting = true;
+      _drained = false;
       _resyncDue = true;
     }
-    _lastId = saved.lastId < 0 ? 0 : saved.lastId;
+    _lastId = waiting ? 0 : saved.lastId;
     state = state.copyWith(snapshot: saved.snapshot, hasSnapshot: true);
     await _ensureSeen();
   }
@@ -802,6 +818,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       return;
     }
     if (at != null && now.difference(at) < const Duration(seconds: 60)) return;
+    // The app's own share of the server's hourly limit: held until a place is free.
+    if (!ref.read(adminSendLogProvider).takeAuto(now)) {
+      _resyncDue = true;
+      return;
+    }
     _resyncAt = now;
     final r = await road.send({'kind': 'resync'});
     if (!ref.mounted || _lockCount != lockedAt) return;
@@ -826,14 +847,22 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     bool track = true,
   }) async {
     final repo = ref.read(adminPanelsRepositoryProvider);
+    final lockedAt = _lockCount;
+    // Read marks have their own server limit; an attempt counts even when its answer is lost.
+    if (message['kind'] != 'read') {
+      ref.read(adminSendLogProvider).own(ref.read(adminClockProvider)());
+    }
     final r = await repo.send(message);
     // A refused sequence number made the repository forget the key: show the Link screen again.
-    if (r case Err(failure: DeniedFailure())) await _apply(await repo.status());
+    if (r case Err(failure: DeniedFailure()) when _lockCount == lockedAt) {
+      await _apply(await repo.status());
+    }
     switch (r) {
       case Err(:final failure):
         return failure;
       case Ok(value: final sent):
-        if (ref.mounted) {
+        // Locked or wiped meanwhile: the plain message must not come back into memory.
+        if (ref.mounted && _lockCount == lockedAt) {
           _lastSendAt = ref.read(adminClockProvider)();
           if (track) _track(message, sent);
           _schedule(); // switch to the fast rate now
@@ -1125,7 +1154,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             clearFailure: true,
           );
           _schedule();
-          await _loadSaved(s.epoch);
+          await _loadSaved(s.epoch, s.rail);
           if (!ref.mounted || _lockCount != lockedAt) return;
           await refresh();
         } else {

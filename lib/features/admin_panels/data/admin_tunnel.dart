@@ -11,6 +11,12 @@ import 'supabase_admin_panels_repository.dart';
 /// What one probe of the direct door found.
 enum AdminProbe { ok, unauthorized, down }
 
+/// The cloud side of the switching repository: the panels plus re-reading the sealed direct door.
+abstract interface class AdminCloudRepository implements AdminPanelsRepository {
+  /// Reads the sealed direct door from the cloud into the key store (at most every 10 minutes unless [force]). Never throws.
+  Future<void> refreshEndpoint({bool force = false});
+}
+
 /// What the switching classes need from the direct rail (so a test can fake it).
 abstract interface class AdminDirectRail {
   AdminRail get rail;
@@ -47,6 +53,9 @@ final class AdminTunnel implements AdminDirectRail {
   AdminEndpoint? _endpoint;
   int _generation = 0;
 
+  /// Counts [reset] calls (forget, unlink, wipe): a late fetch timeout from before one is ignored.
+  int _resets = 0;
+
   /// The door whose fetch did not answer, and until when (seconds) it is left alone.
   AdminEndpoint? _stalled;
   int _stalledUntil = 0;
@@ -82,12 +91,12 @@ final class AdminTunnel implements AdminDirectRail {
     final ep = keys?.endpoint;
     final now = _nowSec();
 
-    if (keys == null ||
-        keys.pinned == null ||
-        ep == null ||
-        ep.epoch != cloud.epoch ||
-        ep.exp <= now + 60) {
+    if (keys == null || keys.pinned == null) {
       await reset();
+      return AdminRail.cloud;
+    }
+    if (ep == null || ep.epoch != cloud.epoch || ep.exp <= now + 60) {
+      await drop();
       return AdminRail.cloud;
     }
 
@@ -98,7 +107,7 @@ final class AdminTunnel implements AdminDirectRail {
         stalled.url == ep.url &&
         stalled.token == ep.token &&
         now < _stalledUntil) {
-      await _drop();
+      await drop();
       return AdminRail.cloud;
     }
 
@@ -107,19 +116,34 @@ final class AdminTunnel implements AdminDirectRail {
     final client = probe.$2;
 
     if (r == AdminProbe.unauthorized) {
-      _discard(client);
       await rereadEndpoint();
       final keys2 = await _keys.load();
       final ep2 = keys2?.endpoint;
-      if (ep2 == null ||
-          keys2 == null ||
-          ep2.epoch != cloud.epoch ||
-          ep2.exp <= _nowSec() + 60) {
+      if (keys2 == null) {
+        _discard(client);
         await reset();
         return AdminRail.cloud;
       }
-      if (generation != _generation) return AdminRail.cloud;
-      final probe2 = await _probe(ep2, keys2, cloud.epoch);
+      if (ep2 == null ||
+          ep2.epoch != cloud.epoch ||
+          ep2.exp <= _nowSec() + 60) {
+        _discard(client);
+        await drop();
+        return AdminRail.cloud;
+      }
+      if (generation != _generation) {
+        _discard(client);
+        return AdminRail.cloud;
+      }
+      // The same door: one client is enough.
+      final sameDoor = ep2.url == ep.url && ep2.token == ep.token;
+      if (!sameDoor) _discard(client);
+      final probe2 = await _probe(
+        ep2,
+        keys2,
+        cloud.epoch,
+        sameDoor ? client : null,
+      );
       final r2 = probe2.$1;
       final client2 = probe2.$2;
       if (generation != _generation) {
@@ -131,7 +155,7 @@ final class AdminTunnel implements AdminDirectRail {
         return AdminRail.direct;
       }
       _discard(client2);
-      await reset();
+      await drop();
       return AdminRail.cloud;
     }
 
@@ -145,7 +169,7 @@ final class AdminTunnel implements AdminDirectRail {
     }
 
     _discard(client);
-    await reset();
+    await drop();
     return AdminRail.cloud;
   }
 
@@ -158,22 +182,20 @@ final class AdminTunnel implements AdminDirectRail {
 
   @override
   Future<void> reset() async {
+    _resets++;
     _stalled = null;
-    await _drop();
+    await drop();
   }
 
-  Future<void> _drop() async {
+  /// Leaves the direct road but keeps the wait after a stalled fetch.
+  Future<void> drop() async {
     _generation++;
     final oldClient = _client;
     _rail = AdminRail.cloud;
     _client = null;
     _repo = null;
     _endpoint = null;
-    if (oldClient != null) {
-      try {
-        await oldClient.dispose();
-      } catch (_) {}
-    }
+    if (oldClient != null) _discard(oldClient);
   }
 
   void _adopt(AdminEndpoint ep, SupabaseClient client) {
@@ -185,19 +207,20 @@ final class AdminTunnel implements AdminDirectRail {
     } else {
       final old = _client;
       _client = client;
+      final resets = _resets;
       _repo = SupabaseAdminPanelsRepository(
         client,
         _keys,
         rail: AdminRail.direct,
         nowSec: _nowSec,
         onFetchTimeout: () {
+          // Forgotten since: the old door and token must not come back into memory.
+          if (resets != _resets) return;
           _stalled = ep;
           _stalledUntil = _nowSec() + 300;
         },
       );
-      if (old != null && !identical(old, client)) {
-        unawaited(old.dispose());
-      }
+      if (old != null) _discard(old);
     }
     _endpoint = ep;
     _rail = AdminRail.direct;
@@ -212,9 +235,10 @@ final class AdminTunnel implements AdminDirectRail {
   Future<(AdminProbe, SupabaseClient)> _probe(
     AdminEndpoint ep,
     AdminKeys keys,
-    int epoch,
-  ) async {
-    final client = _clientForProbe(ep);
+    int epoch, [
+    SupabaseClient? reuse,
+  ]) async {
+    final client = reuse ?? _clientForProbe(ep);
     try {
       Future<List<dynamic>> f() async =>
           await client.rpc('admin_view_state') as List<dynamic>;

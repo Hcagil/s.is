@@ -13,6 +13,7 @@ import '../domain/admin_panels_repository.dart';
 import 'admin_bytes.dart';
 import 'admin_endpoint.dart';
 import 'admin_key_store.dart';
+import 'admin_tunnel.dart';
 
 /// [AdminPanelsRepository] backed by Supabase RPCs.
 final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
@@ -42,9 +43,6 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// A dead network must not keep the key queue for ever: the call ends as the offline failure.
   static const _netLimit = Duration(seconds: 30);
 
-  /// The last state read ended by timeout.
-  bool _stateTimedOut = false;
-
   Future<dynamic> _rpc(String fn, {Map<String, dynamic>? params}) {
     Future<dynamic> call() async => await _client.rpc(fn, params: params);
     return call().timeout(_netLimit);
@@ -55,11 +53,10 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       NetworkFailure.localized((s) => s.adminRate),
     PostgrestException(:final code) when code == '42501' =>
       const DeniedFailure(),
-    _ => readableFailure(e),
+    _ => readableFailure(e, typeOnly: _rail == AdminRail.direct),
   };
 
-  Future<Result<_ServerState?>> _state() async {
-    _stateTimedOut = false;
+  Future<Result<_ServerState?>> _state([void Function()? onTimeout]) async {
     try {
       final res = await _rpc('admin_view_state') as List<dynamic>;
       if (res.isEmpty) return const Ok(null);
@@ -74,7 +71,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     } on PostgrestException catch (e) {
       return Err(_asFailure(e));
     } catch (e) {
-      _stateTimedOut = e is TimeoutException;
+      if (e is TimeoutException) onTimeout?.call();
       return Err(_asFailure(e));
     }
   }
@@ -82,12 +79,15 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   @override
   Future<Result<AdminStatus?>> status() => _status(held: false);
 
-  Future<Result<AdminStatus?>> _status({required bool held}) async {
+  Future<Result<AdminStatus?>> _status({
+    required bool held,
+    void Function()? onTimeout,
+  }) async {
     // A wiped phone sends nothing with the direct door's token, even from a pass that still holds this repository.
     if (_rail == AdminRail.direct && await _keys.load() == null) {
       return const Ok(null);
     }
-    final s = await _state();
+    final s = await _state(onTimeout);
     switch (s) {
       case Err(:final failure):
         return Err(failure);
@@ -143,7 +143,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
               : null;
           return Ok(AdminStatus(phase, code: code, epoch: value.epoch));
         } catch (e) {
-          return Err(readableFailure(e));
+          return Err(readableFailure(e, typeOnly: _rail == AdminRail.direct));
         }
     }
   }
@@ -323,8 +323,11 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   /// The keys and the epoch, only while the link is confirmed and the pinned
   /// computer key is still the one on the server.
-  Future<Result<(AdminKeys, int)>> _requireLinked({required bool held}) async {
-    final r = await _status(held: held);
+  Future<Result<(AdminKeys, int)>> _requireLinked({
+    required bool held,
+    void Function()? onTimeout,
+  }) async {
+    final r = await _status(held: held, onTimeout: onTimeout);
     switch (r) {
       case Err(:final failure):
         return Err(failure);
@@ -340,10 +343,12 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) async {
-    final linked = await _requireLinked(held: false);
+    final linked = await _requireLinked(
+      held: false,
+      onTimeout: _onFetchTimeout,
+    );
     switch (linked) {
       case Err(:final failure):
-        if (_stateTimedOut) _onFetchTimeout?.call();
         return Err(failure);
       case Ok(value: final pair):
         final (k, _) = pair;

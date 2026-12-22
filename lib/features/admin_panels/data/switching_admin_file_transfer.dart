@@ -16,6 +16,9 @@ final class SwitchingAdminFileTransfer implements AdminFileTransfer {
   SupabaseAdminFileTransfer? _directCache;
   SupabaseClient? _directFor;
 
+  /// Counts wipes: a direct try that ends after one is not repeated on the cloud.
+  int _wipes = 0;
+
   AdminFileTransfer? get _direct {
     final c = _tunnel.client;
     if (c == null) return null;
@@ -41,6 +44,7 @@ final class SwitchingAdminFileTransfer implements AdminFileTransfer {
   }) async {
     final d = _direct;
     if (d != null) {
+      final wipes = _wipes;
       final r = await d.upload(
         srcPath: srcPath,
         name: name,
@@ -49,7 +53,7 @@ final class SwitchingAdminFileTransfer implements AdminFileTransfer {
         text: text,
         onProgress: onProgress,
       );
-      if (r is Ok<AdminFilePointer>) return r;
+      if (r is Ok<AdminFilePointer> || wipes != _wipes) return r;
       // The cloud try seals again (new key, new path); the direct object may stay behind.
     }
     return _cloud.upload(
@@ -70,12 +74,13 @@ final class SwitchingAdminFileTransfer implements AdminFileTransfer {
   }) async {
     final d = _direct;
     if (d != null) {
+      final wipes = _wipes;
       final r = await d.receive(
         p,
         bridgeUid: bridgeUid,
         onProgress: onProgress,
       );
-      if (r is Ok<String>) return r;
+      if (r is Ok<String> || wipes != _wipes) return r;
     }
     return _cloud.receive(p, bridgeUid: bridgeUid, onProgress: onProgress);
   }
@@ -98,5 +103,10 @@ final class SwitchingAdminFileTransfer implements AdminFileTransfer {
   Future<Result<String>> keepSent(String srcPath) => _cloud.keepSent(srcPath);
 
   @override
-  Future<void> wipe() => _cloud.wipe();
+  Future<void> wipe() {
+    _wipes++;
+    _directCache = null;
+    _directFor = null;
+    return _cloud.wipe();
+  }
 }

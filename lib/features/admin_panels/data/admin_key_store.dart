@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'admin_queue.dart';
+
 /// Where the computer's direct (private tunnel) door is, opened from the sealed note; kept only in secure storage.
 final class AdminEndpoint {
   const AdminEndpoint({
@@ -156,14 +158,10 @@ final class AdminKeyStore {
   static const _name = 'sis.admin.panels';
   final FlutterSecureStorage _storage;
 
-  Future<void> _lockTail = Future<void>.value();
+  final _queue = AdminQueue();
 
   /// Runs [body] after every earlier locked call on this store finished (one queue for the one stored record, shared by every repository on it); a failure never blocks the next. Keep slow network calls outside.
-  Future<T> locked<T>(Future<T> Function() body) {
-    final result = _lockTail.then((_) => body());
-    _lockTail = result.then((_) {}, onError: (_) {});
-    return result;
-  }
+  Future<T> locked<T>(Future<T> Function() body) => _queue.run(body);
 
   Future<AdminKeys?> load() async {
     final raw = await _storage.read(key: _name);

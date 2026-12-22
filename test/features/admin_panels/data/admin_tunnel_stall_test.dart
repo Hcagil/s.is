@@ -8,6 +8,18 @@ import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 
 import '../../../support/admin_door_rig.dart';
 
+/// Runs [body] with timers 100 times faster (closing a SupabaseClient waits for
+/// a real isolate, so fakeAsync cannot be used here).
+Future<void> fast(Future<void> Function() body) => runZoned(
+  body,
+  zoneSpecification: ZoneSpecification(
+    createTimer: (self, parent, zone, d, f) =>
+        parent.createTimer(zone, d ~/ 100, f),
+    createPeriodicTimer: (self, parent, zone, d, f) =>
+        parent.createPeriodicTimer(zone, d ~/ 100, f),
+  ),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -17,69 +29,49 @@ void main() {
   const fetch = 'admin_view_fetch';
   const send = 'admin_view_send';
 
-  T done<T>(FakeAsync a, Future<T> f) {
-    T? v;
-    var ok = false;
-    unawaited(
-      f.then((x) {
-        v = x;
-        ok = true;
-      }),
-    );
-    a.flushMicrotasks();
-    expect(ok, isTrue, reason: 'finished');
-    return v as T;
-  }
-
-  void ran(FakeAsync a, Future<void> f) {
-    var ok = false;
-    unawaited(f.then((_) => ok = true));
-    a.flushMicrotasks();
-    expect(ok, isTrue, reason: 'finished');
-  }
-
-  void pass(FakeAsync a, DoorRig rig, int seconds) {
-    rig.nowSec += seconds;
-    a.elapse(Duration(seconds: seconds));
-  }
-
-  AdminRail road(FakeAsync a, DoorRig rig) {
-    done(a, rig.repo.status());
+  Future<AdminRail> road(DoorRig rig) async {
+    await rig.repo.status();
     return rig.tunnel.rail;
   }
 
-  DoorRig direct(FakeAsync a) {
+  Future<DoorRig> direct() async {
     final rig = DoorRig();
-    ran(a, rig.saveKeys());
-    expect(road(a, rig), AdminRail.direct, reason: 'setup: direct road');
+    await rig.saveKeys();
+    expect(await road(rig), AdminRail.direct, reason: 'setup: direct road');
     return rig;
   }
 
-  void stall(FakeAsync a, DoorRig rig) {
+  Future<void> stall(DoorRig rig) async {
     rig.doorHttp.silent.add(fetch);
-    Result<Object?>? r;
-    unawaited(rig.repo.fetch(0).then((v) => r = v));
-    a.flushMicrotasks();
-    pass(a, rig, 61);
-    expect(r, isA<Err<Object?>>(), reason: 'the direct fetch timed out');
+    expect(
+      await rig.repo.fetch(0),
+      isA<Err<Object?>>(),
+      reason: 'the direct fetch timed out',
+    );
     rig.doorHttp.silent.clear();
   }
 
-  test('after a direct fetch timeout the next passes use the cloud for 300 s, then direct may be chosen again', () {
-    fakeAsync((a) {
-      final rig = direct(a);
-      stall(a, rig);
-      expect(road(a, rig), AdminRail.cloud);
-      pass(a, rig, 290);
-      expect(road(a, rig), AdminRail.cloud);
-      pass(a, rig, 11);
-      expect(road(a, rig), AdminRail.direct);
+  test('after a direct fetch timeout the next passes use the cloud for 300 s, '
+      'then direct may be chosen again', () async {
+    await fast(() async {
+      final rig = await direct();
+      await stall(rig);
+      expect(await road(rig), AdminRail.cloud);
+      rig.nowSec += 290;
+      expect(await road(rig), AdminRail.cloud);
+      rig.nowSec += 11;
+      expect(await road(rig), AdminRail.direct);
     });
   });
 
   test('a direct fetch without an answer ends at 60 s, not before', () {
     fakeAsync((a) {
-      final rig = direct(a);
+      final rig = DoorRig();
+      unawaited(rig.saveKeys());
+      a.flushMicrotasks();
+      unawaited(rig.repo.status());
+      a.flushMicrotasks();
+      expect(rig.tunnel.rail, AdminRail.direct, reason: 'setup: direct road');
       rig.doorHttp.silent.add(fetch);
       Result<Object?>? r;
       unawaited(rig.repo.fetch(0).then((v) => r = v));
@@ -91,48 +83,47 @@ void main() {
     });
   });
 
-  test('another error of the direct fetch does not leave the direct road', () {
-    fakeAsync((a) {
-      final rig = direct(a);
-      rig.doorHttp.failing.add(fetch);
-      expect(done(a, rig.repo.fetch(0)), isA<Err<List<AdminRow>>>());
-      rig.doorHttp.failing.clear();
-      expect(road(a, rig), AdminRail.direct);
-    });
-  });
+  test(
+    'another error of the direct fetch does not leave the direct road',
+    () async {
+      await fast(() async {
+        final rig = await direct();
+        rig.doorHttp.failing.add(fetch);
+        expect(await rig.repo.fetch(0), isA<Err<Object?>>());
+        rig.doorHttp.failing.clear();
+        expect(await road(rig), AdminRail.direct);
+      });
+    },
+  );
 
-  test('a send timeout does not leave the direct road', () {
-    fakeAsync((a) {
-      final rig = direct(a);
+  test('a send timeout does not leave the direct road', () async {
+    await fast(() async {
+      final rig = await direct();
       rig.doorHttp.silent.add(send);
-      Result<Object?>? r;
-      unawaited(rig.repo.send({'kind': 'resync'}).then((v) => r = v));
-      a.flushMicrotasks();
+      expect(await rig.repo.send({'kind': 'resync'}), isA<Err<Object?>>());
       expect(rig.doorHttp.count(send), 1, reason: 'the send went to the door');
-      pass(a, rig, 31);
-      expect(r, isA<Err<Object?>>());
       rig.doorHttp.silent.clear();
-      expect(road(a, rig), AdminRail.direct);
+      expect(await road(rig), AdminRail.direct);
     });
   });
 
-  test('reset clears the wait', () {
-    fakeAsync((a) {
-      final rig = direct(a);
-      stall(a, rig);
-      expect(road(a, rig), AdminRail.cloud);
-      ran(a, rig.tunnel.reset());
-      expect(road(a, rig), AdminRail.direct);
+  test('reset clears the wait', () async {
+    await fast(() async {
+      final rig = await direct();
+      await stall(rig);
+      expect(await road(rig), AdminRail.cloud);
+      await rig.tunnel.reset();
+      expect(await road(rig), AdminRail.direct);
     });
   });
 
-  test('a new endpoint token clears the wait', () {
-    fakeAsync((a) {
-      final rig = direct(a);
-      stall(a, rig);
-      expect(road(a, rig), AdminRail.cloud);
-      ran(a, rig.saveKeys(token: 'tok-newer'));
-      expect(road(a, rig), AdminRail.direct);
+  test('a new endpoint token clears the wait', () async {
+    await fast(() async {
+      final rig = await direct();
+      await stall(rig);
+      expect(await road(rig), AdminRail.cloud);
+      await rig.saveKeys(token: 'tok-newer');
+      expect(await road(rig), AdminRail.direct);
     });
   });
 }

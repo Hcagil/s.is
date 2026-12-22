@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fake_async/fake_async.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
@@ -12,14 +11,28 @@ import 'admin_fakes.dart';
 
 const fetch = 'admin_view_fetch';
 
+/// Runs [body] with timers 100 times faster (closing a SupabaseClient waits for
+/// a real isolate, so fakeAsync cannot be used here).
+Future<void> fast(Future<void> Function() body) => runZoned(
+  body,
+  zoneSpecification: ZoneSpecification(
+    createTimer: (self, parent, zone, d, f) =>
+        parent.createTimer(zone, d ~/ 100, f),
+    createPeriodicTimer: (self, parent, zone, d, f) =>
+        parent.createPeriodicTimer(zone, d ~/ 100, f),
+  ),
+);
+
 class Scene {
-  Scene(this.a) {
-    unawaited(rig.saveKeys(directRail: true));
-    a.flushMicrotasks();
-    c.listen(adminPanelsProvider, (_, _) {});
+  Scene._();
+
+  static Future<Scene> start() async {
+    final s = Scene._();
+    await s.rig.saveKeys(directRail: true);
+    s.c.listen(adminPanelsProvider, (_, _) {});
+    return s;
   }
 
-  final FakeAsync a;
   final DoorRig rig = DoorRig();
   DateTime now = DateTime.utc(2026, 1, 1, 12);
 
@@ -42,27 +55,24 @@ class Scene {
 
   late final AdminPanelsController ctrl = c.read(adminPanelsProvider.notifier);
 
-  void sec(int n) {
+  Future<void> sec(int n) async {
     for (var i = 0; i < n; i++) {
       now = now.add(const Duration(seconds: 1));
       rig.nowSec++;
-      a.elapse(const Duration(seconds: 1));
-      a.flushMicrotasks();
+      await Future<void>.delayed(const Duration(seconds: 1));
     }
   }
 
-  void open() {
-    unawaited(ctrl.open('reason'));
-    a.flushMicrotasks();
+  Future<void> open() async {
+    await ctrl.open('reason');
     ctrl.setForeground(true);
-    a.flushMicrotasks();
   }
 
   /// The door passes its probe, then goes silent from the first fetch on.
-  void hang() {
+  Future<void> hang() async {
     rig.doorHttp.silentFrom = fetch;
-    open();
-    sec(6);
+    unawaited(open());
+    await sec(6);
     expect(
       rig.doorHttp.count(fetch),
       1,
@@ -81,53 +91,57 @@ void main() {
   setUp(() => RustLib.initMock(api: LinkRustApi()));
   tearDown(() => RustLib.dispose());
 
-  test('a direct fetch that never answers ends within 120 s and the polls use the cloud', () {
-    fakeAsync((a) {
-      final s = Scene(a);
-      s.hang();
-      s.sec(114);
+  test(
+    'a direct fetch that never answers ends within 120 s and the polls use the cloud',
+    () => fast(() async {
+      final s = await Scene.start();
+      addTearDown(s.c.dispose);
+      await s.hang();
+      await s.sec(114);
       expect(s.rig.tunnel.rail, AdminRail.cloud);
       expect(s.rig.cloudHttp.count(fetch), greaterThan(0));
-      s.c.dispose();
-    });
-  });
+    }),
+  );
 
-  test('after a silent direct fetch a push refresh works again', () {
-    fakeAsync((a) {
-      final s = Scene(a);
-      s.hang();
+  test(
+    'after a silent direct fetch a push refresh works again',
+    () => fast(() async {
+      final s = await Scene.start();
+      addTearDown(s.c.dispose);
+      await s.hang();
       s.ctrl.setForeground(false);
-      s.sec(114);
+      await s.sec(114);
       final before = s.rig.cloudHttp.count(fetch);
       unawaited(s.ctrl.refresh());
-      s.sec(10);
+      await s.sec(10);
       expect(s.rig.cloudHttp.count(fetch), greaterThan(before));
-      s.c.dispose();
-    });
-  });
+    }),
+  );
 
-  test('after a silent direct fetch the reconnect tap works again', () {
-    fakeAsync((a) {
-      final s = Scene(a);
-      s.hang();
+  test(
+    'after a silent direct fetch the reconnect tap works again',
+    () => fast(() async {
+      final s = await Scene.start();
+      addTearDown(s.c.dispose);
+      await s.hang();
       s.ctrl.setForeground(false);
-      s.sec(114);
+      await s.sec(114);
       final before = s.rig.cloudHttp.count(fetch);
       unawaited(s.ctrl.reconnect());
-      s.sec(10);
+      await s.sec(10);
       expect(s.rig.cloudHttp.count(fetch), greaterThan(before));
-      s.c.dispose();
-    });
-  });
+    }),
+  );
 
-  test('guard: while the door answers, polls keep using the direct road', () {
-    fakeAsync((a) {
-      final s = Scene(a);
-      s.open();
-      s.sec(30);
+  test(
+    'guard: while the door answers, polls keep using the direct road',
+    () => fast(() async {
+      final s = await Scene.start();
+      addTearDown(s.c.dispose);
+      await s.open();
+      await s.sec(30);
       expect(s.rig.tunnel.rail, AdminRail.direct);
       expect(s.rig.doorHttp.count(fetch), greaterThan(3));
-      s.c.dispose();
-    });
-  });
+    }),
+  );
 }

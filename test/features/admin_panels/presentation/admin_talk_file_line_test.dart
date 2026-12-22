@@ -180,6 +180,39 @@ void main() {
     },
   );
 
+  scene('an owner line merged into its file card counts as held', (
+    tester,
+  ) async {
+    AdminItem plain(String id) => AdminItem(
+      id: 'm:$id',
+      kind: 'talk',
+      seq: 2,
+      removed: false,
+      fields: {
+        'id': id,
+        'at': 1000,
+        'from': 'manager',
+        'text': 'hello $id',
+        'conv': 'c1',
+      },
+    );
+    await prepareInitial([
+      convItem('c1', histAt: 1, histN: 3, full: true, n: 3),
+      plain('m1'),
+      plain('m2'),
+      lineWithFile('owner'),
+    ]);
+    await _pump(tester, container);
+    await openTalk(tester);
+    await openConv(tester, 'c1');
+    expect(find.byKey(const ValueKey('admin-msg-l1')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('admin-file-bubble-uabc')),
+      findsOneWidget,
+    );
+    expect(repo.sent.where((m) => m['kind'] == 'history'), isEmpty);
+  });
+
   scene('non-owner line with a fileId keeps its text', (tester) async {
     await prepareInitial([convItem('c1', histAt: 1), lineWithFile('manager')]);
     await _pump(tester, container);

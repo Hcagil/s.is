@@ -241,7 +241,7 @@ void main() {
     expect(asked(), 0);
   });
 
-  scene('an owner line that belongs to a file counts as held: no request', (
+  scene('an owner line with a file id and no file row counts as held', (
     tester,
   ) async {
     await openWith(tester, [

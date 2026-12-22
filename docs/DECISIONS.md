@@ -749,7 +749,7 @@ font is never fetched at run time.
 
 **Consequences.**
 - On each status check the phone probes the direct door (3 second limit) and uses it only if the answer shows the same epoch and the same phone and computer public keys; otherwise the cloud. One status pass stays on one road; a send or fetch is not repeated on the other road. A failed file transfer is tried again on the cloud, except after a wipe.
-- After a direct fetch that got no answer in time, the phone leaves that door alone for 5 minutes. Only forget, unlink, wipe or a new address or token end the wait early.
+- After a direct fetch that got no answer in time, a refused fetch, or a refused or unanswered send (the rate limit is not counted), the phone leaves that door alone for 5 minutes. A failed message is not sent again by itself on the cloud. Only forget, unlink, wipe, a new address or token, or an address that is removed or expires end the wait early.
 - Same sealing and numbered messages on both roads; each road keeps its own message numbers.
 - Stays on the cloud: owner sign-in, linking phone and computer, the key state that says who is linked, publishing the address and token, push notices that wake the panels.
 - Switched off: the computer removes the published address. The phone forgets its stored copy at its next read (at most every 10 minutes while the app runs), then uses only the cloud. No app update. A phone that never got an address sends the same requests as before.

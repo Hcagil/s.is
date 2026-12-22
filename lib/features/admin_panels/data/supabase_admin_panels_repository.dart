@@ -21,7 +21,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     this._client,
     this._keys, {
     this._rail = AdminRail.cloud,
-    this._onFetchTimeout,
+    this._onRoadFailed,
     int Function()? nowSec,
   }) : _nowSec =
            nowSec ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000);
@@ -32,8 +32,8 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// Which server this client talks to. The direct rail has its own down numbers, never reads the endpoint, and never deletes the key on a refused number.
   final AdminRail _rail;
 
-  /// Called when a fetch ended because the server did not answer in time (the direct road is then left for a while).
-  final void Function()? _onFetchTimeout;
+  /// Called when the server refused or did not answer a send or a fetch (the direct road is then left for a while). Only the direct repository has it.
+  final void Function()? _onRoadFailed;
   final int Function() _nowSec;
   DateTime? _endpointAt;
 
@@ -55,6 +55,12 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       const DeniedFailure(),
     _ => readableFailure(e, typeOnly: _rail == AdminRail.direct),
   };
+
+  /// A rate limit is no fault of the road.
+  void _roadFailed(Object e) {
+    if (e is PostgrestException && e.code == 'RLMT1') return;
+    _onRoadFailed?.call();
+  }
 
   Future<Result<_ServerState?>> _state([void Function()? onTimeout]) async {
     try {
@@ -343,10 +349,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) async {
-    final linked = await _requireLinked(
-      held: false,
-      onTimeout: _onFetchTimeout,
-    );
+    final linked = await _requireLinked(held: false, onTimeout: _onRoadFailed);
     switch (linked) {
       case Err(:final failure):
         return Err(failure);
@@ -387,12 +390,8 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             rows.add(AdminRow(id: id, epoch: e, seq: seq, message: m));
           }
           return Ok(rows);
-        } on TimeoutException catch (e) {
-          _onFetchTimeout?.call();
-          return Err(_asFailure(e));
-        } on PostgrestException catch (e) {
-          return Err(_asFailure(e));
         } catch (e) {
+          _roadFailed(e);
           return Err(_asFailure(e));
         }
     }
@@ -403,7 +402,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       _locked(() => _sendBody(message));
 
   Future<Result<AdminSentRef?>> _sendBody(Map<String, Object?> message) async {
-    final linked = await _requireLinked(held: true);
+    final linked = await _requireLinked(held: true, onTimeout: _onRoadFailed);
     switch (linked) {
       case Err(:final failure):
         return Err(failure);
@@ -421,16 +420,22 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             seq: BigInt.from(seq),
             plaintext: utf8.encode(jsonEncode(message)),
           );
-          await _rpc(
-            'admin_view_send',
-            params: {
-              'p_epoch': epoch,
-              'p_seq': seq,
-              'p_body': byteaParam(wire),
-              // Read marks have their own server limit; everything else counts as 'other'.
-              'p_kind': message['kind'] == 'read' ? 'read' : 'other',
-            },
-          );
+          try {
+            await _rpc(
+              'admin_view_send',
+              params: {
+                'p_epoch': epoch,
+                'p_seq': seq,
+                'p_body': byteaParam(wire),
+                // Read marks have their own server limit; everything else counts as 'other'.
+                'p_kind': message['kind'] == 'read' ? 'read' : 'other',
+              },
+            );
+          } catch (e) {
+            // Its result may be unknown: it is never sent again by itself.
+            _roadFailed(e);
+            rethrow;
+          }
           return Ok(AdminSentRef(epoch, seq));
         } on PostgrestException catch (e) {
           // 22023 = the server refused our sequence or epoch; delete our key unless only the computer side changed.

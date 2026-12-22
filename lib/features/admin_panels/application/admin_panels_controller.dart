@@ -127,6 +127,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// True only while the phone unlock prompt is open.
   bool _unlocking = false;
 
+  /// [_lockCount] of the latest [open].
+  int _openedAt = 0;
+
   /// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
   bool _pickerOpen = false;
 
@@ -197,7 +200,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// Asks the phone unlock, then the server; the panels open only after both.
   Future<void> open(String unlockReason) async {
-    final lockedAt = _lockCount;
+    // A prompt still waiting for its answer serves this call too.
+    if (_unlocking && _openedAt == _lockCount) return;
+    // Counts as a lock: nothing still on its way may open the panels behind the prompt.
+    final lockedAt = ++_lockCount;
+    _openedAt = lockedAt;
     state = const AdminPanelsState();
     _unlocking = true;
     final AdminUnlockResult u;
@@ -1127,7 +1134,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   Future<Failure?> sendFilePointer(Map<String, Object?> pointer) =>
       _send({'answer_id': _newAnswerId(), ...pointer}, track: false);
 
-  /// Sends an answer again with a NEW sequence number (the same answer id, so the computer applies it once). [asNewConversation] drops the conversation: the text starts a new one.
+  /// Sends an answer again with a NEW sequence number (the same answer id; the computer can still apply it twice when the first send arrived but its answer was lost). [asNewConversation] drops the conversation: the text starts a new one.
   Future<Failure?> retryAnswer(
     AdminAnswer old, {
     bool asNewConversation = false,

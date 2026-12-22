@@ -127,6 +127,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// True only while the phone unlock prompt is open.
   bool _unlocking = false;
 
+  /// Set only by the successful unlock of the latest [open]; open(), a lock and a wipe clear it. No "ready" without it.
+  bool _unlocked = false;
+
+  /// Counts [open] calls: only the latest one's unlock answer counts.
+  int _opens = 0;
+
   /// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
   bool _pickerOpen = false;
 
@@ -198,6 +204,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Asks the phone unlock, then the server; the panels open only after both.
   Future<void> open(String unlockReason) async {
     final lockedAt = _lockCount;
+    final mine = ++_opens;
+    _unlocked = false;
     state = const AdminPanelsState();
     _unlocking = true;
     final AdminUnlockResult u;
@@ -206,7 +214,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     } finally {
       _unlocking = false;
     }
-    if (!ref.mounted || _lockCount != lockedAt) return;
+    if (!ref.mounted || _lockCount != lockedAt || mine != _opens) return;
 
     if (u == AdminUnlockResult.cancelled) {
       state = state.copyWith(gate: AdminGate.cancelled);
@@ -216,6 +224,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       state = state.copyWith(gate: AdminGate.noLock);
       return;
     }
+    _unlocked = true;
 
     final st = await ref.read(adminPanelsRepositoryProvider).status();
     if (!ref.mounted || _lockCount != lockedAt) return;
@@ -323,11 +332,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   void beginWipe() {
     _wipeCount++;
     _wiping = true;
+    _unlocked = false;
     endPickerHold();
   }
 
   void _dropAll() {
     _lockCount++;
+    _unlocked = false;
     _stop();
     _lastId = 0;
     _lastIdRail = null;
@@ -1160,6 +1171,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         state = state.copyWith(gate: AdminGate.notOwner, linkBusy: false);
       case Ok(value: final s?):
         if (s.phase == AdminLinkPhase.linked) {
+          // An answer from before the unlock, or a send during the prompt, opens nothing.
+          if (!_unlocked) return;
           state = state.copyWith(
             gate: AdminGate.ready,
             link: s,

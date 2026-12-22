@@ -319,17 +319,50 @@ void main() {
     expect(asked(), 1);
   });
 
-  scene('the next opening asks at most once more', (tester) async {
+  scene('always answered short: one request per opening, then the hint', (
+    tester,
+  ) async {
     await openWith(tester, [
       convItem('c1', histAt: _recent, histN: 3, full: true, n: 3),
     ]);
+    for (var opening = 1; opening <= 3; opening++) {
+      if (opening > 1) await reopen(tester);
+      expect(asked(), opening);
+      expect(loading, findsOneWidget);
+      await push(tester, [
+        convItem(
+          'c1',
+          histAt: _recent + opening,
+          histN: 3,
+          full: true,
+          n: 3,
+        ),
+        talkMsg('c1', 'm1'),
+      ], n: opening + 1);
+      expect(asked(), opening);
+      expect(loading, findsNothing);
+      expect(trunc, findsOneWidget);
+      expect(find.text('hello m1'), findsOneWidget);
+    }
+  });
+
+  scene('never answered: after 30 seconds the hint replaces loading', (
+    tester,
+  ) async {
+    await openWith(tester, [
+      convItem('c1', histAt: _recent, histN: 3, full: true, n: 3),
+    ]);
+    await tester.pump(const Duration(seconds: 28));
+    expect(loading, findsOneWidget);
+    expect(trunc, findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(loading, findsNothing);
+    expect(trunc, findsOneWidget);
     expect(asked(), 1);
-    await push(tester, [
-      convItem('c1', histAt: _recent + 30, histN: 3, full: true, n: 3),
-      talkMsg('c1', 'm1'),
-    ], n: 2);
     await reopen(tester);
-    expect(asked(), inInclusiveRange(1, 2));
+    expect(asked(), 2);
+    expect(loading, findsOneWidget);
   });
 
   // Group: what the screen says

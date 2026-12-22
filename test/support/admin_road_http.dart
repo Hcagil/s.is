@@ -21,6 +21,7 @@ class RoadHttp {
   String?
   silentFrom; // from the first call of this function on, nothing is answered
   bool dead = false;
+  bool noOwner = false; // admin_view_state answers no row
   String Function()? endpointRow; // the answer of admin_view_endpoint
   String phonePub = pubHex(2);
   String? computerPub = pubHex(3);
@@ -76,6 +77,7 @@ class RoadHttp {
       );
     }
     final body = switch (name) {
+      'admin_view_state' when noOwner => '[]',
       'admin_view_state' => jsonEncode([
         {'epoch': epoch, 'phone_pub': phonePub, 'computer_pub': computerPub},
       ]),

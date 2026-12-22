@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
@@ -27,7 +26,6 @@ void main() {
   tearDown(() => RustLib.dispose());
 
   const fetch = 'admin_view_fetch';
-  const send = 'admin_view_send';
 
   Future<AdminRail> road(DoorRig rig) async {
     await rig.repo.status();
@@ -111,6 +109,46 @@ void main() {
       expect(await road(rig), AdminRail.cloud);
       await rig.repo.forget();
       await rig.saveKeys();
+      expect(await road(rig), AdminRail.direct);
+    });
+  });
+
+  test(
+    'a phone that is refused by the cloud (denied) has no wait left',
+    () async {
+      await fast(() async {
+        final rig = await direct();
+        await stall(rig);
+        expect(await road(rig), AdminRail.cloud, reason: 'setup: the wait');
+        rig.cloudHttp.refusing['admin_view_state'] = (403, '42501');
+        expect(await rig.repo.status(), isA<Err<Object?>>());
+        rig.cloudHttp.refusing.clear();
+        expect(await road(rig), AdminRail.direct);
+      });
+    },
+  );
+
+  test('a phone without its key has no wait left', () async {
+    await fast(() async {
+      final rig = await direct();
+      await stall(rig);
+      expect(await road(rig), AdminRail.cloud, reason: 'setup: the wait');
+      await rig.store.delete();
+      await rig.repo.status();
+      await rig.saveKeys();
+      expect(await road(rig), AdminRail.direct);
+    });
+  });
+
+  test('a server that knows no owner here ends the wait', () async {
+    await fast(() async {
+      final rig = await direct();
+      await stall(rig);
+      expect(await road(rig), AdminRail.cloud, reason: 'setup: the wait');
+      rig.cloudHttp.noOwner = true;
+      final r = await rig.repo.status();
+      expect((r as Ok<AdminStatus?>).value, isNull, reason: 'setup: no status');
+      rig.cloudHttp.noOwner = false;
       expect(await road(rig), AdminRail.direct);
     });
   });

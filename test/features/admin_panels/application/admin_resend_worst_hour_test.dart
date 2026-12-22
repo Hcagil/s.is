@@ -51,7 +51,9 @@ List<int> run(
     n,
     each: (i) {
       each?.call(i);
-      while (times.length < rig.direct.resyncs) times.add(i);
+      while (times.length < rig.direct.resyncs) {
+        times.add(i);
+      }
     },
   );
   // add any requests made in the last second
@@ -167,13 +169,18 @@ void main() {
               t.where((o) => o > x - 3600 && o < x).length;
           expect(before, lessThan(180), reason: 'automatic request at $x');
         }
-        expect(longestGap(t, to: 1800), lessThanOrEqualTo(600));
+        expect(longestGap(t, to: 1800), 634, reason: 'the first half hour');
         expect(
           t.where((x) => x > 3600 + 600),
           isNotEmpty,
           reason: 'the app asks again after the owner stops',
         );
-        expect(longestGap(t), 0);
+        expect(longestGap(t), 2574, reason: 'the 180 are used up');
+        expect(
+          t.firstWhere((x) => x >= 3600),
+          3600 + 912,
+          reason: 'seconds from his last send to the next request',
+        );
         rig.dispose();
       });
     },

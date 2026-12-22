@@ -60,7 +60,7 @@ void main() {
   Future<void> sweep() =>
       sweepAdminTmp(before: start, root: () async => rig.tmp);
 
-  const hex = 'ab' * 16;
+  final hex = 'ab' * 16;
 
   test('old files of this module go', () async {
     final up = put('$hex.up');

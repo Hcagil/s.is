@@ -84,26 +84,32 @@ void main() {
   });
 
   test(
-    'another error of the direct fetch does not leave the direct road',
+    'another error of the direct fetch leaves the direct road too',
     () async {
       await fast(() async {
         final rig = await direct();
         rig.doorHttp.failing.add(fetch);
         expect(await rig.repo.fetch(0), isA<Err<Object?>>());
         rig.doorHttp.failing.clear();
-        expect(await road(rig), AdminRail.direct);
+        expect(
+          await road(rig),
+          AdminRail.cloud,
+        ); // new rule: any error, not only a time-out
       });
     },
   );
 
-  test('a send timeout does not leave the direct road', () async {
+  test('a send timeout leaves the direct road too', () async {
     await fast(() async {
       final rig = await direct();
       rig.doorHttp.silent.add(send);
       expect(await rig.repo.send({'kind': 'resync'}), isA<Err<Object?>>());
       expect(rig.doorHttp.count(send), 1, reason: 'the send went to the door');
       rig.doorHttp.silent.clear();
-      expect(await road(rig), AdminRail.direct);
+      expect(
+        await road(rig),
+        AdminRail.cloud,
+      ); // new rule: a send counts like a fetch
     });
   });
 

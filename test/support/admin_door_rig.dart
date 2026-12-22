@@ -25,7 +25,9 @@ class LinkRustApi extends RaceRustApi {
       final text = utf8.decode(v, allowMalformed: true);
       final end = text.lastIndexOf('}');
       if (!text.startsWith('{') || end < 0) continue;
-      sealed.add(jsonDecode(text.substring(0, end + 1)) as Map<String, dynamic>);
+      sealed.add(
+        jsonDecode(text.substring(0, end + 1)) as Map<String, dynamic>,
+      );
     }
   }
 

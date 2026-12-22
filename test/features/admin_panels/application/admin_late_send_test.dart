@@ -126,10 +126,10 @@ void main() {
     ];
     await rig.open();
     await rig.poll();
-    rig.direct.sendFailure = const NetworkFailure('x');
     await rig.ctrl.sendTalk('one', conv: 'c:1');
     expect(rig.direct.sent, hasLength(1));
-    await rig.poll(road: AdminRail.cloud);
+    // Four minutes without an answer from the computer.
+    await rig.poll(road: AdminRail.cloud, after: const Duration(minutes: 4));
     await rig.poll();
     expect(rig.cloud.sent, isEmpty, reason: 'not sent again by itself');
     expect(rig.state.answers, hasLength(1), reason: 'the message is not lost');
@@ -142,6 +142,33 @@ void main() {
     expect(
       rig.cloud.sent.single['answer_id'],
       rig.direct.sent.single['answer_id'],
+    );
+  });
+
+  test('a message the direct road refused: the owner is told, nothing goes again by itself, and by hand it is a new message', () async {
+    final rig = TwoRoadRig()..start();
+    addTearDown(rig.dispose);
+    rig.rail.next = AdminRail.direct;
+    rig.direct.snapshotOnResync = [
+      snapRow(1, 1, snapId: 'd1', cursor: 5, items: [qItem('Q-1')]),
+    ];
+    await rig.open();
+    await rig.poll();
+    rig.direct.sendFailure = const NetworkFailure('x');
+    expect(
+      await rig.ctrl.sendTalk('one', conv: 'c:1'),
+      isA<NetworkFailure>(),
+      reason: 'the text field keeps the text on a failure',
+    );
+    await rig.poll(road: AdminRail.cloud);
+    await rig.poll();
+    expect(rig.cloud.sent, isEmpty, reason: 'not sent again by itself');
+    expect(rig.state.answers, isEmpty, reason: 'not shown as delivered');
+    expect(await rig.ctrl.sendTalk('one', conv: 'c:1'), isNull);
+    expect(rig.cloud.sent.single['text'], 'one');
+    expect(
+      rig.cloud.sent.single['answer_id'],
+      isNot(rig.direct.sent.single['answer_id']),
     );
   });
 }

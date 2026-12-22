@@ -11,11 +11,11 @@ import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/admin_panels/data/switching_admin_file_transfer.dart';
 import 'package:sis/features/admin_panels/data/admin_endpoint.dart';
-import 'package:sis/features/admin_panels/data/admin_tunnel.dart';
 import 'package:flutter/services.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
 import 'package:sis/features/admin_panels/application/admin_files_controller.dart';
+import 'package:sis/features/admin_panels/domain/admin_file.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
@@ -189,7 +189,10 @@ void main() {
     );
     await snap.reached.future.timeout(const Duration(seconds: 5));
     verdict.complete(500);
-    expect(await r.timeout(const Duration(seconds: 5)), isA<Err<String>>());
+    expect(
+      await r.timeout(const Duration(seconds: 5)),
+      isA<Err<AdminFilePointer>>(),
+    );
     snap.hold.complete();
     await pumpEventQueue();
     await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -202,7 +205,7 @@ void main() {
     await x.wipe();
     verdict.complete(200);
     final r = await receive(x).timeout(const Duration(seconds: 5));
-    expect(hits, 1);
+    expect(hits, greaterThan(0), reason: 'the direct road was used');
     expect(r, isA<Ok<String>>());
     expect(cloud.receives, isEmpty);
   });

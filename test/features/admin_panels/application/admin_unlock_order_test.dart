@@ -113,9 +113,21 @@ void main() {
   }
 
   Future<({Future<void> call})> held(String name) async {
+    // A link is checked only while it is not finished.
+    final linking = name == 'checking a link';
+    if (linking) {
+      repo.statusResult = const Ok(
+        AdminStatus(AdminLinkPhase.confirm, epoch: 1),
+      );
+    }
     await ctrl.open('r');
     await pumpEventQueue();
-    expect(st().gate, AdminGate.ready, reason: 'setup: open');
+    expect(
+      st().gate,
+      linking ? AdminGate.link : AdminGate.ready,
+      reason: 'setup: open',
+    );
+    repo.statusResult = const Ok(AdminStatus(AdminLinkPhase.linked, epoch: 1));
     repo.hold = Completer<void>();
     final f = run(name);
     await pumpEventQueue();
@@ -148,7 +160,11 @@ void main() {
         await ctrl.open('r');
         await pumpEventQueue();
         expect(st().gate, AdminGate.ready);
-        expect(st().hasSnapshot, isTrue);
+        expect(
+          st().hasSnapshot,
+          name != 'checking a link',
+          reason: 'an unfinished link has no saved rows',
+        );
       },
     );
 
@@ -184,7 +200,11 @@ void main() {
       await opening;
       await pumpEventQueue();
       expect(st().gate, AdminGate.ready);
-      expect(st().hasSnapshot, isTrue);
+      expect(
+        st().hasSnapshot,
+        name != 'checking a link',
+        reason: 'an unfinished link has no saved rows',
+      );
     });
   }
 

@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Requests the app sends by itself, at most, in any 60 minutes.
-const adminAutoPerHour = 120;
+/// Requests the app sends by itself, at most, in any 15 minutes (so at most 120 in any 60).
+const adminAutoPer15Min = 30;
 
 /// Places of the server's hourly limit the app never uses by itself.
 const adminOwnerReserve = 60;
@@ -25,7 +25,10 @@ final class AdminSendLog {
   /// Takes one place for a request the app sends by itself; false when there is none.
   bool takeAuto(DateTime now) {
     _prune(now);
-    if (_auto.length >= adminAutoPerHour ||
+    final recentAuto = _auto
+        .where((t) => now.difference(t).abs() <= const Duration(minutes: 15))
+        .length;
+    if (recentAuto >= adminAutoPer15Min ||
         _own.length + _auto.length >= _serverPerHour - adminOwnerReserve) {
       return false;
     }

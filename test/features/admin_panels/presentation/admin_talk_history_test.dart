@@ -246,7 +246,10 @@ void main() {
   });
 
   scene('older-missing hint shows only when full is false', (tester) async {
-    await prepareInitial([convItem('c1', histAt: 5, histN: 1, full: false)]);
+    await prepareInitial([
+      convItem('c1', histAt: 5, histN: 1, full: false),
+      talkMsg('c1', 'm1'),
+    ]);
     await _pump(tester, container);
     await openTalk(tester);
     await openConv(tester, 'c1');
@@ -254,10 +257,14 @@ void main() {
   });
 
   scene('no older-missing hint when full is true', (tester) async {
-    await prepareInitial([convItem('c1', histAt: 5, histN: 1, full: true)]);
+    await prepareInitial([
+      convItem('c1', histAt: 5, histN: 1, full: true),
+      talkMsg('c1', 'm1'),
+    ]);
     await _pump(tester, container);
     await openTalk(tester);
     await openConv(tester, 'c1');
+    expect(loading, findsNothing);
     expect(older, findsNothing);
     expect(trunc, findsNothing);
   });
@@ -275,7 +282,10 @@ void main() {
             parts: 1,
             cursor: 5,
             truncated: true,
-            items: [convItem('c1', histAt: 5, histN: 1, full: true)],
+            items: [
+              convItem('c1', histAt: 5, histN: 1, full: true),
+              talkMsg('c1', 'm1'),
+            ],
             results: const [],
           ),
         ),
@@ -288,10 +298,14 @@ void main() {
   });
 
   scene('no truncated hint on a complete snapshot', (tester) async {
-    await prepareInitial([convItem('c1', histAt: 5, histN: 1, full: true)]);
+    await prepareInitial([
+      convItem('c1', histAt: 5, histN: 1, full: true),
+      talkMsg('c1', 'm1'),
+    ]);
     await _pump(tester, container);
     await openTalk(tester);
     await openConv(tester, 'c1');
+    expect(loading, findsNothing);
     expect(trunc, findsNothing);
   });
 

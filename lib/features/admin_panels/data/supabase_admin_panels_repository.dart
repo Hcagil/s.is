@@ -384,8 +384,11 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
           _page = _page > 4 ? _page ~/ 4 : 1;
           return Err(_asFailure(e));
         } on PostgrestException catch (e) {
+          // Not a slow line: a server that refuses the smaller page must get the plain request again.
+          _page = _fetchPage;
           return Err(_asFailure(e));
         } catch (e) {
+          _page = _fetchPage;
           return Err(_asFailure(e));
         }
     }

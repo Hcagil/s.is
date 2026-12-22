@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:developer' as dev;
 import 'dart:math';
 
@@ -325,7 +324,6 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _resyncAt = null;
     _awaiting = false;
     _resyncDue = false;
-    _unsent.clear();
     _pendingRead.clear();
     _assembler.reset();
     state = const AdminPanelsState();
@@ -972,29 +970,20 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     {'kind': 'switch', 'switch': name, 'on': on},
   );
 
-  /// Ids of question answers and task decisions whose send failed, by content. Talk is not here: the owner's words must never be dropped as a repeat.
-  final _unsent = <String, String>{};
-
-  Future<Failure?> _sendOnce(Map<String, Object?> message) async {
-    final key = jsonEncode(message);
-    final id = _unsent[key] ?? _newAnswerId();
-    final f = await _send({'answer_id': id, ...message});
-    if (f == null) {
-      _unsent.remove(key);
-    } else {
-      _unsent[key] = id;
-    }
-    return f;
-  }
-
   /// Sends the owner's answer to one question; the card then shows as waiting.
   Future<Failure?> answerQuestion(String id, String answer) {
-    return _sendOnce({'kind': 'question', 'id': id, 'answer': answer});
+    return _send({
+      'answer_id': _newAnswerId(),
+      'kind': 'question',
+      'id': id,
+      'answer': answer,
+    });
   }
 
   /// Go (true) or Discard (false) for one task; the task then leaves the list.
   Future<Failure?> decideTask(String id, {required bool go}) {
-    return _sendOnce({
+    return _send({
+      'answer_id': _newAnswerId(),
       'kind': 'task',
       'id': id,
       'decision': go ? 'go' : 'discard',

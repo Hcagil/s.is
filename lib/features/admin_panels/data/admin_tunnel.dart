@@ -47,6 +47,10 @@ final class AdminTunnel implements AdminDirectRail {
   AdminEndpoint? _endpoint;
   int _generation = 0;
 
+  /// The door whose fetch did not answer, and until when (seconds) it is left alone.
+  AdminEndpoint? _stalled;
+  int _stalledUntil = 0;
+
   /// The rail chosen by the last [choose]; cloud until then.
   @override
   AdminRail get rail => _rail;
@@ -89,6 +93,14 @@ final class AdminTunnel implements AdminDirectRail {
 
     // A wipe during the key read: no client is built with the old token.
     if (generation != _generation) return AdminRail.cloud;
+    final stalled = _stalled;
+    if (stalled != null &&
+        stalled.url == ep.url &&
+        stalled.token == ep.token &&
+        now < _stalledUntil) {
+      await _drop();
+      return AdminRail.cloud;
+    }
 
     final probe = await _probe(ep, keys, cloud.epoch);
     final r = probe.$1;
@@ -146,6 +158,11 @@ final class AdminTunnel implements AdminDirectRail {
 
   @override
   Future<void> reset() async {
+    _stalled = null;
+    await _drop();
+  }
+
+  Future<void> _drop() async {
     _generation++;
     final oldClient = _client;
     _rail = AdminRail.cloud;
@@ -173,6 +190,10 @@ final class AdminTunnel implements AdminDirectRail {
         _keys,
         rail: AdminRail.direct,
         nowSec: _nowSec,
+        onFetchTimeout: () {
+          _stalled = ep;
+          _stalledUntil = _nowSec() + 300;
+        },
       );
       if (old != null && !identical(old, client)) {
         unawaited(old.dispose());

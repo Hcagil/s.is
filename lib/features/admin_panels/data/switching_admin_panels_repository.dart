@@ -1,6 +1,7 @@
 import '../../../core/failure.dart';
 import '../domain/admin_panels_repository.dart';
 import '../domain/admin_answer.dart';
+import 'admin_queue.dart';
 import 'admin_tunnel.dart';
 
 /// Switches between tunnel (direct) and cloud repositories.
@@ -15,12 +16,7 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
   AdminPanelsRepository get _active => _tunnel.repo ?? _cloud;
 
   /// Orders a send and a forget against each other. The key record itself is guarded by the key store's own queue (inside each repository), so saveLastDownSeq does not use this one.
-  Future<void> _lockTail = Future<void>.value();
-  Future<T> _locked<T>(Future<T> Function() body) {
-    final result = _lockTail.then((_) => body());
-    _lockTail = result.then((_) {}, onError: (_) {});
-    return result;
-  }
+  final _queue = AdminQueue();
 
   @override
   Future<Result<AdminStatus?>> status() async {
@@ -34,7 +30,7 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
       // Read before the next await: the rail and the road of this pass must agree.
       final direct = _tunnel.repo;
       final target = direct ?? _cloud;
-      final rail = direct == null ? AdminRail.cloud : AdminRail.direct;
+      final rail = _tunnel.rail;
       return Ok(
         AdminStatus(
           s.phase,
@@ -44,12 +40,17 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
           railChanged: await _tunnel.savedRailDiffers(rail),
           road: AdminRoad.of(
             target,
-            send: (m) => _locked(() => target.send(m)),
+            send: (m) => _queue.run(() => target.send(m)),
           ),
         ),
       );
     }
-    await _tunnel.reset();
+    // A passing server error leaves the direct road but keeps the wait after a stalled fetch. "Denied" and "not the owner" (null) end the link.
+    if (r case Err(:final failure) when failure is! DeniedFailure) {
+      await _tunnel.drop();
+    } else {
+      await _tunnel.reset();
+    }
     return r;
   }
 
@@ -65,7 +66,7 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
 
   @override
   Future<Result<AdminSentRef?>> send(Map<String, Object?> message) =>
-      _locked(() => _active.send(message));
+      _queue.run(() => _active.send(message));
 
   @override
   Future<int> lastDownSeq(int epoch) => _active.lastDownSeq(epoch);
@@ -75,7 +76,7 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
       _active.saveLastDownSeq(epoch, seq);
 
   @override
-  Future<void> forget() => _locked(() async {
+  Future<void> forget() => _queue.run(() async {
     // Key first: a choice made after this reset finds no key, one still probing sees the reset.
     try {
       await _cloud.forget();

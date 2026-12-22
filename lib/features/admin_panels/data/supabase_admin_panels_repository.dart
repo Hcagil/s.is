@@ -62,7 +62,9 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     _onRoadFailed?.call();
   }
 
-  Future<Result<_ServerState?>> _state([void Function()? onTimeout]) async {
+  Future<Result<_ServerState?>> _state([
+    void Function(Object)? onFailed,
+  ]) async {
     try {
       final res = await _rpc('admin_view_state') as List<dynamic>;
       if (res.isEmpty) return const Ok(null);
@@ -75,9 +77,10 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
         ),
       );
     } on PostgrestException catch (e) {
+      onFailed?.call(e);
       return Err(_asFailure(e));
     } catch (e) {
-      if (e is TimeoutException) onTimeout?.call();
+      onFailed?.call(e);
       return Err(_asFailure(e));
     }
   }
@@ -87,13 +90,13 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   Future<Result<AdminStatus?>> _status({
     required bool held,
-    void Function()? onTimeout,
+    void Function(Object)? onFailed,
   }) async {
     // A wiped phone sends nothing with the direct door's token, even from a pass that still holds this repository.
     if (_rail == AdminRail.direct && await _keys.load() == null) {
       return const Ok(null);
     }
-    final s = await _state(onTimeout);
+    final s = await _state(onFailed);
     switch (s) {
       case Err(:final failure):
         return Err(failure);
@@ -331,14 +334,16 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// computer key is still the one on the server.
   Future<Result<(AdminKeys, int)>> _requireLinked({
     required bool held,
-    void Function()? onTimeout,
+    void Function(Object)? onFailed,
   }) async {
-    final r = await _status(held: held, onTimeout: onTimeout);
+    final r = await _status(held: held, onFailed: onFailed);
     switch (r) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: final st):
         if (st == null || st.phase != AdminLinkPhase.linked) {
+          // The door itself says "not linked": the cloud decides that, so leave the road.
+          onFailed?.call(const DeniedFailure());
           return const Err(DeniedFailure());
         }
         final k = await _keys.load();
@@ -349,7 +354,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) async {
-    final linked = await _requireLinked(held: false, onTimeout: _onRoadFailed);
+    final linked = await _requireLinked(held: false, onFailed: _roadFailed);
     switch (linked) {
       case Err(:final failure):
         return Err(failure);
@@ -402,7 +407,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       _locked(() => _sendBody(message));
 
   Future<Result<AdminSentRef?>> _sendBody(Map<String, Object?> message) async {
-    final linked = await _requireLinked(held: true, onTimeout: _onRoadFailed);
+    final linked = await _requireLinked(held: true, onFailed: _roadFailed);
     switch (linked) {
       case Err(:final failure):
         return Err(failure);

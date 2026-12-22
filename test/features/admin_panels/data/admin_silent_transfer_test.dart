@@ -105,6 +105,9 @@ class Rail implements AdminDirectRail {
 
   @override
   Future<void> reset() async {}
+
+  @override
+  Future<void> drop() async {}
 }
 
 AdminEndpoint ep(String url, String token) => AdminEndpoint(

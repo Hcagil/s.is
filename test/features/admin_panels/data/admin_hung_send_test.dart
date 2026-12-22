@@ -69,6 +69,9 @@ class RaceRail implements AdminDirectRail {
 
   @override
   Future<void> reset() async => _rail = AdminRail.cloud;
+
+  @override
+  Future<void> drop() async => _rail = AdminRail.cloud;
 }
 
 /// SlowDoor simulates a door that may never answer.

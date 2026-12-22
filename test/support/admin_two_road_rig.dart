@@ -155,6 +155,11 @@ class TwoRoadRail implements AdminDirectRail {
   Future<void> reset() async {
     _rail = AdminRail.cloud;
   }
+
+  @override
+  Future<void> drop() async {
+    _rail = AdminRail.cloud;
+  }
 }
 
 /// Helper rig that wires everything together for tests.

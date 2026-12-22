@@ -129,6 +129,14 @@ class FakeRail implements AdminDirectRail {
     resetCalls++;
     _rail = AdminRail.cloud;
   }
+
+  int dropCalls = 0;
+
+  @override
+  Future<void> drop() async {
+    dropCalls++;
+    _rail = AdminRail.cloud;
+  }
 }
 
 void main() {

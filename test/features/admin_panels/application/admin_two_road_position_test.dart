@@ -68,6 +68,7 @@ void main() {
   test('direct up again: direct rows with lower ids than the last cloud row reach the panels', () async {
     await upDownUp();
     await rig.poll(road: AdminRail.direct, after: const Duration(minutes: 2));
+    await rig.poll(); // the answer arrives with the next poll
     expect(rig.ids(), unorderedEquals(['q:Q-1', 'q:Q-2', 'q:Q-3']));
     expect(rig.phone.directSeq, 1);
   });

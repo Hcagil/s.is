@@ -916,13 +916,15 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     });
   }
 
-  /// Asks the computer for the whole history of [conv]: not while one request is pending, not when the computer already answered (hist_at set). The conversation shows a loading line until the answer arrives or [adminHistWait] passes. Null = sent or nothing to ask, else why not.
+  /// Asks the computer for the whole history of [conv]: not while one request is pending, not when the computer already answered (hist_at set) and this phone holds at least the hist_n messages it sent. The conversation shows a loading line until the answer arrives or [adminHistWait] passes. Null = sent or nothing to ask, else why not.
   Future<Failure?> requestHistory(String conv) async {
     if (state.histPending.contains(conv)) return null;
     final c = state.snapshot.conversations
         .where((c) => c.id == conv)
         .firstOrNull;
-    if (c == null || c.histAt > 0) return null;
+    if (c == null) return null;
+    final held = state.snapshot.messages.where((m) => m.conv == conv).length;
+    if (c.histAt > 0 && held >= c.histN) return null;
     _histBase[conv] = c.histAt;
     state = state.copyWith(histPending: {...state.histPending, conv});
     _histTimers[conv] = Timer(adminHistWait, () => _histDone(conv));

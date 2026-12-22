@@ -20,6 +20,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     this._client,
     this._keys, {
     this._rail = AdminRail.cloud,
+    this._onFetchTimeout,
     int Function()? nowSec,
   }) : _nowSec =
            nowSec ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000);
@@ -29,6 +30,9 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   /// Which server this client talks to. The direct rail has its own down numbers, never reads the endpoint, and never deletes the key on a refused number.
   final AdminRail _rail;
+
+  /// Called when a fetch ended because the server did not answer in time (the direct road is then left for a while).
+  final void Function()? _onFetchTimeout;
   final int Function() _nowSec;
   DateTime? _endpointAt;
 
@@ -38,11 +42,8 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// A dead network must not keep the key queue for ever: the call ends as the offline failure.
   static const _netLimit = Duration(seconds: 30);
 
-  /// One page of down rows; the server returns at most this many.
-  static const _fetchPage = 200;
-
-  /// Rows asked at once; smaller after a timeout, so a slow line still gets through.
-  int _page = _fetchPage;
+  /// The last state read ended by timeout.
+  bool _stateTimedOut = false;
 
   Future<dynamic> _rpc(String fn, {Map<String, dynamic>? params}) {
     Future<dynamic> call() async => await _client.rpc(fn, params: params);
@@ -58,6 +59,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   };
 
   Future<Result<_ServerState?>> _state() async {
+    _stateTimedOut = false;
     try {
       final res = await _rpc('admin_view_state') as List<dynamic>;
       if (res.isEmpty) return const Ok(null);
@@ -72,6 +74,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     } on PostgrestException catch (e) {
       return Err(_asFailure(e));
     } catch (e) {
+      _stateTimedOut = e is TimeoutException;
       return Err(_asFailure(e));
     }
   }
@@ -340,20 +343,19 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     final linked = await _requireLinked(held: false);
     switch (linked) {
       case Err(:final failure):
+        if (_stateTimedOut) _onFetchTimeout?.call();
         return Err(failure);
       case Ok(value: final pair):
         final (k, _) = pair;
         try {
-          final call = _client.rpc(
+          Future<dynamic> request() async => await _client.rpc(
             'admin_view_fetch',
             params: {'p_after_id': afterId},
           );
-          Future<dynamic> page() async => _page < _fetchPage
-              ? await call.order('id', ascending: true).limit(_page)
-              : await call;
-          final res = await page().timeout(_netLimit * 2) as List<dynamic>;
-          // Grow back step by step: a slow line must not fail on the full page every time.
-          _page = _page * 2 < _fetchPage ? _page * 2 : _fetchPage;
+          // The server keeps 20 down rows (at most about 2.6 MB); the cloud has no way behind it, so it gets 180 s.
+          final res = await request().timeout(
+            _rail == AdminRail.direct ? _netLimit * 2 : _netLimit * 6,
+          ) as List<dynamic>;
           final rows = <AdminRow>[];
           for (final row in res) {
             final r = row as Map<String, dynamic>;
@@ -381,14 +383,11 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
           }
           return Ok(rows);
         } on TimeoutException catch (e) {
-          _page = _page > 4 ? _page ~/ 4 : 1;
+          _onFetchTimeout?.call();
           return Err(_asFailure(e));
         } on PostgrestException catch (e) {
-          // Not a slow line: a server that refuses the smaller page must get the plain request again.
-          _page = _fetchPage;
           return Err(_asFailure(e));
         } catch (e) {
-          _page = _fetchPage;
           return Err(_asFailure(e));
         }
     }

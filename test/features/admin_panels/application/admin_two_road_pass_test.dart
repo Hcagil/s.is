@@ -52,10 +52,12 @@ Future<void> cloudAndDirectSwapped(TwoRoadRig rig) async {
 }
 
 Future<void> directRowsAreAccepted(TwoRoadRig rig) async {
-  rig.direct.rows.add(
+  // New rule: only a snapshot that arrives after the request counts, so it is the answer to it.
+  rig.direct.snapshotOnResync = [
     snapRow(7, 21, snapId: 'd21', cursor: 10, items: [qItem('Q-21')]),
-  );
+  ];
   await rig.poll(road: AdminRail.direct, after: twoMin);
+  await rig.poll(); // the answer arrives with the next poll
   expect(rig.ids(), [
     'q:Q-21',
   ], reason: 'direct number 21 is new on the direct road');
@@ -97,10 +99,12 @@ void main() {
   test('direct rows that arrive after the road changed are not saved as cloud numbers', () async {
     await cloudAndDirectSwapped(rig);
     expect(rig.phone.cloudSeq, 5);
-    rig.cloud.rows.add(
+    // New rule: only a snapshot that arrives after the request counts, so it is the answer to it.
+    rig.cloud.snapshotOnResync = [
       snapRow(100, 6, snapId: 'c6', cursor: 10, items: [qItem('Q-6')]),
-    );
+    ];
     await rig.poll(road: AdminRail.cloud, after: twoMin);
+    await rig.poll(); // the answer arrives with the next poll
     expect(rig.ids(), ['q:Q-6']);
   });
 

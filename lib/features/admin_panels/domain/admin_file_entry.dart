@@ -270,6 +270,12 @@ final class MemoryAdminFileStore implements AdminFileStore {
   Future<void> clear() async => _entries = [];
 }
 
+/// A transfer that must hear of a wipe before anything is deleted.
+abstract interface class AdminWipeAware {
+  /// Transfers that fail from now on are not tried again on another road.
+  void beginWipe();
+}
+
 /// The bytes of file sending and receiving. Never throws; failures come back as Err.
 abstract interface class AdminFileTransfer {
   /// Seals [srcPath] with a NEW random key and uploads it to a NEW random path (every call, retries included); returns the pointer to send. Err when the file is over adminFileMaxBytes (NotAllowedFailure), unreadable, or the upload fails. [conv] and [text] go into the pointer.

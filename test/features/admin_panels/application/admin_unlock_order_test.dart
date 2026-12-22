@@ -232,6 +232,20 @@ void main() {
     },
   );
 
+  test(
+    'a send that starts after a lock and is refused opens nothing',
+    () async {
+      await ctrl.open('r');
+      expect(st().gate, AdminGate.ready);
+      ctrl.setForeground(false);
+      expect(ctrl.lock(), isTrue);
+      repo.sendResult = const Err(DeniedFailure());
+      await ctrl.answerQuestion('Q-1', 'a');
+      await pumpEventQueue();
+      closed('locked, nobody unlocked');
+    },
+  );
+
   test('two opens at once open the panels', () async {
     unlock.hold = Completer();
     final a = ctrl.open('r');

@@ -169,8 +169,9 @@ void main() {
 
   test('the road changes between the opening and the first refresh: no row is skipped', () async {
     await cloudFirst();
-    rig.ctrl.lock();
-    rig.rail.next = AdminRail.direct;
+    rig.restart(road: AdminRail.cloud);
+    // The status itself reports no change: a direct number was saved last.
+    rig.phone.directRail = true;
     rig.direct.snapshotOnResync = [
       snapRow(
         2,

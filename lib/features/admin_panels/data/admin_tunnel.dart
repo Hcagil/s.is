@@ -160,7 +160,12 @@ final class AdminTunnel implements AdminDirectRail {
   }
 
   void _adopt(AdminEndpoint ep, SupabaseClient client) {
-    if (!identical(client, _client) || _repo == null) {
+    if (_repo != null &&
+        _endpoint?.url == ep.url &&
+        _endpoint?.token == ep.token) {
+      // Same door already in use, maybe by a pass in flight: keep its client.
+      _discard(client);
+    } else {
       final old = _client;
       _client = client;
       _repo = SupabaseAdminPanelsRepository(

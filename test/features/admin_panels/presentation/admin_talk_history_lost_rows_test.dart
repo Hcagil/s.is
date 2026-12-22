@@ -330,13 +330,7 @@ void main() {
       expect(asked(), opening);
       expect(loading, findsOneWidget);
       await push(tester, [
-        convItem(
-          'c1',
-          histAt: _recent + opening,
-          histN: 3,
-          full: true,
-          n: 3,
-        ),
+        convItem('c1', histAt: _recent + opening, histN: 3, full: true, n: 3),
         talkMsg('c1', 'm1'),
       ], n: opening + 1);
       expect(asked(), opening);

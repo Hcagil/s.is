@@ -37,56 +37,145 @@ TwoRoadRig cloudFirst(FakeAsync a) {
   return rig;
 }
 
+/// Helper that records the seconds at which resyncs grow.
+List<int> run(
+  FakeAsync a,
+  TwoRoadRig rig,
+  int n, {
+  void Function(int second)? each,
+}) {
+  final times = <int>[];
+  sec(
+    a,
+    rig,
+    n,
+    each: (i) {
+      each?.call(i);
+      while (times.length < rig.direct.resyncs) times.add(i);
+    },
+  );
+  // add any requests made in the last second
+  if (rig.direct.resyncs > times.length) {
+    times.add(n);
+  }
+  return times;
+}
+
+/// Highest number of entries in any window of [window] seconds.
+int most(List<int> times, int window) {
+  if (times.isEmpty) return 0;
+  var best = 0;
+  for (var t in times) {
+    var count = times.where((x) => x >= t && x < t + window).length;
+    if (count > best) best = count;
+  }
+  return best;
+}
+
+/// Longest gap between neighbouring entries, optionally bounded.
+int longestGap(List<int> times, {int from = 0, int? to}) {
+  final filtered =
+      times.where((t) => t >= from && (to == null || t < to)).toList()..sort();
+  if (filtered.length < 2) return 0;
+  var maxGap = 0;
+  for (var i = 1; i < filtered.length; i++) {
+    final gap = filtered[i] - filtered[i - 1];
+    if (gap > maxGap) maxGap = gap;
+  }
+  return maxGap;
+}
+
 void main() {
-  test('worst hour, every answer lost: stays well under 240', () {
+  test(
+    'every answer lost: 30 in 15 minutes, 120 in an hour, longest pause',
+    () {
+      fakeAsync((a) {
+        final rig = cloudFirst(a);
+        rig.direct.resyncFailure = const NetworkFailure('x');
+        rig.rail.next = AdminRail.direct;
+        final t = run(a, rig, 7200);
+        expect(most(t, 900), 30);
+        expect(most(t, 3600), lessThanOrEqualTo(120));
+        expect(t.length, greaterThan(200), reason: 'the app keeps asking');
+        expect(longestGap(t), 260);
+        rig.dispose();
+      });
+    },
+  );
+
+  test('the snapshot never comes: stays far under the limit', () {
     fakeAsync((a) {
       final rig = cloudFirst(a);
-      rig.direct.resyncFailure = const NetworkFailure('x');
       rig.rail.next = AdminRail.direct;
-      sec(a, rig, 3600);
-      expect(
-        rig.direct.resyncs,
-        inInclusiveRange(120, 130),
-        reason: 'measured 128',
-      );
+      final t = run(a, rig, 3600);
+      expect(t.length, inInclusiveRange(29, 31));
       rig.dispose();
     });
   });
 
-  test('worst hour, the snapshot never comes: stays well under 240', () {
+  test('nine lost answers then one success: 30 in 15 minutes, 120 in an hour, longest pause', () {
     fakeAsync((a) {
       final rig = cloudFirst(a);
       rig.rail.next = AdminRail.direct;
-      sec(a, rig, 3600);
-      expect(
-        rig.direct.resyncs,
-        inInclusiveRange(29, 31),
-        reason: 'measured 30',
-      );
-      rig.dispose();
-    });
-  });
-
-  test('nine lost answers then one success, repeated for an hour', () {
-    fakeAsync((a) {
-      final rig = cloudFirst(a);
-      rig.rail.next = AdminRail.direct;
-      sec(
+      final t = run(
         a,
         rig,
-        3600,
+        7200,
         each: (_) {
           rig.direct.resyncFailure = rig.direct.resyncs % 10 == 9
               ? null
               : const NetworkFailure('x');
         },
       );
-      expect(
-        rig.direct.resyncs,
-        inInclusiveRange(200, 239),
-        reason: 'measured 220, 20 sends left of 240',
-      );
+      expect(most(t, 900), 30);
+      expect(most(t, 3600), lessThanOrEqualTo(120));
+      expect(t.length, greaterThan(200), reason: 'the app keeps asking');
+      expect(longestGap(t), 530);
       rig.dispose();
     });
   });
+
+  test(
+    'the owner sends every 19 s: his sends all go, the app stops before 180',
+    () {
+      fakeAsync((a) {
+        final rig = cloudFirst(a);
+        rig.rail.next = AdminRail.direct;
+        final own = <int>[];
+        final t = run(
+          a,
+          rig,
+          7200,
+          each: (i) {
+            rig.direct.resyncFailure = rig.direct.resyncs % 10 == 9
+                ? null
+                : const NetworkFailure('x');
+            if (i < 3600 && i % 19 == 0) {
+              own.add(i);
+              unawaited(rig.ctrl.answerQuestion('Q-1', 'a'));
+            }
+          },
+        );
+        expect(
+          rig.state.answers.length,
+          own.length,
+          reason: 'no own send was held',
+        );
+        for (var x in t) {
+          final before =
+              own.where((o) => o > x - 3600 && o < x).length +
+              t.where((o) => o > x - 3600 && o < x).length;
+          expect(before, lessThan(180), reason: 'automatic request at $x');
+        }
+        expect(longestGap(t, to: 1800), lessThanOrEqualTo(600));
+        expect(
+          t.where((x) => x > 3600 + 600),
+          isNotEmpty,
+          reason: 'the app asks again after the owner stops',
+        );
+        expect(longestGap(t), 0);
+        rig.dispose();
+      });
+    },
+  );
 }

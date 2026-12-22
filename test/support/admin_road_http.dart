@@ -16,6 +16,8 @@ class RoadHttp {
   final Set<String> silent = {}; // functions that never answer
   final Map<String, Duration> slow = {}; // functions that answer after a delay
   final Set<String> failing = {}; // functions that answer an error
+  final Map<String, (int, String)> refusing =
+      {}; // functions refused with this status and error code
   String?
   silentFrom; // from the first call of this function on, nothing is answered
   bool dead = false;
@@ -55,6 +57,20 @@ class RoadHttp {
           'hint': null,
         }),
         500,
+        headers: {'content-type': 'application/json'},
+        request: req,
+      );
+    }
+    final refusal = refusing[name];
+    if (refusal != null) {
+      return http.Response(
+        jsonEncode({
+          'code': refusal.$2,
+          'message': 'refused',
+          'details': null,
+          'hint': null,
+        }),
+        refusal.$1,
         headers: {'content-type': 'application/json'},
         request: req,
       );

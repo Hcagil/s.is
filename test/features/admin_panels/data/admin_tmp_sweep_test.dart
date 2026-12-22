@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
 import 'package:sis/features/admin_panels/data/supabase_admin_file_transfer.dart';
+
 import '../../../support/admin_transfer_rig.dart';
 
 class HoldRust extends FakeRustApi {
@@ -42,8 +44,11 @@ void main() {
 
   tearDown(() => rig.dispose());
 
-  File put(String name,
-      {Duration age = const Duration(hours: 1), Directory? dir}) {
+  File put(
+    String name, {
+    Duration age = const Duration(hours: 1),
+    Directory? dir,
+  }) {
     final targetDir = dir ?? rig.tmpDir;
     final file = File('${targetDir.path}/$name');
     file.parent.createSync(recursive: true);
@@ -52,7 +57,8 @@ void main() {
     return file;
   }
 
-  Future<void> sweep() => sweepAdminTmp(before: start, root: () async => rig.tmp);
+  Future<void> sweep() =>
+      sweepAdminTmp(before: start, root: () async => rig.tmp);
 
   const hex = 'ab' * 16;
 
@@ -66,9 +72,7 @@ void main() {
     expect(part.existsSync(), isFalse);
   });
 
-  test(
-      'a file changed after the app start stays, one from 2 seconds before it goes',
-      () async {
+  test('a file changed after the app start stays, one from 2 seconds before it goes', () async {
     final later = put('$hex.up', age: const Duration(seconds: -5));
     final earlier = put('${'cd' * 16}.up', age: const Duration(seconds: 2));
     await sweep();

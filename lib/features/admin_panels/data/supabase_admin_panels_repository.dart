@@ -62,7 +62,9 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   }
 
   @override
-  Future<Result<AdminStatus?>> status() async {
+  Future<Result<AdminStatus?>> status() => _status(held: false);
+
+  Future<Result<AdminStatus?>> _status({required bool held}) async {
     final s = await _state();
     switch (s) {
       case Err(:final failure):
@@ -82,14 +84,16 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
                 params: {'p_pub': byteaParam(k.public)},
               );
               // Re-read under the queue: a send may have moved the counters during the call.
-              k = await _locked<AdminKeys?>(() async {
+              Future<AdminKeys?> step() async {
                 final cur = await _keys.load();
                 // Forgotten meanwhile: stays forgotten.
                 if (cur == null) return null;
                 final next = cur.copyWith(ownerSet: true);
                 await _keys.save(next);
                 return next;
-              });
+              }
+
+              k = held ? await step() : await _locked<AdminKeys?>(step);
             } catch (_) {} // tried again at the next status
           }
           final computer = value.computerPub;
@@ -101,7 +105,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             pinMatches: sameBytes(k?.pinned, computer),
           );
           if (_rail == AdminRail.cloud && phase == AdminLinkPhase.linked) {
-            await refreshEndpoint();
+            await _refreshEndpoint(held: held);
           }
           final showCode =
               (phase == AdminLinkPhase.confirm ||
@@ -123,7 +127,14 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   /// Reads the sealed direct door from the cloud and keeps it in the key store (at most every 10 minutes unless [force]). A missing door clears the stored one. Never throws: the direct way is optional.
   @override
-  Future<void> refreshEndpoint({bool force = false}) async {
+  Future<void> refreshEndpoint({bool force = false}) =>
+      _refreshEndpoint(force: force, held: false);
+
+  /// [held]: the caller already runs inside the key queue (it is not re-entrant).
+  Future<void> _refreshEndpoint({
+    bool force = false,
+    required bool held,
+  }) async {
     if (_rail != AdminRail.cloud) return;
     final last = _endpointAt;
     final now = DateTime.now();
@@ -137,7 +148,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       final res = await _client.rpc('admin_view_endpoint') as List<dynamic>;
       // No key record: nothing to do, and the queue is skipped.
       if (await _keys.load() == null) return;
-      await _locked(() async {
+      Future<void> step() async {
         final k = await _keys.load(); // re-read under the queue: a forget wins
         if (k == null) return;
         if (res.isEmpty) {
@@ -167,7 +178,13 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
           return;
         }
         await _keys.save(k.copyWith(endpoint: opened));
-      });
+      }
+
+      if (held) {
+        await step();
+      } else {
+        await _locked(step);
+      }
     } catch (_) {
       // The direct way is optional: the cloud way keeps working.
     }
@@ -209,7 +226,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             );
           }
 
-          final r = await status();
+          final r = await _status(held: true);
           switch (r) {
             case Err(:final failure):
               return Err(failure);
@@ -256,7 +273,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
               ),
             );
           }
-          final r = await status();
+          final r = await _status(held: true);
           switch (r) {
             case Err(:final failure):
               return Err(failure);
@@ -283,8 +300,8 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   /// The keys and the epoch, only while the link is confirmed and the pinned
   /// computer key is still the one on the server.
-  Future<Result<(AdminKeys, int)>> _requireLinked() async {
-    final r = await status();
+  Future<Result<(AdminKeys, int)>> _requireLinked({required bool held}) async {
+    final r = await _status(held: held);
     switch (r) {
       case Err(:final failure):
         return Err(failure);
@@ -300,7 +317,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) async {
-    final linked = await _requireLinked();
+    final linked = await _requireLinked(held: false);
     switch (linked) {
       case Err(:final failure):
         return Err(failure);
@@ -350,7 +367,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       _locked(() => _sendBody(message));
 
   Future<Result<AdminSentRef?>> _sendBody(Map<String, Object?> message) async {
-    final linked = await _requireLinked();
+    final linked = await _requireLinked(held: true);
     switch (linked) {
       case Err(:final failure):
         return Err(failure);

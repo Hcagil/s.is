@@ -32,8 +32,8 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// Which server this client talks to. The direct rail has its own down numbers, never reads the endpoint, and never deletes the key on a refused number.
   final AdminRail _rail;
 
-  /// Called when the server refused or did not answer a send or a fetch (the direct road is then left for a while). Only the direct repository has it.
-  final void Function()? _onRoadFailed;
+  /// Called when the server refused or did not answer a send or a fetch; [refused] when it did not accept the key. Only the direct repository has it.
+  final void Function({required bool refused})? _onRoadFailed;
   final int Function() _nowSec;
   DateTime? _endpointAt;
 
@@ -59,7 +59,12 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// A rate limit is no fault of the road.
   void _roadFailed(Object e) {
     if (e is PostgrestException && e.code == 'RLMT1') return;
-    _onRoadFailed?.call();
+    _onRoadFailed?.call(
+      refused:
+          e is DeniedFailure ||
+          (e is PostgrestException &&
+              (e.code == '42501' || (e.code?.startsWith('PGRST30') ?? false))),
+    );
   }
 
   Future<Result<_ServerState?>> _state([

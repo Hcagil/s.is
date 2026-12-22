@@ -159,7 +159,7 @@ void main() {
     },
   );
 
-  group('storage read parked after the endpoint answer (expected red)', () {
+  group('storage read parked after the endpoint answer', () {
     late ParkingStorage storage;
     late AdminKeyStore pStore;
     late SwitchingAdminPanelsRepository pRepo;

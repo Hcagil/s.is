@@ -51,16 +51,17 @@ void main() {
     expect(rig.direct.resyncs, 4, reason: 'one succeeded, no more requests');
   });
 
-  test(
-    'while the resend request keeps failing every poll asks exactly once',
-    () async {
-      await directUpButResyncFails();
-      for (var i = 1; i <= 20; i++) {
-        await rig.poll();
-        expect(rig.direct.resyncs, 1 + i, reason: 'poll $i');
-      }
-    },
-  );
+  test('while the resend request keeps failing 10 polls ask once each, then one try per 30 s', () async {
+    await directUpButResyncFails();
+    for (var i = 2; i <= 10; i++) {
+      await rig.poll();
+      expect(rig.direct.resyncs, i, reason: 'request $i');
+    }
+    for (var i = 1; i <= 12; i++) {
+      await rig.poll();
+      expect(rig.direct.resyncs, 10 + i ~/ 6, reason: 'slow poll $i');
+    }
+  });
 
   test('syncing ends and the panels are complete once a repeated request succeeded', () async {
     await directUpButResyncFails();

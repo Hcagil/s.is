@@ -352,7 +352,8 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
               ? await call.order('id', ascending: true).limit(_page)
               : await call;
           final res = await page().timeout(_netLimit * 2) as List<dynamic>;
-          _page = _fetchPage;
+          // Grow back step by step: a slow line must not fail on the full page every time.
+          _page = _page * 2 < _fetchPage ? _page * 2 : _fetchPage;
           final rows = <AdminRow>[];
           for (final row in res) {
             final r = row as Map<String, dynamic>;

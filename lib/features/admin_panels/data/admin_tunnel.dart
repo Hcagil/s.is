@@ -55,7 +55,7 @@ final class AdminTunnel implements AdminDirectRail {
   /// Counts [reset] calls (forget, unlink, wipe): a late fetch timeout from before one is ignored.
   int _resets = 0;
 
-  /// The door whose fetch did not answer, and until when (seconds) it is left alone.
+  /// The door that refused or did not answer, and until when (seconds) it is left alone.
   AdminEndpoint? _stalled;
   int _stalledUntil = 0;
 
@@ -220,13 +220,17 @@ final class AdminTunnel implements AdminDirectRail {
         _keys,
         rail: AdminRail.direct,
         nowSec: _nowSec,
-        onFetchTimeout: () {
+        onRoadFailed: () {
           // Forgotten since: the old door and token must not come back into memory.
           if (resets != _resets) return;
           _stalled = ep;
           _stalledUntil = _nowSec() + 300;
           _stallTimer?.cancel();
           _stallTimer = Timer(const Duration(seconds: 300), _forgetStall);
+          // Leave at once: the next message goes by the cloud. Not when another door is in use by now.
+          if (_endpoint?.url == ep.url && _endpoint?.token == ep.token) {
+            unawaited(drop());
+          }
         },
       );
       if (old != null) _discard(old);

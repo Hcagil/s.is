@@ -31,6 +31,7 @@ final class AdminStatus {
     this.epoch = 0,
     this.rail = AdminRail.cloud,
     this.railChanged = false,
+    this.road,
   });
   final AdminLinkPhase phase;
 
@@ -40,11 +41,29 @@ final class AdminStatus {
   /// The saved down numbers and row ids belong to the other way: start over with a full snapshot.
   final bool railChanged;
 
+  /// The way [rail] names, held for one whole refresh pass (null = the repository itself).
+  final AdminRoad? road;
+
   /// 60 digits, only in phase confirm.
   final String? code;
 
   /// The server's key epoch (0 = none yet).
   final int epoch;
+}
+
+/// What one refresh pass does on one way, so that a change of way in the middle cannot mix the two.
+final class AdminRoad {
+  AdminRoad.of(
+    AdminPanelsRepository repo, {
+    Future<Result<AdminSentRef?>> Function(Map<String, Object?>)? send,
+  }) : fetch = repo.fetch,
+       send = send ?? repo.send,
+       lastDownSeq = repo.lastDownSeq,
+       saveLastDownSeq = repo.saveLastDownSeq;
+  final Future<Result<List<AdminRow>>> Function(int afterId) fetch;
+  final Future<Result<AdminSentRef?>> Function(Map<String, Object?>) send;
+  final Future<int> Function(int epoch) lastDownSeq;
+  final Future<void> Function(int epoch, int seq) saveLastDownSeq;
 }
 
 /// One row the computer sent, already opened (null when it could not be opened or is not a known message).

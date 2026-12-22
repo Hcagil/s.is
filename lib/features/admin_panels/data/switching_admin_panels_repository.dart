@@ -27,10 +27,14 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
     final r = await _cloud.status();
     if (r is Ok<AdminStatus?> && r.value != null) {
       final s = r.value!;
-      final rail = await _tunnel.choose(
+      await _tunnel.choose(
         s,
         rereadEndpoint: () => _cloud.refreshEndpoint(force: true),
       );
+      // Read before the next await: the rail and the road of this pass must agree.
+      final direct = _tunnel.repo;
+      final target = direct ?? _cloud;
+      final rail = direct == null ? AdminRail.cloud : AdminRail.direct;
       return Ok(
         AdminStatus(
           s.phase,
@@ -38,6 +42,10 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
           epoch: s.epoch,
           rail: rail,
           railChanged: await _tunnel.savedRailDiffers(rail),
+          road: AdminRoad.of(
+            target,
+            send: (m) => _locked(() => target.send(m)),
+          ),
         ),
       );
     }
@@ -68,7 +76,11 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
 
   @override
   Future<void> forget() => _locked(() async {
-    await _tunnel.reset();
-    await _cloud.forget();
+    // Key first: a choice made after this reset finds no key, one still probing sees the reset.
+    try {
+      await _cloud.forget();
+    } finally {
+      await _tunnel.reset();
+    }
   });
 }

@@ -45,6 +45,7 @@ final class AdminTunnel implements AdminDirectRail {
   SupabaseClient? _client;
   SupabaseAdminPanelsRepository? _repo;
   AdminEndpoint? _endpoint;
+  int _generation = 0;
 
   /// The rail chosen by the last [choose]; cloud until then.
   @override
@@ -72,6 +73,7 @@ final class AdminTunnel implements AdminDirectRail {
       return cloud.rail;
     }
 
+    final generation = _generation;
     final keys = await _keys.load();
     final ep = keys?.endpoint;
     final now = _nowSec();
@@ -85,9 +87,15 @@ final class AdminTunnel implements AdminDirectRail {
       return AdminRail.cloud;
     }
 
-    var r = await _probe(ep, keys, cloud.epoch);
+    // A wipe during the key read: no client is built with the old token.
+    if (generation != _generation) return AdminRail.cloud;
+
+    final probe = await _probe(ep, keys, cloud.epoch);
+    final r = probe.$1;
+    final client = probe.$2;
 
     if (r == AdminProbe.unauthorized) {
+      _discard(client);
       await rereadEndpoint();
       final keys2 = await _keys.load();
       final ep2 = keys2?.endpoint;
@@ -98,25 +106,33 @@ final class AdminTunnel implements AdminDirectRail {
         await reset();
         return AdminRail.cloud;
       }
-      r = await _probe(ep2, keys2, cloud.epoch);
-      // Use ep2 for the rest of this block
-      if (r == AdminProbe.ok) {
-        await _ensureClientAndRepo(ep2);
-        _rail = AdminRail.direct;
-        _endpoint = ep2;
+      if (generation != _generation) return AdminRail.cloud;
+      final probe2 = await _probe(ep2, keys2, cloud.epoch);
+      final r2 = probe2.$1;
+      final client2 = probe2.$2;
+      if (generation != _generation) {
+        _discard(client2);
+        return AdminRail.cloud;
+      }
+      if (r2 == AdminProbe.ok) {
+        _adopt(ep2, client2);
         return AdminRail.direct;
       }
+      _discard(client2);
       await reset();
       return AdminRail.cloud;
     }
 
+    if (generation != _generation) {
+      _discard(client);
+      return AdminRail.cloud;
+    }
     if (r == AdminProbe.ok) {
-      await _ensureClientAndRepo(ep);
-      _rail = AdminRail.direct;
-      _endpoint = ep;
+      _adopt(ep, client);
       return AdminRail.direct;
     }
 
+    _discard(client);
     await reset();
     return AdminRail.cloud;
   }
@@ -130,6 +146,7 @@ final class AdminTunnel implements AdminDirectRail {
 
   @override
   Future<void> reset() async {
+    _generation++;
     final oldClient = _client;
     _rail = AdminRail.cloud;
     _client = null;
@@ -142,32 +159,35 @@ final class AdminTunnel implements AdminDirectRail {
     }
   }
 
-  Future<void> _ensureClientAndRepo(AdminEndpoint ep) async {
-    if (_client != null &&
-        _repo != null &&
-        _endpoint != null &&
-        _endpoint!.url == ep.url &&
-        _endpoint!.token == ep.token) {
-      return;
+  void _adopt(AdminEndpoint ep, SupabaseClient client) {
+    if (!identical(client, _client) || _repo == null) {
+      final old = _client;
+      _client = client;
+      _repo = SupabaseAdminPanelsRepository(
+        client,
+        _keys,
+        rail: AdminRail.direct,
+        nowSec: _nowSec,
+      );
+      if (old != null && !identical(old, client)) {
+        unawaited(old.dispose());
+      }
     }
-
-    final oldClient = _client;
-    final newClient = _build(ep);
-    _client = newClient;
-    _repo = SupabaseAdminPanelsRepository(
-      newClient,
-      _keys,
-      rail: AdminRail.direct,
-      nowSec: _nowSec,
-    );
     _endpoint = ep;
+    _rail = AdminRail.direct;
+  }
 
-    if (oldClient != null) {
-      unawaited(oldClient.dispose());
+  void _discard(SupabaseClient c) {
+    if (!identical(c, _client)) {
+      unawaited(c.dispose().catchError((Object _) {}));
     }
   }
 
-  Future<AdminProbe> _probe(AdminEndpoint ep, AdminKeys keys, int epoch) async {
+  Future<(AdminProbe, SupabaseClient)> _probe(
+    AdminEndpoint ep,
+    AdminKeys keys,
+    int epoch,
+  ) async {
     final client = _clientForProbe(ep);
     try {
       Future<List<dynamic>> f() async =>
@@ -175,7 +195,7 @@ final class AdminTunnel implements AdminDirectRail {
       final result = await f().timeout(_timeout);
 
       if (result.isEmpty) {
-        return AdminProbe.down;
+        return (AdminProbe.down, client);
       }
 
       final row = result.first as Map<String, dynamic>;
@@ -184,24 +204,24 @@ final class AdminTunnel implements AdminDirectRail {
       final computerPub = byteaBytes(row['computer_pub']);
 
       if (rowEpoch != epoch) {
-        return AdminProbe.down;
+        return (AdminProbe.down, client);
       }
       if (!sameBytes(phonePub, keys.public)) {
-        return AdminProbe.down;
+        return (AdminProbe.down, client);
       }
       if (!sameBytes(computerPub, keys.pinned)) {
-        return AdminProbe.down;
+        return (AdminProbe.down, client);
       }
 
-      return AdminProbe.ok;
+      return (AdminProbe.ok, client);
     } on PostgrestException catch (e) {
       final code = e.code;
       if (code == '42501' || (code != null && code.startsWith('PGRST30'))) {
-        return AdminProbe.unauthorized;
+        return (AdminProbe.unauthorized, client);
       }
-      return AdminProbe.down;
+      return (AdminProbe.down, client);
     } catch (_) {
-      return AdminProbe.down;
+      return (AdminProbe.down, client);
     }
   }
 
@@ -213,15 +233,6 @@ final class AdminTunnel implements AdminDirectRail {
       return _client!;
     }
     final newClient = _build(ep);
-    // We keep this client as the current one even before the result is known
-    // to avoid race conditions if another probe happens concurrently for the same endpoint.
-    // Note: This mutates state without setting rail, as per instructions.
-    if (_client != null) {
-      unawaited(_client!.dispose());
-    }
-    _client = newClient;
-    _repo = null;
-    _endpoint = ep;
     return newClient;
   }
 }

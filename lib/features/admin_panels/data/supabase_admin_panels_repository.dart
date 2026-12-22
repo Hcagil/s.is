@@ -34,6 +34,14 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// Every read-modify-write of the key record goes through the store's one queue.
   Future<T> _locked<T>(Future<T> Function() body) => _keys.locked(body);
 
+  /// A dead network must not keep the key queue for ever: the call ends as the offline failure.
+  static const _netLimit = Duration(seconds: 30);
+
+  Future<dynamic> _rpc(String fn, {Map<String, dynamic>? params}) {
+    Future<dynamic> call() async => await _client.rpc(fn, params: params);
+    return call().timeout(_netLimit);
+  }
+
   Failure _asFailure(Object e) => switch (e) {
     PostgrestException(:final code) when code == 'RLMT1' =>
       NetworkFailure.localized((s) => s.adminRate),
@@ -44,7 +52,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   Future<Result<_ServerState?>> _state() async {
     try {
-      final res = await _client.rpc('admin_view_state') as List<dynamic>;
+      final res = await _rpc('admin_view_state') as List<dynamic>;
       if (res.isEmpty) return const Ok(null);
       final r = res[0] as Map<String, dynamic>;
       return Ok(
@@ -65,6 +73,10 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   Future<Result<AdminStatus?>> status() => _status(held: false);
 
   Future<Result<AdminStatus?>> _status({required bool held}) async {
+    // A wiped phone sends nothing with the direct door's token, even from a pass that still holds this repository.
+    if (_rail == AdminRail.direct && await _keys.load() == null) {
+      return const Ok(null);
+    }
     final s = await _state();
     switch (s) {
       case Err(:final failure):
@@ -79,7 +91,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
               !k.ownerSet &&
               sameBytes(value.phonePub, k.public)) {
             try {
-              await _client.rpc(
+              await _rpc(
                 'admin_view_set_phone_key',
                 params: {'p_pub': byteaParam(k.public)},
               );
@@ -145,7 +157,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     }
     _endpointAt = now;
     try {
-      final res = await _client.rpc('admin_view_endpoint') as List<dynamic>;
+      final res = await _rpc('admin_view_endpoint') as List<dynamic>;
       // No key record: nothing to do, and the queue is skipped.
       if (await _keys.load() == null) return;
       Future<void> step() async {
@@ -210,7 +222,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
           if (value == null) return const Err(DeniedFailure());
 
           if (!k.published || !sameBytes(value.phonePub, k.public)) {
-            final epoch = await _client.rpc(
+            final epoch = await _rpc(
               'admin_view_set_phone_key',
               params: {'p_pub': byteaParam(k.public)},
             ) as int;
@@ -385,7 +397,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             seq: BigInt.from(seq),
             plaintext: utf8.encode(jsonEncode(message)),
           );
-          await _client.rpc(
+          await _rpc(
             'admin_view_send',
             params: {
               'p_epoch': epoch,

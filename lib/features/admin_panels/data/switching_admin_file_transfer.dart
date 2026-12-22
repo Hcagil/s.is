@@ -50,7 +50,7 @@ final class SwitchingAdminFileTransfer implements AdminFileTransfer {
         onProgress: onProgress,
       );
       if (r is Ok<AdminFilePointer>) return r;
-      // The computer takes files from both rails and dedupes by digest.
+      // The cloud try seals again (new key, new path); the direct object may stay behind.
     }
     return _cloud.upload(
       srcPath: srcPath,

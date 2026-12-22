@@ -2,6 +2,28 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+/// Where the computer's direct (private tunnel) door is, opened from the sealed note; kept only in secure storage.
+final class AdminEndpoint {
+  const AdminEndpoint({
+    required this.url,
+    required this.token,
+    required this.exp,
+    required this.issued,
+    required this.epoch,
+  });
+  final String url;
+  final String token;
+
+  /// Token end of life, unix seconds.
+  final int exp;
+
+  /// When the computer sealed it, unix seconds (never goes back).
+  final int issued;
+
+  /// Key epoch it was sealed for.
+  final int epoch;
+}
+
 /// What this phone keeps for the admin panels: its own key pair, the computer key it confirmed (pinned), and the sequence counters.
 final class AdminKeys {
   const AdminKeys({
@@ -15,6 +37,10 @@ final class AdminKeys {
     this.upSeq = 0,
     this.downEpoch = 0,
     this.downSeq = 0,
+    this.endpoint,
+    this.localDownEpoch = 0,
+    this.localDownSeq = 0,
+    this.directRail = false,
   });
 
   /// 32 bytes.
@@ -47,6 +73,18 @@ final class AdminKeys {
   /// Last applied down sequence.
   final int downSeq;
 
+  /// The computer's direct (private tunnel) door, opened from the sealed note.
+  final AdminEndpoint? endpoint;
+
+  /// Epoch of the last applied down message on the direct rail, which has its own down numbers.
+  final int localDownEpoch;
+
+  /// Sequence of the last applied down message on the direct rail, which has its own down numbers.
+  final int localDownSeq;
+
+  /// The down numbers saved last belong to the direct rail (false = the cloud).
+  final bool directRail;
+
   AdminKeys copyWith({
     List<int>? pinned,
     bool? published,
@@ -56,6 +94,11 @@ final class AdminKeys {
     int? upSeq,
     int? downEpoch,
     int? downSeq,
+    AdminEndpoint? endpoint,
+    bool clearEndpoint = false,
+    int? localDownEpoch,
+    int? localDownSeq,
+    bool? directRail,
   }) {
     return AdminKeys(
       secret: secret,
@@ -68,6 +111,10 @@ final class AdminKeys {
       upSeq: upSeq ?? this.upSeq,
       downEpoch: downEpoch ?? this.downEpoch,
       downSeq: downSeq ?? this.downSeq,
+      endpoint: clearEndpoint ? null : (endpoint ?? this.endpoint),
+      localDownEpoch: localDownEpoch ?? this.localDownEpoch,
+      localDownSeq: localDownSeq ?? this.localDownSeq,
+      directRail: directRail ?? this.directRail,
     );
   }
 
@@ -83,6 +130,10 @@ final class AdminKeys {
       upSeq: upSeq,
       downEpoch: downEpoch,
       downSeq: downSeq,
+      endpoint: null,
+      localDownEpoch: 0,
+      localDownSeq: 0,
+      directRail: false,
     );
   }
 }
@@ -104,6 +155,15 @@ final class AdminKeyStore {
 
   static const _name = 'sis.admin.panels';
   final FlutterSecureStorage _storage;
+
+  Future<void> _lockTail = Future<void>.value();
+
+  /// Runs [body] after every earlier locked call on this store finished (one queue for the one stored record, shared by every repository on it); a failure never blocks the next. Keep slow network calls outside.
+  Future<T> locked<T>(Future<T> Function() body) {
+    final result = _lockTail.then((_) => body());
+    _lockTail = result.then((_) {}, onError: (_) {});
+    return result;
+  }
 
   Future<AdminKeys?> load() async {
     final raw = await _storage.read(key: _name);
@@ -135,6 +195,28 @@ final class AdminKeyStore {
       final downEpoch = json['de'] is int ? json['de'] as int : 0;
       final downSeq = json['ds'] is int ? json['ds'] as int : 0;
 
+      AdminEndpoint? endpoint;
+      final epJson = json['ep'];
+      if (epJson is Map<String, dynamic>) {
+        final u = epJson['u'];
+        final x = epJson['x'];
+        final t = epJson['t'];
+        final i = epJson['i'];
+        final e = epJson['e'];
+        if (u is String && x is String && t is int && i is int && e is int) {
+          endpoint = AdminEndpoint(
+            url: u,
+            token: x,
+            exp: t,
+            issued: i,
+            epoch: e,
+          );
+        }
+      }
+
+      final localDownEpoch = json['le'] is int ? json['le'] as int : 0;
+      final localDownSeq = json['ls'] is int ? json['ls'] as int : 0;
+
       return AdminKeys(
         secret: secret,
         public: public,
@@ -146,6 +228,10 @@ final class AdminKeyStore {
         upSeq: upSeq,
         downEpoch: downEpoch,
         downSeq: downSeq,
+        endpoint: endpoint,
+        localDownEpoch: localDownEpoch,
+        localDownSeq: localDownSeq,
+        directRail: json['dr'] == true,
       );
     } on FormatException {
       return null;
@@ -167,6 +253,18 @@ final class AdminKeyStore {
       'us': keys.upSeq,
       'de': keys.downEpoch,
       'ds': keys.downSeq,
+      'le': keys.localDownEpoch,
+      'ls': keys.localDownSeq,
+      'dr': keys.directRail,
+      'ep': keys.endpoint == null
+          ? null
+          : {
+              'u': keys.endpoint!.url,
+              'x': keys.endpoint!.token,
+              't': keys.endpoint!.exp,
+              'i': keys.endpoint!.issued,
+              'e': keys.endpoint!.epoch,
+            },
     };
     await _storage.write(key: _name, value: jsonEncode(map));
   }

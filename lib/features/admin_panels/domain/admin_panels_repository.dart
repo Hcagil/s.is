@@ -20,16 +20,50 @@ enum AdminLinkPhase {
   changed,
 }
 
+/// Which way the phone talks to the computer: through the cloud, or straight over the private tunnel.
+enum AdminRail { cloud, direct }
+
 /// The link state plus what the Link screen needs.
 final class AdminStatus {
-  const AdminStatus(this.phase, {this.code, this.epoch = 0});
+  const AdminStatus(
+    this.phase, {
+    this.code,
+    this.epoch = 0,
+    this.rail = AdminRail.cloud,
+    this.railChanged = false,
+    this.road,
+  });
   final AdminLinkPhase phase;
+
+  /// The way chosen by this status call; a change means the down numbers start over (the controller asks for a full snapshot).
+  final AdminRail rail;
+
+  /// The saved down numbers and row ids belong to the other way: start over with a full snapshot.
+  final bool railChanged;
+
+  /// The way [rail] names, held for one whole refresh pass (null = the repository itself).
+  final AdminRoad? road;
 
   /// 60 digits, only in phase confirm.
   final String? code;
 
   /// The server's key epoch (0 = none yet).
   final int epoch;
+}
+
+/// What one refresh pass does on one way, so that a change of way in the middle cannot mix the two.
+final class AdminRoad {
+  AdminRoad.of(
+    AdminPanelsRepository repo, {
+    Future<Result<AdminSentRef?>> Function(Map<String, Object?>)? send,
+  }) : fetch = repo.fetch,
+       send = send ?? repo.send,
+       lastDownSeq = repo.lastDownSeq,
+       saveLastDownSeq = repo.saveLastDownSeq;
+  final Future<Result<List<AdminRow>>> Function(int afterId) fetch;
+  final Future<Result<AdminSentRef?>> Function(Map<String, Object?>) send;
+  final Future<int> Function(int epoch) lastDownSeq;
+  final Future<void> Function(int epoch, int seq) saveLastDownSeq;
 }
 
 /// One row the computer sent, already opened (null when it could not be opened or is not a known message).
@@ -79,4 +113,10 @@ abstract interface class AdminPanelsRepository {
 
   /// Deletes the key, the pinned key and the counters (sign-out).
   Future<void> forget();
+}
+
+/// The cloud side of the switching repository: the panels plus re-reading the sealed direct door.
+abstract interface class AdminCloudRepository implements AdminPanelsRepository {
+  /// Reads the sealed direct door from the cloud into the key store (at most every 10 minutes unless [force]). Never throws.
+  Future<void> refreshEndpoint({bool force = false});
 }

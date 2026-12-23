@@ -128,6 +128,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Results that matched no answer, as 'epoch:upSeq:ok:code'.
   final _early = <String>{};
 
+  /// Rows of read marks, file sends and resyncs, as 'epoch:upSeq': their results are not kept.
+  final _noResult = <String>{};
+
   /// True only while the phone unlock prompt is open.
   bool _unlocking = false;
 
@@ -375,6 +378,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           // Background count mode never changes the gate: the screen does.
           if (state.gate == AdminGate.checking &&
               (s == null || s.phase != AdminLinkPhase.linked)) {
+            unawaited(_clearSaved());
             await _wipeFiles();
             return;
           }
@@ -586,12 +590,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       final changed = <String>{};
       for (final q in state.snapshot.questions) {
         if (now[q.id] != adminQuestionFingerprint(q)) {
-          if (now.containsKey(q.id)) changed.add(q.id);
+          changed.add(q.id);
           unawaited(ref.read(adminDraftsProvider).removeQuestion(q.id));
         }
       }
       if (changed.isNotEmpty) {
-        // An answer on its way for the old question is dropped with it.
+        // An unconfirmed answer of a changed or gone question is dropped with it.
         state = state.copyWith(
           sentQuestions: state.sentQuestions.difference(changed),
           answers: [
@@ -678,7 +682,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final answers = [...state.answers];
     var questions = state.sentQuestions;
     var tasks = state.decidedTasks;
+    final used = <String>{};
     for (final result in results) {
+      final key =
+          '${result.epoch}:${result.upSeq}:${result.ok}:${result.code?.name}';
       final i = answers.indexWhere(
         (a) =>
             a.epoch == result.epoch &&
@@ -687,11 +694,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
                 a.status == AdminAnswerStatus.notSentYet),
       );
       if (i < 0) {
-        _early.add(
-          '${result.epoch}:${result.upSeq}:${result.ok}:${result.code?.name}',
-        );
+        if (!_noResult.contains('${result.epoch}:${result.upSeq}')) {
+          _early.add(key);
+        }
         continue;
       }
+      used.add(key);
       final answer = answers[i];
       final target = answer.targetId;
       if (result.ok) {
@@ -734,6 +742,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           tasks = {...tasks}..remove(target);
         }
       }
+    }
+    _early.removeAll(used);
+    final kept = state.seen?['results'];
+    if (kept != null && used.any(kept.contains)) {
+      _saveSeen('results', kept.difference(used));
     }
     state = state.copyWith(
       answers: answers,
@@ -780,10 +793,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Keeps on the phone the results that matched no answer: the unlock, and so
   /// the stored answers, may come later (also after the app was closed).
   void _keepEarly() {
+    if (state.seen == null) return;
     final old = state.seen?['results'] ?? const <String>{};
     final all = {...old, ..._early}.toList();
-    if (all.length == old.length) return;
-    _saveSeen('results', all.skip(max(0, all.length - 100)).toSet());
+    final next = all.skip(max(0, all.length - 100)).toSet();
+    _early.clear();
+    if (next.length == old.length && old.containsAll(next)) return;
+    _saveSeen('results', next);
   }
 
   /// After the unlock: answers stored as on their way are shown as sending
@@ -807,7 +823,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       }
       final m = e.value.sent;
       if (m == null ||
-          answers.any((a) => a.epoch == m.epoch && a.upSeq == m.upSeq)) {
+          answers.any(
+            (a) => a.message['answer_id'] == m.message['answer_id'],
+          )) {
         continue;
       }
       answers.add(
@@ -848,6 +866,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
   }
 
+  /// The saved snapshot, the seen marks and the drafts are always wiped together.
+  Future<void> _clearSaved() => Future.wait([
+    ref.read(adminDraftsProvider).wipe(),
+    ref.read(adminSnapshotStoreProvider).clear(),
+    ref.read(adminSeenStoreProvider).clear(),
+  ]);
+
   void _resetSync() {
     _lastId = 0;
     _lastIdRail = null;
@@ -857,14 +882,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _resyncDue = false;
     _assembler.reset();
     _early.clear();
+    _noResult.clear();
     state = state.copyWith(
       snapshot: AdminSnapshot.empty,
       hasSnapshot: false,
       syncing: false,
       clearSeen: true,
     );
-    unawaited(ref.read(adminSnapshotStoreProvider).clear());
-    unawaited(ref.read(adminSeenStoreProvider).clear());
+    unawaited(_clearSaved());
   }
 
   /// Shows the snapshot saved on the phone at once (only when it belongs to [epoch]); later rows are fetched after its last id.
@@ -876,8 +901,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     if (!ref.mounted || _lockCount != lockedAt) return;
     if (saved == null) return;
     if (saved.epoch != epoch) {
-      await store.clear();
-      await ref.read(adminSeenStoreProvider).clear();
+      await _clearSaved();
       unawaited(_wipeFiles());
       return;
     }
@@ -958,6 +982,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     _resyncAt = now;
     final r = await road.send({'kind': 'resync'});
+    if (r case Ok(value: final sent?)) {
+      _noResult.add('${sent.epoch}:${sent.upSeq}');
+    }
     if (!ref.mounted || _lockCount != lockedAt) return;
     _resyncDue = r is Err<AdminSentRef?>;
     if (!_resyncDue) _resyncFails = 0;
@@ -986,6 +1013,31 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       ref.read(adminSendLogProvider).own(ref.read(adminClockProvider)());
     }
     final wipedAt = _wipeCount;
+    final question = message['kind'] == 'question'
+        ? message['id'] as String?
+        : null;
+    final epoch = _epoch ?? state.link?.epoch;
+    final tapped = ref.read(adminClockProvider)();
+    final had = state.sentQuestions.contains(question);
+    void mark(int epoch, int upSeq) => unawaited(
+      ref.read(adminDraftsProvider).markSent(question!, (
+        epoch: epoch,
+        upSeq: upSeq,
+        at: tapped.millisecondsSinceEpoch,
+        message: message,
+      )),
+    );
+    if (question != null && epoch != null) {
+      // Sending from the tap, on screen and in the stored record (row 0 = not taken yet).
+      state = state.copyWith(
+        answers: [
+          ...state.answers,
+          AdminAnswer(epoch: epoch, upSeq: 0, message: message, sentAt: tapped),
+        ],
+        sentQuestions: {...state.sentQuestions, question},
+      );
+      mark(epoch, 0);
+    }
     final r = await repo.send(message);
     // A refused sequence number made the repository forget the key: show the Link screen again.
     if (r case Err(failure: DeniedFailure()) when _lockCount == lockedAt) {
@@ -993,34 +1045,66 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     switch (r) {
       case Err(:final failure):
+        if (ref.mounted && question != null && _wipeCount == wipedAt) {
+          unawaited(ref.read(adminDraftsProvider).unmarkSent(question));
+          _dropPending(message['answer_id']);
+          if (!had) {
+            state = state.copyWith(
+              sentQuestions: {...state.sentQuestions}..remove(question),
+            );
+          }
+        }
         return failure;
       case Ok(value: final sent):
+        if (sent != null && (!track || message['kind'] == 'read')) {
+          _noResult.add('${sent.epoch}:${sent.upSeq}');
+        }
         // Also when locked meanwhile: the answer is on its way. Not after a wipe.
-        if (ref.mounted &&
-            sent != null &&
-            message['kind'] == 'question' &&
-            _wipeCount == wipedAt) {
-          unawaited(
-            ref.read(adminDraftsProvider).markSent(message['id']! as String, (
-              epoch: sent.epoch,
-              upSeq: sent.upSeq,
-              at: ref.read(adminClockProvider)().millisecondsSinceEpoch,
-              message: message,
-            )),
-          );
+        if (ref.mounted && question != null && _wipeCount == wipedAt) {
+          if (sent != null) {
+            mark(sent.epoch, sent.upSeq);
+          } else {
+            unawaited(ref.read(adminDraftsProvider).unmarkSent(question));
+          }
+          _dropPending(message['answer_id']);
         }
         // Locked or wiped meanwhile: the plain message must not come back into memory.
         if (ref.mounted && _lockCount == lockedAt) {
           _lastSendAt = ref.read(adminClockProvider)();
-          if (track) _track(message, sent);
+          if (track) _track(message, sent, at: tapped);
           _schedule(); // switch to the fast rate now
+        } else if (ref.mounted &&
+            question != null &&
+            sent != null &&
+            _unlocked &&
+            _wipeCount == wipedAt) {
+          // Locked and opened again before the send returned.
+          _track(message, sent, at: tapped);
+          _schedule();
         }
         return null;
     }
   }
 
+  /// Removes the not-yet-taken entry of one send.
+  void _dropPending(Object? answerId) {
+    state = state.copyWith(
+      answers: [
+        for (final a in state.answers)
+          if (!(a.upSeq == 0 &&
+              a.message['answer_id'] == answerId &&
+              a.status == AdminAnswerStatus.sending))
+            a,
+      ],
+    );
+  }
+
   /// Records what was just sent so the card shows as waiting.
-  void _track(Map<String, Object?> message, AdminSentRef? sent) {
+  void _track(
+    Map<String, Object?> message,
+    AdminSentRef? sent, {
+    DateTime? at,
+  }) {
     if (message['kind'] == 'read') return; // a read note shows no waiting card
     final kind = message['kind'];
     final id = message['id'] as String?;
@@ -1029,14 +1113,15 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     if (kind == 'question' && id != null) questions = {...questions, id};
     if (kind == 'task' && id != null) tasks = {...tasks, id};
     var answers = state.answers;
-    if (sent != null) {
+    if (sent != null &&
+        !answers.any((a) => a.epoch == sent.epoch && a.upSeq == sent.upSeq)) {
       answers = [
         ...answers,
         AdminAnswer(
           epoch: sent.epoch,
           upSeq: sent.upSeq,
           message: message,
-          sentAt: ref.read(adminClockProvider)(),
+          sentAt: at ?? ref.read(adminClockProvider)(),
         ),
       ];
     }
@@ -1267,6 +1352,17 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     AdminAnswer old, {
     bool asNewConversation = false,
   }) async {
+    if (old.kind == 'question' && !await _stillAsked(old.targetId)) {
+      if (ref.mounted) {
+        state = state.copyWith(
+          answers: [
+            for (final a in state.answers)
+              if (a.message['answer_id'] != old.message['answer_id']) a,
+          ],
+        );
+      }
+      return null;
+    }
     final message = {...old.message};
     if (asNewConversation) message.remove('conv');
     final f = await _send(message);
@@ -1274,11 +1370,28 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       state = state.copyWith(
         answers: [
           for (final a in state.answers)
-            if (!(a.epoch == old.epoch && a.upSeq == old.upSeq)) a,
+            if (!(a.epoch == old.epoch &&
+                a.upSeq == old.upSeq &&
+                a.message['answer_id'] == old.message['answer_id']))
+              a,
         ],
       );
     }
     return f;
+  }
+
+  /// False when the question is gone, or its stored draft was made for other text or options.
+  Future<bool> _stillAsked(String? id) async {
+    final lockedAt = _lockCount;
+    if (id == null) return false;
+    final raw = await ref
+        .read(adminDraftsProvider)
+        .read(adminChoiceDraftKey(id));
+    if (!ref.mounted || _lockCount != lockedAt) return false;
+    final q = state.snapshot.questions.where((x) => x.id == id).firstOrNull;
+    if (q == null) return false;
+    final stored = AdminQuestionChoice.tryParse(raw);
+    return stored == null || stored.fingerprint == adminQuestionFingerprint(q);
   }
 
   /// [lockedAt] is [_lockCount] from BEFORE the call that gave [r]: after a lock meanwhile nothing is opened.
@@ -1293,6 +1406,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         );
       case Ok(value: null):
         state = state.copyWith(gate: AdminGate.notOwner, linkBusy: false);
+        unawaited(_wipeFiles());
+        unawaited(_clearSaved());
       case Ok(value: final s?):
         if (s.phase == AdminLinkPhase.linked) {
           // An answer from before the unlock, or a send during the prompt, opens nothing.
@@ -1311,7 +1426,6 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           await refresh();
         } else {
           unawaited(_wipeFiles());
-          unawaited(ref.read(adminDraftsProvider).wipe());
           _resetSync();
           state = state.copyWith(
             gate: AdminGate.link,

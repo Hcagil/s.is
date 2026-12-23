@@ -23,9 +23,7 @@ class AdminTalkSending extends Notifier<Set<String>> {
           .read(adminPanelsProvider.notifier)
           .sendTalk(text, conv: conv);
       // Removed here, not in the box: it may be gone by now. Text typed since then stays.
-      if (f == null && (await drafts.read(key)).trim() == text) {
-        await drafts.remove(key);
-      }
+      if (f == null) await drafts.remove(key, ifText: text);
       return (failure: f);
     } finally {
       if (ref.mounted) state = {...state}..remove(key);

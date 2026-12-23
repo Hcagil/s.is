@@ -314,7 +314,16 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
     // Keep the sent file inside the admin files folder (Wipe clears it), so its bubble still opens.
     if (srcPath != null) {
-      final kept = await ref.read(adminFileTransferProvider).keepSent(srcPath);
+      final gen = _gen;
+      final transfer = ref.read(adminFileTransferProvider);
+      final kept = await transfer.keepSent(srcPath);
+      if (gen != _gen) {
+        // Wiped meanwhile: the copy made just now goes too.
+        if (kept case Ok(:final value)) {
+          await _quiet(() => transfer.deleteFile(value), 'delete');
+        }
+        return;
+      }
       if (kept case Ok(:final value)) {
         _set(id, (e) => e.copyWith(localPath: value, clearSrcPath: true));
       } else {
@@ -356,6 +365,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     String? bridgeUid,
     Set<String> arrived = const {},
   }) async {
+    final gen = _gen; // a wipe during any wait ends this intake
     final now = ref.read(adminClockProvider)();
     _noteUid(bridgeUid);
     _arrived.addAll(arrived);
@@ -365,6 +375,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           e.state == AdminFileState.failed &&
           arrived.contains(e.id.substring(1))) {
         await _markSent(e.id, e.srcPath);
+        if (gen != _gen) return;
       }
     }
     final added = <AdminFileEntry>[];
@@ -427,6 +438,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             () => ref.read(adminFileTransferProvider).deleteFile(src),
             'delete',
           );
+          if (gen != _gen) return;
         }
         added.add(
           AdminFileEntry(
@@ -456,6 +468,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     ];
     await _persist();
     for (final e in added) {
+      if (gen != _gen) return;
       if (e.state == AdminFileState.receiving) {
         await _download(e.id, knownUid: bridgeUid);
       }

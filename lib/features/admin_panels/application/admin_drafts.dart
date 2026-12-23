@@ -70,11 +70,13 @@ class AdminDrafts {
     _schedule();
   }
 
-  /// Removes one draft now (it was sent).
-  Future<void> remove(String key) async {
-    final m = await _all();
-    _removed.add(key);
-    if (m.remove(key) != null) await flush();
+  /// Removes one draft now (it was sent); with [ifText], only when it still holds that text.
+  Future<void> remove(String key, {String? ifText}) async {
+    await _change((m) {
+      if (ifText != null && (m[key] ?? '').trim() != ifText) return false;
+      _removed.add(key);
+      return m.remove(key) != null;
+    });
   }
 
   /// Stores the choice record of one question; null removes it. Never cut to a length.
@@ -96,8 +98,13 @@ class AdminDrafts {
   Future<void> removeQuestion(String id) async {
     final qKey = adminQuestionDraftKey(id);
     final cKey = adminChoiceDraftKey(id);
-    await remove(qKey);
-    await remove(cKey);
+    await _change((m) {
+      _removed.add(qKey);
+      _removed.add(cKey);
+      final a = m.remove(qKey) != null;
+      final b = m.remove(cKey) != null;
+      return a || b;
+    });
   }
 
   /// Every stored choice record by question id.
@@ -118,20 +125,31 @@ class AdminDrafts {
   /// The computer refused the answer: the record is ready to send again.
   Future<void> unmarkSent(String id) => _mark(id, null);
 
-  Future<void> _mark(String id, AdminSentMark? mark) async {
-    // Nothing was loaded = the panels are locked: keep nothing in memory after.
-    final locked = _loading == null;
-    final key = adminChoiceDraftKey(id);
-    final m = await _all();
-    final choice = AdminQuestionChoice.tryParse(m[key] ?? '');
-    if (choice != null) {
-      m[key] = choice.withSent(mark).encode();
-      await flush();
-    }
-    if (locked) {
+  /// Changes the loaded map and writes at once. Nothing loaded before = the panels are locked: nothing stays in memory after.
+  Future<void> _change(bool Function(Map<String, String> m) edit) async {
+    bool locked;
+    int gen;
+    Map<String, String> m;
+    do {
+      locked = _loading == null;
+      gen = _gen;
+      m = await _all();
+    } while (gen != _gen && _loading == null);
+    if (edit(m)) await flush();
+    if (locked && _timer == null && gen == _gen) {
       _cache = null;
       _loading = null;
     }
+  }
+
+  Future<void> _mark(String id, AdminSentMark? mark) async {
+    final key = adminChoiceDraftKey(id);
+    await _change((m) {
+      final choice = AdminQuestionChoice.tryParse(m[key] ?? '');
+      if (choice == null) return false;
+      m[key] = choice.withSent(mark).encode();
+      return true;
+    });
   }
 
   /// Drops drafts under [prefix] whose id is not in [live].

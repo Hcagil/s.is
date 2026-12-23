@@ -214,6 +214,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     _focus.unfocus();
     panels.holdForPicker(true);
     final ({List<PickedImage> images, int dropped, String caption}) picked;
+    var gone = false;
     try {
       picked = await showAttachmentSheet(
         context,
@@ -221,11 +222,13 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         captionMax: adminDraftMax,
         onCaption: (t) => typed = t,
       );
+      // Asked before the hold ends: a lock made by ending it keeps the pick.
+      gone = panels.lockedSince(lockedAt);
     } finally {
       panels.holdForPicker(false);
     }
     if (panels.wipeCount != wipedAt) return;
-    if (panels.lockCount != lockedAt) {
+    if (gone) {
       // Locked meanwhile: nothing is sent, what was typed stays as the draft.
       final box = textAtSend.trim();
       final caption = typed.trim();
@@ -296,7 +299,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     try {
       if (ref.read(videoGridEnabledProvider)) {
         final grid = await showVideoGrid(context);
-        if (!mounted || panels.lockCount != lockedAt) {
+        if (!mounted || panels.lockedSince(lockedAt)) {
           if (grid != null && !grid.phonePicker) {
             for (final video in grid.pick.videos) {
               await device.discard(video);
@@ -311,7 +314,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         }
       }
       if (!viaGrid) pick = await device.pick();
-      if (!mounted || panels.lockCount != lockedAt) {
+      if (!mounted || panels.lockedSince(lockedAt)) {
         for (final video in pick.videos) {
           await device.discard(video);
         }
@@ -338,7 +341,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       for (final video in pick.videos) {
         if (!chosen.contains(video)) await device.discard(video);
       }
-      if (!mounted || panels.lockCount != lockedAt) {
+      if (!mounted || panels.lockedSince(lockedAt)) {
         for (final video in chosen) {
           await device.discard(video);
         }

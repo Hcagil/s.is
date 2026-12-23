@@ -159,6 +159,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   bool _heldLocked = false;
   Timer? _holdTimer;
 
+  /// When the held pause began; a sleeping phone stops the timer, not the clock.
+  DateTime? _heldAt;
+
   /// Counts lock() calls; open() gives up when it changed while it waited.
   int _lockCount = 0;
 
@@ -190,6 +193,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     ref.onDispose(_stop);
     return const AdminPanelsState();
   }
+
+  bool get _holdExpired =>
+      _heldPause &&
+      ref.read(adminClockProvider)().difference(_heldAt!) >= adminPickerHold;
+
+  /// True when a pick started at [lockCount] == [since] must be dropped. Ask
+  /// BEFORE holdForPicker(false).
+  bool lockedSince(int since) => _lockCount != since || _holdExpired;
 
   /// Set before the Talk composer opens the device file picker, cleared (false) in finally. Clearing while the app is still in the background locks at once.
   void holdForPicker(bool on) {
@@ -289,6 +300,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// True while the screen is on top and the app is in the foreground; the poll runs only then.
   void setForeground(bool on) {
     if (on) {
+      if (_holdExpired) {
+        endPickerHold();
+        if (lock()) _heldLocked = true;
+      }
       _heldPause = false;
       _holdTimer?.cancel();
       _holdTimer = null;
@@ -345,6 +360,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     if (_pickerOpen) {
       if (!_heldPause) {
         _heldPause = true;
+        _heldAt = ref.read(adminClockProvider)();
         _holdTimer = Timer(adminPickerHold, () {
           _holdTimer = null;
           _heldPause = false;

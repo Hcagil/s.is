@@ -1,0 +1,34 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/failure.dart';
+import 'admin_drafts.dart';
+import 'admin_panels_controller.dart';
+
+/// Draft keys whose talk text is on its way: one send per conversation, however often the box is built.
+final adminTalkSendingProvider =
+    NotifierProvider<AdminTalkSending, Set<String>>(AdminTalkSending.new);
+
+class AdminTalkSending extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  /// Null when a send of this conversation is already running, else its outcome.
+  Future<({Failure? failure})?> send(String text, {String? conv}) async {
+    final key = adminTalkDraftKey(conv);
+    if (state.contains(key)) return null;
+    final drafts = ref.read(adminDraftsProvider);
+    state = {...state, key};
+    try {
+      final f = await ref
+          .read(adminPanelsProvider.notifier)
+          .sendTalk(text, conv: conv);
+      // Removed here, not in the box: it may be gone by now. Text typed since then stays.
+      if (f == null && (await drafts.read(key)).trim() == text) {
+        await drafts.remove(key);
+      }
+      return (failure: f);
+    } finally {
+      if (ref.mounted) state = {...state}..remove(key);
+    }
+  }
+}

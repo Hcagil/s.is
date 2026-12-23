@@ -160,6 +160,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
     final wipedAt = panels.wipeCount;
+    final lockedAt = panels.lockCount;
     panels.holdForPicker(true);
     final FilePick pick;
     try {
@@ -172,8 +173,8 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       log('admin file pick failed: ${e.runtimeType}', name: 'sis.adminFiles');
       return;
     }
-    // An owner wipe ran while the picker was open: the file is dropped.
-    if (panels.wipeCount != wipedAt) return;
+    // A wipe or a lock while the picker was open: the file is dropped.
+    if (panels.wipeCount != wipedAt || panels.lockCount != lockedAt) return;
     var tooBig = pick.tooBig;
     for (final f in pick.files) {
       if (f.size > adminFileMaxBytes) {

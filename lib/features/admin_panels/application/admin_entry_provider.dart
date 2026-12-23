@@ -15,7 +15,10 @@ final adminEntryProvider = FutureProvider.autoDispose<bool>((ref) async {
 
   final r = await ref.read(adminPanelsRepositoryProvider).status();
   // Only a clear "not the owner" wipes; a fault or no answer never does.
-  if (r case Ok(value: null)) unawaited(ref.read(adminWipeProvider)());
+  // Before the session is confirmed the server says "empty" for the owner too.
+  if (r case Ok(value: null) when session.confirmed) {
+    unawaited(ref.read(adminWipeProvider)());
+  }
   return switch (r) {
     Ok(:final value) => value != null,
     Err() => false,

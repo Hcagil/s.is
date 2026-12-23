@@ -13,6 +13,7 @@ import '../application/chat_controllers.dart';
 import '../domain/attachment.dart';
 import '../domain/external_picker.dart';
 import '../domain/gallery.dart';
+import '../domain/message.dart';
 import 'attachment_preview_page.dart';
 import 'crop_screen.dart';
 import 'message_menu_card.dart';
@@ -31,6 +32,7 @@ showAttachmentSheet(
   BuildContext context, {
   bool square = false,
   String caption = '',
+  int captionMax = maxMessageLength,
 }) async {
   final result =
       await showModalBottomSheet<
@@ -41,7 +43,11 @@ showAttachmentSheet(
         showDragHandle: true,
         // The paperclip leaves the keyboard up: the panel must not take focus.
         requestFocus: false,
-        builder: (_) => AttachmentSheet(square: square, caption: caption),
+        builder: (_) => AttachmentSheet(
+          square: square,
+          caption: caption,
+          captionMax: captionMax,
+        ),
       );
   return result ??
       (images: const <PickedImage>[], dropped: 0, caption: caption);
@@ -200,7 +206,15 @@ Widget _attachTile(
 /// time it opens; when access is missing or partial, shows SIS's own screen
 /// for it instead of the phone's photos.
 class AttachmentSheet extends ConsumerStatefulWidget {
-  const AttachmentSheet({super.key, this.square = false, this.caption = ''});
+  const AttachmentSheet({
+    super.key,
+    this.square = false,
+    this.caption = '',
+    this.captionMax = maxMessageLength,
+  });
+
+  /// The longest caption the big photo view lets the member type.
+  final int captionMax;
 
   /// True when picking a profile/group picture: the chosen photo is loaded
   /// uncropped, ready for the crop screen, instead of the long-edge resize
@@ -322,6 +336,7 @@ class _AttachmentSheetState extends ConsumerState<AttachmentSheet> {
       picked: _pickedNotifier,
       initial: _photos.indexWhere((e) => e.id == p.id),
       caption: widget.caption,
+      captionMax: widget.captionMax,
       from: from,
     );
     if (result == null || !mounted) return;

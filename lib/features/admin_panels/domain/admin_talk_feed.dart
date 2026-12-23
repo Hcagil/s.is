@@ -87,7 +87,8 @@ List<TalkFeedItem> buildTalkFeed(
         item: TalkFeedItem(
           at: talkTimeOfMessage(m),
           file: f,
-          captionFrom: f.dir == AdminFileDir.up ? m : null,
+          // Also an own photo that came back: the pointer's caption still wins.
+          captionFrom: m.from == 'owner' ? m : null,
         ),
       ));
     } else {

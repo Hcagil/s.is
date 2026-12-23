@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 const int adminFileMaxBytes = 26214400; // 25 MiB of plaintext
+
+/// The longest caption kept with a file: the Admin Talk box's own limit.
+const int adminCaptionMax = 3000;
 const int adminFileChunk = 65536;
 const int adminFileTag = 16;
 const Duration adminFileLife = Duration(days: 7);

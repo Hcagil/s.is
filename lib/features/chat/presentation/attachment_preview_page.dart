@@ -24,6 +24,7 @@ Future<({List<PickedImage> images, String caption})?> showAttachmentPreview(
   required PhotoTicks picked,
   required int initial,
   String caption = '',
+  int captionMax = maxMessageLength,
   Rect? from,
 }) => Navigator.of(context).push<({List<PickedImage> images, String caption})>(
   fadeScaleRoute(
@@ -34,6 +35,7 @@ Future<({List<PickedImage> images, String caption})?> showAttachmentPreview(
       picked: picked,
       initial: initial,
       caption: caption,
+      captionMax: captionMax,
     ),
   ),
 );
@@ -46,7 +48,10 @@ class AttachmentPreviewPage extends ConsumerStatefulWidget {
     required this.picked,
     required this.initial,
     this.caption = '',
+    this.captionMax = maxMessageLength,
   });
+
+  final int captionMax;
 
   final List<GalleryPhoto> photos;
   final PhotoTicks picked;
@@ -321,7 +326,7 @@ class _AttachmentPreviewPageState extends ConsumerState<AttachmentPreviewPage> {
                 textInputAction: TextInputAction.newline,
                 textCapitalization: TextCapitalization.sentences,
                 inputFormatters: [
-                  LengthLimitingTextInputFormatter(maxMessageLength),
+                  LengthLimitingTextInputFormatter(widget.captionMax),
                 ],
                 decoration: InputDecoration(
                   hintText: AppLocalizations.of(context).pickerAddCaption,

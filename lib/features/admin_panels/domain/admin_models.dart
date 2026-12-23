@@ -1,3 +1,5 @@
+import 'admin_file_rules.dart';
+
 /// Allowed values for [AdminQuestion.topic].
 const adminQuestionTopics = <String>[
   'chat',
@@ -400,7 +402,7 @@ final class AdminMessage {
       sent: sent,
       seq: seq,
       fileId: fileId,
-      caption: cap is String && cap.isNotEmpty && cap.length <= 2000
+      caption: cap is String && cap.isNotEmpty && cap.length <= adminCaptionMax
           ? cap
           : null,
     );

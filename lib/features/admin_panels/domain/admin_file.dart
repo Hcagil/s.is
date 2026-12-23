@@ -48,7 +48,10 @@ final class AdminFileMeta {
       durationMs: durationMs is int && durationMs >= 0 && durationMs <= 86400000
           ? durationMs
           : null,
-      caption: caption is String && caption.isNotEmpty && caption.length <= 2000
+      caption:
+          caption is String &&
+              caption.isNotEmpty &&
+              caption.length <= adminCaptionMax
           ? caption
           : null,
       fileId: fileId is String && RegExp(r'^[0-9a-f]{1,32}$').hasMatch(fileId)

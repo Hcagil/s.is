@@ -210,26 +210,47 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     panels.holdForPicker(true);
     final ({List<PickedImage> images, int dropped, String caption}) picked;
     try {
-      picked = await showAttachmentSheet(context, caption: _c.text);
+      picked = await showAttachmentSheet(
+        context,
+        caption: _c.text,
+        captionMax: adminDraftMax,
+      );
     } finally {
       panels.holdForPicker(false);
     }
     if (picked.images.isEmpty || panels.wipeCount != wipedAt) return;
-    if (textAtSend.trim().isNotEmpty) {
-      unawaited(_drafts.remove(_key, ifText: textAtSend.trim()));
-    }
-    if (mounted && _c.text == textAtSend) _c.clear();
     final caption = picked.caption.trim();
     var allSent = true;
+    // The caption goes with the first photo whose copy is written; box and draft keep the text until then.
+    var copied = false;
+    var unopened = false;
     for (var i = 0; i < picked.images.length; i++) {
       if (panels.wipeCount != wipedAt) return;
+      var written = false;
       final failure = await files.sendImage(
         picked.images[i],
         tag: '$i',
         conv: conv,
-        caption: i == 0 && caption.isNotEmpty ? caption : null,
+        caption: !copied && caption.isNotEmpty ? caption : null,
+        onCopied: () {
+          written = true;
+          if (copied) return;
+          copied = true;
+          if (textAtSend.trim().isNotEmpty) {
+            unawaited(_drafts.remove(_key, ifText: textAtSend.trim()));
+          }
+          if (mounted && _c.text == textAtSend) _c.clear();
+        },
       );
       if (failure != null) allSent = false;
+      if (!written) unopened = true;
+    }
+    if (unopened && mounted && panels.wipeCount == wipedAt) {
+      showSisNotice(
+        context,
+        AppLocalizations.of(context).attachOpenFailedSome,
+        isError: true,
+      );
     }
     if (picked.dropped > 0 &&
         allSent &&

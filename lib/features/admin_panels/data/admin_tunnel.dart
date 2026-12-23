@@ -149,7 +149,8 @@ final class AdminTunnel implements AdminDirectRail {
       if (lost()) {
         // Running at the first failure: part of the same drop.
         if (second != true) return _rail;
-        _stall(ep);
+        // Left by checks: no wait, the next good check is the proof that the road works.
+        _failedAt = null;
       }
     }
     final r = probe.$1;

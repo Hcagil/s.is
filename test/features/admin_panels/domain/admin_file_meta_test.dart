@@ -107,12 +107,12 @@ void main() {
     });
 
     test('G6 caption', () {
-      final valid = ['a' * 2000];
+      final valid = ['a' * 3000];
       for (final c in valid) {
         final meta = metaOf({'caption': c});
         expect(meta.caption, c, reason: 'caption length=${c.length}');
       }
-      final invalid = ['a' * 2001, '', 5];
+      final invalid = ['a' * 3001, '', 5];
       for (final c in invalid) {
         final meta = metaOf({'caption': c});
         expect(meta.caption, isNull, reason: 'caption=$c');

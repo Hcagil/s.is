@@ -29,12 +29,13 @@ AdminFileEntry entry({
   );
 }
 
-AdminMessage talk(String text) => AdminMessage(
+AdminMessage talk(String text, {String? caption}) => AdminMessage(
   id: 'm1',
   at: testNowSeconds,
   from: 'manager',
   text: text,
   conv: 'c1',
+  caption: caption,
 );
 
 void main() {
@@ -76,10 +77,16 @@ void main() {
       expect(m.body, equals('Hi'));
     });
 
-    test('K5 body from the argument', () {
+    test("K5 body from the line's caption, not its text", () {
+      final e = entry();
+      final m = adminChatMessage(e, caption: talk('Talk', caption: 'Cap'));
+      expect(m.body, equals('Cap'));
+    });
+
+    test('K5b a line without a caption gives an empty body', () {
       final e = entry();
       final m = adminChatMessage(e, caption: talk('Talk'));
-      expect(m.body, equals('Talk'));
+      expect(m.body, equals(''));
     });
 
     test('K6 body empty', () {

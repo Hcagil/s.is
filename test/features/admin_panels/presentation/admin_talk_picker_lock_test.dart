@@ -180,6 +180,11 @@ void main() {
   Future<void> startPicker(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('admin-talk-attach')));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(devices.picks, 0, reason: 'the card alone opens no picker');
+    await tester.tap(find.byKey(const ValueKey('attach-file')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(devices.picks, 1);
   }
 

@@ -8,6 +8,7 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
+import 'admin_decided_page.dart';
 import 'admin_english.dart';
 import 'admin_preview_page.dart';
 import 'admin_questions_view.dart';
@@ -37,7 +38,13 @@ void openAdminIdLink(BuildContext context, WidgetRef ref, String id) {
     }
     return;
   }
-  unawaited(pushAdminQuestion(context, id));
+  // The snapshot's decided list never holds a number that is still open.
+  final decided = ref.read(adminPanelsProvider).snapshot.decided;
+  unawaited(
+    decided.any((d) => d.id == id)
+        ? pushAdminDecided(context, id)
+        : pushAdminQuestion(context, id),
+  );
 }
 
 /// Pushes a full page that shows the admin question with the given [id].

@@ -2966,6 +2966,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminQuestionNewestFirst => 'Newest first';
 
   @override
+  String get adminQuestionYourAnswer => 'Your answer';
+
+  @override
+  String get adminQuestionClosedNoAnswer => 'Closed without an answer';
+
+  @override
   String get adminQuestionWhy => 'Why we ask';
 
   @override

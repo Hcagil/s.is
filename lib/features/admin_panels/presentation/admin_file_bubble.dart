@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/delivery_tick.dart';
+import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
@@ -14,11 +15,13 @@ import '../../chat/presentation/message_screen.dart' show ChatReceivedPhoto;
 import '../../chat/presentation/video_card.dart';
 import '../application/admin_chat_message.dart';
 import '../application/admin_chat_overrides.dart';
+import '../domain/admin_id_links.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
+import 'admin_id_link_open.dart';
 import 'admin_file_flow.dart';
 import 'admin_photo_viewer.dart';
 
@@ -71,10 +74,14 @@ class AdminFileBubble extends ConsumerWidget {
     required this.entry,
     this.caption,
     this.at,
+    this.linkable = const {},
   });
 
   final AdminFileEntry entry;
   final AdminMessage? caption;
+
+  /// Ids a caption may link.
+  final Set<String> linkable;
 
   /// The item's time (the message's), else the file's own.
   final DateTime? at;
@@ -199,7 +206,9 @@ class AdminFileBubble extends ConsumerWidget {
           )
         : FileCard(message: m, ink: fg, accent: fg, time: time);
 
-    final inner = m.body.isNotEmpty
+    final linked = mine ? m.body : linkifyAdminIds(m.body, linkable);
+    final hasLink = linked != m.body;
+    final inner = m.body.isNotEmpty && !hasLink
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -236,6 +245,22 @@ class AdminFileBubble extends ConsumerWidget {
       child: IgnorePointer(child: inner),
     );
 
+    final content = !hasLink
+        ? body
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              body,
+              const SizedBox(height: 6),
+              SisMarkdown(
+                linked,
+                color: fg,
+                onOtherLink: (id) => openAdminIdLink(context, ref, id),
+              ),
+            ],
+          );
+
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -255,10 +280,10 @@ class AdminFileBubble extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               AdminAboutLine(about, color: fg),
-              body,
+              content,
             ],
           ),
-          _ => body,
+          _ => content,
         },
       ),
     );

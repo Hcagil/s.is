@@ -110,6 +110,39 @@ final class AdminQuestion {
   final int at;
 }
 
+/// A decided (answered or closed) question, read only.
+final class AdminDecided {
+  final String id;
+  final String text;
+  final String answer;
+  final bool closed;
+  final String? conv;
+
+  const AdminDecided({
+    required this.id,
+    required this.text,
+    required this.answer,
+    required this.closed,
+    required this.conv,
+  });
+
+  factory AdminDecided.fromFields(Map<String, Object?> f) {
+    final id = f['id'] is String ? f['id'] as String : '';
+    final text = f['question'] is String ? f['question'] as String : '';
+    final answer = f['answer'] is String ? f['answer'] as String : '';
+    final closed = f['state'] == 'closed';
+    final convRaw = f['conv'];
+    final conv = convRaw is String && convRaw.isNotEmpty ? convRaw : null;
+    return AdminDecided(
+      id: id,
+      text: text,
+      answer: answer,
+      closed: closed,
+      conv: conv,
+    );
+  }
+}
+
 /// A task item from the admin export.
 final class AdminTask {
   /// Creates an [AdminTask] with the given values.

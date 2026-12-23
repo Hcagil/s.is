@@ -5144,6 +5144,18 @@ abstract class AppLocalizations {
   /// **'Newest first'**
   String get adminQuestionNewestFirst;
 
+  /// Admin panels, decided question page
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer'**
+  String get adminQuestionYourAnswer;
+
+  /// Admin panels, decided question page
+  ///
+  /// In en, this message translates to:
+  /// **'Closed without an answer'**
+  String get adminQuestionClosedNoAnswer;
+
   /// Admin question page: heading of the why box
   ///
   /// In en, this message translates to:

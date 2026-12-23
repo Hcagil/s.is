@@ -72,6 +72,7 @@ class AdminConversationView extends ConsumerWidget {
       questions: s.snapshot.questions,
       sent: s.sentQuestions,
       files: ref.watch(adminFilesProvider),
+      decided: [for (final d in s.snapshot.decided) d.id],
     );
 
     final room = freeHeight;
@@ -108,7 +109,13 @@ class AdminConversationView extends ConsumerWidget {
       final m = item.message;
       if (f != null) {
         rows.add(
-          _fileRow(f, item.at, replacedIds.contains(f.id), item.captionFrom),
+          _fileRow(
+            f,
+            item.at,
+            replacedIds.contains(f.id),
+            item.captionFrom,
+            linkable,
+          ),
         );
       } else if (m != null) {
         final bubble = _Bubble(
@@ -220,6 +227,7 @@ Widget _fileRow(
   DateTime at,
   bool replaced,
   AdminMessage? caption,
+  Set<String> linkable,
 ) {
   if (replaced) return AdminMockRow(entry: f);
   if (f.isMock) {
@@ -231,11 +239,17 @@ Widget _fileRow(
       entry: f,
       at: at,
       caption: caption,
+      linkable: linkable,
     ),
     AdminFileState.sending ||
     AdminFileState.sent ||
     AdminFileState.receiving ||
-    AdminFileState.ready => AdminFileBubble(entry: f, at: at, caption: caption),
+    AdminFileState.ready => AdminFileBubble(
+      entry: f,
+      at: at,
+      caption: caption,
+      linkable: linkable,
+    ),
     _ => AdminFileRow(entry: f),
   };
 }

@@ -2943,6 +2943,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminQuestionNewestFirst => 'Önce yeniler';
 
   @override
+  String get adminQuestionYourAnswer => 'Yanıtınız';
+
+  @override
+  String get adminQuestionClosedNoAnswer => 'Yanıtlanmadan kapatıldı';
+
+  @override
   String get adminQuestionWhy => 'Neden soruyoruz';
 
   @override

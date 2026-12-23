@@ -6,6 +6,83 @@ import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
 import 'admin_answer_area.dart';
 
+/// The number and text of a question, as the question page draws them.
+class AdminQuestionHead extends StatelessWidget {
+  const AdminQuestionHead({super.key, required this.id, required this.text});
+
+  final String id;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SisBrand.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(id, style: TextStyle(color: t.muted, fontSize: 12)),
+        const SizedBox(height: 8),
+        Theme(
+          data: Theme.of(context).copyWith(
+            textTheme: Theme.of(context).textTheme.copyWith(
+              bodyMedium: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontSize: 18,
+                height: 1.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          child: SisMarkdown(text),
+        ),
+      ],
+    );
+  }
+}
+
+/// The "Talk: name" line of a question; grey when [onOpenConv] is null.
+class AdminQuestionTalkLine extends StatelessWidget {
+  const AdminQuestionTalkLine({
+    super.key,
+    required this.id,
+    required this.conv,
+    this.convTitle,
+    this.onOpenConv,
+  });
+
+  final String id;
+  final String conv;
+  final String? convTitle;
+  final VoidCallback? onOpenConv;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SisBrand.of(context);
+    final l = AppLocalizations.of(context);
+    return InkWell(
+      key: ValueKey('admin-question-conv-$id'),
+      onTap: onOpenConv,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${l.adminTalk}: ${convTitle ?? conv}',
+              style: TextStyle(
+                color: onOpenConv != null ? t.brand : t.muted,
+                decoration: onOpenConv != null
+                    ? TextDecoration.underline
+                    : null,
+              ),
+            ),
+            if (onOpenConv != null)
+              Icon(Icons.chevron_right, size: 18, color: t.brand),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class AdminQuestionPage extends StatelessWidget {
   const AdminQuestionPage({
     super.key,
@@ -51,24 +128,7 @@ class AdminQuestionPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  question.id,
-                  style: TextStyle(color: t.muted, fontSize: 12),
-                ),
-                const SizedBox(height: 8),
-                Theme(
-                  data: Theme.of(context).copyWith(
-                    textTheme: Theme.of(context).textTheme.copyWith(
-                      bodyMedium: Theme.of(context).textTheme.bodyMedium
-                          ?.copyWith(
-                            fontSize: 18,
-                            height: 1.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                  ),
-                  child: SisMarkdown(question.text),
-                ),
+                AdminQuestionHead(id: question.id, text: question.text),
                 if (onTalk != null)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -79,28 +139,11 @@ class AdminQuestionPage extends StatelessWidget {
                     ),
                   ),
                 if (question.conv != null)
-                  InkWell(
-                    key: ValueKey('admin-question-conv-${question.id}'),
-                    onTap: onOpenConv,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${l.adminTalk}: ${convTitle ?? question.conv}',
-                            style: TextStyle(
-                              color: onOpenConv != null ? t.brand : t.muted,
-                              decoration: onOpenConv != null
-                                  ? TextDecoration.underline
-                                  : null,
-                            ),
-                          ),
-                          if (onOpenConv != null)
-                            Icon(Icons.chevron_right, size: 18, color: t.brand),
-                        ],
-                      ),
-                    ),
+                  AdminQuestionTalkLine(
+                    id: question.id,
+                    conv: question.conv!,
+                    convTitle: convTitle,
+                    onOpenConv: onOpenConv,
                   ),
                 if (question.ctx.isNotEmpty)
                   Container(

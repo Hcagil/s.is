@@ -873,6 +873,8 @@
   "adminWaiting": "Gönderildi, henüz okunmadı",
   "adminQuestionPosition": "{i} / {n}",
   "adminQuestionNewestFirst": "Önce yeniler",
+  "adminQuestionYourAnswer": "Yanıtınız",
+  "adminQuestionClosedNoAnswer": "Yanıtlanmadan kapatıldı",
   "adminQuestionWhy": "Neden soruyoruz",
   "adminSave": "Kaydet",
   "adminWriteAnswer": "Yanıtınızı yazın",

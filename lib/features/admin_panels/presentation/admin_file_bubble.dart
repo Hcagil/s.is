@@ -6,11 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/delivery_tick.dart';
 import '../../../app/theme.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
 import '../../chat/domain/message.dart';
 import '../../chat/presentation/file_card.dart';
 import '../../chat/presentation/video_card.dart';
 import '../application/admin_chat_message.dart';
+import '../application/admin_files_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_models.dart';
@@ -70,6 +72,7 @@ class AdminFileBubble extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = SisBrand.of(context);
     final mine = entry.dir == AdminFileDir.up;
+    final failed = mine && entry.state == AdminFileState.failed;
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
@@ -101,7 +104,49 @@ class AdminFileBubble extends ConsumerWidget {
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
-            children: [photo, const SizedBox(height: 4), time],
+            children: [
+              failed
+                  ? Stack(
+                      children: [
+                        photo,
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            color: const Color(0x99000000),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.refresh_rounded,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    AppLocalizations.of(context)
+                                        .adminTalkFileNotSent,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : photo,
+              const SizedBox(height: 4),
+              time,
+            ],
           )
         : m.file!.isVideo
         ? VideoCard(
@@ -129,7 +174,11 @@ class AdminFileBubble extends ConsumerWidget {
         ? path != null
         : entry.state == AdminFileState.ready && path != null;
     final body = InkWell(
-      onTap: canOpen ? () => openAdminFile(context, ref, entry, path) : null,
+      onTap: failed
+          ? () => ref.read(adminFilesProvider.notifier).retry(entry.id)
+          : canOpen
+          ? () => openAdminFile(context, ref, entry, path)
+          : null,
       onLongPress: () => holdAdminFile(context, ref, entry),
       // The card has its own tap; ours must win.
       child: IgnorePointer(child: inner),

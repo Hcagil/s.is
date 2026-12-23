@@ -8,7 +8,7 @@ import '../../chat/domain/file_attachment.dart';
 import '../application/admin_files_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
-import 'admin_file_bubble.dart' show adminPhoto;
+import 'admin_file_bubble.dart' show adminPhoto, AdminFileBubble;
 import 'admin_file_flow.dart';
 
 /// One file row of an admin panel: name, size and a state icon (no words: states are icons).
@@ -19,6 +19,12 @@ class AdminFileRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A photo that was not sent stays the sent card: same width, its caption.
+    if (entry.dir == AdminFileDir.up &&
+        entry.state == AdminFileState.failed &&
+        adminPhoto(entry, entry.srcPath) != null) {
+      return AdminFileBubble(entry: entry);
+    }
     final t = SisBrand.of(context);
     final mine = entry.dir == AdminFileDir.up;
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
@@ -106,53 +112,6 @@ class AdminFileRow extends ConsumerWidget {
       }
     }
 
-    // A photo that was not sent stays a picture, as in the chat.
-    final photo = mine && entry.state == AdminFileState.failed
-        ? adminPhoto(entry, entry.srcPath)
-        : null;
-    final row = Row(
-      children: [
-        leading,
-        const SizedBox(width: 12),
-        if (showText)
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  entry.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: fg, fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  '$size · $type',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: fg.withValues(alpha: 0.7),
-                  ),
-                ),
-                Text(
-                  status,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: fg.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Flexible(
-            child: Text(
-              status,
-              style: TextStyle(color: fg, fontWeight: FontWeight.w600),
-            ),
-          ),
-      ],
-    );
-
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -175,13 +134,51 @@ class AdminFileRow extends ConsumerWidget {
           child: InkWell(
             onTap: onTap,
             onLongPress: () => holdAdminFile(context, ref, entry),
-            child: photo == null
-                ? row
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [photo, const SizedBox(height: 6), row],
+            child: Row(
+              children: [
+                leading,
+                const SizedBox(width: 12),
+                if (showText)
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          entry.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: fg,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '$size · $type',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: fg.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        Text(
+                          status,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: fg.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: Text(
+                      status,
+                      style: TextStyle(color: fg, fontWeight: FontWeight.w600),
+                    ),
                   ),
+              ],
+            ),
           ),
         ),
       ),

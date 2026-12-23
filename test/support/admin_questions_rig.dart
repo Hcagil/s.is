@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:sis/app/theme.dart';
 import 'package:sis/features/admin_panels/application/admin_drafts.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
@@ -60,6 +61,9 @@ class QRig {
   late FakeAdminRepository repo;
   late ProviderContainer container;
   late SpyAdminDraftStore spy;
+
+  /// More overrides for the container; set it before setUp() is called again.
+  List<Override> extra = const [];
   int nextRow = 2;
 
   late MemoryAdminSeenStore seen;
@@ -73,6 +77,7 @@ class QRig {
       adminSnapshotStoreProvider.overrideWithValue(snaps),
       adminDraftStoreProvider.overrideWithValue(spy),
       adminSeenStoreProvider.overrideWithValue(seen),
+      ...extra,
     ],
   );
 
@@ -92,9 +97,13 @@ class QRig {
     WidgetTester tester, {
     Size? size,
     Locale locale = const Locale('en'),
+    bool killed = false,
   }) async {
+    final disk = Map.of(spy.saved);
     await tester.pumpWidget(const SizedBox());
     container.dispose();
+    // A killed process runs no dispose: only what was stored before counts.
+    if (killed) spy = SpyAdminDraftStore(disk);
     container = _build();
     await open(tester, size: size, locale: locale);
   }

@@ -195,6 +195,30 @@ void main() {
       );
     }
 
+    for (final how in [(401, 'PGRST301'), (403, '42501')]) {
+      test(
+        'the door refuses a message with ${how.$1}: a network error for the owner, his next press goes by the cloud',
+        () async {
+          await fast(() async {
+            final s = await DoorScene.onDirect();
+            s.rig.doorHttp.refusing[send] = how;
+            final failure = await s.ctrl.sendTalk('one', conv: 'c:1');
+            expect(talks(), hasLength(1), reason: 'setup: it went to the door');
+            expect(
+              failure,
+              isA<NetworkFailure>(),
+              reason: 'not sent, and never "denied"',
+            );
+            open(s);
+            final cloudSends = s.rig.cloudHttp.count(send);
+            expect(await s.ctrl.sendTalk('one', conv: 'c:1'), isNull);
+            expect(s.rig.cloudHttp.count(send), greaterThan(cloudSends));
+            open(s);
+          });
+        },
+      );
+    }
+
     test('the direct road comes back after the 30 s', () async {
       await fast(() async {
         final s = await DoorScene.onDirect();

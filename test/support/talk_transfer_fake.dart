@@ -70,7 +70,13 @@ class TalkTransfer extends FakeAdminFileTransfer {
   @override
   Future<Result<String>> keepSent(String srcPath) async {
     kept.add(srcPath);
-    return Ok(srcPath);
+    final f = File(srcPath);
+    if (!f.existsSync()) return Ok(srcPath);
+    // A copy beside the source, as the real one keeps its own.
+    final cut = srcPath.lastIndexOf('/') + 1;
+    final to = '${srcPath.substring(0, cut)}sent-${srcPath.substring(cut)}';
+    f.copySync(to);
+    return Ok(to);
   }
 
   @override

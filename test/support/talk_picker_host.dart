@@ -23,7 +23,7 @@ import 'package:sis/l10n/app_localizations.dart';
 import '../features/admin_panels/application/admin_fakes.dart';
 import '../features/admin_panels/application/admin_file_fakes.dart';
 import 'crop_fakes.dart';
-import 'fakes.dart' show ExternalPickerFake, GalleryFake, photoPng;
+import 'fakes.dart' show ChatFake, ExternalPickerFake, GalleryFake, photoPng;
 import 'file_fakes.dart';
 import 'spy_admin_draft_store.dart';
 import 'talk_transfer_fake.dart';
@@ -67,10 +67,12 @@ class TalkPickerHost {
   TalkPickerHost({
     List<String> photoIds = const ['p0', 'p1', 'p2'],
     VideoGalleryFake? videoGallery,
+    DeviceVideosFake? videos,
     MemoryAdminFileStore? store,
     Directory? root,
   }) : root = root ?? Directory.systemTemp.createTempSync('talk_picker'),
-       store = store ?? MemoryAdminFileStore() {
+       store = store ?? MemoryAdminFileStore(),
+       videos = videos ?? DeviceVideosFake() {
     gallery.photos = [for (final id in photoIds) GalleryPhoto(id)];
     for (final id in photoIds) {
       gallery.thumbnails[id] = photoPng;
@@ -78,7 +80,8 @@ class TalkPickerHost {
     files = DeviceFilesFake(onDisk: true, root: this.root.path);
     container = ProviderContainer(
       overrides: [
-        ...videoOverrides(videos: videos),
+        ...videoOverrides(videos: this.videos),
+        chatRepositoryProvider.overrideWithValue(ChatFake()),
         adminEntryProvider.overrideWith((ref) async => true),
         adminPanelsRepositoryProvider.overrideWithValue(repo),
         adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
@@ -115,7 +118,7 @@ class TalkPickerHost {
   final gallery = GalleryFake();
   final picker = ExternalPickerFake();
   final renderer = RendererFake();
-  final videos = DeviceVideosFake();
+  final DeviceVideosFake videos;
   late final DeviceFilesFake files;
   final drafts = SpyAdminDraftStore();
   DateTime now = DateTime.fromMillisecondsSinceEpoch(

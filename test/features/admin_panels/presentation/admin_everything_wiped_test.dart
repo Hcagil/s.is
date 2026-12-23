@@ -177,6 +177,20 @@ void main() {
     });
   }
 
+  rig.scene(
+    'N3: ownership taken away while the app was closed: everything is deleted',
+    (tester) async {
+      await filled(tester);
+      change(cases['not the owner any more']!);
+      rig.entry = false;
+      await rig.restart(tester, size: size, killed: true, atHome: true);
+      for (var i = 0; i < 4; i++) {
+        await rig.advance(tester, const Duration(seconds: 6));
+      }
+      await allGone(tester);
+    },
+  );
+
   rig.scene('still linked: everything stays', (tester) async {
     await filled(tester);
     await closePanels(tester);

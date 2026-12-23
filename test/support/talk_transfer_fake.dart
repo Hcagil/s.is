@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/domain/admin_file.dart';
-import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_rules.dart';
 
 import '../features/admin_panels/application/admin_file_fakes.dart';

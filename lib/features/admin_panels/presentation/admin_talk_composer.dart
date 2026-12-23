@@ -215,17 +215,30 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       panels.holdForPicker(false);
     }
     if (picked.images.isEmpty || panels.wipeCount != wipedAt) return;
-    if (mounted && _c.text == textAtSend) {
-      _c.clear();
-      unawaited(_drafts.remove(_key));
+    if (textAtSend.trim().isNotEmpty) {
+      unawaited(_drafts.remove(_key, ifText: textAtSend.trim()));
     }
+    if (mounted && _c.text == textAtSend) _c.clear();
     final caption = picked.caption.trim();
+    var allSent = true;
     for (var i = 0; i < picked.images.length; i++) {
-      await files.sendImage(
+      if (panels.wipeCount != wipedAt) return;
+      final failure = await files.sendImage(
         picked.images[i],
         tag: '$i',
         conv: conv,
         caption: i == 0 && caption.isNotEmpty ? caption : null,
+      );
+      if (failure != null) allSent = false;
+    }
+    if (picked.dropped > 0 &&
+        allSent &&
+        mounted &&
+        panels.wipeCount == wipedAt) {
+      showSisNotice(
+        context,
+        AppLocalizations.of(context).composerPhotoLimit,
+        isError: false,
       );
     }
   }
@@ -303,10 +316,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     }
     var tooBig = 0;
     for (final video in chosen) {
+      if (panels.wipeCount != wipedAt) {
+        await device.discard(video);
+        continue;
+      }
       final f = await files.sendVideo(video, conv: conv);
       if (f is VideoTooBigFailure || f is NotAllowedFailure) tooBig++;
     }
-    if (tooBig > 0 && mounted) {
+    if (tooBig > 0 && mounted && panels.wipeCount == wipedAt) {
       showSisNotice(
         context,
         AppLocalizations.of(context).adminTalkFileTooBig(tooBig),

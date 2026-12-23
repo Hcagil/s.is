@@ -243,7 +243,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   /// Shows the Talk row at once, shrinks [video] like the chat (progress on the row), then uploads the result like any file. The shrink failure or a result still over 25 MB removes the row and is returned (nothing sent).
   Future<Failure?> sendVideo(VideoSource video, {String? conv}) async {
     final now = ref.read(adminClockProvider)();
-    final id = 'u${now.microsecondsSinceEpoch}';
+    var us = now.microsecondsSinceEpoch;
+    while (state.any((e) => e.id == 'u$us')) {
+      us++;
+    }
+    final id = 'u$us';
     state = [
       ...state,
       AdminFileEntry(
@@ -258,56 +262,67 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         meta: AdminFileMeta(media: 'video', durationMs: video.durationMs),
       ),
     ];
-    final gen = _gen;
-    final r = await ref
-        .read(deviceVideosProvider)
-        .compress(
-          video,
-          onProgress: (f) => _set(id, (e) => e.copyWith(progress: f * 0.5)),
-        );
-    if (gen != _gen || !ref.mounted) return const NotAllowedFailure();
-    void drop() {
-      if (ref.mounted) {
-        state = [
-          for (final e in state)
-            if (e.id != id) e,
-        ];
-      }
-    }
-
-    switch (r) {
-      case Err(:final failure):
-        drop();
-        return failure;
-      case Ok(:final value):
-        if (value.size > adminFileMaxBytes) {
-          await _quiet(
-            () => ref.read(adminFileTransferProvider).deleteFile(value.path),
-            'delete',
+    final turn = _pointerTurn;
+    final done = Completer<void>();
+    _pointerTurn = done.future;
+    try {
+      final gen = _gen;
+      final transfer = ref.read(adminFileTransferProvider);
+      final r = await ref
+          .read(deviceVideosProvider)
+          .compress(
+            video,
+            onProgress: (f) => _set(id, (e) => e.copyWith(progress: f * 0.5)),
           );
-          drop();
-          return const NotAllowedFailure();
+      if (gen != _gen || !ref.mounted) {
+        if (r case Ok(:final value)) {
+          await _quiet(() => transfer.deleteFile(value.path), 'delete');
         }
-        state = [
-          for (final e in state)
-            e.id == id
-                ? AdminFileEntry(
-                    id: id,
-                    dir: AdminFileDir.up,
-                    name: value.name,
-                    size: value.size,
-                    state: AdminFileState.sending,
-                    at: e.at,
-                    conv: conv,
-                    srcPath: value.path,
-                    progress: 0.5,
-                    meta: e.meta,
-                  )
-                : e,
-        ];
-        _mime[id] = value.mime;
-        await _persist();
-        return await _upload(id);
+        return const NotAllowedFailure();
+      }
+      void drop() {
+        if (ref.mounted) {
+          state = [
+            for (final e in state)
+              if (e.id != id) e,
+          ];
+        }
+      }
+
+      switch (r) {
+        case Err(:final failure):
+          drop();
+          return failure;
+        case Ok(:final value):
+          if (value.size > adminFileMaxBytes) {
+            await _quiet(() => transfer.deleteFile(value.path), 'delete');
+            drop();
+            return const NotAllowedFailure();
+          }
+          state = [
+            for (final e in state)
+              e.id == id
+                  ? AdminFileEntry(
+                      id: id,
+                      dir: AdminFileDir.up,
+                      name: value.name,
+                      size: value.size,
+                      state: AdminFileState.sending,
+                      at: e.at,
+                      conv: conv,
+                      srcPath: value.path,
+                      progress: 0.5,
+                      meta: e.meta,
+                    )
+                  : e,
+          ];
+          _mime[id] = value.mime;
+          await _persist();
+          return await _upload(id, turn: turn);
+      }
+    } finally {
+      if (identical(_pointerTurn, done.future)) _pointerTurn = null;
+      done.complete(turn);
     }
   }
 
@@ -318,6 +333,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     String? conv,
     String? caption,
   }) async {
+    final gen = _gen;
+    final transfer = ref.read(adminFileTransferProvider);
     final us = ref.read(adminClockProvider)().microsecondsSinceEpoch;
     final name = 'IMG_${us}_$tag.${image.extension}';
     final path = await ref
@@ -326,6 +343,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     try {
       await File(path).writeAsBytes(image.bytes);
     } catch (_) {
+      return const NotAllowedFailure();
+    }
+    // Wiped while the copy was written: it goes too.
+    if (gen != _gen || !ref.mounted) {
+      await _quiet(() => transfer.deleteFile(path), 'delete');
       return const NotAllowedFailure();
     }
     return send(

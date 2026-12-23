@@ -146,7 +146,7 @@ void main() {
   for (final photo in [true, false]) {
     final word = photo ? 'a photo' : 'a PDF';
     test(
-      '2 $word that arrives while the panels were never unlocked is not fetched',
+      '2 $word that arrives while the panels were never unlocked is fetched',
       () async {
         repo.fetchQueue = [
           [
@@ -167,13 +167,14 @@ void main() {
           reason: 'setup: the message arrived',
         );
         expect(unlock.calls, 0, reason: 'setup: locked');
-        expect(transfer.receives, isEmpty);
+        expect(transfer.receives, hasLength(1));
+        expect(entries().single.state, AdminFileState.ready);
         panels().stopBackground();
       },
     );
 
     test(
-      '3 $word that arrives after the panels were locked again is not fetched',
+      '3 $word that arrives after the panels were locked again is fetched',
       () async {
         repo.fetchQueue = [
           [
@@ -199,7 +200,9 @@ void main() {
         panels().startBackground();
         await settle();
         expect(repo.fetchQueue, isEmpty, reason: 'setup: the message arrived');
-        expect(transfer.receives, isEmpty);
+        expect(unlock.calls, 1, reason: 'setup: still locked');
+        expect(transfer.receives, hasLength(1));
+        expect(entries().single.state, AdminFileState.ready);
         panels().stopBackground();
       },
     );

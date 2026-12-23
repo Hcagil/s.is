@@ -84,7 +84,7 @@ class TalkPickerHost {
         chatRepositoryProvider.overrideWithValue(ChatFake()),
         adminEntryProvider.overrideWith((ref) async => true),
         adminPanelsRepositoryProvider.overrideWithValue(repo),
-        adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
+        adminUnlockProvider.overrideWithValue(unlock),
         adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
         adminSeenStoreProvider.overrideWithValue(FakeAdminSeenStore()),
         adminClockProvider.overrideWithValue(() => now),
@@ -111,9 +111,13 @@ class TalkPickerHost {
     ];
   }
 
+  /// What the computer always sends: the dashboard and the conversation.
+  List<AdminItem> get items => [_dash, _conv];
+
   final Directory root;
   final AdminFileStore store;
   final repo = FakeAdminRepository();
+  final unlock = FakeAdminUnlock();
   final transfer = TalkTransfer();
   final gallery = GalleryFake();
   final picker = ExternalPickerFake();
@@ -127,7 +131,8 @@ class TalkPickerHost {
   );
   late final ProviderContainer container;
 
-  Future<void> open(WidgetTester t) async {
+  /// The app at home, the panels closed.
+  Future<void> home(WidgetTester t) async {
     t.view.physicalSize = const Size(411, 891);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -158,6 +163,16 @@ class TalkPickerHost {
       ),
     );
     await t.pumpAndSettle();
+  }
+
+  /// Home, then the panels, then the Talk conversation.
+  Future<void> open(WidgetTester t) async {
+    await home(t);
+    await enter(t);
+  }
+
+  /// From home into the Talk conversation; asks for the unlock.
+  Future<void> enter(WidgetTester t) async {
     await t.tap(find.byKey(const ValueKey('base-open')));
     await t.pumpAndSettle();
     await t.tap(
@@ -168,7 +183,8 @@ class TalkPickerHost {
     );
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('admin-conv-tile-c1')));
-    await t.pumpAndSettle();
+    // Not pumpAndSettle: a photo that is still loading never settles.
+    await go(t);
     expect(find.byKey(const ValueKey('admin-talk-input')), findsOneWidget);
   }
 

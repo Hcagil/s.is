@@ -13,7 +13,7 @@
 # SIS_PRIVATE_OPS_DIR=<dir with private-sql/ and private-tests/>: read the private pack from there instead of the main checkout's .private/ops (for a branch whose public code needs a newer pack).
 #
 # The database job starts from zero like CI, on its own Supabase stack (project id
-# ci-<worktree>-<pid>, ports 55100+, copy of supabase/ in .ci-cache), removed at the
+# ci-<worktree>-<pid>, ports 25100+ (below the outgoing port range), copy of supabase/ in .ci-cache), removed at the
 # end or on Ctrl-C: two worktrees can run it at once and the main stack is never touched.
 #
 # Usage: tool/ci_local.sh [--android] [--database]   (default: both)
@@ -186,7 +186,7 @@ sb_isolate() {
   for slot in 0 1 2 3 4 5 6 7; do
     exec 9>"${XDG_RUNTIME_DIR:-/tmp}/sis-ci-slot-$slot.lock"
     flock -n 9 || continue
-    base=$((55100 + 10*slot))
+    base=$((25100 + 10*slot))
     if ss -Htln | awk '{print $4}' | grep -qE ":($(seq -s'|' $base $((base+6))))\$"; then
       continue
     fi

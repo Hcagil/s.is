@@ -17,11 +17,29 @@ Future<Uint8List> swatchPng(int n, int size) async {
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
   final paint = ui.Paint()..color = colour;
+  // Square, tall or wide by number, with the number drawn on it.
+  final width = n % 3 == 1 ? size * 9 ~/ 16 : size;
+  final height = n % 3 == 2 ? size * 9 ~/ 16 : size;
   canvas.drawRect(
-    ui.Rect.fromLTWH(0, 0, size.toDouble(), size.toDouble()),
+    ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
     paint,
   );
-  final image = await recorder.endRecording().toImage(size, size);
+  final label = TextPainter(
+    text: TextSpan(
+      text: '$n',
+      style: TextStyle(
+        color: const ui.Color(0xFFFFFFFF),
+        fontSize: size / 4,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+    textDirection: ui.TextDirection.ltr,
+  )..layout();
+  label.paint(
+    canvas,
+    ui.Offset((width - label.width) / 2, (height - label.height) / 2),
+  );
+  final image = await recorder.endRecording().toImage(width, height);
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   return data!.buffer.asUint8List();
 }

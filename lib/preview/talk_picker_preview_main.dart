@@ -13,6 +13,10 @@ import '../features/admin_panels/application/admin_panels_state.dart';
 import '../features/admin_panels/domain/admin_item.dart';
 import '../features/admin_panels/domain/admin_snapshot.dart';
 import '../features/admin_panels/presentation/admin_conversation_view.dart';
+import '../features/admin_panels/presentation/admin_file_bubble.dart'
+    show previewPhotos;
+import '../features/admin_panels/presentation/admin_photo_viewer.dart';
+import '../features/chat/data/ui_photo_crop_renderer.dart';
 import '../features/chat/application/chat_controllers.dart';
 import '../l10n/app_localizations.dart';
 import 'talk_picker_fakes_files.dart';
@@ -98,6 +102,11 @@ void main() => runApp(
   ProviderScope(
     overrides: [
       adminPanelsProvider.overrideWith(_FakeController.new),
+      photoCropRendererProvider.overrideWithValue(const UiPhotoCropRenderer()),
+      // The web has no files: the viewer gets the sent bytes.
+      adminPhotoBytesProvider.overrideWith(
+        (ref, path) async => previewPhotos[path]!,
+      ),
       adminFilesProvider.overrideWith(PreviewFiles.new),
       adminFileTransferProvider.overrideWithValue(FakeAdminTransfer()),
       galleryProvider.overrideWithValue(FakeGallery()),

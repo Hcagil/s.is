@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer' as dev;
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +9,7 @@ import '../../../core/failure.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/attachment.dart';
 import '../../chat/domain/file_attachment.dart';
+import '../../chat/domain/png_size.dart';
 import '../../chat/domain/video.dart';
 import '../domain/admin_file.dart';
 import '../domain/admin_file_actions.dart';
@@ -225,6 +227,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     required int size,
     String? conv,
     String? caption,
+    int? w,
+    int? h,
   }) async {
     if (size > adminFileMaxBytes) {
       return const NotAllowedFailure();
@@ -244,9 +248,12 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       at: now.millisecondsSinceEpoch,
       conv: conv,
       srcPath: path,
-      meta: caption != null && caption.isNotEmpty
-          ? AdminFileMeta(caption: caption)
-          : null,
+      meta: AdminFileMeta(
+        media: w != null ? 'image' : null,
+        w: w,
+        h: h,
+        caption: caption != null && caption.isNotEmpty ? caption : null,
+      ),
     );
     state = [...state, entry];
     _mime[id] = mime;
@@ -456,6 +463,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       return const NotAllowedFailure();
     }
     onCopied?.call();
+    // shortcut: the shape comes from the 24 px preview, as the chat's bubble
+    // does; the size is that shape at the chat's 1600 px long edge. Read the
+    // real pixels if the computer ever needs them exact.
+    final shape = pngDimensions(image.preview);
+    final long = shape == null ? 0 : max(shape.width, shape.height);
     return send(
       path: path,
       name: name,
@@ -463,6 +475,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       size: image.bytes.length,
       conv: conv,
       caption: caption,
+      w: shape == null ? null : (shape.width * 1600 / long).round(),
+      h: shape == null ? null : (shape.height * 1600 / long).round(),
     );
   }
 

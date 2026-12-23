@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +14,33 @@ import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_models.dart';
 import 'admin_file_flow.dart';
+
+/// The picture of an own Talk photo kept on this phone, or null (not an image,
+/// or no file). The box is the chat's: the photo's shape when known.
+Widget? adminPhoto(AdminFileEntry entry, String? path) {
+  if (path == null) return null;
+  if (!adminChatMessage(entry).file!.mime.startsWith('image/')) return null;
+  if (!File(path).existsSync()) return null;
+  final meta = entry.pointer?.meta ?? entry.meta;
+  final w = meta?.w;
+  final h = meta?.h;
+  final image = Image.file(
+    File(path),
+    key: ValueKey('admin-photo-${entry.id}'),
+    fit: BoxFit.cover,
+    cacheWidth: 560,
+    gaplessPlayback: true,
+  );
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(6),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 260, maxWidth: 280),
+      child: w != null && h != null
+          ? AspectRatio(aspectRatio: w / h, child: image)
+          : SizedBox(width: 240, height: 240, child: image),
+    ),
+  );
+}
 
 /// One Admin Talk file drawn with the normal chat's FileCard or VideoCard.
 /// Needs the ProviderScope of adminChatOverrides() above it.
@@ -55,7 +84,18 @@ class AdminFileBubble extends ConsumerWidget {
           )
         : clock;
 
-    final card = m.file!.isVideo
+    // Own files too: our viewer for pictures, never the card's own phone-app tap.
+    final path = entry.localPath ?? (mine ? entry.srcPath : null);
+    // An own photo that came back from the computer carries the owner's line.
+    final photo = mine || caption != null ? adminPhoto(entry, path) : null;
+
+    final card = photo != null
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [photo, const SizedBox(height: 4), time],
+          )
+        : m.file!.isVideo
         ? VideoCard(
             message: m,
             radius: 6,
@@ -77,8 +117,6 @@ class AdminFileBubble extends ConsumerWidget {
           )
         : card;
 
-    // Own files too: our viewer for pictures, never the card's own phone-app tap.
-    final path = entry.localPath ?? (mine ? entry.srcPath : null);
     final canOpen = mine
         ? path != null
         : entry.state == AdminFileState.ready && path != null;

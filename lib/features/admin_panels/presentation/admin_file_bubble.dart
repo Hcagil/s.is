@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,22 +16,29 @@ import '../domain/admin_file_rules.dart';
 import '../domain/admin_models.dart';
 import 'admin_file_flow.dart';
 
+/// Preview only: the sent photos by their fake path.
+final previewPhotos = <String, Uint8List>{};
+
 /// The picture of an own Talk photo kept on this phone, or null (not an image,
 /// or no file). The box is the chat's: the photo's shape when known.
 Widget? adminPhoto(AdminFileEntry entry, String? path) {
   if (path == null) return null;
   if (!adminChatMessage(entry).file!.mime.startsWith('image/')) return null;
-  if (!File(path).existsSync()) return null;
+  // Preview only: the web build has no files.
+  final bytes = previewPhotos[path];
+  if (bytes == null && !File(path).existsSync()) return null;
   final meta = entry.pointer?.meta ?? entry.meta;
   final w = meta?.w;
   final h = meta?.h;
-  final image = Image.file(
-    File(path),
-    key: ValueKey('admin-photo-${entry.id}'),
-    fit: BoxFit.cover,
-    cacheWidth: 560,
-    gaplessPlayback: true,
-  );
+  final image = bytes != null
+      ? Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true)
+      : Image.file(
+          File(path),
+          key: ValueKey('admin-photo-${entry.id}'),
+          fit: BoxFit.cover,
+          cacheWidth: 560,
+          gaplessPlayback: true,
+        );
   return ClipRRect(
     borderRadius: BorderRadius.circular(6),
     child: ConstrainedBox(

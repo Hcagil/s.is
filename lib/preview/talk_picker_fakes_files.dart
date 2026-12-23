@@ -13,6 +13,8 @@ import '../features/chat/domain/file_attachment.dart';
 import '../features/chat/domain/file_repository.dart';
 import '../features/chat/domain/gallery.dart';
 import '../features/chat/domain/video.dart';
+import '../features/admin_panels/presentation/admin_file_bubble.dart'
+    show previewPhotos;
 import '../features/chat/domain/video_gallery.dart';
 
 class PreviewFiles extends AdminFilesController {
@@ -25,8 +27,10 @@ class PreviewFiles extends AdminFilesController {
     void Function()? onCopied,
   }) {
     onCopied?.call();
+    final path = 'preview/${previewPhotos.length}.jpg';
+    previewPhotos[path] = image.bytes;
     return send(
-      path: 'preview/$tag.jpg',
+      path: path,
       name: 'IMG_$tag.jpg',
       mime: image.contentType,
       size: image.bytes.length,

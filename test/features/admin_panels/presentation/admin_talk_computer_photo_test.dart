@@ -82,6 +82,16 @@ void main() {
       expect(arrow, findsNothing);
       await t.tap(card, warnIfMissed: false);
       await h.go(t);
+      expect(
+        find.byType(InteractiveViewer),
+        findsNothing,
+        reason: 'nothing opens while it loads',
+      );
+      expect(
+        ModalRoute.of(t.element(card))!.isCurrent,
+        isTrue,
+        reason: 'no page or sheet lies over the conversation',
+      );
       expect(h.transfer.receives, hasLength(1));
       final before = t.getSize(card);
       h.transfer.receiveHold!.complete(Ok(await realPng(t, h)));

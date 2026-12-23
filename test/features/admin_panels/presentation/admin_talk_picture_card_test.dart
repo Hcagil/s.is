@@ -126,6 +126,13 @@ void main() {
     await again.go(t);
     expect(again.fileMessages, hasLength(1));
     expect(again.fileMessages.single['caption'], 'Sea');
+    // Verify that the real photo bytes are sent after restart
+    expect(
+      again.transfer.asks.single.bytes,
+      h.transfer.asks.single.bytes,
+      reason: 'the photo itself goes out, not an empty file',
+    );
+    expect(find.text(notSent), findsNothing);
     await again.close(t);
   });
 

@@ -11,6 +11,7 @@ import 'package:sis/features/admin_panels/application/admin_owner_wipe.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
+import 'package:sis/features/admin_panels/presentation/admin_entry_button.dart';
 import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';
@@ -32,10 +33,14 @@ import 'video_gallery_fakes.dart';
 
 const talkBridge = '11111111-2222-4333-8444-555555555555';
 
+const talkMember = Member(userId: 'u1', displayName: 'Maya');
+
 class TalkSession extends SessionController {
+  TalkSession([this.first = const Allowed(talkMember)]);
+  final SessionState first;
+
   @override
-  Future<SessionState> build() async =>
-      const Allowed(Member(userId: 'u1', displayName: 'Maya'));
+  Future<SessionState> build() async => first;
   void emit(SessionState s) => state = AsyncData(s);
 }
 
@@ -70,8 +75,12 @@ class TalkPickerHost {
     DeviceVideosFake? videos,
     AdminFileStore? store,
     Directory? root,
+    this.realEntry = false,
+    SpyAdminDraftStore? drafts,
+    SessionState session = const Allowed(talkMember),
   }) : root = root ?? Directory.systemTemp.createTempSync('talk_picker'),
        store = store ?? SavedAdminFileStore(),
+       drafts = drafts ?? SpyAdminDraftStore(),
        videos = videos ?? DeviceVideosFake() {
     gallery.photos = [for (final id in photoIds) GalleryPhoto(id)];
     for (final id in photoIds) {
@@ -82,7 +91,7 @@ class TalkPickerHost {
       overrides: [
         ...videoOverrides(videos: this.videos),
         chatRepositoryProvider.overrideWithValue(ChatFake()),
-        adminEntryProvider.overrideWith((ref) async => true),
+        if (!realEntry) adminEntryProvider.overrideWith((ref) async => true),
         adminPanelsRepositoryProvider.overrideWithValue(repo),
         adminUnlockProvider.overrideWithValue(unlock),
         adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
@@ -91,8 +100,8 @@ class TalkPickerHost {
         adminFileTransferProvider.overrideWithValue(transfer),
         adminFileStoreProvider.overrideWithValue(this.store),
         deviceFilesProvider.overrideWithValue(files),
-        sessionControllerProvider.overrideWith(TalkSession.new),
-        adminDraftStoreProvider.overrideWithValue(drafts),
+        sessionControllerProvider.overrideWith(() => TalkSession(session)),
+        adminDraftStoreProvider.overrideWithValue(this.drafts),
         galleryProvider.overrideWithValue(gallery),
         externalPickerProvider.overrideWithValue(picker),
         photoCropRendererProvider.overrideWithValue(renderer),
@@ -114,6 +123,9 @@ class TalkPickerHost {
   /// What the computer always sends: the dashboard and the conversation.
   List<AdminItem> get items => [_dash, _conv];
 
+  /// The app itself asks the server who the owner is, as at home; false: yes without asking.
+  final bool realEntry;
+
   final Directory root;
   final AdminFileStore store;
   final repo = FakeAdminRepository();
@@ -124,7 +136,7 @@ class TalkPickerHost {
   final renderer = RendererFake();
   final DeviceVideosFake videos;
   late final DeviceFilesFake files;
-  final drafts = SpyAdminDraftStore();
+  final SpyAdminDraftStore drafts;
   DateTime now = DateTime.fromMillisecondsSinceEpoch(
     testNowSeconds * 1000,
     isUtc: true,
@@ -150,6 +162,9 @@ class TalkPickerHost {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
             builder: (ctx) => Scaffold(
+              appBar: AppBar(
+                actions: realEntry ? const [AdminEntryButton()] : null,
+              ),
               body: Center(
                 child: ElevatedButton(
                   key: const ValueKey('base-open'),
@@ -196,6 +211,39 @@ class TalkPickerHost {
       await t.pump(const Duration(milliseconds: 50));
     }
   }
+
+  /// The app goes to the background and [d] passes; with [asleep] only the
+  /// clock goes on, the phone runs no timer meanwhile.
+  Future<void> away(WidgetTester t, Duration d, {bool asleep = false}) async {
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+    now = now.add(d);
+    await t.pump(asleep ? Duration.zero : d);
+  }
+
+  /// The app is in front again.
+  Future<void> back(WidgetTester t) async {
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+    await go(t);
+  }
+
+  bool get unlocked => container.read(adminPanelsProvider).hasSnapshot;
+
+  void emit(SessionState s) =>
+      (container.read(sessionControllerProvider.notifier) as TalkSession).emit(
+        s,
+      );
 
   Future<void> tap(WidgetTester t, String key) async {
     await t.tap(find.byKey(ValueKey(key)));

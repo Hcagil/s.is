@@ -3026,7 +3026,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminQuestionsNotSentYet => 'Not sent yet';
 
   @override
-  String get adminQuestionsAllSent => 'All answers sent';
+  String adminQuestionsAllSent(int s) {
+    String _temp0 = intl.Intl.pluralLogic(
+      s,
+      locale: localeName,
+      other: 'All answers sent',
+      one: 'Answer sent',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get adminEndNothingElse => 'Nothing else to answer here.';
+
+  @override
+  String adminEndAnswersSent(int s) {
+    String _temp0 = intl.Intl.pluralLogic(
+      s,
+      locale: localeName,
+      other: '$s answers sent',
+      one: '1 answer sent',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminEndStillOpen(int o) {
+    String _temp0 = intl.Intl.pluralLogic(
+      o,
+      locale: localeName,
+      other:
+          '$o questions are still open. Swipe right to go back and answer them.',
+      one: '1 question is still open. Swipe right to go back and answer it.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get adminEndNothingSent =>
+      'Nothing sent yet. Swipe right to go back and answer.';
 
   @override
   String get adminBoxM => 'Manager';

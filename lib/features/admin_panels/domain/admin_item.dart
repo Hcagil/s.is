@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'admin_answer.dart';
+import 'admin_models.dart';
 
 /// One entry of the computer's export (plaintext, after decryption).
 final class AdminItem {
@@ -198,9 +199,12 @@ List<AdminItem> _parseItems(Object? raw) {
       if (p['conv'] is! String && rest['conv'] is String) {
         p['conv'] = rest['conv'];
       }
+      // An own file has one entry, found by its file id.
+      final line = AdminMessage.fromFields(rest);
+      final own = line.from == 'owner' && line.fileId != null;
       files.add(
         AdminItem(
-          id: item.id,
+          id: own ? 'u${line.fileId}' : item.id,
           kind: 'file',
           seq: item.seq,
           removed: item.removed,

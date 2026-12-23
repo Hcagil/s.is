@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as dev;
 import 'dart:io';
@@ -19,6 +20,8 @@ import '../domain/admin_file_rules.dart';
 final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   SupabaseAdminFileTransfer(
     this._client, {
+    this._uid,
+    this._token,
     Future<Directory> Function()? root,
     Future<Directory> Function()? pickerRoot,
     http.Client Function()? httpClient,
@@ -28,7 +31,19 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
        _httpClient = httpClient ?? http.Client.new,
        _clock = clock ?? DateTime.now;
 
+  /// A transfer that moves no bytes for this long has failed (the total time has no limit).
+  static const _stallLimit = Duration(seconds: 60);
+
   final SupabaseClient _client;
+
+  /// Where the user id and the bearer token come from when this client has no sign-in (the direct tunnel client); null = the client's own session.
+  final String? Function()? _uid;
+  final String? Function()? _token;
+
+  String? _userId() => _uid != null ? _uid() : _client.auth.currentUser?.id;
+  String _bearer() =>
+      (_token != null ? _token() : _client.auth.currentSession?.accessToken) ??
+      '';
   final Future<Directory> Function() _root;
   final Future<Directory> Function() _pickerRoot;
   final http.Client Function() _httpClient;
@@ -43,7 +58,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     String? text,
     void Function(double fraction)? onProgress,
   }) async {
-    final uid = _client.auth.currentUser?.id;
+    final uid = _userId();
     if (uid == null) return const Err(DeniedFailure());
 
     late final int size;
@@ -72,7 +87,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         dir: AdminFileDir.up.aad,
       );
     } catch (e) {
-      return Err(readableFailure(e));
+      return Err(_readable(e));
     }
 
     if (sealed.csize.toInt() != adminFileCsize(size)) {
@@ -83,7 +98,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     try {
       await _uploadAdminFile(tmp, objectPath, onProgress);
     } catch (e) {
-      return Err(readableFailure(e));
+      return Err(_readable(e));
     } finally {
       await _quiet(deleteFile(tmpPath));
     }
@@ -113,7 +128,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     void Function(double fraction)? onProgress,
   }) async {
     try {
-      final uid = _client.auth.currentUser?.id;
+      final uid = _userId();
       if (uid == null) return const Err(DeniedFailure());
 
       final key = p.keyBytes;
@@ -155,10 +170,9 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
           ),
         );
         request.headers.addAll(_client.storage.headers);
-        request.headers['Authorization'] =
-            'Bearer ${_client.auth.currentSession?.accessToken ?? ''}';
+        request.headers['Authorization'] = 'Bearer ${_bearer()}';
 
-        final response = await client.send(request);
+        final response = await client.send(request).timeout(_stallLimit);
         if (response.statusCode != 200) {
           try {
             await sink.close();
@@ -179,7 +193,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
           return const Err(NotAllowedFailure(reason: 'size'));
         }
 
-        await for (final chunk in response.stream) {
+        await for (final chunk in response.stream.timeout(_stallLimit)) {
           received += chunk.length;
           if (received > p.csize) {
             await sink.close();
@@ -235,12 +249,12 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         await _quiet(deleteFile(tmpPath));
         final d = dest;
         if (d != null) await _quiet(deleteFile(d));
-        return Err(readableFailure(e));
+        return Err(_readable(e));
       } finally {
         client.close();
       }
     } catch (e) {
-      return Err(readableFailure(e));
+      return Err(_readable(e));
     }
   }
 
@@ -248,7 +262,10 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
   @override
   Future<void> deleteObject(String path) async {
     try {
-      await _client.storage.from('admin-files').remove([path]);
+      await _client.storage
+          .from('admin-files')
+          .remove([path])
+          .timeout(_stallLimit);
     } catch (_) {
       throw NetworkFailure.localized((s) => s.failFileUnavailable);
     }
@@ -267,11 +284,11 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         if (await File(srcPath).exists()) throw const SessionStoreFailure();
       } catch (e) {
         await _quiet(deleteFile(target));
-        return Err(readableFailure(e));
+        return Err(_readable(e));
       }
       return Ok(target);
     } catch (e) {
-      return Err(readableFailure(e));
+      return Err(_readable(e));
     }
   }
 
@@ -362,6 +379,17 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     void Function(double fraction)? onProgress,
   ) async {
     final client = _httpClient();
+    final stalled = Completer<Never>();
+    Timer? timer;
+    void alive() {
+      timer?.cancel();
+      timer = Timer(_stallLimit, () {
+        if (!stalled.isCompleted) {
+          stalled.completeError(TimeoutException('upload stalled'));
+        }
+      });
+    }
+
     try {
       final total = await file.length();
       var sent = 0;
@@ -371,13 +399,13 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
               Uri.parse('${_client.storage.url}/object/admin-files/$path'),
             )
             ..headers.addAll(_client.storage.headers)
-            ..headers['Authorization'] =
-                'Bearer ${_client.auth.currentSession?.accessToken ?? ''}'
+            ..headers['Authorization'] = 'Bearer ${_bearer()}'
             ..headers['x-upsert'] = 'false'
             ..files.add(
               http.MultipartFile(
                 '',
                 file.openRead().map((chunk) {
+                  alive();
                   sent += chunk.length;
                   if (total > 0) onProgress?.call(sent / total);
                   return chunk;
@@ -386,22 +414,28 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
                 filename: 'blob',
               ),
             );
-      final response = await http.Response.fromStream(
-        await client.send(request),
-      );
+      alive();
+      // Future.any drops the loser's later error; client.close() below aborts the request.
+      final response = await Future.any([
+        client.send(request).then(http.Response.fromStream),
+        stalled.future,
+      ]);
       if (response.statusCode >= 200 && response.statusCode < 300) return;
       throw StorageException(
         'Upload failed',
         statusCode: '${response.statusCode}',
       );
     } finally {
+      timer?.cancel();
       client.close();
     }
   }
 
+  /// The direct client has its own token getter: its errors are logged by type only.
+  Failure _readable(Object e) => readableFailure(e, typeOnly: _token != null);
+
   Future<Directory> _dir(String sub) async {
-    final root = await _root();
-    final dir = Directory('${root.path}/admin_files/$sub');
+    final dir = _adminDir(await _root(), sub);
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
@@ -417,5 +451,38 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
     return _randomBytes(n)
         .map((b) => b.toRadixString(16).padLeft(2, '0'))
         .join();
+  }
+}
+
+/// A folder of this module under the app's support directory.
+Directory _adminDir(Directory root, String sub) =>
+    Directory(p.join(root.path, 'admin_files', sub));
+
+/// Deletes the sealed or half-opened files in `<support>/admin_files/tmp` that were last changed before [before] (the app's start): a killed transfer leaves them. Only this module's names. Never throws; logs only the error type.
+Future<void> sweepAdminTmp({
+  required DateTime before,
+  Future<Directory> Function()? root,
+}) async {
+  void failed(Object e) =>
+      dev.log('tmp sweep failed: ${e.runtimeType}', name: 'sis.adminFiles');
+  try {
+    final rootDir = await (root ?? getApplicationSupportDirectory)();
+    final dir = _adminDir(rootDir, 'tmp');
+    if (!await dir.exists()) return;
+    // File times have whole seconds: a file of this second is not older.
+    final cut = DateTime.fromMillisecondsSinceEpoch(
+      before.millisecondsSinceEpoch ~/ 1000 * 1000,
+    );
+    final ours = RegExp(r'^[0-9a-f]{32}\.(up|dl|part)$');
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is! File || !ours.hasMatch(p.basename(entity.path))) continue;
+      try {
+        if ((await entity.lastModified()).isBefore(cut)) await entity.delete();
+      } catch (e) {
+        failed(e);
+      }
+    }
+  } catch (e) {
+    failed(e);
   }
 }

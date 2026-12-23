@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
 
@@ -11,7 +10,6 @@ class AdminQuestionsPager extends StatefulWidget {
     super.key,
     required this.questions,
     required this.initialPage,
-    required this.answeredCount,
     required this.sendBuilder,
     required this.onBack,
     required this.endBuilder,
@@ -21,15 +19,12 @@ class AdminQuestionsPager extends StatefulWidget {
   final List<AdminQuestion> questions;
   final int initialPage;
 
-  /// Saved answers among [questions].
-  final int answeredCount;
-
   /// The top-right Send button of the group of the question on screen.
   final Widget Function(BuildContext context, AdminQuestion current)
   sendBuilder;
   final VoidCallback onBack;
 
-  /// Under the hint on the last page: the topics with unsent answers.
+  /// The content of the last page.
   final WidgetBuilder endBuilder;
   final Widget Function(
     BuildContext context,
@@ -126,44 +121,10 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
   }
 
   Widget _last(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final t = SisBrand.of(context);
-    final text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Center(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.check_circle_outline_rounded,
-                size: 56,
-                color: t.brand,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                widget.answeredCount >= widget.questions.length
-                    ? l.adminAllAnsweredTitle(widget.questions.length)
-                    : l.adminSomeAnsweredTitle(
-                        widget.answeredCount,
-                        widget.questions.length,
-                      ),
-                key: const ValueKey('admin-questions-all-title'),
-                textAlign: TextAlign.center,
-                style: text.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                l.adminAllAnsweredHint,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: t.muted),
-              ),
-              const SizedBox(height: 16),
-              widget.endBuilder(context),
-            ],
-          ),
-        ),
+        child: SingleChildScrollView(child: widget.endBuilder(context)),
       ),
     );
   }

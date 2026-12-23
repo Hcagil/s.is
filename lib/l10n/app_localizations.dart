@@ -5222,11 +5222,35 @@ abstract class AppLocalizations {
   /// **'Not sent yet'**
   String get adminQuestionsNotSentYet;
 
-  /// Admin questions end page: no topic has unsent answers
+  /// Admin questions end page title: every answer of the round was sent
   ///
   /// In en, this message translates to:
-  /// **'All answers sent'**
-  String get adminQuestionsAllSent;
+  /// **'{s, plural, =1{Answer sent} other{All answers sent}}'**
+  String adminQuestionsAllSent(int s);
+
+  /// Admin questions end page: line when everything is sent
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing else to answer here.'**
+  String get adminEndNothingElse;
+
+  /// Admin questions end page title: some sent, others open
+  ///
+  /// In en, this message translates to:
+  /// **'{s, plural, =1{1 answer sent} other{{s} answers sent}}'**
+  String adminEndAnswersSent(int s);
+
+  /// Admin questions end page line: some sent, others open
+  ///
+  /// In en, this message translates to:
+  /// **'{o, plural, =1{1 question is still open. Swipe right to go back and answer it.} other{{o} questions are still open. Swipe right to go back and answer them.}}'**
+  String adminEndStillOpen(int o);
+
+  /// Admin questions end page line: nothing answered
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing sent yet. Swipe right to go back and answer.'**
+  String get adminEndNothingSent;
 
   /// Admin panels screen text
   ///

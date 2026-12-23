@@ -19,6 +19,7 @@ import '../../chat/presentation/video_review_page.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
+import '../application/admin_talk_sending.dart';
 import '../domain/admin_file_rules.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
@@ -31,7 +32,6 @@ class AdminTalkComposer extends ConsumerStatefulWidget {
 
 class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   final _c = TextEditingController();
-  bool _busy = false;
   late final _drafts = ref.read(adminDraftsProvider);
   late final _key = adminTalkDraftKey(widget.conv);
   final _focus = FocusNode();
@@ -60,6 +60,21 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
 
   @override
   Widget build(BuildContext context) {
+    final sending = ref.watch(
+      adminTalkSendingProvider.select((s) => s.contains(_key)),
+    );
+    // The send may have been started by an earlier box of this conversation: a sent text leaves this one too.
+    ref.listen(adminTalkSendingProvider.select((s) => s.contains(_key)), (
+      was,
+      now,
+    ) {
+      if (was != true || now) return;
+      unawaited(
+        _drafts.read(_key).then((t) {
+          if (mounted && t.isEmpty) _c.clear();
+        }),
+      );
+    });
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
     // An old desk (no bridge uid) cannot take files: the object would wait for the sweep.
@@ -82,7 +97,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                   key: const ValueKey('admin-talk-attach'),
                   icon: const Icon(Icons.attach_file_rounded),
                   tooltip: l.adminTalkAttach,
-                  onPressed: _busy || !hasBridge ? null : _attach,
+                  onPressed: sending || !hasBridge ? null : _attach,
                 ),
               ),
               Expanded(
@@ -109,7 +124,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                 key: const ValueKey('admin-talk-send'),
                 icon: const Icon(Icons.send_rounded),
                 tooltip: l.commonSend,
-                onPressed: _busy ? null : _send,
+                onPressed: sending ? null : _send,
               ),
             ],
           ),
@@ -303,21 +318,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   Future<void> _send() async {
     final text = _c.text.trim();
     if (text.isEmpty) return;
-    setState(() => _busy = true);
-    final f = await ref
-        .read(adminPanelsProvider.notifier)
-        .sendTalk(text, conv: widget.conv);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (f == null) {
-      _c.clear();
-      unawaited(_drafts.remove(_key));
-    } else {
-      showSisNotice(
-        context,
-        AppLocalizations.of(context).adminSendFailed,
-        isError: true,
-      );
-    }
+    final sent = await ref
+        .read(adminTalkSendingProvider.notifier)
+        .send(text, conv: widget.conv);
+    if (!mounted || sent?.failure == null) return;
+    showSisNotice(
+      context,
+      AppLocalizations.of(context).adminSendFailed,
+      isError: true,
+    );
   }
 }

@@ -11,6 +11,9 @@ class FakeAdminFileTransfer implements AdminFileTransfer {
   Completer<Result<String>>? receiveHold;
   Completer<Result<AdminFilePointer>>? uploadHold;
 
+  /// When set, [keepSent] waits for it, like a slow copy of a big file.
+  Completer<void>? keepSentHold;
+
   final List<
     ({String srcPath, String name, String mime, String? conv, String? text})
   >
@@ -74,6 +77,7 @@ class FakeAdminFileTransfer implements AdminFileTransfer {
   @override
   Future<Result<String>> keepSent(String srcPath) async {
     kept.add(srcPath);
+    await keepSentHold?.future;
     return keepSentResult ??
         Ok('/tmp/admin_files/sent/${srcPath.split('/').last}');
   }

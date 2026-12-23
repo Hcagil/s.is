@@ -65,6 +65,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
 
+  /// Ends when the last chosen file has sent its message: messages go out in the chosen order.
+  Future<void> _pointerTurn = Future.value();
+
   @override
   List<AdminFileEntry> build() {
     unawaited(_load());
@@ -197,7 +200,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       return const NotAllowedFailure();
     }
     final now = ref.read(adminClockProvider)();
-    final id = 'u${now.microsecondsSinceEpoch}';
+    var us = now.microsecondsSinceEpoch;
+    while (state.any((e) => e.id == 'u$us')) {
+      us++;
+    }
+    final id = 'u$us';
     final entry = AdminFileEntry(
       id: id,
       dir: AdminFileDir.up,
@@ -210,11 +217,18 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
     state = [...state, entry];
     _mime[id] = mime;
-    await _persist();
-    return await _upload(id);
+    final turn = _pointerTurn;
+    final done = Completer<void>();
+    _pointerTurn = done.future;
+    try {
+      await _persist();
+      return await _upload(id, turn: turn);
+    } finally {
+      done.complete(turn);
+    }
   }
 
-  Future<Failure?> _upload(String id) async {
+  Future<Failure?> _upload(String id, {Future<void>? turn}) async {
     final entry = state.where((e) => e.id == id).firstOrNull;
     if (entry == null) return const NotAllowedFailure();
     if (entry.srcPath == null) return const NotAllowedFailure();
@@ -247,6 +261,12 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         await _persist();
         return failure;
       case Ok(:final value):
+        await turn;
+        // A wipe ran while waiting for the files chosen before.
+        if (gen != _gen) {
+          await _quiet(() => transfer.deleteObject(value.path), 'delete');
+          return const NotAllowedFailure();
+        }
         final f = await ref.read(adminPanelsProvider.notifier).sendFilePointer({
           ...value.toJson(),
           // The id after the 'u' is digits only: valid hex, so the computer's line can name this file.

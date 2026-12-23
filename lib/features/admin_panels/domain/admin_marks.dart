@@ -44,16 +44,26 @@ List<int> adminBarOrder(Map<String, Set<String>>? seen) {
 /// The seen mark of one mock: its entry and version (a new version is not seen).
 String adminMockMark(AdminFileEntry e) => '${e.id}#${e.version ?? 0}';
 
-/// How many mocks in [entries] are not seen yet (the Mock button's number).
+/// Approved on this phone, or [listed] by the computer at this version or a newer one.
+bool adminMockIsApproved(AdminFileEntry e, Map<int, int> listed) {
+  if (e.approved) return true;
+  final upTo = listed[e.mock];
+  final version = e.version;
+  return upTo != null && version != null && version <= upTo;
+}
+
+/// How many mocks in [entries] are neither seen nor approved (the Mock button's number).
 int adminNewMockCount(
   Iterable<AdminFileEntry> entries,
-  Map<String, Set<String>>? seen,
-) {
+  Map<String, Set<String>>? seen, {
+  Map<int, int> approved = const {},
+}) {
   if (seen == null) return 0;
   final done = seen['mock'] ?? const <String>{};
   return entries
       .where((e) => e.opensPreview && e.mock != null && e.mockName != null)
       .where((e) => !done.contains(adminMockMark(e)))
+      .where((e) => !adminMockIsApproved(e, approved))
       .length;
 }
 

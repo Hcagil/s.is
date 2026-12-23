@@ -22,16 +22,24 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_talk_sending.dart';
 import '../domain/admin_file_rules.dart';
+import '../domain/admin_marks.dart';
+import '../domain/admin_mock_about.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
-  const AdminTalkComposer({super.key, this.conv});
+  const AdminTalkComposer({super.key, this.conv, this.about});
   final String? conv;
+
+  /// The mock this box is about (opened from a mock), or null.
+  final AdminMockAbout? about;
 
   @override
   ConsumerState<AdminTalkComposer> createState() => _AdminTalkComposerState();
 }
 
 class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
+  bool _aboutRemoved = false;
+  AdminMockAbout? get _about => _aboutRemoved ? null : widget.about;
+
   final _c = TextEditingController();
   late final _drafts = ref.read(adminDraftsProvider);
   late final _key = adminTalkDraftKey(widget.conv);
@@ -95,42 +103,69 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              KeyedSubtree(
-                key: _attachKey,
-                child: IconButton(
-                  key: const ValueKey('admin-talk-attach'),
-                  icon: const Icon(Icons.attach_file_rounded),
-                  tooltip: l.adminTalkAttach,
-                  onPressed: sending || !hasBridge ? null : _attach,
-                ),
-              ),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('admin-talk-input'),
-                  controller: _c,
-                  focusNode: _focus,
-                  onChanged: (t) => unawaited(_drafts.write(_key, t)),
-                  inputFormatters: [
-                    LengthLimitingTextInputFormatter(adminDraftMax),
-                  ],
-                  minLines: 1,
-                  maxLines: 5,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: l.adminTalkHint,
-                    border: InputBorder.none,
+              if (_about case final a?)
+                InputChip(
+                  key: const ValueKey('admin-talk-about'),
+                  label: Text(
+                    a.version == null
+                        ? l.adminTalkAboutChipNoVersion(
+                            l.adminMockLabel(adminMockNumber(a.mock)),
+                            a.name,
+                          )
+                        : l.adminTalkAboutChip(
+                            l.adminMockLabel(adminMockNumber(a.mock)),
+                            a.name,
+                            a.version!,
+                          ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onDeleted: () => setState(() => _aboutRemoved = true),
+                  deleteButtonTooltipMessage: l.adminTalkAboutRemove(
+                    l.adminMockLabel(adminMockNumber(a.mock)),
                   ),
                 ),
-              ),
-              IconButton(
-                key: const ValueKey('admin-talk-send'),
-                icon: const Icon(Icons.send_rounded),
-                tooltip: l.commonSend,
-                onPressed: sending ? null : _send,
+              Row(
+                children: [
+                  KeyedSubtree(
+                    key: _attachKey,
+                    child: IconButton(
+                      key: const ValueKey('admin-talk-attach'),
+                      icon: const Icon(Icons.attach_file_rounded),
+                      tooltip: l.adminTalkAttach,
+                      onPressed: sending || !hasBridge ? null : _attach,
+                    ),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('admin-talk-input'),
+                      controller: _c,
+                      focusNode: _focus,
+                      onChanged: (t) => unawaited(_drafts.write(_key, t)),
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(adminDraftMax),
+                      ],
+                      minLines: 1,
+                      maxLines: 5,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        hintText: l.adminTalkHint,
+                        border: InputBorder.none,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('admin-talk-send'),
+                    icon: const Icon(Icons.send_rounded),
+                    tooltip: l.commonSend,
+                    onPressed: sending ? null : _send,
+                  ),
+                ],
               ),
             ],
           ),
@@ -176,6 +211,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
+    final about = _about;
     final wiped = _wipeWatch(panels, files);
     panels.holdForPicker(true);
     final FilePick pick;
@@ -208,6 +244,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
           mime: f.mime,
           size: f.size,
           conv: conv,
+          about: about,
         ),
       );
     }
@@ -225,6 +262,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
+    final about = _about;
     final wiped = _wipeWatch(panels, files);
     final textAtSend = _c.text;
     final lockedAt = panels.lockCount;
@@ -273,6 +311,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         tag: '$i',
         conv: conv,
         caption: !copied && caption.isNotEmpty ? caption : null,
+        about: about,
         onCopied: () {
           written = true;
           if (copied) return;
@@ -308,6 +347,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
+    final about = _about;
     final wiped = _wipeWatch(panels, files);
     final lockedAt = panels.lockCount;
     var viaGrid = false;
@@ -380,7 +420,9 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     var tooBig = 0;
     files.videosWaiting(chosen.length);
     // Every row is stored at once: a killed app leaves no copy without a record.
-    final ids = [for (final v in chosen) files.addVideo(v, conv: conv)];
+    final ids = [
+      for (final v in chosen) files.addVideo(v, conv: conv, about: about),
+    ];
     for (final (i, video) in chosen.indexed) {
       files.videosWaiting(-1);
       if (wiped()) {
@@ -404,7 +446,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     if (text.isEmpty) return;
     final sent = await ref
         .read(adminTalkSendingProvider.notifier)
-        .send(text, conv: widget.conv);
+        .send(text, conv: widget.conv, about: _about);
     if (!mounted || sent?.failure == null) return;
     showSisNotice(
       context,

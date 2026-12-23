@@ -1,4 +1,5 @@
 import 'admin_file_rules.dart';
+import 'admin_mock_about.dart';
 
 /// Allowed values for [AdminQuestion.topic].
 const adminQuestionTopics = <String>[
@@ -372,6 +373,7 @@ final class AdminMessage {
     this.seq,
     this.fileId,
     this.caption,
+    this.about,
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -405,8 +407,12 @@ final class AdminMessage {
       caption: cap is String && cap.isNotEmpty && cap.length <= adminCaptionMax
           ? cap
           : null,
+      about: AdminMockAbout.tryParse(f['about']),
     );
   }
+
+  /// The mock this message is about, or null.
+  final AdminMockAbout? about;
 
   /// The message id.
   final String id;

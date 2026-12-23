@@ -3524,6 +3524,37 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminMockEmpty => 'Henüz mock yok';
 
   @override
+  String adminMockToCheckCount(int count) {
+    return 'Kontrol edilecek · $count';
+  }
+
+  @override
+  String get adminMockToCheckEmpty => 'Kontrol edilecek bir şey yok';
+
+  @override
+  String get adminMockApprovedEmpty => 'Henüz onaylanan mock yok';
+
+  @override
+  String adminTalkAboutChip(String mockId, String name, int version) {
+    return '$mockId $name v$version hakkında';
+  }
+
+  @override
+  String adminTalkAboutChipNoVersion(String mockId, String name) {
+    return '$mockId $name hakkında';
+  }
+
+  @override
+  String adminTalkAboutRemove(String mockId) {
+    return '$mockId olmadan gönder';
+  }
+
+  @override
+  String adminTalkAboutLine(String mockId, String name) {
+    return '$mockId $name hakkında';
+  }
+
+  @override
   String get adminMockUpdated => 'Mock güncellendi';
 
   @override

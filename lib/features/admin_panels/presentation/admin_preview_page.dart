@@ -11,6 +11,7 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_mock_update.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
+import '../domain/admin_mock_about.dart';
 import '../domain/admin_mock_approval.dart';
 import '../domain/admin_marks.dart';
 import '../domain/preview_viewer.dart';
@@ -132,6 +133,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                 height: MediaQuery.sizeOf(ctx).height * 0.5,
                 child: AdminConversationView(
                   conv: conv,
+                  about: AdminMockAbout.fromEntry(entry),
                   topic: title,
                   onBack: () => Navigator.of(ctx).pop(),
                 ),
@@ -282,10 +284,16 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         (s) => s.where((e) => e.id == _entryId).firstOrNull?.conv != null,
       ),
     );
+    final listed =
+        ref.watch(
+          adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockApproved),
+        ) ??
+        const <int, int>{};
     final approved = ref.watch(
-      adminFilesProvider.select(
-        (s) => s.where((e) => e.id == _entryId).firstOrNull?.approved ?? false,
-      ),
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        return e != null && adminMockIsApproved(e, listed);
+      }),
     );
     final Widget body;
     if (_closing || (_handle == null && !_error)) {

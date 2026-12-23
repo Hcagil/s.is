@@ -11,15 +11,27 @@ import '../domain/admin_file_entry.dart';
 import 'admin_english.dart';
 import 'admin_preview_page.dart';
 
-/// The Mock tab: every stored live mock, newest first.
-class AdminMockView extends ConsumerWidget {
+/// The Mock tab: stored live mocks, newest first, split into to check and approved.
+class AdminMockView extends ConsumerStatefulWidget {
   const AdminMockView({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AdminMockView> createState() => _AdminMockViewState();
+}
+
+class _AdminMockViewState extends ConsumerState<AdminMockView> {
+  bool _showApproved = false;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
     final seen = ref.watch(adminPanelsProvider.select((s) => s.seen));
+    final listed =
+        ref.watch(
+          adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockApproved),
+        ) ??
+        const <int, int>{};
     final mocks =
         ref
             .watch(adminFilesProvider)
@@ -29,12 +41,20 @@ class AdminMockView extends ConsumerWidget {
             .toList()
           ..sort((a, b) => b.at.compareTo(a.at));
 
-    if (mocks.isEmpty) return Center(child: Text(l.adminMockEmpty));
+    final toCheck = [
+      for (final m in mocks)
+        if (!adminMockIsApproved(m, listed)) m,
+    ];
+    final approved = [
+      for (final m in mocks)
+        if (adminMockIsApproved(m, listed)) m,
+    ];
+    final shown = _showApproved ? approved : toCheck;
 
-    return ListView(
+    final list = ListView(
       key: const ValueKey('admin-mock-list'),
       children: [
-        for (final m in mocks)
+        for (final m in shown)
           ListTile(
             key: ValueKey('admin-mock-${m.id}'),
             leading:
@@ -68,6 +88,42 @@ class AdminMockView extends ConsumerWidget {
             },
             onLongPress: () => askDeleteAdminMock(context, ref, m),
           ),
+      ],
+    );
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Row(
+            children: [
+              ChoiceChip(
+                key: const ValueKey('admin-mock-filter-open'),
+                label: Text(l.adminMockToCheckCount(toCheck.length)),
+                selected: !_showApproved,
+                onSelected: (_) => setState(() => _showApproved = false),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                key: const ValueKey('admin-mock-filter-approved'),
+                label: Text(l.adminMockApproved),
+                selected: _showApproved,
+                onSelected: (_) => setState(() => _showApproved = true),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: shown.isEmpty
+              ? Center(
+                  child: Text(
+                    _showApproved
+                        ? l.adminMockApprovedEmpty
+                        : l.adminMockToCheckEmpty,
+                  ),
+                )
+              : list,
+        ),
       ],
     );
   }

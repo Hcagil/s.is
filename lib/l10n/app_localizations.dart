@@ -6122,6 +6122,48 @@ abstract class AppLocalizations {
   /// **'No mocks yet'**
   String get adminMockEmpty;
 
+  /// Admin panels, Mock tab text
+  ///
+  /// In en, this message translates to:
+  /// **'To check · {count}'**
+  String adminMockToCheckCount(int count);
+
+  /// Admin panels, Mock tab text
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to check'**
+  String get adminMockToCheckEmpty;
+
+  /// Admin panels, Mock tab text
+  ///
+  /// In en, this message translates to:
+  /// **'No approved mocks yet'**
+  String get adminMockApprovedEmpty;
+
+  /// Admin panels, Talk text
+  ///
+  /// In en, this message translates to:
+  /// **'About {mockId} {name} v{version}'**
+  String adminTalkAboutChip(String mockId, String name, int version);
+
+  /// Admin panels, Talk text
+  ///
+  /// In en, this message translates to:
+  /// **'About {mockId} {name}'**
+  String adminTalkAboutChipNoVersion(String mockId, String name);
+
+  /// Admin panels, Talk text
+  ///
+  /// In en, this message translates to:
+  /// **'Send without {mockId}'**
+  String adminTalkAboutRemove(String mockId);
+
+  /// Admin panels, Talk text
+  ///
+  /// In en, this message translates to:
+  /// **'About {mockId} {name}'**
+  String adminTalkAboutLine(String mockId, String name);
+
   /// Open mock: short line when a newer version replaced it
   ///
   /// In en, this message translates to:

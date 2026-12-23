@@ -9,6 +9,7 @@ import '../domain/admin_answer.dart';
 import '../domain/admin_assembler.dart';
 import '../domain/admin_item.dart';
 import '../domain/admin_marks.dart';
+import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_panels_repository.dart';
 import '../domain/admin_push.dart';
@@ -1426,11 +1427,16 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// One message from the owner to the manager, into [conv] when one is open.
-  Future<Failure?> sendTalk(String text, {String? conv}) => _send({
+  Future<Failure?> sendTalk(
+    String text, {
+    String? conv,
+    AdminMockAbout? about,
+  }) => _send({
     'answer_id': _newAnswerId(),
     'kind': 'talk',
     'text': text,
     'conv': ?conv,
+    'about': ?about?.toJson(),
   });
 
   /// Sends one file pointer sealed like any up message. Never tracked in the answers list: the pointer holds the file key, and a retry must seal a NEW pointer (new key, new path).

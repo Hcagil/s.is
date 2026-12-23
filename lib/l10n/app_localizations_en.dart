@@ -3565,6 +3565,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminMockEmpty => 'No mocks yet';
 
   @override
+  String adminMockToCheckCount(int count) {
+    return 'To check · $count';
+  }
+
+  @override
+  String get adminMockToCheckEmpty => 'Nothing to check';
+
+  @override
+  String get adminMockApprovedEmpty => 'No approved mocks yet';
+
+  @override
+  String adminTalkAboutChip(String mockId, String name, int version) {
+    return 'About $mockId $name v$version';
+  }
+
+  @override
+  String adminTalkAboutChipNoVersion(String mockId, String name) {
+    return 'About $mockId $name';
+  }
+
+  @override
+  String adminTalkAboutRemove(String mockId) {
+    return 'Send without $mockId';
+  }
+
+  @override
+  String adminTalkAboutLine(String mockId, String name) {
+    return 'About $mockId $name';
+  }
+
+  @override
   String get adminMockUpdated => 'Mock updated';
 
   @override

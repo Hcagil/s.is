@@ -16,6 +16,8 @@ import '../application/admin_chat_message.dart';
 import '../application/admin_chat_overrides.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
+import '../domain/admin_marks.dart';
+import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
 import 'admin_file_flow.dart';
 import 'admin_photo_viewer.dart';
@@ -247,7 +249,40 @@ class AdminFileBubble extends ConsumerWidget {
           color: bg,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: body,
+        child: switch (entry.meta?.about ?? caption?.about) {
+          final about? when mine => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              AdminAboutLine(about, color: fg),
+              body,
+            ],
+          ),
+          _ => body,
+        },
+      ),
+    );
+  }
+}
+
+/// The small "About Mock-M-00005 Name" line above a sent bubble.
+class AdminAboutLine extends StatelessWidget {
+  const AdminAboutLine(this.about, {super.key, required this.color});
+
+  final AdminMockAbout about;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Text(
+      l.adminTalkAboutLine(
+        l.adminMockLabel(adminMockNumber(about.mock)),
+        about.name,
+      ),
+      style: TextStyle(
+        fontSize: SisTokens.timeFontSize,
+        color: color.withValues(alpha: SisTokens.timeOpacity),
       ),
     );
   }

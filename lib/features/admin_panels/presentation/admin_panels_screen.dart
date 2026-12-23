@@ -163,6 +163,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     final mockCount = adminNewMockCount(
       ref.watch(adminFilesProvider),
       panels.seen,
+      approved: panels.snapshot.dashboard?.mockApproved ?? const {},
     );
     // An open question page dies with its view (a lock, another tab).
     if (gate != AdminGate.ready || _index != 2) _questionPage = false;

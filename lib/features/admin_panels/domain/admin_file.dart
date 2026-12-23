@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'admin_file_rules.dart';
+import 'admin_mock_about.dart';
 
 /// Optional media fields the computer adds to a pointer; old pointers have none.
 final class AdminFileMeta {
@@ -11,6 +12,7 @@ final class AdminFileMeta {
     this.durationMs,
     this.caption,
     this.fileId,
+    this.about,
   });
 
   final String? media;
@@ -20,14 +22,18 @@ final class AdminFileMeta {
   final String? caption;
   final String? fileId;
 
-  /// True when all six fields are null.
+  /// Phone-sent only: the mock the file is about.
+  final AdminMockAbout? about;
+
+  /// True when all seven fields are null.
   bool get isEmpty =>
       media == null &&
       w == null &&
       h == null &&
       durationMs == null &&
       caption == null &&
-      fileId == null;
+      fileId == null &&
+      about == null;
 
   /// Parses [j] leniently. Never throws; a wrong-typed or out-of-range value becomes null.
   static AdminFileMeta fromJson(Map<String, Object?> j) {
@@ -57,6 +63,7 @@ final class AdminFileMeta {
       fileId: fileId is String && RegExp(r'^[0-9a-f]{1,32}$').hasMatch(fileId)
           ? fileId
           : null,
+      about: AdminMockAbout.tryParse(j['about']),
     );
   }
 
@@ -68,6 +75,7 @@ final class AdminFileMeta {
     'durationMs': ?durationMs,
     'caption': ?caption,
     'fileId': ?fileId,
+    'about': ?about?.toJson(),
   };
 }
 

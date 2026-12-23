@@ -12,6 +12,7 @@ import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
 import '../application/admin_chat_overrides.dart';
 import '../domain/admin_file_entry.dart';
+import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_talk_feed.dart';
 import '../../chat/presentation/day_chip.dart';
@@ -28,7 +29,11 @@ class AdminConversationView extends ConsumerWidget {
     required this.conv,
     required this.topic,
     required this.onBack,
+    this.about,
   });
+
+  /// The mock the conversation was opened from, or null (the Talk tab).
+  final AdminMockAbout? about;
 
   final String conv;
   final String topic;
@@ -90,6 +95,7 @@ class AdminConversationView extends ConsumerWidget {
             key: ValueKey('admin-msg-${m.id}'),
             text: m.text,
             mine: m.from == 'owner',
+            about: m.about,
             time: clockTime(item.at),
           ),
         );
@@ -154,7 +160,11 @@ class AdminConversationView extends ConsumerWidget {
         ),
         if (s.latestAnswer('talk', id: conv) case final a?)
           AdminAnswerStatusLine(answer: a),
-        AdminTalkComposer(key: ValueKey('admin-composer-$conv'), conv: conv),
+        AdminTalkComposer(
+          key: ValueKey('admin-composer-$conv'),
+          conv: conv,
+          about: about,
+        ),
       ],
     );
   }
@@ -192,7 +202,10 @@ class _Bubble extends StatelessWidget {
     required this.text,
     required this.mine,
     required this.time,
+    this.about,
   });
+
+  final AdminMockAbout? about;
 
   final String text;
   final bool mine;
@@ -222,6 +235,7 @@ class _Bubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (mine && about != null) AdminAboutLine(about!, color: fg),
             mine
                 ? Text(text, style: TextStyle(color: fg))
                 : SisMarkdown(text, color: fg),

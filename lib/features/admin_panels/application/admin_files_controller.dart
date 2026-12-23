@@ -12,6 +12,7 @@ import '../../chat/domain/attachment.dart';
 import '../../chat/domain/file_attachment.dart';
 import '../../chat/domain/png_size.dart';
 import '../../chat/domain/video.dart';
+import '../domain/admin_mock_about.dart';
 import '../domain/admin_file.dart';
 import '../domain/admin_file_actions.dart';
 import '../domain/admin_file_entry.dart';
@@ -258,6 +259,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     String? caption,
     int? w,
     int? h,
+    AdminMockAbout? about,
   }) async {
     if (size > adminFileMaxBytes) {
       return const NotAllowedFailure();
@@ -282,6 +284,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         w: w,
         h: h,
         caption: caption != null && caption.isNotEmpty ? caption : null,
+        about: about,
       ),
     );
     state = [...state, entry];
@@ -300,7 +303,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   /// Stores the Talk row for a chosen video; [sendVideo] with its id sends it.
-  String addVideo(VideoSource video, {String? conv}) {
+  String addVideo(VideoSource video, {String? conv, AdminMockAbout? about}) {
     final now = ref.read(adminClockProvider)();
     var us = now.microsecondsSinceEpoch;
     while (state.any((e) => e.id == 'u$us')) {
@@ -319,7 +322,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         conv: conv,
         progress: 0,
         shrinkSrc: video.path,
-        meta: AdminFileMeta(media: 'video', durationMs: video.durationMs),
+        meta: AdminFileMeta(
+          media: 'video',
+          durationMs: video.durationMs,
+          about: about,
+        ),
       ),
     ];
     _videos[id] = video;
@@ -332,8 +339,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     VideoSource video, {
     String? conv,
     String? id,
+    AdminMockAbout? about,
   }) async {
-    final row = id ?? addVideo(video, conv: conv);
+    final row = id ?? addVideo(video, conv: conv, about: about);
     if (!state.any((e) => e.id == row)) return null;
     final turn = _pointerTurn;
     final done = Completer<void>();
@@ -504,6 +512,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     String? conv,
     String? caption,
     void Function()? onCopied,
+    AdminMockAbout? about,
   }) async {
     final gen = _gen;
     final transfer = ref.read(adminFileTransferProvider);
@@ -544,6 +553,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       size: image.bytes.length,
       conv: conv,
       caption: caption,
+      about: about,
       w: shape == null ? null : (shape.width * 1600 / long).round(),
       h: shape == null ? null : (shape.height * 1600 / long).round(),
     );

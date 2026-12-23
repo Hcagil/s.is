@@ -1536,6 +1536,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   Future<void> _tick() async {
     if (!ref.mounted || !_foreground) return;
     await _retryRead();
+    // The panels may have closed during the wait.
+    if (!ref.mounted) return;
     if (state.gate == AdminGate.link) {
       await checkLink();
     } else if (state.gate == AdminGate.ready ||

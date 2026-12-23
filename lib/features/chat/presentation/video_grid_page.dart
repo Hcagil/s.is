@@ -17,17 +17,24 @@ import 'video_grid_widgets.dart';
 typedef VideoGridResult = ({VideoPick pick, bool phonePicker});
 
 /// Opens the grid page; null when the member backs out.
-Future<VideoGridResult?> showVideoGrid(BuildContext context) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<VideoGridResult>(builder: (_) => const VideoGridPage()),
-    );
+Future<VideoGridResult?> showVideoGrid(
+  BuildContext context, {
+  VideoGallery? gallery,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<VideoGridResult>(
+    builder: (_) => VideoGridPage(gallery: gallery),
+  ),
+);
 
 /// The phone's videos in a grid with their lengths: tick several, then
 /// "Send (N)". Asks for video access itself and handles limited and denied
 /// access.
 class VideoGridPage extends ConsumerStatefulWidget {
   /// Creates the video grid page.
-  const VideoGridPage({super.key});
+  const VideoGridPage({super.key, this.gallery});
+
+  /// Copies the ticked videos; null: the chat's own.
+  final VideoGallery? gallery;
 
   @override
   ConsumerState<VideoGridPage> createState() => _VideoGridPageState();
@@ -150,9 +157,9 @@ class _VideoGridPageState extends ConsumerState<VideoGridPage>
     // Kept for a page removed meanwhile: `ref` is gone by then.
     final container = ProviderScope.containerOf(context, listen: false);
     final route = ModalRoute.of(context);
-    final pick = await ref
-        .read(videoGalleryProvider)
-        .prepare(List<GalleryVideo>.of(_picked));
+    final pick =
+        await (widget.gallery ?? ref.read<VideoGallery>(videoGalleryProvider))
+            .prepare(List<GalleryVideo>.of(_picked));
     // Removed meanwhile (a lock), with or without a frame since: nobody takes
     // the copies.
     if (!mounted || route?.isActive == false) {

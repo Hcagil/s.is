@@ -24,6 +24,7 @@ import 'features/appearance/data/shared_prefs_appearance_store.dart';
 import 'features/autodownload/application/auto_download_controller.dart';
 import 'features/autodownload/data/connectivity_network_probe.dart';
 import 'features/autodownload/data/shared_prefs_auto_download_store.dart';
+import 'features/admin_panels/application/admin_copies.dart';
 import 'features/admin_panels/application/admin_drafts.dart';
 import 'features/admin_panels/application/admin_files_controller.dart';
 import 'features/admin_panels/application/admin_mock_update.dart';
@@ -326,6 +327,9 @@ Future<void> main() async {
     );
     final attachmentCache = FileAttachmentCache();
     final deviceFiles = FlutterDeviceFiles();
+    // Admin Panels copies: below the chat's folder (its sign-out clear covers
+    // them), but their own, so an owner wipe can delete it whole.
+    final adminFiles = FlutterDeviceFiles(folder: 'files/admin');
     // Drops the old chat_list.json (may hold message text); keeps the push feed.
     unawaited(deleteLegacyChatList());
     StartupMarks.mark('run-app');
@@ -591,6 +595,14 @@ Future<void> main() async {
           videoGalleryProvider.overrideWithValue(
             PhotoManagerVideoGallery(deviceFiles),
           ),
+          adminDeviceFilesProvider.overrideWithValue(adminFiles),
+          adminDeviceVideosProvider.overrideWithValue(
+            FlutterDeviceVideos(adminFiles),
+          ),
+          adminVideoGalleryProvider.overrideWithValue(
+            PhotoManagerVideoGallery(adminFiles),
+          ),
+          adminCopiesClearProvider.overrideWithValue(adminFiles.clear),
           externalPickerProvider.overrideWithValue(
             const ExternalPickerChannel(),
           ),

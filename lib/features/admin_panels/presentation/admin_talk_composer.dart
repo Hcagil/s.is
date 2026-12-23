@@ -16,6 +16,7 @@ import '../../chat/domain/video.dart';
 import '../../chat/presentation/attachment_sheet.dart';
 import '../../chat/presentation/video_grid_page.dart';
 import '../../chat/presentation/video_review_page.dart';
+import '../application/admin_copies.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
@@ -160,11 +161,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
     final wipedAt = panels.wipeCount;
+    final clearCopies = ref.read(adminCopiesClearProvider);
     panels.holdForPicker(true);
     final FilePick pick;
     try {
       pick = await ref
-          .read(deviceFilesProvider)
+          .read(adminDeviceFilesProvider)
           .pick()
           .whenComplete(() => panels.holdForPicker(false));
     } catch (e) {
@@ -172,8 +174,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       log('admin file pick failed: ${e.runtimeType}', name: 'sis.adminFiles');
       return;
     }
-    // An owner wipe ran while the picker was open: the file is dropped.
-    if (panels.wipeCount != wipedAt) return;
+    // An owner wipe ran while the picker was open: the file is dropped, and the
+    // copy made of it goes.
+    if (panels.wipeCount != wipedAt) {
+      await clearCopies();
+      return;
+    }
     var tooBig = pick.tooBig;
     for (final f in pick.files) {
       if (f.size > adminFileMaxBytes) {
@@ -286,7 +292,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
 
   /// The chat's video picker and review page; each chosen video is shrunk like in the chat, then sent as one Talk message (still over 25 MB: not sent).
   Future<void> _videos() async {
-    final device = ref.read(deviceVideosProvider);
+    final device = ref.read(adminDeviceVideosProvider);
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
@@ -298,7 +304,10 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     panels.holdForPicker(true);
     try {
       if (ref.read(videoGridEnabledProvider)) {
-        final grid = await showVideoGrid(context);
+        final grid = await showVideoGrid(
+          context,
+          gallery: ref.read(adminVideoGalleryProvider),
+        );
         if (!mounted || panels.lockedSince(lockedAt)) {
           if (grid != null && !grid.phonePicker) {
             for (final video in grid.pick.videos) {

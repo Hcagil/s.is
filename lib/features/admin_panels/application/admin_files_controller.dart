@@ -17,6 +17,7 @@ import '../domain/admin_file_actions.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_item.dart';
+import 'admin_copies.dart';
 import 'admin_mock_update.dart';
 import 'admin_panels_controller.dart';
 
@@ -342,7 +343,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     Future<void>? turn,
   }) async {
     final gen = _gen;
-    final device = ref.read(deviceVideosProvider);
+    final device = ref.read(adminDeviceVideosProvider);
     final transfer = ref.read(adminFileTransferProvider);
     Future<void> discard() async {
       _videos.remove(id);
@@ -502,7 +503,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final String path;
     try {
       final target = await ref
-          .read(deviceFilesProvider)
+          .read(adminDeviceFilesProvider)
           .pathFor('talk-$tag-$us', name);
       partial = target;
       await File(target).writeAsBytes(image.bytes);
@@ -1140,6 +1141,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     _videos.clear();
     await step(() => ref.read(adminFileTransferProvider).wipe());
     await step(() => ref.read(adminFileStoreProvider).clear());
+    // Whatever the list said: the folder only Admin Panels write to goes whole.
+    // Last: it needs no record, and the record clear keeps its place.
+    await step(ref.read(adminCopiesClearProvider));
     if (firstError != null) Error.throwWithStackTrace(firstError!, firstStack!);
   }
 

@@ -110,6 +110,7 @@ class QRig {
     Size? size,
     Locale locale = const Locale('en'),
     bool killed = false,
+    bool locked = false,
   }) async {
     final disk = Map.of(spy.saved);
     await tester.pumpWidget(const SizedBox());
@@ -117,7 +118,7 @@ class QRig {
     // A killed process runs no dispose: only what was stored before counts.
     if (killed) spy = SpyAdminDraftStore(disk);
     container = _build();
-    await open(tester, size: size, locale: locale);
+    await open(tester, size: size, locale: locale, locked: locked);
   }
 
   /// A new container on the current fakes, before the app is opened.
@@ -253,12 +254,15 @@ class QRig {
     ];
   }
 
+  /// With [locked] the unlock is refused, so no panel can be chosen.
   Future<void> open(
     WidgetTester tester, {
     Size? size,
     Locale locale = const Locale('en'),
+    bool locked = false,
   }) async {
     await _pump(tester, container, size: size, locale: locale, entry: entry);
+    if (locked) return;
     await tapTab(tester, 'Questions');
   }
 

@@ -175,7 +175,7 @@ void main() {
     expect(rig.repo.sent.length <= 1, isTrue);
   });
 
-  rig.scene('item 15: a successful send clears the draft of a written answer', (
+  rig.scene('item 15: a written answer is stored until it is confirmed', (
     tester,
   ) async {
     rig.load([
@@ -196,6 +196,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('admin-send-sub-chat|s1')));
     await tester.pumpAndSettle();
     expect(rig.repo.sent, hasLength(1));
-    expect(rig.spy.saved, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      rig.spy.saved.toString(),
+      contains('words'),
+      reason: 'on its way, not confirmed yet',
+    );
+    final a = rig.container.read(adminPanelsProvider).answers.last;
+    await rig.deliver(tester, [okResult(a.epoch, a.upSeq)]);
+    await tester.pump(const Duration(seconds: 1));
+    expect(rig.spy.saved, isEmpty, reason: 'confirmed');
   });
 }

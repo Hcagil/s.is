@@ -6,6 +6,7 @@ import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_answer.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
+import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 import 'package:sis/l10n/app_localizations.dart';
 
 import '../../../support/admin_questions_rig.dart';
@@ -15,11 +16,14 @@ import '../application/admin_fakes.dart';
 class _HeldRepo extends FakeAdminRepository {
   final Completer<void> gate = Completer<void>();
 
+  /// The connection breaks before the computer takes the message.
+  bool lost = false;
+
   @override
   Future<Result<AdminSentRef?>> send(Map<String, Object?> message) async {
     final r = await super.send(message);
     if (message.containsKey('answer')) await gate.future;
-    return r;
+    return lost ? const Err(NetworkFailure('x')) : r;
   }
 }
 
@@ -237,7 +241,123 @@ void main() {
     }
   }
 
+  final retry = find.byKey(const ValueKey('admin-answer-retry'));
+  List<Map<String, Object?>> messages() => [
+    for (final m in rig.repo.sent)
+      if (m.containsKey('answer')) m,
+  ];
+
+  Future<void> sendAgain(WidgetTester t, _Kind k) async {
+    expect(retry, findsOneWidget, reason: 'setup: Send again is offered');
+    // A later moment: a new message would get another answer id.
+    await rig.advance(t, const Duration(seconds: 5));
+    await t.tap(retry);
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 1));
+    final m = messages();
+    expect(m, hasLength(2), reason: 'sent once more');
+    expect(m[0]['answer_id'], isNotNull);
+    expect(
+      m[1],
+      equals(m[0]),
+      reason: 'the same message with the same answer id',
+    );
+    expect(sending(t), findsOneWidget, reason: 'on its way again');
+    expect(retry, findsNothing);
+    expect(canSend(t, k.sub), isFalse);
+    final a = rig.container.read(adminPanelsProvider).answers.last;
+    await rig.deliver(t, [okResult(a.epoch, a.upSeq)]);
+    void gone() {
+      expect(sending(t), findsNothing);
+      expect(retry, findsNothing);
+      expect(saved(k.id), findsNothing);
+      expect(canSend(t, k.sub), isFalse);
+      expect(messages(), hasLength(2));
+    }
+
+    gone();
+    await t.pump(const Duration(seconds: 1));
+    expect(
+      rig.spy.saved.toString(),
+      isNot(contains(k.id)),
+      reason: 'deleted from the phone',
+    );
+    await rig.advance(t, const Duration(minutes: 4));
+    gone();
+  }
+
+  for (final way in ['the app lock', 'an app restart']) {
+    for (final kind in kinds.keys) {
+      final k = kinds[kind]!;
+      rig.scene(
+        '$way: $kind refused, then Send again: the same message, sent once',
+        (tester) async {
+          final a = await send(tester, k);
+          await ways[way]!(tester);
+          await rig.deliver(tester, [refused(a)]);
+          await sendAgain(tester, k);
+        },
+      );
+
+      rig.scene(
+        '$way: $kind after 3 minutes, then Send again: the same message, sent once',
+        (tester) async {
+          await send(tester, k);
+          await ways[way]!(tester);
+          await rig.advance(tester, const Duration(minutes: 3, seconds: 5));
+          await rig.deliver(tester, const []);
+          await sendAgain(tester, k);
+        },
+      );
+    }
+  }
+
   // Single scenes, all with `option`:
+
+  /// Home reads the results while the unlock is refused.
+  Future<void> readWhileLocked(
+    WidgetTester t,
+    List<AdminAnswerResult> results,
+  ) async {
+    rig.unlock.result = AdminUnlockResult.cancelled;
+    rig.loadFresh(items(), results: results);
+    await rig.restart(t, size: size, killed: true, locked: true);
+    expect(rig.repo.fetchQueue, isEmpty, reason: 'setup: home read them');
+    final state = rig.container.read(adminPanelsProvider);
+    expect(state.hasSnapshot, isFalse, reason: 'setup: locked');
+    rig.unlock.result = AdminUnlockResult.ok;
+  }
+
+  List<AdminAnswerResult> withOthers(AdminAnswerResult mine, int others) => [
+    mine,
+    for (var i = 0; i < others; i++) okResult(mine.epoch, 1000 + i),
+  ];
+
+  rig.scene(
+    'confirmed while closed, with 99 later results: it does not come back',
+    (tester) async {
+      final a = await send(tester, option);
+      await readWhileLocked(tester, withOthers(okResult(a.epoch, a.upSeq), 99));
+      await restart(tester);
+      await goneForGood(tester, option);
+    },
+  );
+
+  rig.scene(
+    'confirmed while closed, with 100 later results: ready after 3 minutes, never sent by itself',
+    (tester) async {
+      final a = await send(tester, option);
+      await readWhileLocked(
+        tester,
+        withOthers(okResult(a.epoch, a.upSeq), 100),
+      );
+      await restart(tester);
+      onTheWay(tester, option);
+      await rig.advance(tester, const Duration(minutes: 3, seconds: 5));
+      await rig.deliver(tester, const []);
+      await readyAgain(tester, option);
+    },
+  );
 
   rig.scene('the app was closed for 10 minutes without a result: ready again', (
     tester,
@@ -353,6 +473,119 @@ void main() {
       expect(answersSent().length, 2);
     },
   );
+
+  /// Presses Send and locks the app before the computer took the message.
+  Future<_HeldRepo> lockWhileSending(WidgetTester t, _Kind k) async {
+    final held = _HeldRepo();
+    rig.repo = held;
+    rig.rebuild();
+    rig.load(items());
+    await rig.open(t, size: size);
+    await rig.openRow(t, k.id);
+    await k.choose(t);
+    await rig.tapBack(t);
+    await t.tap(find.byKey(ValueKey('admin-send-sub-chat|${k.sub}')));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(answersSent(), ['${k.id}=${k.answer}'], reason: 'setup: it left');
+    rig.toBackground(t);
+    await t.pump(const Duration(seconds: 1));
+    expect(
+      rig.container.read(adminPanelsProvider).hasSnapshot,
+      isFalse,
+      reason: 'setup: locked',
+    );
+    return held;
+  }
+
+  Future<void> unlockAgain(WidgetTester t) async {
+    rig.loadFresh(items());
+    rig.toForeground(t);
+    await t.pumpAndSettle();
+    await rig.tapTab(t, 'Questions');
+    listIsBack();
+  }
+
+  Future<void> confirmFirst(WidgetTester t) =>
+      rig.deliver(t, [okResult(1, rig.repo.nextUpSeq - 1)]);
+
+  for (final kind in kinds.keys) {
+    final k = kinds[kind]!;
+    rig.scene(
+      'locked during the send, taken while locked: $kind is still on its way',
+      (tester) async {
+        final held = await lockWhileSending(tester, k);
+        held.gate.complete();
+        await tester.pump(const Duration(seconds: 1));
+        await unlockAgain(tester);
+        onTheWay(tester, k);
+        await confirmFirst(tester);
+        await goneForGood(tester, k);
+      },
+    );
+
+    rig.scene(
+      'locked during the send, taken while locked, then killed: $kind is still on its way',
+      (tester) async {
+        final held = await lockWhileSending(tester, k);
+        held.gate.complete();
+        await tester.pump(const Duration(seconds: 1));
+        // A real start is in the foreground.
+        await tester.pumpWidget(const SizedBox());
+        rig.toForeground(tester);
+        await restart(tester);
+        onTheWay(tester, k);
+        await confirmFirst(tester);
+        await goneForGood(tester, k);
+      },
+    );
+
+    rig.scene(
+      'locked during the send, taken after the unlock: $kind is on its way',
+      (tester) async {
+        final held = await lockWhileSending(tester, k);
+        await unlockAgain(tester);
+        expect(answersSent().length, 1, reason: 'not sent by itself');
+        held.gate.complete();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        onTheWay(tester, k);
+        await confirmFirst(tester);
+        await goneForGood(tester, k);
+      },
+    );
+
+    rig.scene(
+      'locked during the send, the connection breaks: $kind is ready again',
+      (tester) async {
+        final held = await lockWhileSending(tester, k);
+        held.lost = true;
+        held.gate.complete();
+        await tester.pump(const Duration(seconds: 1));
+        held.lost = false;
+        await unlockAgain(tester);
+        await readyAgain(tester, k);
+      },
+    );
+
+    rig.scene('locked during the send: nothing of $kind is left in memory', (
+      tester,
+    ) async {
+      final held = await lockWhileSending(tester, k);
+      held.gate.complete();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        rig.spy.saved.toString(),
+        contains(k.id),
+        reason: 'setup: stored on the phone',
+      );
+      expect(rig.container.read(adminPanelsProvider).answers, isEmpty);
+      rig.spy.saved = {};
+      await unlockAgain(tester);
+      expect(sending(tester), findsNothing);
+      expect(saved(k.id), findsNothing);
+      expect(canSend(tester, k.sub), isFalse);
+    });
+  }
 
   rig.scene(
     'killed before the computer took the message: not lost and not sent twice',

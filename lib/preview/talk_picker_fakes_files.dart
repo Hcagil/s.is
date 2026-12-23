@@ -22,7 +22,9 @@ class PreviewFiles extends AdminFilesController {
     required String tag,
     String? conv,
     String? caption,
+    void Function()? onCopied,
   }) {
+    onCopied?.call();
     return send(
       path: 'preview/$tag.jpg',
       name: 'IMG_$tag.jpg',

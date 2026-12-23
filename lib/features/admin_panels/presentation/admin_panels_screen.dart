@@ -97,9 +97,12 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _panels.onLocked = null;
-    // The home icon keeps the panels alive: stop the refresh when leaving.
-    _panels.setForeground(false);
+    // The home icon keeps the panels alive: stop the refresh when leaving. A
+    // newer screen (a tapped notification) may already own them.
+    if (_panels.onLocked == _closeAbove) {
+      _panels.onLocked = null;
+      _panels.setForeground(false);
+    }
     super.dispose();
   }
 

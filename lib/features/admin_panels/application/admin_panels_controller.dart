@@ -590,7 +590,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       final changed = <String>{};
       for (final q in state.snapshot.questions) {
         if (now[q.id] != adminQuestionFingerprint(q)) {
-          changed.add(q.id);
+          // A gone question keeps its answer on its way: the result still counts.
+          if (now.containsKey(q.id) ||
+              state.latestAnswer('question', id: q.id)?.status !=
+                  AdminAnswerStatus.sending) {
+            changed.add(q.id);
+          }
           unawaited(ref.read(adminDraftsProvider).removeQuestion(q.id));
         }
       }
@@ -1380,7 +1385,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     return f;
   }
 
-  /// False when the question is gone, or its stored draft was made for other text or options.
+  /// True only when the question is there and its stored draft was made for this text and options.
   Future<bool> _stillAsked(String? id) async {
     final lockedAt = _lockCount;
     if (id == null) return false;
@@ -1391,7 +1396,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final q = state.snapshot.questions.where((x) => x.id == id).firstOrNull;
     if (q == null) return false;
     final stored = AdminQuestionChoice.tryParse(raw);
-    return stored == null || stored.fingerprint == adminQuestionFingerprint(q);
+    return stored != null && stored.fingerprint == adminQuestionFingerprint(q);
   }
 
   /// [lockedAt] is [_lockCount] from BEFORE the call that gave [r]: after a lock meanwhile nothing is opened.

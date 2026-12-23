@@ -162,7 +162,6 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final resume = [
       for (final e in state)
         if (e.dir == AdminFileDir.down &&
-            !e.isReceivedPhoto &&
             e.pointer != null &&
             (e.state == AdminFileState.receiving ||
                 e.state == AdminFileState.failed))
@@ -375,7 +374,18 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     _video(id, VideoStage.compressing);
     _shrinking++;
     final work = device.compress(
-      video,
+      // A stalled attempt that ends late must leave the source to the retry.
+      VideoSource(
+        id: video.id,
+        path: video.path,
+        name: video.name,
+        size: video.size,
+        durationMs: video.durationMs,
+        width: video.width,
+        height: video.height,
+        thumbPath: video.thumbPath,
+        keepSource: () => stall.isCompleted,
+      ),
       onProgress: (f) {
         if (stall.isCompleted) return;
         _set(id, (e) => e.copyWith(progress: f * 0.5));
@@ -789,8 +799,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     await _persist();
     for (final e in added) {
       if (gen != _gen) return;
-      // A photo is fetched when its card shows it, as in the chat.
-      if (e.state == AdminFileState.receiving && !e.isReceivedPhoto) {
+      if (e.state == AdminFileState.receiving) {
         await _download(e.id, knownUid: bridgeUid);
       }
     }

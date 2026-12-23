@@ -88,9 +88,11 @@ final class FlutterDeviceVideos implements DeviceVideos {
               await File(dest).delete();
               return const Err(VideoFailedFailure());
             }
-            try {
-              await File(source.path).delete();
-            } catch (_) {}
+            if (!(source.keepSource?.call() ?? false)) {
+              try {
+                await File(source.path).delete();
+              } catch (_) {}
+            }
             return Ok(
               PickedFile(
                 id: source.id,

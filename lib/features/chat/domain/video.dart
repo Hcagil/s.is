@@ -51,6 +51,7 @@ final class VideoSource {
     required this.width,
     required this.height,
     required this.thumbPath,
+    this.keepSource,
   });
 
   /// The ID of the message that will carry this video.
@@ -76,6 +77,9 @@ final class VideoSource {
 
   /// The path of the video's jpeg thumbnail on this phone.
   final String thumbPath;
+
+  /// Set by a caller that may give up on a shrink: when it answers true at the end, a late success keeps the source copy for a retry.
+  final bool Function()? keepSource;
 
   /// The bubble data of this video while it waits to be shrunk and sent: named as it will be sent.
   AttachedFile get attached => AttachedFile(

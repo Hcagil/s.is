@@ -9,7 +9,6 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
 import '../../chat/domain/message.dart';
-import '../../chat/application/chat_controllers.dart';
 import '../../chat/presentation/file_card.dart';
 import '../../chat/presentation/message_screen.dart' show ChatReceivedPhoto;
 import '../../chat/presentation/video_card.dart';
@@ -215,10 +214,8 @@ class AdminFileBubble extends ConsumerWidget {
                 entry.id,
               ),
               AdminFileState.ready => () => showAdminPhoto(context, path!),
-              // Not loaded yet: a tap asks for it, as in the chat.
-              _ =>
-                () =>
-                    ref.read(photoApprovalsProvider.notifier).approve(entry.id),
+              // Still on its way: nothing to do yet.
+              _ => null,
             }
           : failed
           ? () => retryAdminFile(context, ref, entry.id)

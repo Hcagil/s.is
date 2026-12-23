@@ -740,3 +740,17 @@ font is never fetched at run time.
 **Consequences.**
 - Raising the pin needs a re-read of the entry API and the unpack tests.
 - Limits: 64 files, 12 MiB per file, 32 MiB in all, counted on inflated bytes.
+
+## 2026-12-22 — Admin panels may use a second, direct road to the computer
+
+**Context.** Owner-only admin panels talk to one computer. Until now everything went through the cloud server, sealed end to end between phone and computer.
+
+**Decision.** Add a direct road to the computer beside the cloud one: it is faster and does not depend on the cloud for panel data and files. The computer publishes its address and a short-lived token through the cloud, sealed so only the linked phone can open it. The phone accepts only an https address and a token that lives at most 48 hours.
+
+**Consequences.**
+- On each status check the phone probes the direct door (3 second limit) and uses it only if the answer shows the same epoch and the same phone and computer public keys; otherwise the cloud. One status pass stays on one road; a send or fetch is not repeated on the other road. A failed file transfer is tried again on the cloud, except after a wipe.
+- After a direct fetch that got no answer in time, a refused fetch, or a refused or unanswered send (the rate limit is not counted), the phone leaves that door alone for 5 minutes. A failed message is not sent again by itself on the cloud. Only forget, unlink, wipe, a new address or token, or an address that is removed or expires end the wait early.
+- Same sealing and numbered messages on both roads; each road keeps its own message numbers.
+- Stays on the cloud: owner sign-in, linking phone and computer, the key state that says who is linked, publishing the address and token, push notices that wake the panels.
+- Switched off: the computer removes the published address. The phone forgets its stored copy at its next read (at most every 10 minutes while the app runs), then uses only the cloud. No app update. A phone that never got an address sends the same requests as before.
+- The token lives in the phone's secure storage with the link keys, is dropped on wipe, and errors on the direct road are logged by type only.

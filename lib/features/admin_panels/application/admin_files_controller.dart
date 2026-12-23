@@ -18,6 +18,11 @@ const adminFileUidWait = Duration(seconds: 20);
 /// How long a replaced (older) mock push is remembered so the next snapshot does not add it again (the pointer itself lives 7 days).
 const adminReplacedKeep = Duration(days: 7);
 
+/// Tells the transfer that a wipe starts, before anything is deleted.
+void countAdminWipe(AdminFileTransfer transfer) {
+  if (transfer case final AdminWipeAware aware) aware.beginWipe();
+}
+
 final adminFileTransferProvider = Provider<AdminFileTransfer>(
   (_) => throw UnimplementedError('override in main'),
 );
@@ -662,6 +667,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   Future<void> wipe() async {
     _gen++;
+    // First of all: a transfer that fails from here on must not be tried again.
+    countAdminWipe(ref.read(adminFileTransferProvider));
     final old = state;
     state = const [];
     _mime.clear();

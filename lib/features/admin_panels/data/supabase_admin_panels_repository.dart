@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,22 +11,41 @@ import '../domain/admin_item.dart';
 import '../domain/admin_link_phase.dart';
 import '../domain/admin_panels_repository.dart';
 import 'admin_bytes.dart';
+import 'admin_cloud_repository.dart';
+import 'admin_endpoint.dart';
 import 'admin_key_store.dart';
 
 /// [AdminPanelsRepository] backed by Supabase RPCs.
-final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
-  SupabaseAdminPanelsRepository(this._client, this._keys);
+final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
+  SupabaseAdminPanelsRepository(
+    this._client,
+    this._keys, {
+    this._rail = AdminRail.cloud,
+    this._onRoadFailed,
+    int Function()? nowSec,
+  }) : _nowSec =
+           nowSec ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000);
 
   final SupabaseClient _client;
   final AdminKeyStore _keys;
 
-  Future<void> _lockTail = Future<void>.value();
+  /// Which server this client talks to. The direct rail has its own down numbers, never reads the endpoint, and never deletes the key on a refused number.
+  final AdminRail _rail;
 
-  /// Runs [body] after every earlier locked call finished; a failure of one call never blocks the next.
-  Future<T> _locked<T>(Future<T> Function() body) {
-    final result = _lockTail.then((_) => body());
-    _lockTail = result.then((_) {}, onError: (_) {});
-    return result;
+  /// Called when the server refused or did not answer a send or a fetch (the direct road is then left for a while). Only the direct repository has it.
+  final void Function()? _onRoadFailed;
+  final int Function() _nowSec;
+  DateTime? _endpointAt;
+
+  /// Every read-modify-write of the key record goes through the store's one queue.
+  Future<T> _locked<T>(Future<T> Function() body) => _keys.locked(body);
+
+  /// A dead network must not keep the key queue for ever: the call ends as the offline failure.
+  static const _netLimit = Duration(seconds: 30);
+
+  Future<dynamic> _rpc(String fn, {Map<String, dynamic>? params}) {
+    Future<dynamic> call() async => await _client.rpc(fn, params: params);
+    return call().timeout(_netLimit);
   }
 
   Failure _asFailure(Object e) => switch (e) {
@@ -33,12 +53,20 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
       NetworkFailure.localized((s) => s.adminRate),
     PostgrestException(:final code) when code == '42501' =>
       const DeniedFailure(),
-    _ => readableFailure(e),
+    _ => readableFailure(e, typeOnly: _rail == AdminRail.direct),
   };
 
-  Future<Result<_ServerState?>> _state() async {
+  /// A rate limit is no fault of the road.
+  void _roadFailed(Object e) {
+    if (e is PostgrestException && e.code == 'RLMT1') return;
+    _onRoadFailed?.call();
+  }
+
+  Future<Result<_ServerState?>> _state([
+    void Function(Object)? onFailed,
+  ]) async {
     try {
-      final res = await _client.rpc('admin_view_state') as List<dynamic>;
+      final res = await _rpc('admin_view_state') as List<dynamic>;
       if (res.isEmpty) return const Ok(null);
       final r = res[0] as Map<String, dynamic>;
       return Ok(
@@ -49,15 +77,26 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
         ),
       );
     } on PostgrestException catch (e) {
+      onFailed?.call(e);
       return Err(_asFailure(e));
     } catch (e) {
+      onFailed?.call(e);
       return Err(_asFailure(e));
     }
   }
 
   @override
-  Future<Result<AdminStatus?>> status() async {
-    final s = await _state();
+  Future<Result<AdminStatus?>> status() => _status(held: false);
+
+  Future<Result<AdminStatus?>> _status({
+    required bool held,
+    void Function(Object)? onFailed,
+  }) async {
+    // A wiped phone sends nothing with the direct door's token, even from a pass that still holds this repository.
+    if (_rail == AdminRail.direct && await _keys.load() == null) {
+      return const Ok(null);
+    }
+    final s = await _state(onFailed);
     switch (s) {
       case Err(:final failure):
         return Err(failure);
@@ -65,19 +104,28 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
         if (value == null) return const Ok(null);
         try {
           var k = await _keys.load();
-          // Already-linked owners: tell the server once (same key, idempotent) so owner_uid fills.
-          if (k != null &&
+          // Already-linked owners: tell the server once (same key, idempotent) so owner_uid fills. Cloud only: ownerSet is one flag, and the cloud is the server that must know.
+          if (_rail == AdminRail.cloud &&
+              k != null &&
               k.published &&
               !k.ownerSet &&
               sameBytes(value.phonePub, k.public)) {
             try {
-              await _client.rpc(
+              await _rpc(
                 'admin_view_set_phone_key',
                 params: {'p_pub': byteaParam(k.public)},
               );
-              // Re-read: a send may have moved the counters during the call.
-              k = (await _keys.load() ?? k).copyWith(ownerSet: true);
-              await _keys.save(k);
+              // Re-read under the queue: a send may have moved the counters during the call.
+              Future<AdminKeys?> step() async {
+                final cur = await _keys.load();
+                // Forgotten meanwhile: stays forgotten.
+                if (cur == null) return null;
+                final next = cur.copyWith(ownerSet: true);
+                await _keys.save(next);
+                return next;
+              }
+
+              k = held ? await step() : await _locked<AdminKeys?>(step);
             } catch (_) {} // tried again at the next status
           }
           final computer = value.computerPub;
@@ -88,6 +136,9 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
             hasPin: k?.pinned != null,
             pinMatches: sameBytes(k?.pinned, computer),
           );
+          if (_rail == AdminRail.cloud && phase == AdminLinkPhase.linked) {
+            await _refreshEndpoint(held: held);
+          }
           final showCode =
               (phase == AdminLinkPhase.confirm ||
                   phase == AdminLinkPhase.changed) &&
@@ -101,8 +152,73 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
               : null;
           return Ok(AdminStatus(phase, code: code, epoch: value.epoch));
         } catch (e) {
-          return Err(readableFailure(e));
+          return Err(readableFailure(e, typeOnly: _rail == AdminRail.direct));
         }
+    }
+  }
+
+  /// Reads the sealed direct door from the cloud and keeps it in the key store (at most every 10 minutes unless [force]). A missing door clears the stored one. Never throws: the direct way is optional.
+  @override
+  Future<void> refreshEndpoint({bool force = false}) =>
+      _refreshEndpoint(force: force, held: false);
+
+  /// [held]: the caller already runs inside the key queue (it is not re-entrant).
+  Future<void> _refreshEndpoint({
+    bool force = false,
+    required bool held,
+  }) async {
+    if (_rail != AdminRail.cloud) return;
+    final last = _endpointAt;
+    final now = DateTime.now();
+    if (!force &&
+        last != null &&
+        now.difference(last) < const Duration(minutes: 10)) {
+      return;
+    }
+    _endpointAt = now;
+    try {
+      final res = await _rpc('admin_view_endpoint') as List<dynamic>;
+      // No key record: nothing to do, and the queue is skipped.
+      if (await _keys.load() == null) return;
+      Future<void> step() async {
+        final k = await _keys.load(); // re-read under the queue: a forget wins
+        if (k == null) return;
+        if (res.isEmpty) {
+          if (k.endpoint != null) {
+            await _keys.save(k.copyWith(clearEndpoint: true));
+          }
+          return;
+        }
+        final r = res[0] as Map<String, dynamic>;
+        final wire = byteaBytes(r['body']);
+        final epoch = r['epoch'] as int;
+        final seq = r['seq'] as int;
+        if (wire == null) return;
+        final opened = openAdminEndpoint(
+          keys: k,
+          epoch: epoch,
+          seq: seq,
+          wire: wire,
+          nowSec: _nowSec(),
+        );
+        if (opened == null) return;
+        final old = k.endpoint;
+        // A sealed note never goes back in time within one epoch.
+        if (old != null &&
+            old.epoch == opened.epoch &&
+            opened.issued < old.issued) {
+          return;
+        }
+        await _keys.save(k.copyWith(endpoint: opened));
+      }
+
+      if (held) {
+        await step();
+      } else {
+        await _locked(step);
+      }
+    } catch (_) {
+      // The direct way is optional: the cloud way keeps working.
     }
   }
 
@@ -126,7 +242,7 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
           if (value == null) return const Err(DeniedFailure());
 
           if (!k.published || !sameBytes(value.phonePub, k.public)) {
-            final epoch = await _client.rpc(
+            final epoch = await _rpc(
               'admin_view_set_phone_key',
               params: {'p_pub': byteaParam(k.public)},
             ) as int;
@@ -142,7 +258,7 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
             );
           }
 
-          final r = await status();
+          final r = await _status(held: true);
           switch (r) {
             case Err(:final failure):
               return Err(failure);
@@ -189,7 +305,7 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
               ),
             );
           }
-          final r = await status();
+          final r = await _status(held: true);
           switch (r) {
             case Err(:final failure):
               return Err(failure);
@@ -216,13 +332,18 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
 
   /// The keys and the epoch, only while the link is confirmed and the pinned
   /// computer key is still the one on the server.
-  Future<Result<(AdminKeys, int)>> _requireLinked() async {
-    final r = await status();
+  Future<Result<(AdminKeys, int)>> _requireLinked({
+    required bool held,
+    void Function(Object)? onFailed,
+  }) async {
+    final r = await _status(held: held, onFailed: onFailed);
     switch (r) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: final st):
         if (st == null || st.phase != AdminLinkPhase.linked) {
+          // The door itself says "not linked": the cloud decides that, so leave the road.
+          onFailed?.call(const DeniedFailure());
           return const Err(DeniedFailure());
         }
         final k = await _keys.load();
@@ -233,16 +354,20 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) async {
-    final linked = await _requireLinked();
+    final linked = await _requireLinked(held: false, onFailed: _roadFailed);
     switch (linked) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: final pair):
         final (k, _) = pair;
         try {
-          final res = await _client.rpc(
+          Future<dynamic> request() async => await _client.rpc(
             'admin_view_fetch',
             params: {'p_after_id': afterId},
+          );
+          // The server keeps 20 down rows (at most about 2.6 MB); the cloud has no way behind it, so it gets 180 s.
+          final res = await request().timeout(
+            _rail == AdminRail.direct ? _netLimit * 2 : _netLimit * 6,
           ) as List<dynamic>;
           final rows = <AdminRow>[];
           for (final row in res) {
@@ -270,9 +395,8 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
             rows.add(AdminRow(id: id, epoch: e, seq: seq, message: m));
           }
           return Ok(rows);
-        } on PostgrestException catch (e) {
-          return Err(_asFailure(e));
         } catch (e) {
+          _roadFailed(e);
           return Err(_asFailure(e));
         }
     }
@@ -283,7 +407,7 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
       _locked(() => _sendBody(message));
 
   Future<Result<AdminSentRef?>> _sendBody(Map<String, Object?> message) async {
-    final linked = await _requireLinked();
+    final linked = await _requireLinked(held: true, onFailed: _roadFailed);
     switch (linked) {
       case Err(:final failure):
         return Err(failure);
@@ -301,20 +425,27 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
             seq: BigInt.from(seq),
             plaintext: utf8.encode(jsonEncode(message)),
           );
-          await _client.rpc(
-            'admin_view_send',
-            params: {
-              'p_epoch': epoch,
-              'p_seq': seq,
-              'p_body': byteaParam(wire),
-              // Read marks have their own server limit; everything else counts as 'other'.
-              'p_kind': message['kind'] == 'read' ? 'read' : 'other',
-            },
-          );
+          try {
+            await _rpc(
+              'admin_view_send',
+              params: {
+                'p_epoch': epoch,
+                'p_seq': seq,
+                'p_body': byteaParam(wire),
+                // Read marks have their own server limit; everything else counts as 'other'.
+                'p_kind': message['kind'] == 'read' ? 'read' : 'other',
+              },
+            );
+          } catch (e) {
+            // Its result may be unknown: it is never sent again by itself.
+            _roadFailed(e);
+            rethrow;
+          }
           return Ok(AdminSentRef(epoch, seq));
         } on PostgrestException catch (e) {
           // 22023 = the server refused our sequence or epoch; delete our key unless only the computer side changed.
           if (e.code == '22023') {
+            if (_rail == AdminRail.direct) return Err(_asFailure(e));
             final s = await _state();
             // State unknown: keep the key.
             if (s case Err(:final failure)) return Err(failure);
@@ -336,7 +467,11 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
   @override
   Future<int> lastDownSeq(int epoch) async {
     final k = await _keys.load();
-    return k != null && k.downEpoch == epoch ? k.downSeq : 0;
+    if (k == null) return 0;
+    if (_rail == AdminRail.direct) {
+      return k.localDownEpoch == epoch ? k.localDownSeq : 0;
+    }
+    return k.downEpoch == epoch ? k.downSeq : 0;
   }
 
   @override
@@ -346,8 +481,28 @@ final class SupabaseAdminPanelsRepository implements AdminPanelsRepository {
   Future<void> _saveLastDownSeqBody(int epoch, int seq) async {
     final k = await _keys.load();
     if (k == null) return;
-    if (k.downEpoch != epoch || seq > k.downSeq) {
-      await _keys.save(k.copyWith(downEpoch: epoch, downSeq: seq));
+    if (_rail == AdminRail.direct) {
+      if (k.localDownEpoch != epoch || seq > k.localDownSeq || !k.directRail) {
+        await _keys.save(
+          k.copyWith(
+            localDownEpoch: epoch,
+            localDownSeq: seq > k.localDownSeq || k.localDownEpoch != epoch
+                ? seq
+                : k.localDownSeq,
+            directRail: true,
+          ),
+        );
+      }
+      return;
+    }
+    if (k.downEpoch != epoch || seq > k.downSeq || k.directRail) {
+      await _keys.save(
+        k.copyWith(
+          downEpoch: epoch,
+          downSeq: seq > k.downSeq || k.downEpoch != epoch ? seq : k.downSeq,
+          directRail: false,
+        ),
+      );
     }
   }
 

@@ -1,5 +1,5 @@
 begin;
-select plan(68);
+select plan(78);
 
 -- Release note broadcast (step 14). Written from the contract, not from the
 -- migration:
@@ -15,9 +15,11 @@ select plan(68);
 --    still delivers other builds, silently; an empty/whitespace note delivers
 --    nothing.
 -- 3. one failing member does not stop the others or the insert.
--- 4. push: one net.http_post to notify_on_message_url per member per note;
---    the backstop stays silent; push_targets_for_message names the SIS
---    sender "SIS", never "Someone".
+-- 4. push: a note queues NO push request (no net.http_post); the broadcast
+--    claims one app_private.push_sent row per note message instead; public.push_targets
+--    names no one for a note, also for a note delivered by the backstop; a normal message
+--    (also a later one in the same system chat) still queues a push;
+--    push_targets_for_message still names the SIS sender "SIS", never "Someone".
 -- 5. clients cannot touch release_note_sent nor run the broadcast; the chat
 --    stays read-only.
 
@@ -206,17 +208,22 @@ select is((select count(*) from app_private.release_note_sent where build = 500)
           'one message per recorded member, no more');
 
 -- 4 push ---------------------------------------------------------------------
-select is((select count(*) from net.http_request_queue) - (select n from q0),
-          (select count(*) from app_private.release_note_sent where build = 500),
-          'exactly one push request per member for the note');
+select is((select count(*) from net.http_request_queue) - (select n from q0), 0::bigint,
+          'a release note queues no push request');
+select is((select count(*) from app_private.push_sent where message_id in
+            (select message_id from sis_inbox where body like 'Version 0.50%')),
+          (select count(*) from public.messages where body like 'Version 0.50%'),
+          'one push_sent claim per note message');
+select is((select max(c) from (select count(*) as c from app_private.push_sent
+            where message_id in (select message_id from sis_inbox where body like 'Version 0.50%')
+            group by message_id) x), 1::bigint, 'and never two claims for one message');
 select is((select count(*) from net.http_request_queue where url <> 'https://rnb-test.local/hook'),
           0::bigint, 'every push goes to notify_on_message_url');
-select ok((select bool_and(exists (select 1 from net.http_request_queue q
-                                    where convert_from(q.body, 'utf8') like '%' || i.message_id || '%'))
+select ok((select bool_and(exists (select 1 from app_private.push_sent ps where ps.message_id = i.message_id))
              from sis_inbox i
             where i.body like 'Version 0.50%'
               and i.user_id::text like '00000000-0000-0000-0000-0000000b14%'),
-          'each fixture member''s note has its own push request');
+          'each fixture member''s note message has its own push_sent claim');
 select is((select title from app_private.push_targets_for_message(
              (select message_id from sis_inbox where user_id = '00000000-0000-0000-0000-0000000b1401'
                 and body like 'Version 0.50%'))
@@ -235,6 +242,51 @@ select is((select title || '|' || coalesce(sender, '<null>') from app_private.pu
             where user_id = '00000000-0000-0000-0000-0000000b1401'),
           'SIS|SIS', 'with sender-only previews the title and sender are SIS too');
 delete from public.notification_settings where user_id = '00000000-0000-0000-0000-0000000b1401';
+
+-- 4b no push for the note, everything else unchanged ------------------------
+select is((select count(*) from public.push_targets(
+             (select message_id from sis_inbox where user_id = '00000000-0000-0000-0000-0000000b1401'
+                and body like 'Version 0.50%'))),
+          0::bigint, 'push_targets names no one for ann''s note message');
+select as_ann();
+select is((select unread from public.unread_counts()
+            where conversation_id = (select conversation_id from sis_inbox
+                                      where user_id = '00000000-0000-0000-0000-0000000b1401'
+                                        and body like 'Version 0.50%')),
+          3, 'ann''s system chat shows 3 unread (497, 498, 500)');
+reset role;
+select as_cara();
+select is((select unread from public.unread_counts()
+            where conversation_id = (select conversation_id from sis_inbox
+                                      where user_id = '00000000-0000-0000-0000-0000000b1403'
+                                        and body like 'Version 0.50%')),
+          3, 'cara''s system chat shows 3 unread (497, 498, 500)');
+reset role;
+insert into public.conversations(id) values ('c1400000-0000-0000-0000-0000000000c1');
+insert into public.conversation_members(conversation_id, user_id) values
+  ('c1400000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000b1401'),
+  ('c1400000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000b1402');
+create temp table q2 as select count(*) as n from net.http_request_queue;
+create temp table ctl as
+  with m as (insert into public.messages(conversation_id, sender_id, body)
+             values ('c1400000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000b1402', 'normal hello')
+             returning id)
+  select id from m;
+select is((select count(*) from net.http_request_queue) - (select n from q2), 1::bigint,
+          'control: a normal message queues one push request');
+select is((select count(*) from public.push_targets((select id from ctl)) where user_id = '00000000-0000-0000-0000-0000000b1401'),
+          1::bigint, 'control: push_targets names ann for a normal message');
+create temp table q3 as select count(*) as n from net.http_request_queue;
+create temp table later as
+  with m as (insert into public.messages(conversation_id, sender_id, body)
+             values ((select conversation_id from sis_inbox where user_id = '00000000-0000-0000-0000-0000000b1401' and body like 'Version 0.50%'),
+                      '00000000-0000-0000-0000-00000000515e', 'a later plain message')
+             returning id)
+  select id from m;
+select is((select count(*) from app_private.push_sent where message_id = (select id from later)), 0::bigint,
+          'a later message in the system chat is not covered by the note''s push_sent claims');
+select is((select count(*) from public.push_targets((select id from later)) where user_id = '00000000-0000-0000-0000-0000000b1401'),
+          1::bigint, 'and push_targets names ann for it');
 
 -- 2 no duplicates ------------------------------------------------------------
 create temp table q1 as select count(*) as n from net.http_request_queue;
@@ -263,6 +315,11 @@ select is(inbox('00000000-0000-0000-0000-0000000b1404', 'Version 0.50
 - Faster chats'), 1::bigint, 'and still one 500');
 select is((select count(*) from net.http_request_queue), (select n from q1),
           'the backstop delivery queued no push');
+insert into app_private.device_tokens(user_id, token, platform, session_id) values
+  ('00000000-0000-0000-0000-0000000b1404', 'rnb-dan-phone', 'android', 'b1400000-0000-0000-0000-000000000004');
+select is((select count(*) from sis_inbox d, lateral public.push_targets(d.message_id) t
+            where d.user_id = '00000000-0000-0000-0000-0000000b1404' and d.body in ('n497', 'n498')),
+          0::bigint, 'notes delivered by the backstop name no push target (dan has a phone)');
 
 -- empty and whitespace notes
 create temp table m0 as select count(*) as n from public.messages;

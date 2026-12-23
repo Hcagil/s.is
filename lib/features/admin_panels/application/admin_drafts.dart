@@ -119,12 +119,19 @@ class AdminDrafts {
   Future<void> unmarkSent(String id) => _mark(id, null);
 
   Future<void> _mark(String id, AdminSentMark? mark) async {
+    // Nothing was loaded = the panels are locked: keep nothing in memory after.
+    final locked = _loading == null;
     final key = adminChoiceDraftKey(id);
     final m = await _all();
     final choice = AdminQuestionChoice.tryParse(m[key] ?? '');
-    if (choice == null) return;
-    m[key] = choice.withSent(mark).encode();
-    await flush();
+    if (choice != null) {
+      m[key] = choice.withSent(mark).encode();
+      await flush();
+    }
+    if (locked) {
+      _cache = null;
+      _loading = null;
+    }
   }
 
   /// Drops drafts under [prefix] whose id is not in [live].

@@ -814,7 +814,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         AdminAnswer(
           epoch: m.epoch,
           upSeq: m.upSeq,
-          message: {'kind': 'question', 'id': e.key},
+          message: m.message,
           sentAt: DateTime.fromMillisecondsSinceEpoch(m.at, isUtc: true),
         ),
       );
@@ -1005,6 +1005,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               epoch: sent.epoch,
               upSeq: sent.upSeq,
               at: ref.read(adminClockProvider)().millisecondsSinceEpoch,
+              message: message,
             )),
           );
         }

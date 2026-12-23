@@ -6,8 +6,14 @@ import 'admin_models.dart';
 String adminQuestionFingerprint(AdminQuestion q) =>
     jsonEncode([q.kind, q.text, q.answers]);
 
-/// The up row of an answer on its way and when it was sent (ms since epoch).
-typedef AdminSentMark = ({int epoch, int upSeq, int at});
+/// The up row of an answer on its way, when it was sent (ms since epoch) and
+/// the message, kept for Send again.
+typedef AdminSentMark = ({
+  int epoch,
+  int upSeq,
+  int at,
+  Map<String, Object?> message,
+});
 
 /// What an unsent answer is besides its typed text: the chosen option, whether
 /// Save was tapped, and the question it was made for.
@@ -42,7 +48,12 @@ final class AdminQuestionChoice {
     'f': fingerprint,
     's': sel,
     'k': saved,
-    if (sent != null) ...{'e': sent!.epoch, 'u': sent!.upSeq, 't': sent!.at},
+    if (sent != null) ...{
+      'e': sent!.epoch,
+      'u': sent!.upSeq,
+      't': sent!.at,
+      'm': sent!.message,
+    },
   });
 
   /// Null when [raw] is not a stored choice; never throws.
@@ -56,12 +67,13 @@ final class AdminQuestionChoice {
       final e = parsed['e'];
       final u = parsed['u'];
       final t = parsed['t'];
+      final m = parsed['m'];
       return AdminQuestionChoice(
         fingerprint: f,
         sel: s is int ? s : null,
         saved: parsed['k'] == true,
-        sent: e is int && u is int && t is int
-            ? (epoch: e, upSeq: u, at: t)
+        sent: e is int && u is int && t is int && m is Map
+            ? (epoch: e, upSeq: u, at: t, message: Map<String, Object?>.from(m))
             : null,
       );
     } catch (_) {

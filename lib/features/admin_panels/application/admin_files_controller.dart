@@ -288,8 +288,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     }
   }
 
-  /// Shows the Talk row at once, shrinks [video] like the chat (progress on the row), then uploads the result like any file. The shrink failure or a result still over 25 MB removes the row and is returned (nothing sent).
-  Future<Failure?> sendVideo(VideoSource video, {String? conv}) async {
+  /// Stores the Talk row for a chosen video; [sendVideo] with its id sends it.
+  String addVideo(VideoSource video, {String? conv}) {
     final now = ref.read(adminClockProvider)();
     var us = now.microsecondsSinceEpoch;
     while (state.any((e) => e.id == 'u$us')) {
@@ -313,11 +313,22 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     ];
     _videos[id] = video;
     unawaited(_persist());
+    return id;
+  }
+
+  /// Shows the Talk row at once, shrinks [video] like the chat (progress on the row), then uploads the result like any file. The shrink failure or a result still over 25 MB removes the row and is returned (nothing sent).
+  Future<Failure?> sendVideo(
+    VideoSource video, {
+    String? conv,
+    String? id,
+  }) async {
+    final row = id ?? addVideo(video, conv: conv);
+    if (!state.any((e) => e.id == row)) return null;
     final turn = _pointerTurn;
     final done = Completer<void>();
     _pointerTurn = done.future;
     try {
-      return await _shrinkAndSend(id, video, conv, turn: turn);
+      return await _shrinkAndSend(row, video, conv, turn: turn);
     } finally {
       if (identical(_pointerTurn, done.future)) _pointerTurn = null;
       done.complete(turn);
@@ -703,7 +714,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       if (e.dir == AdminFileDir.up &&
           e.state == AdminFileState.failed &&
           arrived.contains(e.id.substring(1))) {
-        await _markSent(e.id, e.srcPath);
+        await _markSent(e.id, e.srcPath, video: e.meta?.media == 'video');
         if (gen != _gen) return;
       }
     }

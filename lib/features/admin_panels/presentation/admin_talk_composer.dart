@@ -337,13 +337,15 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     }
     var tooBig = 0;
     files.videosWaiting(chosen.length);
-    for (final video in chosen) {
+    // Every row is stored at once: a killed app leaves no copy without a record.
+    final ids = [for (final v in chosen) files.addVideo(v, conv: conv)];
+    for (final (i, video) in chosen.indexed) {
       files.videosWaiting(-1);
       if (panels.wipeCount != wipedAt) {
         await device.discard(video);
         continue;
       }
-      final f = await files.sendVideo(video, conv: conv);
+      final f = await files.sendVideo(video, conv: conv, id: ids[i]);
       if (f is VideoTooBigFailure) tooBig++;
     }
     if (tooBig > 0 && mounted && panels.wipeCount == wipedAt) {

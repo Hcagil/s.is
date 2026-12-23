@@ -13,6 +13,7 @@ import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
 import '../application/admin_chat_overrides.dart';
 import '../domain/admin_file_entry.dart';
+import '../domain/admin_file_rules.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_talk_feed.dart';
@@ -70,7 +71,6 @@ class AdminConversationView extends ConsumerWidget {
     final c = s.snapshot.conversations.where((c) => c.id == conv).firstOrNull;
     final linkable = adminLinkableIds(
       questions: s.snapshot.questions,
-      sent: s.sentQuestions,
       files: ref.watch(adminFilesProvider),
       decided: [for (final d in s.snapshot.decided) d.id],
     );
@@ -108,14 +108,27 @@ class AdminConversationView extends ConsumerWidget {
       final f = item.file;
       final m = item.message;
       if (f != null) {
+        final row = _fileRow(
+          f,
+          item.at,
+          replacedIds.contains(f.id),
+          item.captionFrom,
+          linkable,
+        );
+        final isAnchor =
+            !anchored &&
+            anchorId != null &&
+            f.dir == AdminFileDir.down &&
+            ((f.pointer?.meta ?? f.meta)?.caption?.contains(anchorId!) ??
+                false);
+        anchored = anchored || isAnchor;
         rows.add(
-          _fileRow(
-            f,
-            item.at,
-            replacedIds.contains(f.id),
-            item.captionFrom,
-            linkable,
-          ),
+          isAnchor
+              ? AdminAnchorFlash(
+                  key: ValueKey('admin-anchor-${f.id}'),
+                  child: row,
+                )
+              : row,
         );
       } else if (m != null) {
         final bubble = _Bubble(

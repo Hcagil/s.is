@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
+import '../domain/admin_models.dart';
 import 'admin_conversation_page.dart';
 import 'admin_english.dart';
 import 'admin_question_page.dart';
@@ -25,7 +26,7 @@ Future<void> pushAdminDecided(BuildContext context, String id) {
   );
 }
 
-/// Shows a decided question in read-only mode.
+/// Shows an answered or decided question, read only.
 class AdminDecidedPage extends ConsumerWidget {
   const AdminDecidedPage({super.key, required this.id});
   final String id;
@@ -36,7 +37,23 @@ class AdminDecidedPage extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
 
-    final d = s.snapshot.decided.where((x) => x.id == id).firstOrNull;
+    final q = s.snapshot.questions.where((x) => x.id == id).firstOrNull;
+    final sent = s.sentQuestions.contains(id);
+    final AdminDecided? d;
+    if (q != null && (q.waiting || sent)) {
+      final sentAnswer = sent
+          ? s.latestAnswer('question', id: id)?.message['answer']
+          : null;
+      d = AdminDecided(
+        id: id,
+        text: q.text,
+        answer: sentAnswer is String ? sentAnswer : q.answer,
+        closed: false,
+        conv: q.conv,
+      );
+    } else {
+      d = s.snapshot.decided.where((x) => x.id == id).firstOrNull;
+    }
     final conv = d?.conv;
     final title = conv == null
         ? null
@@ -75,7 +92,7 @@ class AdminDecidedPage extends ConsumerWidget {
                               pushAdminConversation(
                                 context,
                                 conv,
-                                anchorId: d.id,
+                                anchorId: id,
                               ),
                             ),
                     ),
@@ -86,6 +103,8 @@ class AdminDecidedPage extends ConsumerWidget {
                       key: const ValueKey('admin-decided-closed'),
                       style: TextStyle(color: t.muted),
                     )
+                  else if (d.answer.isEmpty)
+                    Text(l.adminWaiting, style: TextStyle(color: t.muted))
                   else
                     Container(
                       key: const ValueKey('admin-decided-answer'),

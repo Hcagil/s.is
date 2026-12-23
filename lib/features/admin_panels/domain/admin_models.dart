@@ -30,6 +30,7 @@ final class AdminQuestion {
     this.sub = '',
     this.conv,
     this.at = 0,
+    this.answer = '',
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -73,8 +74,12 @@ final class AdminQuestion {
       sub: sub,
       conv: conv,
       at: f['at'] is int ? f['at'] as int : 0,
+      answer: f['answer'] is String ? f['answer'] as String : '',
     );
   }
+
+  /// The answer the computer holds (a waiting question), else empty.
+  final String answer;
 
   /// The question id (Q-letter-number).
   final String id;

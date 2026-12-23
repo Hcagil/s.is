@@ -38,12 +38,13 @@ void openAdminIdLink(BuildContext context, WidgetRef ref, String id) {
     }
     return;
   }
-  // The snapshot's decided list never holds a number that is still open.
-  final decided = ref.read(adminPanelsProvider).snapshot.decided;
+  // Only a question that can still be answered gets the answer page.
+  final s = ref.read(adminPanelsProvider);
+  final open =
+      !s.sentQuestions.contains(id) &&
+      s.snapshot.questions.any((q) => q.id == id && !q.waiting);
   unawaited(
-    decided.any((d) => d.id == id)
-        ? pushAdminDecided(context, id)
-        : pushAdminQuestion(context, id),
+    open ? pushAdminQuestion(context, id) : pushAdminDecided(context, id),
   );
 }
 

@@ -16,20 +16,14 @@ String linkifyAdminIds(String text, Set<String> known) {
   });
 }
 
-/// Returns the ids a Talk text may link: every question that is not waiting
-/// and is not in [sent], every [decided] one, plus the mock preview ids from
-/// [files].
+/// Returns the ids a Talk text may link: every question (open or answered),
+/// every [decided] one, plus the mock preview ids from [files].
 Set<String> adminLinkableIds({
   required Iterable<AdminQuestion> questions,
-  required Set<String> sent,
   required Iterable<AdminFileEntry> files,
   Iterable<String> decided = const [],
 }) {
-  final ids = <String>{
-    for (final q in questions)
-      if (!q.waiting && !sent.contains(q.id)) q.id,
-    ...decided,
-  };
+  final ids = <String>{for (final q in questions) q.id, ...decided};
   for (final e in files) {
     if (e.opensPreview && e.mock != null) {
       ids.add('Mock-M-${adminMockNumber(e.mock!)}');

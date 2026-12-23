@@ -70,6 +70,15 @@ class AdminDrafts {
     _schedule();
   }
 
+  /// Writes one draft at once, also while the panels lock: nothing stays in memory after.
+  Future<void> keep(String key, String text) => _change((m) {
+    _removed.remove(key);
+    m[key] = text.length > adminDraftMax
+        ? text.substring(0, adminDraftMax)
+        : text;
+    return true;
+  });
+
   /// Removes one draft now (it was sent); with [ifText], only when it still holds that text.
   Future<void> remove(String key, {String? ifText}) async {
     await _change((m) {

@@ -231,7 +231,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       final caption = typed.trim();
       // The caption takes the place of the text that filled it; emptied: the box stays.
       if (caption.isEmpty || caption == box) return;
-      unawaited(drafts.write(key, caption));
+      unawaited(drafts.keep(key, caption));
       if (mounted) _c.text = caption;
       return;
     }

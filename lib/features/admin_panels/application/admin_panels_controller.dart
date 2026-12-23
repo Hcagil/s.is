@@ -125,6 +125,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   final _assembler = AdminAssembler();
   int _answerCounter = 0;
 
+  /// Bumped by every clear of the saved data: a fetch already on its way then saves nothing.
+  int _clears = 0;
+
+  /// answer_id of messages whose send has not returned yet: they do not expire.
+  final _inFlight = <Object?>{};
+
   /// Results that matched no answer, as 'epoch:upSeq:ok:code'.
   final _early = <String>{};
 
@@ -285,6 +291,19 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     _screen = on;
     _foreground = _screen || _bg;
+    // _bg is false once disposed, so state is read only while alive.
+    if (!on && _bg) {
+      final g = state.gate;
+      if (g == AdminGate.cancelled || g == AdminGate.noLock) {
+        // Not now: this runs while the screen is being disposed.
+        scheduleMicrotask(() {
+          if (!ref.mounted || _screen || state.gate != g) return;
+          state = const AdminPanelsState();
+          _schedule();
+          unawaited(refresh());
+        });
+      }
+    }
     if (_foreground) {
       _schedule();
     } else {
@@ -447,15 +466,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             await _resync(road);
             if (!ref.mounted || _lockCount != lockedAt) return;
           }
+          final clears = _clears;
           final fetched = await road.fetch(_lastId);
-          if (!ref.mounted || _lockCount != lockedAt) return;
+          if (!ref.mounted || _lockCount != lockedAt || _clears != clears) {
+            return;
+          }
           switch (fetched) {
             case Err(:final failure):
               state = state.copyWith(failure: failure, conn: AdminConn.offline);
               return;
             case Ok(value: final rows):
               state = state.copyWith(conn: AdminConn.connected);
-              await _applyRows(rows, s.epoch, lockedAt, road);
+              await _applyRows(rows, s.epoch, lockedAt, road, clears);
           }
       }
     } finally {
@@ -468,6 +490,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     int epoch,
     int lockedAt,
     AdminRoad road,
+    int clears,
   ) async {
     final persisted = await road.lastDownSeq(epoch);
     if (!ref.mounted || _lockCount != lockedAt) return;
@@ -548,7 +571,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     if (seq != null && seq > persisted) {
       await road.saveLastDownSeq(epoch, seq);
     }
-    if (!ref.mounted || _lockCount != lockedAt) return;
+    if (!ref.mounted || _lockCount != lockedAt || _clears != clears) return;
     if (has && rows.isNotEmpty) {
       await ref
           .read(adminSnapshotStoreProvider)
@@ -561,7 +584,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             ),
           );
     }
-    if (!ref.mounted || _lockCount != lockedAt) return;
+    if (!ref.mounted || _lockCount != lockedAt || _clears != clears) return;
     // An own line that names a file proves that file arrived.
     final arrived = {
       for (final m in snap.messages)
@@ -779,6 +802,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       final a = answers[i];
       if (a.status != AdminAnswerStatus.sending) continue;
       if (now.difference(a.sentAt) < adminAnswerWait) continue;
+      if (_inFlight.contains(a.message['answer_id'])) continue;
       answers[i] = a.copyWith(status: AdminAnswerStatus.notSentYet);
       changed = true;
       final target = a.targetId;
@@ -872,11 +896,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// The saved snapshot, the seen marks and the drafts are always wiped together.
-  Future<void> _clearSaved() => Future.wait([
-    ref.read(adminDraftsProvider).wipe(),
-    ref.read(adminSnapshotStoreProvider).clear(),
-    ref.read(adminSeenStoreProvider).clear(),
-  ]);
+  Future<void> _clearSaved() {
+    _clears++;
+    return Future.wait([
+      ref.read(adminDraftsProvider).wipe(),
+      ref.read(adminSnapshotStoreProvider).clear(),
+      ref.read(adminSeenStoreProvider).clear(),
+    ]);
+  }
 
   void _resetSync() {
     _lastId = 0;
@@ -1043,7 +1070,16 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       );
       mark(epoch, 0);
     }
-    final r = await repo.send(message);
+    _inFlight.add(message['answer_id']);
+    final Result<AdminSentRef?> r;
+    try {
+      r = await repo.send(message);
+    } finally {
+      _inFlight.remove(message['answer_id']);
+    }
+    // A slow send: the wait for the result starts when the message went out.
+    final now = ref.mounted ? ref.read(adminClockProvider)() : tapped;
+    final since = now.difference(tapped) < adminAnswerWait ? tapped : now;
     // A refused sequence number made the repository forget the key: show the Link screen again.
     if (r case Err(failure: DeniedFailure()) when _lockCount == lockedAt) {
       await _apply(await repo.status(), lockedAt);
@@ -1076,7 +1112,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         // Locked or wiped meanwhile: the plain message must not come back into memory.
         if (ref.mounted && _lockCount == lockedAt) {
           _lastSendAt = ref.read(adminClockProvider)();
-          if (track) _track(message, sent, at: tapped);
+          if (track) _track(message, sent, at: since);
           _schedule(); // switch to the fast rate now
         } else if (ref.mounted &&
             question != null &&
@@ -1084,7 +1120,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             _unlocked &&
             _wipeCount == wipedAt) {
           // Locked and opened again before the send returned.
-          _track(message, sent, at: tapped);
+          _track(message, sent, at: since);
           _schedule();
         }
         return null;

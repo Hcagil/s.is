@@ -12,7 +12,6 @@ import '../../chat/domain/message.dart';
 import '../../chat/presentation/file_card.dart';
 import '../../chat/presentation/video_card.dart';
 import '../application/admin_chat_message.dart';
-import '../application/admin_files_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_models.dart';
@@ -175,7 +174,7 @@ class AdminFileBubble extends ConsumerWidget {
         : entry.state == AdminFileState.ready && path != null;
     final body = InkWell(
       onTap: failed
-          ? () => ref.read(adminFilesProvider.notifier).retry(entry.id)
+          ? () => retryAdminFile(context, ref, entry.id)
           : canOpen
           ? () => openAdminFile(context, ref, entry, path)
           : null,

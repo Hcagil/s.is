@@ -21,6 +21,12 @@ final adminOwnerWipeProvider = Provider<void>((ref) {
   }, fireImmediately: true);
 });
 
+/// The same wipe for the server's clear "not the owner" at the start (adminEntryProvider).
+final adminWipeProvider = Provider<Future<void> Function()>(
+  (ref) =>
+      () => _wipe(ref),
+);
+
 Future<void> _wipe(Ref ref) async {
   try {
     await wipeSignOutKeys([

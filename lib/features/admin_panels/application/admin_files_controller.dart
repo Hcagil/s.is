@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/failure.dart';
 import '../../chat/application/chat_controllers.dart';
+import '../../chat/application/chat_drafts.dart';
 import '../../chat/domain/attachment.dart';
 import '../../chat/domain/file_attachment.dart';
 import '../../chat/domain/png_size.dart';
@@ -79,6 +80,13 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   // Video rows whose source folder is still on the phone.
   final Map<String, VideoSource> _videos = {};
 
+  // Shrinks running now, and picked videos still waiting for their turn.
+  int _shrinking = 0;
+  int _queued = 0;
+
+  /// The composer says how many picked videos wait for their turn (+n, then -1 each).
+  void videosWaiting(int delta) => _queued += delta;
+
   /// Ends when the last chosen file has sent its message: messages go out in the chosen order.
   Future<void>? _pointerTurn;
 
@@ -104,6 +112,29 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
                 e.state != AdminFileState.sent))
           e,
     ];
+    // A video that never finished shrinking is dropped: its copy and thumbnail go too.
+    for (final e in all) {
+      final src = e.shrinkSrc;
+      if (src == null || state.any((c) => c.id == e.id)) continue;
+      await _quiet(
+        () => ref
+            .read(deviceVideosProvider)
+            .discard(
+              VideoSource(
+                id: e.id,
+                path: src,
+                name: e.name,
+                size: 0,
+                durationMs: 0,
+                width: 0,
+                height: 0,
+                thumbPath: '',
+              ),
+            ),
+        'discard',
+      );
+    }
+    if (!ref.mounted || gen != _gen) return;
     for (final e in all) {
       if (e.state == AdminFileState.replaced) _replaced[e.id] = e;
     }
@@ -131,6 +162,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final resume = [
       for (final e in state)
         if (e.dir == AdminFileDir.down &&
+            !e.isReceivedPhoto &&
             e.pointer != null &&
             (e.state == AdminFileState.receiving ||
                 e.state == AdminFileState.failed))
@@ -289,10 +321,12 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         at: now.millisecondsSinceEpoch,
         conv: conv,
         progress: 0,
+        shrinkSrc: video.path,
         meta: AdminFileMeta(media: 'video', durationMs: video.durationMs),
       ),
     ];
     _videos[id] = video;
+    unawaited(_persist());
     final turn = _pointerTurn;
     final done = Completer<void>();
     _pointerTurn = done.future;
@@ -320,16 +354,26 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
     final stall = Completer<Result<PickedFile>?>();
     Timer? timer;
+    final unhook = ref.onDispose(() => timer?.cancel());
     void arm() {
+      if (!ref.mounted) return;
       timer?.cancel();
       timer = Timer(adminShrinkStall, () {
         stall.complete(null);
-        unawaited(device.cancelCompression());
+        // The phone's cancel has no id: only when no other shrink runs or waits.
+        if (ref.mounted &&
+            _shrinking == 1 &&
+            _queued == 0 &&
+            !(ref.exists(sendQueueProvider) &&
+                ref.read(sendQueueProvider.notifier).hasVideoToShrink)) {
+          unawaited(device.cancelCompression());
+        }
       });
     }
 
     arm();
     _video(id, VideoStage.compressing);
+    _shrinking++;
     final work = device.compress(
       video,
       onProgress: (f) {
@@ -344,13 +388,19 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       r = await Future.any<Result<PickedFile>?>([work, stall.future]);
     } finally {
       timer?.cancel();
+      if (ref.mounted) unhook();
+      _shrinking--;
       _videoDone(id);
     }
     if (r == null) {
       // A late result of the stalled shrink is not used.
       unawaited(
         work.then((late) async {
-          if (late case Ok(:final value)) {
+          // A retry writes the same file name: leave it while one runs.
+          final retrying =
+              ref.mounted &&
+              state.any((e) => e.id == id && e.state == AdminFileState.sending);
+          if (late case Ok(:final value) when !retrying) {
             await _quiet(() => transfer.deleteFile(value.path), 'delete');
           }
         }),
@@ -739,7 +789,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     await _persist();
     for (final e in added) {
       if (gen != _gen) return;
-      if (e.state == AdminFileState.receiving) {
+      // A photo is fetched when its card shows it, as in the chat.
+      if (e.state == AdminFileState.receiving && !e.isReceivedPhoto) {
         await _download(e.id, knownUid: bridgeUid);
       }
     }

@@ -336,7 +336,9 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       return;
     }
     var tooBig = 0;
+    files.videosWaiting(chosen.length);
     for (final video in chosen) {
+      files.videosWaiting(-1);
       if (panels.wipeCount != wipedAt) {
         await device.discard(video);
         continue;

@@ -5,7 +5,6 @@ import '../../../app/loading.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/file_attachment.dart';
-import '../application/admin_files_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import 'admin_file_bubble.dart' show adminPhoto, AdminFileBubble;
@@ -108,7 +107,7 @@ class AdminFileRow extends ConsumerWidget {
       if (entry.state == AdminFileState.ready && entry.localPath != null) {
         await openAdminFile(context, ref, entry, entry.localPath!);
       } else if (entry.state == AdminFileState.failed) {
-        await ref.read(adminFilesProvider.notifier).retry(entry.id);
+        await retryAdminFile(context, ref, entry.id);
       }
     }
 

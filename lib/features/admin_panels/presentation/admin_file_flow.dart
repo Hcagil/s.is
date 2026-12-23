@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/notice.dart';
+import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/file_attachment.dart';
@@ -12,6 +13,20 @@ import '../application/admin_chat_message.dart';
 import 'admin_file_menu.dart';
 import 'admin_photo_viewer.dart';
 import 'admin_text_viewer.dart';
+
+/// Retry of a failed row. A video that turns out too big says so like the first send, though its row is gone by then.
+Future<void> retryAdminFile(
+  BuildContext context,
+  WidgetRef ref,
+  String id,
+) async {
+  final l = AppLocalizations.of(context);
+  final overlay = Overlay.of(context, rootOverlay: true);
+  final failure = await ref.read(adminFilesProvider.notifier).retry(id);
+  if (failure is VideoTooBigFailure && overlay.mounted) {
+    showSisNoticeOn(overlay, l.adminTalkFileTooBig(1), isError: true);
+  }
+}
 
 /// Tap on a received file that is on this phone: .txt and .md open in our own viewer, everything else in a phone app.
 Future<void> openAdminFile(

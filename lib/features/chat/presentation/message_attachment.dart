@@ -1,13 +1,28 @@
 part of 'message_screen.dart';
 
+/// The chat's card of a received photo for another screen: [shape] is the photo's own size (for a photo that has no preview), [onBroken] is called when its bytes cannot be shown. The host supplies the photo providers.
+class ChatReceivedPhoto extends StatelessWidget {
+  const ChatReceivedPhoto(this.message, {super.key, this.shape, this.onBroken});
+
+  final Message message;
+  final Size? shape;
+  final VoidCallback? onBroken;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Attachment(message, shape: shape, onBroken: onBroken);
+}
+
 /// An attachment, fetched through a signed URL issued only to a member.
 ///
 /// The URL is short-lived, so it is resolved when the bubble is built rather
 /// than stored with the message.
 class _Attachment extends ConsumerWidget {
-  const _Attachment(this.message, {this.radius = 6});
+  const _Attachment(this.message, {this.radius = 6, this.shape, this.onBroken});
 
   final Message message;
+  final Size? shape;
+  final VoidCallback? onBroken;
 
   /// Corner radius of the picture; a photo with no bubble around it uses the
   /// bubble radius.
@@ -78,7 +93,17 @@ class _Attachment extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final path = message.attachmentPath;
-    final box = _photoBox(message.attachmentPreview);
+    final own = shape;
+    final Size? box;
+    if (own == null) {
+      box = _photoBox(message.attachmentPreview);
+    } else {
+      final scale = math.min(
+        _bounds.maxWidth / own.width,
+        _bounds.maxHeight / own.height,
+      );
+      box = Size(own.width * scale, own.height * scale);
+    }
     Widget sized(Widget child) => box == null
         ? child
         : SizedBox(width: box.width, height: box.height, child: child);
@@ -136,10 +161,13 @@ class _Attachment extends ConsumerWidget {
                   key: const ValueKey('attachment-image'),
                   cacheWidth: 560,
                   fit: BoxFit.cover,
-                  errorBuilder: (context, _, _) => _failed(
-                    context,
-                    AppLocalizations.of(context).commonImageUnavailable,
-                  ),
+                  errorBuilder: (context, _, _) {
+                    onBroken?.call();
+                    return _failed(
+                      context,
+                      AppLocalizations.of(context).commonImageUnavailable,
+                    );
+                  },
                 ),
               ),
               AsyncError(:final error) => sized(

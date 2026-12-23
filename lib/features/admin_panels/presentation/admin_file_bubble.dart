@@ -9,13 +9,17 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
 import '../../chat/domain/message.dart';
+import '../../chat/application/chat_controllers.dart';
 import '../../chat/presentation/file_card.dart';
+import '../../chat/presentation/message_screen.dart' show ChatReceivedPhoto;
 import '../../chat/presentation/video_card.dart';
 import '../application/admin_chat_message.dart';
+import '../application/admin_chat_overrides.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_models.dart';
 import 'admin_file_flow.dart';
+import 'admin_photo_viewer.dart';
 
 /// Preview only: the sent photos by their fake path.
 final previewPhotos = <String, Uint8List>{};
@@ -98,8 +102,38 @@ class AdminFileBubble extends ConsumerWidget {
     final path = entry.localPath ?? (mine ? entry.srcPath : null);
     // An own photo that came back from the computer carries the owner's line.
     final photo = mine || caption != null ? adminPhoto(entry, path) : null;
+    final meta = entry.pointer?.meta ?? entry.meta;
+    // A photo from the computer: the chat's own card, unless its bytes cannot be drawn.
+    final received =
+        photo == null &&
+        entry.isReceivedPhoto &&
+        !ref.watch(adminBrokenPhotosProvider).contains(entry.id) &&
+        (entry.state == AdminFileState.receiving ||
+            entry.state == AdminFileState.failed ||
+            (entry.state == AdminFileState.ready &&
+                path != null &&
+                File(path).existsSync()));
 
-    final card = photo != null
+    final card = received
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ChatReceivedPhoto(
+                adminChatMessage(entry, caption: caption, photo: true),
+                shape: Size(meta!.w!.toDouble(), meta.h!.toDouble()),
+                onBroken: () {
+                  final broken = ref.read(adminBrokenPhotosProvider.notifier);
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => broken.add(entry.id),
+                  );
+                },
+              ),
+              const SizedBox(height: 4),
+              time,
+            ],
+          )
+        : photo != null
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
@@ -173,7 +207,20 @@ class AdminFileBubble extends ConsumerWidget {
         ? path != null
         : entry.state == AdminFileState.ready && path != null;
     final body = InkWell(
-      onTap: failed
+      onTap: received
+          ? switch (entry.state) {
+              AdminFileState.failed => () => retryAdminFile(
+                context,
+                ref,
+                entry.id,
+              ),
+              AdminFileState.ready => () => showAdminPhoto(context, path!),
+              // Not loaded yet: a tap asks for it, as in the chat.
+              _ =>
+                () =>
+                    ref.read(photoApprovalsProvider.notifier).approve(entry.id),
+            }
+          : failed
           ? () => retryAdminFile(context, ref, entry.id)
           : canOpen
           ? () => openAdminFile(context, ref, entry, path)

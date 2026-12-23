@@ -172,6 +172,12 @@ Widget _fileRow(
     return f.opensPreview ? AdminMockRow(entry: f) : AdminFileRow(entry: f);
   }
   return switch (f.state) {
+    // A computer photo that did not load keeps its card; a tap tries again.
+    AdminFileState.failed when f.isReceivedPhoto => AdminFileBubble(
+      entry: f,
+      at: at,
+      caption: caption,
+    ),
     AdminFileState.sending ||
     AdminFileState.sent ||
     AdminFileState.receiving ||

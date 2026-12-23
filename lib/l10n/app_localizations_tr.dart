@@ -2997,7 +2997,32 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminQuestionsNotSentYet => 'Henüz gönderilmedi';
 
   @override
-  String get adminQuestionsAllSent => 'Tüm yanıtlar gönderildi';
+  String adminQuestionsAllSent(int s) {
+    String _temp0 = intl.Intl.pluralLogic(
+      s,
+      locale: localeName,
+      other: 'Tüm yanıtlar gönderildi',
+      one: 'Yanıt gönderildi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get adminEndNothingElse => 'Burada yanıtlanacak başka soru yok.';
+
+  @override
+  String adminEndAnswersSent(int s) {
+    return '$s yanıt gönderildi';
+  }
+
+  @override
+  String adminEndStillOpen(int o) {
+    return '$o soru hâlâ yanıtsız. Geri dönüp yanıtlamak için sağa kaydırın.';
+  }
+
+  @override
+  String get adminEndNothingSent =>
+      'Henüz hiçbir şey gönderilmedi. Geri dönüp yanıtlamak için sağa kaydırın.';
 
   @override
   String get adminBoxM => 'Manager';

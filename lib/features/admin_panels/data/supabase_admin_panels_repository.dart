@@ -32,8 +32,10 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// Which server this client talks to. The direct rail has its own down numbers, never reads the endpoint, and never deletes the key on a refused number.
   final AdminRail _rail;
 
-  /// Called when a send or a fetch starts; what it returns is told how it ended ([refused]: the key was not accepted). Only the direct repository has it.
-  final void Function({required bool failed, required bool refused}) Function()?
+  /// Called when a send or a fetch starts ([send]: true for a send); what it returns is told how it ended ([refused]: the key was not accepted). Only the direct repository has it.
+  final void Function({required bool failed, required bool refused}) Function({
+    required bool send,
+  })?
   _onCall;
   final int Function() _nowSec;
   DateTime? _endpointAt;
@@ -52,7 +54,9 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   Failure _asFailure(Object e) => switch (e) {
     PostgrestException(:final code) when code == 'RLMT1' =>
       NetworkFailure.localized((s) => s.adminRate),
-    PostgrestException(:final code) when code == '42501' =>
+    // Only the real server says "denied"; a door's 401/403 is a network error.
+    PostgrestException(:final code)
+        when code == '42501' && _rail == AdminRail.cloud =>
       const DeniedFailure(),
     _ => readableFailure(e, typeOnly: _rail == AdminRail.direct),
   };
@@ -364,7 +368,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) async {
-    final end = _onCall?.call();
+    final end = _onCall?.call(send: false);
     final linked = await _requireLinked(
       held: false,
       onFailed: (e) => _roadFailed(e, end),
@@ -422,7 +426,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       _locked(() => _sendBody(message));
 
   Future<Result<AdminSentRef?>> _sendBody(Map<String, Object?> message) async {
-    final end = _onCall?.call();
+    final end = _onCall?.call(send: true);
     final linked = await _requireLinked(
       held: true,
       onFailed: (e) => _roadFailed(e, end),

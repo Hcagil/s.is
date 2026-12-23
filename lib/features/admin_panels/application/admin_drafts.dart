@@ -19,6 +19,9 @@ String adminTalkDraftKey(String? conv) => 'talk:${conv ?? 'new'}';
 
 String adminQuestionDraftKey(String id) => 'q:$id';
 
+/// The key of the chosen option / Save record of one question.
+String adminChoiceDraftKey(String id) => 'qc:$id';
+
 final adminDraftsProvider = Provider<AdminDrafts>((ref) {
   final d = AdminDrafts(ref.read(adminDraftStoreProvider));
   ref.onDispose(d.dispose);
@@ -36,6 +39,8 @@ class AdminDrafts {
   int _gen = 0;
   // Sent keys a later load must not restore, until the next save.
   final Set<String> _removed = {};
+  // Keys of an accepted answer: off the phone, kept in memory for a refusal.
+  final Set<String> _held = {};
 
   Future<Map<String, String>> _all() {
     final gen = _gen;
@@ -57,6 +62,7 @@ class AdminDrafts {
     final m = _cache ?? await _all();
     if (gen != _gen) return;
     _removed.remove(key);
+    _held.remove(key);
     if (text.trim().isEmpty) {
       m.remove(key);
     } else {
@@ -72,6 +78,46 @@ class AdminDrafts {
     final m = await _all();
     _removed.add(key);
     if (m.remove(key) != null) await flush();
+  }
+
+  /// Stores the choice record of one question; null removes it. Never cut to a length.
+  Future<void> writeChoice(String id, String? record) async {
+    final key = adminChoiceDraftKey(id);
+    final gen = _gen;
+    final m = _cache ?? await _all();
+    if (gen != _gen) return;
+    _removed.remove(key);
+    _held.remove(key);
+    if (record == null) {
+      m.remove(key);
+    } else {
+      m[key] = record;
+    }
+    _schedule();
+  }
+
+  /// Removes the text and the choice of one question now.
+  Future<void> removeQuestion(String id) async {
+    final qKey = adminQuestionDraftKey(id);
+    final cKey = adminChoiceDraftKey(id);
+    _held.remove(qKey);
+    _held.remove(cKey);
+    await remove(qKey);
+    await remove(cKey);
+  }
+
+  /// The answer was accepted: takes the question's drafts off the phone but keeps them in memory until the computer's result.
+  Future<void> hold(String id) async {
+    await _all();
+    _held.addAll([adminQuestionDraftKey(id), adminChoiceDraftKey(id)]);
+    await flush();
+  }
+
+  /// The computer refused the answer: saves the drafts again.
+  Future<void> release(String id) async {
+    final a = _held.remove(adminQuestionDraftKey(id));
+    final b = _held.remove(adminChoiceDraftKey(id));
+    if (a || b) await flush();
   }
 
   /// Drops drafts under [prefix] whose id is not in [live].
@@ -96,13 +142,14 @@ class AdminDrafts {
     final m = _cache;
     if (m != null) {
       _removed.clear();
-      await _store.save(Map.of(m));
+      await _store.save(Map.of(m)..removeWhere((k, _) => _held.contains(k)));
     }
   }
 
   /// Writes, then drops the memory copy (panels locked).
   Future<void> forget() async {
     await flush();
+    _held.clear();
     _gen++;
     _cache = null;
     _loading = null;
@@ -116,6 +163,7 @@ class AdminDrafts {
     _cache = null;
     _loading = null;
     _removed.clear();
+    _held.clear();
     await _store.clear();
   }
 

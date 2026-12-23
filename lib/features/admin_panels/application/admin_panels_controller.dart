@@ -14,6 +14,7 @@ import '../domain/admin_panels_repository.dart';
 import '../domain/admin_push.dart';
 import '../domain/admin_seen_store.dart';
 import '../domain/admin_snapshot.dart';
+import '../domain/admin_question_draft.dart';
 import '../domain/admin_snapshot_store.dart';
 import 'admin_drafts.dart';
 import 'admin_files_controller.dart';
@@ -574,6 +575,17 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _applyResults(results);
     _expireAnswers();
 
+    // A question that changed or is gone takes its unsent answer with it. Only when unlocked: background count mode must not decrypt the drafts.
+    if (state.gate == AdminGate.ready) {
+      final now = {
+        for (final q in snap.questions) q.id: adminQuestionFingerprint(q),
+      };
+      for (final q in state.snapshot.questions) {
+        if (now[q.id] != adminQuestionFingerprint(q)) {
+          unawaited(ref.read(adminDraftsProvider).removeQuestion(q.id));
+        }
+      }
+    }
     state = state.copyWith(
       snapshot: snap,
       hasSnapshot: has,
@@ -589,6 +601,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     if (completed && state.gate == AdminGate.ready) {
       final drafts = ref.read(adminDraftsProvider);
       unawaited(drafts.prune('q:', {for (final q in snap.questions) q.id}));
+      unawaited(drafts.prune('qc:', {for (final q in snap.questions) q.id}));
       unawaited(
         drafts.prune('talk:', {
           'new',
@@ -664,6 +677,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         );
         if (target != null && answer.kind == 'question') {
           questions = {...questions, target};
+          unawaited(ref.read(adminDraftsProvider).removeQuestion(target));
         }
         if (target != null && answer.kind == 'task') {
           tasks = {...tasks, target};
@@ -689,6 +703,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           );
         }
         if (target != null) {
+          if (answer.kind == 'question') {
+            unawaited(ref.read(adminDraftsProvider).release(target));
+          }
           questions = {...questions}..remove(target);
           tasks = {...tasks}..remove(target);
         }
@@ -1194,6 +1211,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           await refresh();
         } else {
           unawaited(_wipeFiles());
+          unawaited(ref.read(adminDraftsProvider).wipe());
           _resetSync();
           state = state.copyWith(
             gate: AdminGate.link,

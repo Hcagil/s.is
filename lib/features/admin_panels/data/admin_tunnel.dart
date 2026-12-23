@@ -70,6 +70,9 @@ final class AdminTunnel implements AdminDirectRail {
   /// How often the road was left without a successful direct call in between.
   int _leaves = 0;
 
+  /// A send was refused since the last good send: only a good send resets [_leaves].
+  bool _refusedSend = false;
+
   /// The door that refused or did not answer, and until when (seconds) it is left alone.
   AdminEndpoint? _stalled;
   int _stalledUntil = 0;
@@ -275,6 +278,7 @@ final class AdminTunnel implements AdminDirectRail {
     _failedDoor = null;
     _failedAt = null;
     _leaves = 0;
+    _refusedSend = false;
     _forgetStall();
     await drop();
   }
@@ -305,15 +309,17 @@ final class AdminTunnel implements AdminDirectRail {
         _keys,
         rail: AdminRail.direct,
         nowSec: _nowSec,
-        onCall: () {
+        onCall: ({required bool send}) {
           final started = ++_seq;
           return ({required bool failed, required bool refused}) {
             // Forgotten since: the old door and token must not come back into memory.
             if (resets != _resets) return;
             if (!failed) {
-              _leaves = 0;
+              if (send) _refusedSend = false;
+              if (!_refusedSend) _leaves = 0;
               return;
             }
+            if (refused && send) _refusedSend = true;
             if (_isStalled(ep)) return;
             // One lost call is not enough; a refused key is.
             final second = _countFailure(ep, started);

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:light_compressor_v2/light_compressor_v2.dart' as lc;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../../../core/failure.dart';
 import '../domain/file_attachment.dart';
@@ -14,11 +16,16 @@ import 'video_source_prep.dart';
 ///
 /// Every file of a video lives in the message's own folder from [DeviceFiles].
 final class FlutterDeviceVideos implements DeviceVideos {
-  /// Creates the video device; [compressor] is replaceable for tests.
-  FlutterDeviceVideos(this._files, {lc.LightCompressor? compressor})
-    : _lc = compressor ?? lc.LightCompressor();
+  /// Creates the video device; [compressor] and [root] are replaceable for tests.
+  FlutterDeviceVideos(
+    this._files, {
+    lc.LightCompressor? compressor,
+    Future<Directory> Function()? root,
+  }) : _lc = compressor ?? lc.LightCompressor(),
+       _root = root ?? getApplicationDocumentsDirectory;
 
   final DeviceFiles _files;
+  final Future<Directory> Function() _root;
   final lc.LightCompressor _lc;
 
   @override
@@ -129,7 +136,16 @@ final class FlutterDeviceVideos implements DeviceVideos {
   Future<void> discard(VideoSource source) async {
     try {
       final dir = File(source.path).parent;
-      if (await dir.exists()) await dir.delete(recursive: true);
+      if (!await dir.exists()) return;
+      // Links resolved: a stored path must not lead a recursive delete elsewhere.
+      final own = await Directory(p.join((await _root()).path, 'files'))
+          .resolveSymbolicLinks();
+      final real = await dir.resolveSymbolicLinks();
+      if (!p.isWithin(own, real)) {
+        log('video discard refused: outside the app folder', name: 'sis.video');
+        return;
+      }
+      await Directory(real).delete(recursive: true);
     } catch (_) {}
   }
 }

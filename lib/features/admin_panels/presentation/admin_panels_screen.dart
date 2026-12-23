@@ -139,7 +139,9 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       ref.watch(adminFilesProvider),
       panels.seen,
     );
-    final full = _questionPage && _index == 2 && gate == AdminGate.ready;
+    // An open question page dies with its view (a lock, another tab).
+    if (gate != AdminGate.ready || _index != 2) _questionPage = false;
+    final full = _questionPage;
     return Scaffold(
       backgroundColor: t.background,
       appBar: full

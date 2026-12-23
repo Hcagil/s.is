@@ -92,6 +92,8 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     }
     if (choice?.saved ?? false) _saved.add(q.id);
     _for[q.id] = fp;
+    // Text of the released app: from now on it belongs to this question.
+    if (choice == null) _persist(q);
     setState(() {});
   }
 
@@ -101,10 +103,12 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     _for[q.id] = fp;
     final sel = q.kind == 'text' ? null : _sel[q.id];
     final saved = _saved.contains(q.id);
+    final empty =
+        sel == null && !saved && _controller(q.id).text.trim().isEmpty;
     unawaited(
       _drafts.writeChoice(
         q.id,
-        sel == null && !saved
+        empty
             ? null
             : AdminQuestionChoice(
                 fingerprint: fp,
@@ -593,8 +597,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       final f = await ref
           .read(adminPanelsProvider.notifier)
           .answerQuestion(q.id, a);
-      // Accepted: off the phone at once; the result drops or restores it.
-      if (f == null) unawaited(_drafts.hold(q.id));
       if (!mounted) return;
       if (f != null) {
         showSisNotice(

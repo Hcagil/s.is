@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/admin_draft_store.dart';
+import '../domain/admin_question_draft.dart';
 
 /// Where the unsent panel text is kept on the phone (set in main; memory only until then).
 final adminDraftStoreProvider = Provider<AdminDraftStore>(
@@ -39,9 +40,6 @@ class AdminDrafts {
   int _gen = 0;
   // Sent keys a later load must not restore, until the next save.
   final Set<String> _removed = {};
-  // Keys of an accepted answer: off the phone, kept in memory for a refusal.
-  final Set<String> _held = {};
-
   Future<Map<String, String>> _all() {
     final gen = _gen;
     return _loading ??= _store.load().then((m) {
@@ -62,7 +60,6 @@ class AdminDrafts {
     final m = _cache ?? await _all();
     if (gen != _gen) return;
     _removed.remove(key);
-    _held.remove(key);
     if (text.trim().isEmpty) {
       m.remove(key);
     } else {
@@ -87,7 +84,6 @@ class AdminDrafts {
     final m = _cache ?? await _all();
     if (gen != _gen) return;
     _removed.remove(key);
-    _held.remove(key);
     if (record == null) {
       m.remove(key);
     } else {
@@ -100,24 +96,35 @@ class AdminDrafts {
   Future<void> removeQuestion(String id) async {
     final qKey = adminQuestionDraftKey(id);
     final cKey = adminChoiceDraftKey(id);
-    _held.remove(qKey);
-    _held.remove(cKey);
     await remove(qKey);
     await remove(cKey);
   }
 
-  /// The answer was accepted: takes the question's drafts off the phone but keeps them in memory until the computer's result.
-  Future<void> hold(String id) async {
-    await _all();
-    _held.addAll([adminQuestionDraftKey(id), adminChoiceDraftKey(id)]);
-    await flush();
+  /// Every stored choice record by question id.
+  Future<Map<String, AdminQuestionChoice>> choices() async {
+    final prefix = adminChoiceDraftKey('');
+    return {
+      for (final e in (await _all()).entries)
+        if (e.key.startsWith(prefix))
+          e.key.substring(prefix.length): ?AdminQuestionChoice.tryParse(
+            e.value,
+          ),
+    };
   }
 
-  /// The computer refused the answer: saves the drafts again.
-  Future<void> release(String id) async {
-    final a = _held.remove(adminQuestionDraftKey(id));
-    final b = _held.remove(adminChoiceDraftKey(id));
-    if (a || b) await flush();
+  /// Marks the record of question [id] as on its way; written at once.
+  Future<void> markSent(String id, AdminSentMark mark) => _mark(id, mark);
+
+  /// The computer refused the answer: the record is ready to send again.
+  Future<void> unmarkSent(String id) => _mark(id, null);
+
+  Future<void> _mark(String id, AdminSentMark? mark) async {
+    final key = adminChoiceDraftKey(id);
+    final m = await _all();
+    final choice = AdminQuestionChoice.tryParse(m[key] ?? '');
+    if (choice == null) return;
+    m[key] = choice.withSent(mark).encode();
+    await flush();
   }
 
   /// Drops drafts under [prefix] whose id is not in [live].
@@ -142,14 +149,13 @@ class AdminDrafts {
     final m = _cache;
     if (m != null) {
       _removed.clear();
-      await _store.save(Map.of(m)..removeWhere((k, _) => _held.contains(k)));
+      await _store.save(Map.of(m));
     }
   }
 
   /// Writes, then drops the memory copy (panels locked).
   Future<void> forget() async {
     await flush();
-    _held.clear();
     _gen++;
     _cache = null;
     _loading = null;
@@ -163,7 +169,6 @@ class AdminDrafts {
     _cache = null;
     _loading = null;
     _removed.clear();
-    _held.clear();
     await _store.clear();
   }
 

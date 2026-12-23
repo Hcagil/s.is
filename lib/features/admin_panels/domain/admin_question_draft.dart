@@ -6,6 +6,9 @@ import 'admin_models.dart';
 String adminQuestionFingerprint(AdminQuestion q) =>
     jsonEncode([q.kind, q.text, q.answers]);
 
+/// The up row of an answer on its way and when it was sent (ms since epoch).
+typedef AdminSentMark = ({int epoch, int upSeq, int at});
+
 /// What an unsent answer is besides its typed text: the chosen option, whether
 /// Save was tapped, and the question it was made for.
 final class AdminQuestionChoice {
@@ -13,6 +16,7 @@ final class AdminQuestionChoice {
     required this.fingerprint,
     this.sel,
     this.saved = false,
+    this.sent,
   });
 
   /// [adminQuestionFingerprint] of the question the owner saw.
@@ -24,7 +28,22 @@ final class AdminQuestionChoice {
   /// The written answer was saved (ready to send).
   final bool saved;
 
-  String encode() => jsonEncode({'f': fingerprint, 's': sel, 'k': saved});
+  /// Set while the answer is on its way.
+  final AdminSentMark? sent;
+
+  AdminQuestionChoice withSent(AdminSentMark? mark) => AdminQuestionChoice(
+    fingerprint: fingerprint,
+    sel: sel,
+    saved: saved,
+    sent: mark,
+  );
+
+  String encode() => jsonEncode({
+    'f': fingerprint,
+    's': sel,
+    'k': saved,
+    if (sent != null) ...{'e': sent!.epoch, 'u': sent!.upSeq, 't': sent!.at},
+  });
 
   /// Null when [raw] is not a stored choice; never throws.
   static AdminQuestionChoice? tryParse(String raw) {
@@ -34,10 +53,16 @@ final class AdminQuestionChoice {
       final f = parsed['f'];
       if (f is! String) return null;
       final s = parsed['s'];
+      final e = parsed['e'];
+      final u = parsed['u'];
+      final t = parsed['t'];
       return AdminQuestionChoice(
         fingerprint: f,
         sel: s is int ? s : null,
         saved: parsed['k'] == true,
+        sent: e is int && u is int && t is int
+            ? (epoch: e, upSeq: u, at: t)
+            : null,
       );
     } catch (_) {
       return null;

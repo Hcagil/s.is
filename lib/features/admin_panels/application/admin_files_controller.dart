@@ -117,20 +117,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       final src = e.shrinkSrc;
       if (src == null || state.any((c) => c.id == e.id)) continue;
       await _quiet(
-        () => ref
-            .read(deviceVideosProvider)
-            .discard(
-              VideoSource(
-                id: e.id,
-                path: src,
-                name: e.name,
-                size: 0,
-                durationMs: 0,
-                width: 0,
-                height: 0,
-                thumbPath: '',
-              ),
-            ),
+        () => ref.read(deviceVideosProvider).discard(_sourceOf(e, src)),
         'discard',
       );
     }
@@ -626,6 +613,18 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     return null;
   }
 
+  /// A stored row's shrink source, enough to discard it.
+  VideoSource _sourceOf(AdminFileEntry e, String src) => VideoSource(
+    id: e.id,
+    path: src,
+    name: e.name,
+    size: 0,
+    durationMs: 0,
+    width: 0,
+    height: 0,
+    thumbPath: '',
+  );
+
   /// The thumbnail the picker wrote beside a video's copy.
   String _thumbOf(String path) => '${File(path).parent.path}/thumb.jpg';
 
@@ -1091,7 +1090,19 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       }
     }
 
-    for (final entry in old) {
+    // Right after a start the list in memory is still empty: the stored one is the only record.
+    var stored = const <AdminFileEntry>[];
+    await step(() async {
+      stored = await ref.read(adminFileStoreProvider).load();
+    });
+    for (final entry in [...old, ...stored]) {
+      if (entry.shrinkSrc != null) {
+        await step(
+          () => ref
+              .read(deviceVideosProvider)
+              .discard(_sourceOf(entry, entry.shrinkSrc!)),
+        );
+      }
       if (entry.srcPath != null) {
         await step(
           () => ref.read(adminFileTransferProvider).deleteFile(entry.srcPath!),

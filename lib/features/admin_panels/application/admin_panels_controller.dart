@@ -554,11 +554,20 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           );
     }
     if (!ref.mounted || _lockCount != lockedAt) return;
-    if (files.isNotEmpty) {
+    // An own line that names a file proves that file arrived.
+    final arrived = {
+      for (final m in snap.messages)
+        if (m.from == 'owner' && m.fileId != null) m.fileId!,
+    };
+    if (files.isNotEmpty || arrived.isNotEmpty) {
       unawaited(
         ref
             .read(adminFilesProvider.notifier)
-            .ingest(files, bridgeUid: snap.dashboard?.bridgeUid),
+            .ingest(
+              files,
+              bridgeUid: snap.dashboard?.bridgeUid,
+              arrived: arrived,
+            ),
       );
     }
 

@@ -55,13 +55,20 @@ List<TalkFeedItem> buildTalkFeed(
     for (final m in messages)
       if (m.fileId != null && m.from == 'owner') m.fileId!: m,
   };
+  // A file the computer sends back on an own line without a file id carries the line's item id.
+  final ownByItemId = {
+    for (final m in messages)
+      if (m.from == 'owner') 'm:${m.id}': m,
+  };
   final rows = <({int secs, int tie, int sub, TalkFeedItem item})>[];
   final replaced = <String>{};
 
   for (final f in files) {
-    final m = f.dir == AdminFileDir.down
-        ? byId[f.id]
-        : byFileId[f.id.startsWith('u') ? f.id.substring(1) : ''];
+    final m = f.id.startsWith('u')
+        ? byFileId[f.id.substring(1)]
+        : f.dir == AdminFileDir.down
+        ? byId[f.id] ?? ownByItemId[f.id]
+        : null;
     if (m != null) {
       final replaces = talkFileReplacesLine(f);
       if (replaces) replaced.add(m.id);

@@ -342,7 +342,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         continue;
       }
       final f = await files.sendVideo(video, conv: conv);
-      if (f is VideoTooBigFailure || f is NotAllowedFailure) tooBig++;
+      if (f is VideoTooBigFailure) tooBig++;
     }
     if (tooBig > 0 && mounted && panels.wipeCount == wipedAt) {
       showSisNotice(

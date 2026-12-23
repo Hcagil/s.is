@@ -196,6 +196,16 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
   }
 
+  /// The stage and percentage the chat's video card shows for the row.
+  void _video(String id, VideoStage stage, [double f = 0]) {
+    if (!ref.mounted) return;
+    ref.read(videoProgressProvider.notifier).set(id, VideoProgress(stage, f));
+  }
+
+  void _videoDone(String id) {
+    if (ref.mounted) ref.read(videoProgressProvider.notifier).clear(id);
+  }
+
   /// Best-effort step: logs the error type only, never the message (it can hold paths).
   Future<void> _quiet(Future<void> Function() f, String what) async {
     try {
@@ -312,11 +322,13 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     }
 
     arm();
+    _video(id, VideoStage.compressing);
     final work = device.compress(
       video,
       onProgress: (f) {
         if (stall.isCompleted) return;
         _set(id, (e) => e.copyWith(progress: f * 0.5));
+        _video(id, VideoStage.compressing, f);
         arm();
       },
     );
@@ -325,6 +337,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       r = await Future.any<Result<PickedFile>?>([work, stall.future]);
     } finally {
       timer?.cancel();
+      _videoDone(id);
     }
     if (r == null) {
       // A late result of the stalled shrink is not used.
@@ -363,15 +376,25 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
     switch (r) {
       case Err(:final failure):
-        drop();
-        await discard();
+        if (failure is VideoTooBigFailure) {
+          drop();
+          await discard();
+        } else {
+          // The source stays for the retry.
+          _set(
+            id,
+            (e) =>
+                e.copyWith(state: AdminFileState.failed, clearProgress: true),
+          );
+          await _persist();
+        }
         return failure;
       case Ok(:final value):
         if (value.size > adminFileMaxBytes) {
           await _quiet(() => transfer.deleteFile(value.path), 'delete');
           drop();
           await discard();
-          return const NotAllowedFailure();
+          return const VideoTooBigFailure();
         }
         // From here the folder is kept by the entry's srcPath.
         _videos.remove(id);
@@ -452,13 +475,19 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
     final gen = _gen;
     final transfer = ref.read(adminFileTransferProvider);
+    final isVideo = entry.meta?.media == 'video';
+    if (isVideo) _video(id, VideoStage.sending);
     final r = await transfer.upload(
       srcPath: entry.srcPath!,
       name: entry.name,
       mime: _mime[id] ?? 'application/octet-stream',
       conv: entry.conv,
-      onProgress: (f) => _set(id, (e) => e.copyWith(progress: f)),
+      onProgress: (f) {
+        _set(id, (e) => e.copyWith(progress: f));
+        if (isVideo) _video(id, VideoStage.sending, f);
+      },
     );
+    if (isVideo) _videoDone(id);
 
     if (gen != _gen) {
       if (r case Ok(:final value)) {

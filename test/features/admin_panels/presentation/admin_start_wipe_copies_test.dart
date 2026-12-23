@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
+import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 
@@ -12,6 +13,34 @@ import 'admin_talk_picker_video_test.dart' show diskHost, sendVideos;
 import 'admin_talk_picture_card_test.dart' show sendPhoto;
 
 typedef Left = ({TalkPickerHost h, List<String> kept});
+
+/// The same stored list on a phone that needs a moment to read it: when the wipe
+/// starts, only the stored list knows the copies, not the memory.
+class SlowFileStore implements AdminFileStore {
+  SlowFileStore(this.disk);
+  final AdminFileStore disk;
+
+  /// What happened, in order.
+  final log = <String>[];
+
+  @override
+  Future<List<AdminFileEntry>> load() async {
+    log.add('read');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final list = await disk.load();
+    log.add('read done');
+    return list;
+  }
+
+  @override
+  Future<void> save(List<AdminFileEntry> entries) => disk.save(entries);
+
+  @override
+  Future<void> clear() {
+    log.add('clear');
+    return disk.clear();
+  }
+}
 
 List<String> copies(Directory root) => [
   for (final f in root.listSync(recursive: true).whereType<File>()) f.path,
@@ -54,9 +83,10 @@ Future<TalkPickerHost> start(
 }) async {
   final again = TalkPickerHost(
     root: old.root,
-    store: old.store,
+    store: SlowFileStore(old.store),
     videos: DiskVideosFake(old.root.path),
     realEntry: true,
+    listening: false,
     session: Allowed(talkMember, confirmed: confirmed),
   );
   again.repo.statusResult = answer;

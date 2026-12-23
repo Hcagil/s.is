@@ -76,6 +76,7 @@ class TalkPickerHost {
     AdminFileStore? store,
     Directory? root,
     this.realEntry = false,
+    bool listening = true,
     SpyAdminDraftStore? drafts,
     SessionState session = const Allowed(talkMember),
   }) : root = root ?? Directory.systemTemp.createTempSync('talk_picker'),
@@ -110,8 +111,10 @@ class TalkPickerHost {
           videoGalleryProvider.overrideWithValue(videoGallery),
       ],
     );
-    container.listen(adminPanelsProvider, (_, _) {});
-    container.listen(adminFilesProvider, (_, _) {});
+    if (listening) {
+      container.listen(adminPanelsProvider, (_, _) {});
+      container.listen(adminFilesProvider, (_, _) {});
+    }
     container.listen(adminOwnerWipeProvider, (_, _) {});
     repo.fetchQueue = [
       [
@@ -124,6 +127,7 @@ class TalkPickerHost {
   List<AdminItem> get items => [_dash, _conv];
 
   /// The app itself asks the server who the owner is, as at home; false: yes without asking.
+  /// With listening false nothing reads the panels or the file list before the app does.
   final bool realEntry;
 
   final Directory root;

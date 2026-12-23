@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 
+import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
+import 'package:sis/features/admin_panels/domain/admin_item.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
@@ -16,6 +19,7 @@ import '../../../support/talk_picker_host.dart';
 import '../../../support/video_fakes.dart';
 import '../../../support/video_gallery_fakes.dart';
 import '../../../support/file_fakes.dart' show picked;
+import '../application/admin_fakes.dart' show deltaRow;
 
 const notSent = 'Not sent. Tap to try again.';
 const tooBigNotice = '1 file is over 25 MB and was not sent.';
@@ -225,6 +229,55 @@ void main() {
       expect(h.fileMessages, hasLength(1));
       expect(v.hasSource('a'), isFalse);
       expect(v.hasThumb('a'), isFalse);
+      await h.close(t);
+    },
+  );
+
+  testWidgets(
+    'a video whose send looked failed but did arrive: its row is sent and no picture of it is left',
+    (WidgetTester t) async {
+      final (h, v) = diskHost(['a']);
+      await h.open(t);
+      h.repo.sendResult = const Err(NetworkFailure('x'));
+      await sendVideos(t, h);
+      v.compressOk(0);
+      await h.go(t);
+      expect(find.text(notSent), findsOneWidget, reason: 'setup: looks failed');
+      expect(v.hasThumb('a'), isTrue, reason: 'setup: kept for the retry');
+      final fileId = h.fileMessages.last['fileId'];
+      h.repo.sendResult = null;
+      // The computer has it: the message comes back with the id of the file.
+      h.repo.fetchQueue = [
+        [
+          deltaRow(
+            2,
+            2,
+            cursor: 6,
+            items: [
+              AdminItem(
+                id: 'm:m1',
+                kind: 'talk',
+                seq: 2,
+                removed: false,
+                fields: {
+                  'id': 'm1',
+                  'at': 1000,
+                  'from': 'owner',
+                  'text': 'file line',
+                  'conv': 'c1',
+                  'file_id': fileId,
+                },
+              ),
+            ],
+          ),
+        ],
+      ];
+      unawaited(h.container.read(adminPanelsProvider.notifier).refresh());
+      await h.go(t, 40);
+      expect(find.text(notSent), findsNothing, reason: 'it did arrive');
+      expect(v.hasThumb('a'), isFalse);
+      expect(v.hasSource('a'), isFalse);
+      expect(h.transfer.asks, hasLength(1), reason: 'not sent again');
       await h.close(t);
     },
   );

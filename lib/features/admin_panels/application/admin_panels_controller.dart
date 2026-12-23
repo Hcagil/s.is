@@ -741,6 +741,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       changed = true;
       final target = a.targetId;
       if (target != null) {
+        // Sendable again, so it is saved again.
+        if (a.kind == 'question') {
+          unawaited(ref.read(adminDraftsProvider).release(target));
+        }
         questions = {...questions}..remove(target);
         tasks = {...tasks}..remove(target);
       }

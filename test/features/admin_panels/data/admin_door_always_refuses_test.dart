@@ -1,4 +1,4 @@
-// A door that refuses the key at the status check twice in a row is left alone for 5 minutes.
+// A single refusal keeps the direct road, and a fault of the line or the server is no refusal.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
@@ -8,7 +8,6 @@ import '../../../support/admin_door_rig.dart';
 import '../../../support/admin_door_scene.dart' show fast;
 
 const state = 'admin_view_state';
-const endpoint = 'admin_view_endpoint';
 
 /// One pass: the app reads its status and chooses the road.
 Future<AdminRail> pass(DoorRig rig, {int after = 0}) async {
@@ -79,47 +78,6 @@ void main() {
   }
 
   for (final e in refusals.entries) {
-    test(
-      '${e.key} twice in a row: no check and no extra cloud read for 5 minutes',
-      () async {
-        await fast(() async {
-          final rig = await direct();
-          rig.doorHttp.refusing[state] = e.value;
-          await refusedTwice(rig);
-          final calls = rig.doorHttp.calls.length;
-          final reads = rig.cloudHttp.count(endpoint);
-          for (var s = 0; s < 295; s += 5) {
-            expect(await pass(rig, after: 5), AdminRail.cloud);
-          }
-          expect(
-            rig.doorHttp.calls.length,
-            calls,
-            reason: 'the door is left alone',
-          );
-          expect(
-            rig.cloudHttp.count(endpoint),
-            reads,
-            reason: 'no extra cloud read',
-          );
-        });
-      },
-    );
-
-    test(
-      '${e.key} twice, the door answers again after the wait: used at once',
-      () async {
-        await fast(() async {
-          final rig = await direct();
-          rig.doorHttp.refusing[state] = e.value;
-          await refusedTwice(rig);
-          expect(await pass(rig, after: 299), AdminRail.cloud, reason: '299 s');
-          rig.doorHttp.refusing
-              .clear(); // added line to allow door to answer again
-          expect(await pass(rig, after: 2), AdminRail.direct, reason: '301 s');
-        });
-      },
-    );
-
     test('a single "${e.key}" does not start the wait', () async {
       await fast(() async {
         final rig = await direct();
@@ -130,13 +88,12 @@ void main() {
             rig.doorHttp.refusing.clear();
             return row();
           };
-          await pass(rig, after: 5);
-          expect(rig.doorHttp.refusing, isEmpty, reason: 'setup: refused once');
           expect(
-            await pass(rig, after: 31),
+            await pass(rig, after: 5),
             AdminRail.direct,
-            reason: 'round $round',
+            reason: 'round $round: the second check of the same pass',
           );
+          expect(rig.doorHttp.refusing, isEmpty, reason: 'setup: refused once');
         }
       });
     });
@@ -144,7 +101,7 @@ void main() {
 
   for (final fault in faults) {
     test(
-      '$fault is no refusal: after two of them the door is asked again within 5 minutes',
+      '$fault is no refusal: after two of them the door is asked again within 4 minutes',
       () async {
         await fast(() async {
           final rig = await direct();

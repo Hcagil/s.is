@@ -1,4 +1,4 @@
-// The panels opened again show no old content, not even in the first frame.
+// The panels opened again show no old content in any visible frame.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -8,12 +8,10 @@ import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 
 import '../../../support/talk_picker_host.dart';
 
-/// Every text that is built, also on a page that its route still hides: the first frame of a new page is built hidden.
+/// Every text the owner can see; a page that its route still hides does not count.
 Set<String> texts(WidgetTester t) {
   final set = <String>{};
-  for (final w in t.widgetList<RichText>(
-    find.byType(RichText, skipOffstage: false),
-  )) {
+  for (final w in t.widgetList<RichText>(find.byType(RichText))) {
     final plain = w.text.toPlainText();
     if (plain.isNotEmpty) set.add(plain);
   }

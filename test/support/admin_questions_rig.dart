@@ -26,6 +26,7 @@ Future<void> _pump(
   Locale locale = const Locale('en'),
   Size? size,
   bool entry = false,
+  bool atHome = false,
 }) async {
   if (size != null) {
     tester.view.devicePixelRatio = 1.0;
@@ -56,6 +57,7 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  if (atHome) return;
   // open the Admin Panels route
   await tester.tap(find.byKey(const ValueKey('base-open')));
   await tester.pumpAndSettle();
@@ -77,7 +79,7 @@ class QRig {
   DateTime now = DateTime.utc(2026, 1, 1, 12);
   int nextRow = 2;
 
-  late MemoryAdminSeenStore seen;
+  late AdminSeenStore seen;
   late FakeAdminSnapshotStore snaps;
   late FakeAdminUnlock unlock;
 
@@ -111,6 +113,7 @@ class QRig {
     Locale locale = const Locale('en'),
     bool killed = false,
     bool locked = false,
+    bool atHome = false,
   }) async {
     final disk = Map.of(spy.saved);
     await tester.pumpWidget(const SizedBox());
@@ -118,7 +121,13 @@ class QRig {
     // A killed process runs no dispose: only what was stored before counts.
     if (killed) spy = SpyAdminDraftStore(disk);
     container = _build();
-    await open(tester, size: size, locale: locale, locked: locked);
+    await open(
+      tester,
+      size: size,
+      locale: locale,
+      locked: locked,
+      atHome: atHome,
+    );
   }
 
   /// A new container on the current fakes, before the app is opened.
@@ -254,15 +263,24 @@ class QRig {
     ];
   }
 
-  /// With [locked] the unlock is refused, so no panel can be chosen.
+  /// With [locked] the unlock is refused, so no panel can be chosen. With
+  /// [atHome] the panels stay closed.
   Future<void> open(
     WidgetTester tester, {
     Size? size,
     Locale locale = const Locale('en'),
     bool locked = false,
+    bool atHome = false,
   }) async {
-    await _pump(tester, container, size: size, locale: locale, entry: entry);
-    if (locked) return;
+    await _pump(
+      tester,
+      container,
+      size: size,
+      locale: locale,
+      entry: entry,
+      atHome: atHome,
+    );
+    if (locked || atHome) return;
     await tapTab(tester, 'Questions');
   }
 

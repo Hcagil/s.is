@@ -238,11 +238,11 @@ void main() {
     expect(item, findsOneWidget);
   });
 
-  testWidgets('an empty Mock tab says No mocks yet', (tester) async {
+  testWidgets('an empty Mock tab says Nothing to check', (tester) async {
     final h = _Host();
     await mount(tester, h);
     await tapTab(tester, l.adminMockTab);
-    expect(find.text(l.adminMockEmpty), findsOneWidget);
+    expect(find.text('Nothing to check'), findsOneWidget);
   });
 
   testWidgets('rows show number, name and date, newest first', (tester) async {
@@ -335,7 +335,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(row('f1'), findsNothing);
     expect(h.transfer.deletedFiles, contains('/tmp/in/a.zip'));
-    expect(find.text(l.adminMockEmpty), findsOneWidget);
+    expect(find.text('Nothing to check'), findsOneWidget);
   });
 
   testWidgets('long-press then closing the sheet keeps the mock', (

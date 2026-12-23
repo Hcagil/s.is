@@ -52,7 +52,7 @@ class FakeAdminTransfer implements AdminFileTransfer {
       await Future<void>.delayed(const Duration(milliseconds: 400));
       onProgress?.call(f);
     }
-    if (++_uploads == 2) return const Err(NotAllowedFailure());
+    if (++_uploads == 2) return const Err(NetworkFailure('preview'));
     return Ok(
       AdminFilePointer(
         dir: AdminFileDir.up,
@@ -200,7 +200,10 @@ class FakeDeviceVideos implements DeviceVideos {
     VideoSource source, {
     void Function(double fraction)? onProgress,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    for (var i = 1; i <= 10; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      onProgress?.call(i / 10);
+    }
     if (source.id == 'big') {
       return const Err(VideoTooBigFailure());
     }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/theme.dart';
 import 'package:sis/features/admin_panels/application/admin_drafts.dart';
@@ -79,6 +80,7 @@ class TalkPickerHost {
     bool listening = true,
     SpyAdminDraftStore? drafts,
     SessionState session = const Allowed(talkMember),
+    List<Override> extra = const [],
   }) : root = root ?? Directory.systemTemp.createTempSync('talk_picker'),
        store = store ?? SavedAdminFileStore(),
        drafts = drafts ?? SpyAdminDraftStore(),
@@ -109,6 +111,7 @@ class TalkPickerHost {
         videoGridEnabledProvider.overrideWithValue(videoGallery != null),
         if (videoGallery != null)
           videoGalleryProvider.overrideWithValue(videoGallery),
+        ...extra,
       ],
     );
     if (listening) {

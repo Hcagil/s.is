@@ -327,9 +327,6 @@ Future<void> main() async {
     );
     final attachmentCache = FileAttachmentCache();
     final deviceFiles = FlutterDeviceFiles();
-    // Admin Panels copies: below the chat's folder (its sign-out clear covers
-    // them), but their own, so an owner wipe can delete it whole.
-    final adminFiles = FlutterDeviceFiles(folder: 'files/admin');
     // Drops the old chat_list.json (may hold message text); keeps the push feed.
     unawaited(deleteLegacyChatList());
     StartupMarks.mark('run-app');
@@ -595,14 +592,7 @@ Future<void> main() async {
           videoGalleryProvider.overrideWithValue(
             PhotoManagerVideoGallery(deviceFiles),
           ),
-          adminDeviceFilesProvider.overrideWithValue(adminFiles),
-          adminDeviceVideosProvider.overrideWithValue(
-            FlutterDeviceVideos(adminFiles),
-          ),
-          adminVideoGalleryProvider.overrideWithValue(
-            PhotoManagerVideoGallery(adminFiles),
-          ),
-          adminCopiesClearProvider.overrideWithValue(adminFiles.clear),
+          ...adminCopiesOverrides(),
           externalPickerProvider.overrideWithValue(
             const ExternalPickerChannel(),
           ),
@@ -692,6 +682,22 @@ Future<void> main() async {
       ),
     );
   }
+}
+
+/// Admin Panels' copies: below the chat's folder (its sign-out clear covers
+/// them), but their own, so an owner wipe can delete it whole.
+List<Override> adminCopiesOverrides() {
+  final adminFiles = FlutterDeviceFiles(folder: 'files/admin');
+  return [
+    adminDeviceFilesProvider.overrideWithValue(adminFiles),
+    adminDeviceVideosProvider.overrideWithValue(
+      FlutterDeviceVideos(adminFiles),
+    ),
+    adminVideoGalleryProvider.overrideWithValue(
+      PhotoManagerVideoGallery(adminFiles),
+    ),
+    adminCopiesClearProvider.overrideWithValue(adminFiles.clear),
+  ];
 }
 
 /// Firebase and the local notification display, set up once the first frame is

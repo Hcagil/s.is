@@ -78,6 +78,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<int, Future<void>> _mergeTail = {};
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
+  int get wipes => _gen;
   // Video rows whose source folder is still on the phone.
   final Map<String, VideoSource> _videos = {};
 
@@ -87,6 +88,15 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   /// The composer says how many picked videos wait for their turn (+n, then -1 each).
   void videosWaiting(int delta) => _queued += delta;
+
+  /// Deletes the copies of picked files that are not sent (locked or wiped
+  /// meanwhile).
+  Future<void> dropPicked(List<PickedFile> picked) async {
+    final transfer = ref.read(adminFileTransferProvider);
+    for (final f in picked) {
+      await _quiet(() => transfer.deleteFile(f.path), 'delete');
+    }
+  }
 
   /// Ends when the last chosen file has sent its message: messages go out in the chosen order.
   Future<void>? _pointerTurn;

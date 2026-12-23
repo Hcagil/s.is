@@ -161,23 +161,26 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
     final wipedAt = panels.wipeCount;
-    final clearCopies = ref.read(adminCopiesClearProvider);
+    final filesWipedAt = files.wipes;
+    final lockedAt = panels.lockCount;
     panels.holdForPicker(true);
+    var gone = false;
     final FilePick pick;
     try {
-      pick = await ref
-          .read(adminDeviceFilesProvider)
-          .pick()
-          .whenComplete(() => panels.holdForPicker(false));
+      pick = await ref.read(adminDeviceFilesProvider).pick();
+      // Asked before the hold ends: a lock made by ending it keeps the pick.
+      gone = panels.lockedSince(lockedAt);
     } catch (e) {
       // Error type only, never the message; no user-visible text.
       log('admin file pick failed: ${e.runtimeType}', name: 'sis.adminFiles');
       return;
+    } finally {
+      panels.holdForPicker(false);
     }
-    // An owner wipe ran while the picker was open: the file is dropped, and the
+    // Wiped or locked while the picker was open: the file is dropped, and the
     // copy made of it goes.
-    if (panels.wipeCount != wipedAt) {
-      await clearCopies();
+    if (panels.wipeCount != wipedAt || files.wipes != filesWipedAt || gone) {
+      await files.dropPicked(pick.files);
       return;
     }
     var tooBig = pick.tooBig;

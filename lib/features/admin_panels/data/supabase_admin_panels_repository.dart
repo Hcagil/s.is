@@ -21,7 +21,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     this._client,
     this._keys, {
     this._rail = AdminRail.cloud,
-    this._onRoadFailed,
+    this._onCall,
     int Function()? nowSec,
   }) : _nowSec =
            nowSec ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000);
@@ -32,8 +32,9 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   /// Which server this client talks to. The direct rail has its own down numbers, never reads the endpoint, and never deletes the key on a refused number.
   final AdminRail _rail;
 
-  /// Called when the server refused or did not answer a send or a fetch; [refused] when it did not accept the key. Only the direct repository has it.
-  final void Function({required bool refused})? _onRoadFailed;
+  /// Called when a send or a fetch starts; what it returns is told how it ended ([refused]: the key was not accepted). Only the direct repository has it.
+  final void Function({required bool failed, required bool refused}) Function()?
+  _onCall;
   final int Function() _nowSec;
   DateTime? _endpointAt;
 
@@ -57,9 +58,13 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
   };
 
   /// A rate limit is no fault of the road.
-  void _roadFailed(Object e) {
+  void _roadFailed(
+    Object e,
+    void Function({required bool failed, required bool refused})? end,
+  ) {
     if (e is PostgrestException && e.code == 'RLMT1') return;
-    _onRoadFailed?.call(
+    end?.call(
+      failed: true,
       refused:
           e is DeniedFailure ||
           (e is PostgrestException &&
@@ -359,7 +364,11 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) async {
-    final linked = await _requireLinked(held: false, onFailed: _roadFailed);
+    final end = _onCall?.call();
+    final linked = await _requireLinked(
+      held: false,
+      onFailed: (e) => _roadFailed(e, end),
+    );
     switch (linked) {
       case Err(:final failure):
         return Err(failure);
@@ -399,9 +408,10 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             }
             rows.add(AdminRow(id: id, epoch: e, seq: seq, message: m));
           }
+          end?.call(failed: false, refused: false);
           return Ok(rows);
         } catch (e) {
-          _roadFailed(e);
+          _roadFailed(e, end);
           return Err(_asFailure(e));
         }
     }
@@ -412,7 +422,11 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
       _locked(() => _sendBody(message));
 
   Future<Result<AdminSentRef?>> _sendBody(Map<String, Object?> message) async {
-    final linked = await _requireLinked(held: true, onFailed: _roadFailed);
+    final end = _onCall?.call();
+    final linked = await _requireLinked(
+      held: true,
+      onFailed: (e) => _roadFailed(e, end),
+    );
     switch (linked) {
       case Err(:final failure):
         return Err(failure);
@@ -443,9 +457,10 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             );
           } catch (e) {
             // Its result may be unknown: it is never sent again by itself.
-            _roadFailed(e);
+            _roadFailed(e, end);
             rethrow;
           }
+          end?.call(failed: false, refused: false);
           return Ok(AdminSentRef(epoch, seq));
         } on PostgrestException catch (e) {
           // 22023 = the server refused our sequence or epoch; delete our key unless only the computer side changed.

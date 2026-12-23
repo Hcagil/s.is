@@ -51,8 +51,15 @@ Future<void> openAdminFile(
       markdown: type == 'MD',
     );
   } else if (adminChatMessage(entry).file!.mime.startsWith('image/')) {
-    // Our own picture viewer (card R-160), not a phone app.
-    await showAdminPhoto(context, path);
+    // Our own picture viewer (card R-160), not a phone app. A picture too big
+    // to decode gets the share and save sheet instead.
+    final fits = await adminPictureFits(path);
+    if (!context.mounted) return;
+    if (fits) {
+      await showAdminPhoto(context, path);
+    } else {
+      await holdAdminFile(context, ref, entry);
+    }
   } else {
     final ok = await ref.read(deviceFilesProvider).open(path);
     if (!ok && context.mounted) {

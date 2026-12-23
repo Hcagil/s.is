@@ -25,7 +25,7 @@ final previewPhotos = <String, Uint8List>{};
 
 /// The picture of an own Talk photo kept on this phone, or null (not an image,
 /// or no file). The box is the chat's: the photo's shape when known.
-Widget? adminPhoto(AdminFileEntry entry, String? path) {
+Widget? adminPhoto(AdminFileEntry entry, String? path, WidgetRef ref) {
   if (path == null) return null;
   if (!adminChatMessage(entry).file!.mime.startsWith('image/')) return null;
   // Preview only: the web build has no files.
@@ -34,6 +34,13 @@ Widget? adminPhoto(AdminFileEntry entry, String? path) {
   final meta = entry.pointer?.meta ?? entry.meta;
   final w = meta?.w;
   final h = meta?.h;
+  if (adminPictureTooBig(w, h)) return null;
+  // Unknown size: the header is read before anything is decoded.
+  if ((w == null || h == null) &&
+      bytes == null &&
+      ref.watch(adminPictureFitsProvider(path)).value != true) {
+    return null;
+  }
   final image = bytes != null
       ? Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true)
       : Image.file(
@@ -100,7 +107,7 @@ class AdminFileBubble extends ConsumerWidget {
     // Own files too: our viewer for pictures, never the card's own phone-app tap.
     final path = entry.localPath ?? (mine ? entry.srcPath : null);
     // An own photo that came back from the computer carries the owner's line.
-    final photo = mine || caption != null ? adminPhoto(entry, path) : null;
+    final photo = mine || caption != null ? adminPhoto(entry, path, ref) : null;
     final meta = entry.pointer?.meta ?? entry.meta;
     // A photo from the computer: the chat's own card, unless its bytes cannot be drawn.
     final received =

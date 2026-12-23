@@ -17,6 +17,13 @@ enum AdminFileState {
 }
 
 /// One file row of a Talk conversation (either direction).
+/// Above this a picture stays a file row and is never decoded.
+const adminMaxPicturePixels = 40000000;
+
+/// False when a side is unknown.
+bool adminPictureTooBig(int? w, int? h) =>
+    w != null && h != null && w * h > adminMaxPicturePixels;
+
 final class AdminFileEntry {
   const AdminFileEntry({
     required this.id,
@@ -98,7 +105,8 @@ final class AdminFileEntry {
         !preview &&
         m?.media == 'image' &&
         m?.w != null &&
-        m?.h != null;
+        m?.h != null &&
+        !adminPictureTooBig(m?.w, m?.h);
   }
 
   /// True for a received down mock: it shows in the Mock tab.

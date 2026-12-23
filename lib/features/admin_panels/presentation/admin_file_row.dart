@@ -21,7 +21,7 @@ class AdminFileRow extends ConsumerWidget {
     // A photo that was not sent stays the sent card: same width, its caption.
     if (entry.dir == AdminFileDir.up &&
         entry.state == AdminFileState.failed &&
-        adminPhoto(entry, entry.srcPath) != null) {
+        adminPhoto(entry, entry.srcPath, ref) != null) {
       return AdminFileBubble(entry: entry);
     }
     final t = SisBrand.of(context);

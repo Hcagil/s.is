@@ -410,12 +410,21 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final transfer = ref.read(adminFileTransferProvider);
     final us = ref.read(adminClockProvider)().microsecondsSinceEpoch;
     final name = 'IMG_${us}_$tag.${image.extension}';
-    final path = await ref
-        .read(deviceFilesProvider)
-        .pathFor('talk-$tag-$us', name);
+    String? partial;
+    final String path;
     try {
-      await File(path).writeAsBytes(image.bytes);
+      final target = await ref
+          .read(deviceFilesProvider)
+          .pathFor('talk-$tag-$us', name);
+      partial = target;
+      await File(target).writeAsBytes(image.bytes);
+      path = target;
     } catch (_) {
+      // A half-written copy goes too.
+      final left = partial;
+      if (left != null) {
+        await _quiet(() => transfer.deleteFile(left), 'delete');
+      }
       return const NotAllowedFailure();
     }
     // Wiped while the copy was written: it goes too.

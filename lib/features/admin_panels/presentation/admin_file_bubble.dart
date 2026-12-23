@@ -1,17 +1,65 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/delivery_tick.dart';
 import '../../../app/theme.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
 import '../../chat/domain/message.dart';
 import '../../chat/presentation/file_card.dart';
+import '../../chat/presentation/message_screen.dart' show ChatReceivedPhoto;
 import '../../chat/presentation/video_card.dart';
 import '../application/admin_chat_message.dart';
+import '../application/admin_chat_overrides.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_models.dart';
 import 'admin_file_flow.dart';
+import 'admin_photo_viewer.dart';
+
+/// Preview only: the sent photos by their fake path.
+final previewPhotos = <String, Uint8List>{};
+
+/// The picture of an own Talk photo kept on this phone, or null (not an image,
+/// or no file). The box is the chat's: the photo's shape when known.
+Widget? adminPhoto(AdminFileEntry entry, String? path, WidgetRef ref) {
+  if (path == null) return null;
+  if (!adminChatMessage(entry).file!.mime.startsWith('image/')) return null;
+  // Preview only: the web build has no files.
+  final bytes = previewPhotos[path];
+  if (bytes == null && !File(path).existsSync()) return null;
+  final meta = entry.pointer?.meta ?? entry.meta;
+  final w = meta?.w;
+  final h = meta?.h;
+  if (adminPictureTooBig(w, h)) return null;
+  // Unknown size: the header is read before anything is decoded.
+  if ((w == null || h == null) &&
+      bytes == null &&
+      ref.watch(adminPictureFitsProvider(path)).value != true) {
+    return null;
+  }
+  final image = bytes != null
+      ? Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true)
+      : Image.file(
+          File(path),
+          key: ValueKey('admin-photo-${entry.id}'),
+          fit: BoxFit.cover,
+          cacheWidth: 560,
+          gaplessPlayback: true,
+        );
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(6),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 260, maxWidth: 280),
+      child: w != null && h != null
+          ? AspectRatio(aspectRatio: w / h, child: image)
+          : SizedBox(width: 240, height: 240, child: image),
+    ),
+  );
+}
 
 /// One Admin Talk file drawn with the normal chat's FileCard or VideoCard.
 /// Needs the ProviderScope of adminChatOverrides() above it.
@@ -33,6 +81,7 @@ class AdminFileBubble extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = SisBrand.of(context);
     final mine = entry.dir == AdminFileDir.up;
+    final failed = mine && entry.state == AdminFileState.failed;
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
@@ -55,7 +104,90 @@ class AdminFileBubble extends ConsumerWidget {
           )
         : clock;
 
-    final card = m.file!.isVideo
+    // Own files too: our viewer for pictures, never the card's own phone-app tap.
+    final path = entry.localPath ?? (mine ? entry.srcPath : null);
+    // An own photo that came back from the computer carries the owner's line.
+    final photo = mine || caption != null ? adminPhoto(entry, path, ref) : null;
+    final meta = entry.pointer?.meta ?? entry.meta;
+    // A photo from the computer: the chat's own card, unless its bytes cannot be drawn.
+    final received =
+        photo == null &&
+        entry.isReceivedPhoto &&
+        !ref.watch(adminBrokenPhotosProvider).contains(entry.id) &&
+        (entry.state == AdminFileState.receiving ||
+            entry.state == AdminFileState.failed ||
+            (entry.state == AdminFileState.ready &&
+                path != null &&
+                File(path).existsSync()));
+
+    final card = received
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ChatReceivedPhoto(
+                adminChatMessage(entry, caption: caption, photo: true),
+                shape: Size(meta!.w!.toDouble(), meta.h!.toDouble()),
+                onBroken: () {
+                  final broken = ref.read(adminBrokenPhotosProvider.notifier);
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => broken.add(entry.id),
+                  );
+                },
+              ),
+              const SizedBox(height: 4),
+              time,
+            ],
+          )
+        : photo != null
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              failed
+                  ? Stack(
+                      children: [
+                        photo,
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            color: const Color(0x99000000),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.refresh_rounded,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    AppLocalizations.of(context)
+                                        .adminTalkFileNotSent,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : photo,
+              const SizedBox(height: 4),
+              time,
+            ],
+          )
+        : m.file!.isVideo
         ? VideoCard(
             message: m,
             radius: 6,
@@ -77,13 +209,26 @@ class AdminFileBubble extends ConsumerWidget {
           )
         : card;
 
-    // Own files too: our viewer for pictures, never the card's own phone-app tap.
-    final path = entry.localPath ?? (mine ? entry.srcPath : null);
     final canOpen = mine
         ? path != null
         : entry.state == AdminFileState.ready && path != null;
     final body = InkWell(
-      onTap: canOpen ? () => openAdminFile(context, ref, entry, path) : null,
+      onTap: received
+          ? switch (entry.state) {
+              AdminFileState.failed => () => retryAdminFile(
+                context,
+                ref,
+                entry.id,
+              ),
+              AdminFileState.ready => () => showAdminPhoto(context, path!),
+              // Still on its way: nothing to do yet.
+              _ => null,
+            }
+          : failed
+          ? () => retryAdminFile(context, ref, entry.id)
+          : canOpen
+          ? () => openAdminFile(context, ref, entry, path)
+          : null,
       onLongPress: () => holdAdminFile(context, ref, entry),
       // The card has its own tap; ours must win.
       child: IgnorePointer(child: inner),

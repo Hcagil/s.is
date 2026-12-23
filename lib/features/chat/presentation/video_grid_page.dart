@@ -147,10 +147,19 @@ class _VideoGridPageState extends ConsumerState<VideoGridPage>
   Future<void> _send() async {
     if (_preparing || _picked.isEmpty) return;
     setState(() => _preparing = true);
+    // Kept for a page removed meanwhile: `ref` is gone by then.
+    final container = ProviderScope.containerOf(context, listen: false);
     final pick = await ref
         .read(videoGalleryProvider)
         .prepare(List<GalleryVideo>.of(_picked));
-    if (!mounted) return;
+    // Removed meanwhile (a lock): nobody takes the copies.
+    if (!mounted) {
+      final videos = container.read(deviceVideosProvider);
+      for (final video in pick.videos) {
+        await videos.discard(video);
+      }
+      return;
+    }
     Navigator.of(context).pop((pick: pick, phonePicker: false));
   }
 

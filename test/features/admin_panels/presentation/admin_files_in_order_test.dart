@@ -132,6 +132,9 @@ Future<List<Object?>> choose(
   );
   await tester.pump();
   await tester.tap(find.byKey(const ValueKey('admin-talk-attach')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.tap(find.byKey(const ValueKey('attach-file')));
   for (var i = 0; i < 50; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }

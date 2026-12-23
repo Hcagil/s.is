@@ -17,6 +17,13 @@ enum AdminFileState {
 }
 
 /// One file row of a Talk conversation (either direction).
+/// Above this a picture stays a file row and is never decoded.
+const adminMaxPicturePixels = 40000000;
+
+/// False when a side is unknown.
+bool adminPictureTooBig(int? w, int? h) =>
+    w != null && h != null && w * h > adminMaxPicturePixels;
+
 final class AdminFileEntry {
   const AdminFileEntry({
     required this.id,
@@ -27,6 +34,7 @@ final class AdminFileEntry {
     required this.at,
     this.conv,
     this.srcPath,
+    this.shrinkSrc,
     this.pointer,
     this.localPath,
     this.progress,
@@ -56,6 +64,9 @@ final class AdminFileEntry {
 
   /// Up only: the picked copy kept until sent, so a retry can seal it again.
   final String? srcPath;
+
+  /// Up video only: the source copy while it is not shrunk yet, so a restart can delete it.
+  final String? shrinkSrc;
 
   /// Down only, while the file is not yet received (holds the key).
   final AdminFilePointer? pointer;
@@ -87,6 +98,17 @@ final class AdminFileEntry {
   /// The send order of the push (the item's `seq`), when known; a higher number was sent later.
   final int? seq;
 
+  /// A picture from the computer: its content check read a real image header (w and h).
+  bool get isReceivedPhoto {
+    final m = pointer?.meta ?? meta;
+    return dir == AdminFileDir.down &&
+        !preview &&
+        m?.media == 'image' &&
+        m?.w != null &&
+        m?.h != null &&
+        !adminPictureTooBig(m?.w, m?.h);
+  }
+
   /// True for a received down mock: it shows in the Mock tab.
   bool get isMock =>
       dir == AdminFileDir.down && preview && mock != null && mockName != null;
@@ -117,6 +139,7 @@ final class AdminFileEntry {
       at: at,
       conv: conv,
       srcPath: clearSrcPath ? null : (srcPath ?? this.srcPath),
+      shrinkSrc: shrinkSrc,
       pointer: clearPointer ? null : pointer,
       localPath: localPath ?? this.localPath,
       progress: clearProgress ? null : (progress ?? this.progress),
@@ -142,6 +165,7 @@ final class AdminFileEntry {
     };
     if (conv != null) map['conv'] = conv;
     if (srcPath != null) map['src'] = srcPath;
+    if (shrinkSrc != null) map['vsrc'] = shrinkSrc;
     if (dir == AdminFileDir.down && pointer != null) {
       map['ptr'] = pointer!.toJson();
     }
@@ -233,6 +257,7 @@ final class AdminFileEntry {
       at: at,
       conv: conv is String ? conv : null,
       srcPath: src is String ? src : null,
+      shrinkSrc: j['vsrc'] is String ? j['vsrc'] as String : null,
       pointer: pointer,
       localPath: path is String ? path : null,
       meta: meta,

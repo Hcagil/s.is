@@ -1,9 +1,17 @@
 import 'dart:async';
 import 'dart:developer' as dev;
+import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/failure.dart';
+import '../../chat/application/chat_controllers.dart';
+import '../../chat/application/chat_drafts.dart';
+import '../../chat/domain/attachment.dart';
+import '../../chat/domain/file_attachment.dart';
+import '../../chat/domain/png_size.dart';
+import '../../chat/domain/video.dart';
 import '../domain/admin_file.dart';
 import '../domain/admin_file_actions.dart';
 import '../domain/admin_file_entry.dart';
@@ -17,6 +25,9 @@ const adminFileUidWait = Duration(seconds: 20);
 
 /// How long a replaced (older) mock push is remembered so the next snapshot does not add it again (the pointer itself lives 7 days).
 const adminReplacedKeep = Duration(days: 7);
+
+/// A video shrink without any progress for this long is a failed row with retry.
+const adminShrinkStall = Duration(seconds: 60);
 
 /// Tells the transfer that a wipe starts, before anything is deleted.
 void countAdminWipe(AdminFileTransfer transfer) {
@@ -66,6 +77,15 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<int, Future<void>> _mergeTail = {};
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
+  // Video rows whose source folder is still on the phone.
+  final Map<String, VideoSource> _videos = {};
+
+  // Shrinks running now, and picked videos still waiting for their turn.
+  int _shrinking = 0;
+  int _queued = 0;
+
+  /// The composer says how many picked videos wait for their turn (+n, then -1 each).
+  void videosWaiting(int delta) => _queued += delta;
 
   /// Ends when the last chosen file has sent its message: messages go out in the chosen order.
   Future<void>? _pointerTurn;
@@ -81,10 +101,27 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final started = ref.read(adminClockProvider)();
     final all = await ref.read(adminFileStoreProvider).load();
     if (!ref.mounted || gen != _gen) return;
+    // A video that never finished shrinking cannot be retried after a restart.
     final saved = [
       for (final e in all)
-        if (e.state != AdminFileState.replaced) e,
+        if (e.state != AdminFileState.replaced &&
+            !(e.dir == AdminFileDir.up &&
+                e.srcPath == null &&
+                e.localPath == null &&
+                e.meta?.media == 'video' &&
+                e.state != AdminFileState.sent))
+          e,
     ];
+    // A video that never finished shrinking is dropped: its copy and thumbnail go too.
+    for (final e in all) {
+      final src = e.shrinkSrc;
+      if (src == null || state.any((c) => c.id == e.id)) continue;
+      await _quiet(
+        () => ref.read(deviceVideosProvider).discard(_sourceOf(e, src)),
+        'discard',
+      );
+    }
+    if (!ref.mounted || gen != _gen) return;
     for (final e in all) {
       if (e.state == AdminFileState.replaced) _replaced[e.id] = e;
     }
@@ -179,6 +216,16 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
   }
 
+  /// The stage and percentage the chat's video card shows for the row.
+  void _video(String id, VideoStage stage, [double f = 0]) {
+    if (!ref.mounted) return;
+    ref.read(videoProgressProvider.notifier).set(id, VideoProgress(stage, f));
+  }
+
+  void _videoDone(String id) {
+    if (ref.mounted) ref.read(videoProgressProvider.notifier).clear(id);
+  }
+
   /// Best-effort step: logs the error type only, never the message (it can hold paths).
   Future<void> _quiet(Future<void> Function() f, String what) async {
     try {
@@ -197,6 +244,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     required String mime,
     required int size,
     String? conv,
+    String? caption,
+    int? w,
+    int? h,
   }) async {
     if (size > adminFileMaxBytes) {
       return const NotAllowedFailure();
@@ -216,6 +266,12 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       at: now.millisecondsSinceEpoch,
       conv: conv,
       srcPath: path,
+      meta: AdminFileMeta(
+        media: w != null ? 'image' : null,
+        w: w,
+        h: h,
+        caption: caption != null && caption.isNotEmpty ? caption : null,
+      ),
     );
     state = [...state, entry];
     _mime[id] = mime;
@@ -232,6 +288,256 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     }
   }
 
+  /// Stores the Talk row for a chosen video; [sendVideo] with its id sends it.
+  String addVideo(VideoSource video, {String? conv}) {
+    final now = ref.read(adminClockProvider)();
+    var us = now.microsecondsSinceEpoch;
+    while (state.any((e) => e.id == 'u$us')) {
+      us++;
+    }
+    final id = 'u$us';
+    state = [
+      ...state,
+      AdminFileEntry(
+        id: id,
+        dir: AdminFileDir.up,
+        name: videoFileName(video.name),
+        size: video.size,
+        state: AdminFileState.sending,
+        at: now.millisecondsSinceEpoch,
+        conv: conv,
+        progress: 0,
+        shrinkSrc: video.path,
+        meta: AdminFileMeta(media: 'video', durationMs: video.durationMs),
+      ),
+    ];
+    _videos[id] = video;
+    unawaited(_persist());
+    return id;
+  }
+
+  /// Shows the Talk row at once, shrinks [video] like the chat (progress on the row), then uploads the result like any file. The shrink failure or a result still over 25 MB removes the row and is returned (nothing sent).
+  Future<Failure?> sendVideo(
+    VideoSource video, {
+    String? conv,
+    String? id,
+  }) async {
+    final row = id ?? addVideo(video, conv: conv);
+    if (!state.any((e) => e.id == row)) return null;
+    final turn = _pointerTurn;
+    final done = Completer<void>();
+    _pointerTurn = done.future;
+    try {
+      return await _shrinkAndSend(row, video, conv, turn: turn);
+    } finally {
+      if (identical(_pointerTurn, done.future)) _pointerTurn = null;
+      done.complete(turn);
+    }
+  }
+
+  Future<Failure?> _shrinkAndSend(
+    String id,
+    VideoSource video,
+    String? conv, {
+    Future<void>? turn,
+  }) async {
+    final gen = _gen;
+    final device = ref.read(deviceVideosProvider);
+    final transfer = ref.read(adminFileTransferProvider);
+    Future<void> discard() async {
+      _videos.remove(id);
+      await _quiet(() => device.discard(video), 'discard');
+    }
+
+    final stall = Completer<Result<PickedFile>?>();
+    Timer? timer;
+    final unhook = ref.onDispose(() => timer?.cancel());
+    void arm() {
+      if (!ref.mounted) return;
+      timer?.cancel();
+      timer = Timer(adminShrinkStall, () {
+        stall.complete(null);
+        // The phone's cancel has no id: only when no other shrink runs or waits.
+        if (ref.mounted &&
+            _shrinking == 1 &&
+            _queued == 0 &&
+            !(ref.exists(sendQueueProvider) &&
+                ref.read(sendQueueProvider.notifier).hasVideoToShrink)) {
+          unawaited(device.cancelCompression());
+        }
+      });
+    }
+
+    arm();
+    _video(id, VideoStage.compressing);
+    _shrinking++;
+    final work = device.compress(
+      // A stalled attempt that ends late must leave the source to the retry.
+      VideoSource(
+        id: video.id,
+        path: video.path,
+        name: video.name,
+        size: video.size,
+        durationMs: video.durationMs,
+        width: video.width,
+        height: video.height,
+        thumbPath: video.thumbPath,
+        keepSource: () => stall.isCompleted,
+      ),
+      onProgress: (f) {
+        if (stall.isCompleted) return;
+        _set(id, (e) => e.copyWith(progress: f * 0.5));
+        _video(id, VideoStage.compressing, f);
+        arm();
+      },
+    );
+    final Result<PickedFile>? r;
+    try {
+      r = await Future.any<Result<PickedFile>?>([work, stall.future]);
+    } finally {
+      timer?.cancel();
+      if (ref.mounted) unhook();
+      _shrinking--;
+      _videoDone(id);
+    }
+    if (r == null) {
+      // A late result of the stalled shrink is not used.
+      unawaited(
+        work.then((late) async {
+          // A retry writes the same file name: leave it while one runs.
+          final retrying =
+              ref.mounted &&
+              state.any((e) => e.id == id && e.state == AdminFileState.sending);
+          if (late case Ok(:final value) when !retrying) {
+            await _quiet(() => transfer.deleteFile(value.path), 'delete');
+          }
+        }),
+      );
+    }
+    if (gen != _gen || !ref.mounted) {
+      if (r case Ok(:final value)) {
+        await _quiet(() => transfer.deleteFile(value.path), 'delete');
+      }
+      await discard();
+      return const NotAllowedFailure();
+    }
+    if (r == null) {
+      // The source stays for the retry.
+      _set(
+        id,
+        (e) => e.copyWith(state: AdminFileState.failed, clearProgress: true),
+      );
+      await _persist();
+      return const VideoFailedFailure();
+    }
+    void drop() {
+      if (ref.mounted) {
+        state = [
+          for (final e in state)
+            if (e.id != id) e,
+        ];
+      }
+    }
+
+    switch (r) {
+      case Err(:final failure):
+        if (failure is VideoTooBigFailure) {
+          drop();
+          await discard();
+        } else {
+          // The source stays for the retry.
+          _set(
+            id,
+            (e) =>
+                e.copyWith(state: AdminFileState.failed, clearProgress: true),
+          );
+          await _persist();
+        }
+        return failure;
+      case Ok(:final value):
+        if (value.size > adminFileMaxBytes) {
+          await _quiet(() => transfer.deleteFile(value.path), 'delete');
+          drop();
+          await discard();
+          return const VideoTooBigFailure();
+        }
+        // From here the folder is kept by the entry's srcPath.
+        _videos.remove(id);
+        state = [
+          for (final e in state)
+            e.id == id
+                ? AdminFileEntry(
+                    id: id,
+                    dir: AdminFileDir.up,
+                    name: value.name,
+                    size: value.size,
+                    state: AdminFileState.sending,
+                    at: e.at,
+                    conv: conv,
+                    srcPath: value.path,
+                    progress: 0.5,
+                    meta: e.meta,
+                  )
+                : e,
+        ];
+        _mime[id] = value.mime;
+        await _persist();
+        return await _upload(id, turn: turn);
+    }
+  }
+
+  /// Writes the picked photo to the app's file folder and sends it like a file (JPEG). [tag] makes the name unique within one pick.
+  Future<Failure?> sendImage(
+    PickedImage image, {
+    required String tag,
+    String? conv,
+    String? caption,
+    void Function()? onCopied,
+  }) async {
+    final gen = _gen;
+    final transfer = ref.read(adminFileTransferProvider);
+    final us = ref.read(adminClockProvider)().microsecondsSinceEpoch;
+    final name = 'IMG_${us}_$tag.${image.extension}';
+    String? partial;
+    final String path;
+    try {
+      final target = await ref
+          .read(deviceFilesProvider)
+          .pathFor('talk-$tag-$us', name);
+      partial = target;
+      await File(target).writeAsBytes(image.bytes);
+      path = target;
+    } catch (_) {
+      // A half-written copy goes too.
+      final left = partial;
+      if (left != null) {
+        await _quiet(() => transfer.deleteFile(left), 'delete');
+      }
+      return const NotAllowedFailure();
+    }
+    // Wiped while the copy was written: it goes too.
+    if (gen != _gen || !ref.mounted) {
+      await _quiet(() => transfer.deleteFile(path), 'delete');
+      return const NotAllowedFailure();
+    }
+    onCopied?.call();
+    // shortcut: the shape comes from the 24 px preview, as the chat's bubble
+    // does; the size is that shape at the chat's 1600 px long edge. Read the
+    // real pixels if the computer ever needs them exact.
+    final shape = pngDimensions(image.preview);
+    final long = shape == null ? 0 : max(shape.width, shape.height);
+    return send(
+      path: path,
+      name: name,
+      mime: image.contentType,
+      size: image.bytes.length,
+      conv: conv,
+      caption: caption,
+      w: shape == null ? null : (shape.width * 1600 / long).round(),
+      h: shape == null ? null : (shape.height * 1600 / long).round(),
+    );
+  }
+
   Future<Failure?> _upload(String id, {Future<void>? turn}) async {
     final entry = state.where((e) => e.id == id).firstOrNull;
     if (entry == null) return const NotAllowedFailure();
@@ -241,13 +547,19 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
     final gen = _gen;
     final transfer = ref.read(adminFileTransferProvider);
+    final isVideo = entry.meta?.media == 'video';
+    if (isVideo) _video(id, VideoStage.sending);
     final r = await transfer.upload(
       srcPath: entry.srcPath!,
       name: entry.name,
       mime: _mime[id] ?? 'application/octet-stream',
       conv: entry.conv,
-      onProgress: (f) => _set(id, (e) => e.copyWith(progress: f)),
+      onProgress: (f) {
+        _set(id, (e) => e.copyWith(progress: f));
+        if (isVideo) _video(id, VideoStage.sending, f);
+      },
     );
+    if (isVideo) _videoDone(id);
 
     if (gen != _gen) {
       if (r case Ok(:final value)) {
@@ -273,6 +585,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         }
         final f = await ref.read(adminPanelsProvider.notifier).sendFilePointer({
           ...value.toJson(),
+          ...?entry.meta?.toJson(),
           // The id after the 'u' is digits only: valid hex, so the computer's line can name this file.
           'fileId': id.substring(1),
         });
@@ -282,7 +595,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           await _persist();
           return f;
         }
-        await _markSent(id, entry.srcPath);
+        await _markSent(id, entry.srcPath, video: entry.meta?.media == 'video');
         return null;
     }
   }
@@ -290,6 +603,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   Future<Failure?> retry(String id) async {
     final entry = state.where((e) => e.id == id).firstOrNull;
     if (entry == null) return null;
+    final video = _videos[id];
+    if (video != null && entry.state == AdminFileState.failed) {
+      _set(id, (e) => e.copyWith(state: AdminFileState.sending, progress: 0));
+      return await _shrinkAndSend(id, video, entry.conv);
+    }
     if (entry.dir == AdminFileDir.up &&
         entry.state == AdminFileState.failed &&
         entry.srcPath != null) {
@@ -306,8 +624,27 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     return null;
   }
 
+  /// A stored row's shrink source, enough to discard it.
+  VideoSource _sourceOf(AdminFileEntry e, String src) => VideoSource(
+    id: e.id,
+    path: src,
+    name: e.name,
+    size: 0,
+    durationMs: 0,
+    width: 0,
+    height: 0,
+    thumbPath: '',
+  );
+
+  /// The thumbnail the picker wrote beside a video's copy.
+  String _thumbOf(String path) => '${File(path).parent.path}/thumb.jpg';
+
   /// The computer has the file: marks it sent and keeps the copy.
-  Future<void> _markSent(String id, String? srcPath) async {
+  Future<void> _markSent(
+    String id,
+    String? srcPath, {
+    bool video = false,
+  }) async {
     _set(
       id,
       (e) => e.copyWith(state: AdminFileState.sent, clearProgress: true),
@@ -316,6 +653,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (srcPath != null) {
       final gen = _gen;
       final transfer = ref.read(adminFileTransferProvider);
+      if (video) {
+        await _quiet(() => transfer.deleteFile(_thumbOf(srcPath)), 'delete');
+      }
       final kept = await transfer.keepSent(srcPath);
       if (gen != _gen) {
         // Wiped meanwhile: the copy made just now goes too.
@@ -374,7 +714,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       if (e.dir == AdminFileDir.up &&
           e.state == AdminFileState.failed &&
           arrived.contains(e.id.substring(1))) {
-        await _markSent(e.id, e.srcPath);
+        await _markSent(e.id, e.srcPath, video: e.meta?.media == 'video');
         if (gen != _gen) return;
       }
     }
@@ -761,10 +1101,30 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       }
     }
 
-    for (final entry in old) {
+    // Right after a start the list in memory is still empty: the stored one is the only record.
+    var stored = const <AdminFileEntry>[];
+    await step(() async {
+      stored = await ref.read(adminFileStoreProvider).load();
+    });
+    final unlisted = stored.where((s) => !old.any((o) => o.id == s.id));
+    for (final entry in [...old, ...unlisted]) {
+      if (entry.shrinkSrc != null) {
+        await step(
+          () => ref
+              .read(deviceVideosProvider)
+              .discard(_sourceOf(entry, entry.shrinkSrc!)),
+        );
+      }
       if (entry.srcPath != null) {
         await step(
           () => ref.read(adminFileTransferProvider).deleteFile(entry.srcPath!),
+        );
+      }
+      if (entry.meta?.media == 'video' && entry.srcPath != null) {
+        await step(
+          () => ref
+              .read(adminFileTransferProvider)
+              .deleteFile(_thumbOf(entry.srcPath!)),
         );
       }
       if (entry.localPath != null) {
@@ -774,6 +1134,10 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         );
       }
     }
+    for (final v in _videos.values.toList()) {
+      await step(() => ref.read(deviceVideosProvider).discard(v));
+    }
+    _videos.clear();
     await step(() => ref.read(adminFileTransferProvider).wipe());
     await step(() => ref.read(adminFileStoreProvider).clear());
     if (firstError != null) Error.throwWithStackTrace(firstError!, firstStack!);

@@ -1,6 +1,7 @@
 // test/features/admin_panels/presentation/admin_note_tap_test.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/sis_app.dart';
 import 'package:sis/core/failure.dart';
@@ -49,8 +50,9 @@ Future<void> pumpApp(
   WidgetTester t,
   FakeAdminRepository repo,
   PushSourceFake push,
-  FakeAdminUnlock unlock,
-) async {
+  FakeAdminUnlock unlock, {
+  List<Override> extra = const [],
+}) async {
   await t.pumpWidget(
     ProviderScope(
       overrides: [
@@ -77,6 +79,7 @@ Future<void> pumpApp(
         adminUnlockProvider.overrideWithValue(unlock),
         adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
         adminSeenStoreProvider.overrideWithValue(FakeAdminSeenStore()),
+        ...extra,
       ],
       child: const SisApp(),
     ),

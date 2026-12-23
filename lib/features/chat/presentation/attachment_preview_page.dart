@@ -24,7 +24,9 @@ Future<({List<PickedImage> images, String caption})?> showAttachmentPreview(
   required PhotoTicks picked,
   required int initial,
   String caption = '',
+  int captionMax = maxMessageLength,
   Rect? from,
+  ValueChanged<String>? onCaption,
 }) => Navigator.of(context).push<({List<PickedImage> images, String caption})>(
   fadeScaleRoute(
     from: from,
@@ -34,6 +36,8 @@ Future<({List<PickedImage> images, String caption})?> showAttachmentPreview(
       picked: picked,
       initial: initial,
       caption: caption,
+      captionMax: captionMax,
+      onCaption: onCaption,
     ),
   ),
 );
@@ -46,12 +50,17 @@ class AttachmentPreviewPage extends ConsumerStatefulWidget {
     required this.picked,
     required this.initial,
     this.caption = '',
+    this.captionMax = maxMessageLength,
+    this.onCaption,
   });
+
+  final int captionMax;
 
   final List<GalleryPhoto> photos;
   final PhotoTicks picked;
   final int initial;
   final String caption;
+  final ValueChanged<String>? onCaption;
 
   @override
   ConsumerState<AttachmentPreviewPage> createState() =>
@@ -75,7 +84,9 @@ class _AttachmentPreviewPageState extends ConsumerState<AttachmentPreviewPage> {
   // The uncut crop copy (Gallery.loadForCrop) by photo id; every crop starts here.
   final _cropSources = <String, PickedImage>{};
   final _thumbs = <String, Future<Uint8List?>>{};
-  late final _caption = TextEditingController(text: widget.caption);
+  late final TextEditingController _caption = TextEditingController(
+    text: widget.caption,
+  )..addListener(() => widget.onCaption?.call(_caption.text));
   late final _pager = PageController(initialPage: widget.initial);
   late int _page = widget.initial;
   bool _sending = false;
@@ -321,7 +332,7 @@ class _AttachmentPreviewPageState extends ConsumerState<AttachmentPreviewPage> {
                 textInputAction: TextInputAction.newline,
                 textCapitalization: TextCapitalization.sentences,
                 inputFormatters: [
-                  LengthLimitingTextInputFormatter(maxMessageLength),
+                  LengthLimitingTextInputFormatter(widget.captionMax),
                 ],
                 decoration: InputDecoration(
                   hintText: AppLocalizations.of(context).pickerAddCaption,

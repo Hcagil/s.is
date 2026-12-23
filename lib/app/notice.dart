@@ -80,8 +80,20 @@ void showSisNotice(
   String message, {
   bool isError = false,
   Key? noticeKey,
+}) => showSisNoticeOn(
+  Overlay.of(context, rootOverlay: true),
+  message,
+  isError: isError,
+  noticeKey: noticeKey,
+);
+
+/// [showSisNotice] for a caller whose widget may be gone by the time it speaks.
+void showSisNoticeOn(
+  OverlayState overlay,
+  String message, {
+  bool isError = false,
+  Key? noticeKey,
 }) {
-  final overlay = Overlay.of(context, rootOverlay: true);
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (context) => Positioned(

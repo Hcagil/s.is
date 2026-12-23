@@ -561,6 +561,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     return const Ok(null);
   }
 
+  /// A chat video is being shrunk or waits for it.
+  bool get hasVideoToShrink =>
+      _queues.values.any((q) => q.any((i) => i.video != null));
+
   /// Cancels a video still waiting to be shrunk or being shrunk (nothing is
   /// sent, its files go). A video already uploading cannot be cancelled.
   /// Returns whether it was cancelled.

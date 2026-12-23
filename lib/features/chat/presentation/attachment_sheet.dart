@@ -13,6 +13,7 @@ import '../application/chat_controllers.dart';
 import '../domain/attachment.dart';
 import '../domain/external_picker.dart';
 import '../domain/gallery.dart';
+import '../domain/message.dart';
 import 'attachment_preview_page.dart';
 import 'crop_screen.dart';
 import 'message_menu_card.dart';
@@ -31,6 +32,8 @@ showAttachmentSheet(
   BuildContext context, {
   bool square = false,
   String caption = '',
+  int captionMax = maxMessageLength,
+  ValueChanged<String>? onCaption,
 }) async {
   final result =
       await showModalBottomSheet<
@@ -41,7 +44,12 @@ showAttachmentSheet(
         showDragHandle: true,
         // The paperclip leaves the keyboard up: the panel must not take focus.
         requestFocus: false,
-        builder: (_) => AttachmentSheet(square: square, caption: caption),
+        builder: (_) => AttachmentSheet(
+          square: square,
+          caption: caption,
+          captionMax: captionMax,
+          onCaption: onCaption,
+        ),
       );
   return result ??
       (images: const <PickedImage>[], dropped: 0, caption: caption);
@@ -50,18 +58,24 @@ showAttachmentSheet(
 /// Opens the attach card above [anchor] (the paperclip's global rect). The
 /// result is 'photo', 'video', 'file', 'contact' or 'poll' for the tile
 /// tapped, null when closed without choosing. Those five are live, the others
-/// are greyed.
-Future<String?> showAttachMenu(BuildContext context, {required Rect anchor}) =>
-    showFloatingCard<String>(
-      context,
-      anchor: anchor,
-      keepFocus: true,
-      cardKey: const ValueKey('attach-menu'),
-      child: const _AttachMenu(),
-    );
+/// are greyed. With [mediaOnly] only the first three tiles (photo, video,
+/// file) are shown (Admin Talk).
+Future<String?> showAttachMenu(
+  BuildContext context, {
+  required Rect anchor,
+  bool mediaOnly = false,
+}) => showFloatingCard<String>(
+  context,
+  anchor: anchor,
+  keepFocus: true,
+  cardKey: const ValueKey('attach-menu'),
+  child: _AttachMenu(mediaOnly: mediaOnly),
+);
 
 class _AttachMenu extends StatelessWidget {
-  const _AttachMenu();
+  const _AttachMenu({required this.mediaOnly});
+
+  final bool mediaOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -147,7 +161,7 @@ class _AttachMenu extends StatelessWidget {
               label: l.attachPoll,
             ),
           ),
-        ],
+        ].take(mediaOnly ? 3 : 7).toList(),
       ),
     );
   }
@@ -194,7 +208,19 @@ Widget _attachTile(
 /// time it opens; when access is missing or partial, shows SIS's own screen
 /// for it instead of the phone's photos.
 class AttachmentSheet extends ConsumerStatefulWidget {
-  const AttachmentSheet({super.key, this.square = false, this.caption = ''});
+  const AttachmentSheet({
+    super.key,
+    this.square = false,
+    this.caption = '',
+    this.captionMax = maxMessageLength,
+    this.onCaption,
+  });
+
+  /// The longest caption the big photo view lets the member type.
+  final int captionMax;
+
+  /// Follows what is typed there, for a caller that may close the pages itself.
+  final ValueChanged<String>? onCaption;
 
   /// True when picking a profile/group picture: the chosen photo is loaded
   /// uncropped, ready for the crop screen, instead of the long-edge resize
@@ -316,9 +342,18 @@ class _AttachmentSheetState extends ConsumerState<AttachmentSheet> {
       picked: _pickedNotifier,
       initial: _photos.indexWhere((e) => e.id == p.id),
       caption: widget.caption,
+      captionMax: widget.captionMax,
       from: from,
+      onCaption: widget.onCaption,
     );
-    if (result == null || !mounted) return;
+    if (!mounted) return;
+    if (result == null) {
+      // Backed out by the member: what was typed there is dropped.
+      if (ModalRoute.of(context)?.isCurrent ?? false) {
+        widget.onCaption?.call(widget.caption);
+      }
+      return;
+    }
     Navigator.of(context)
         .pop((images: result.images, dropped: 0, caption: result.caption));
   }

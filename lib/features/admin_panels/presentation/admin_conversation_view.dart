@@ -12,6 +12,7 @@ import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
 import '../application/admin_chat_overrides.dart';
 import '../domain/admin_file_entry.dart';
+import '../domain/admin_models.dart';
 import '../domain/admin_talk_feed.dart';
 import '../../chat/presentation/day_chip.dart';
 import 'admin_mock_row.dart';
@@ -80,7 +81,9 @@ class AdminConversationView extends ConsumerWidget {
       final f = item.file;
       final m = item.message;
       if (f != null) {
-        rows.add(_fileRow(f, item.at, replacedIds.contains(f.id)));
+        rows.add(
+          _fileRow(f, item.at, replacedIds.contains(f.id), item.captionFrom),
+        );
       } else if (m != null) {
         rows.add(
           _Bubble(
@@ -158,16 +161,27 @@ class AdminConversationView extends ConsumerWidget {
 }
 
 /// The widget of one file row. Mock rows keep their own line; the chat card draws the states that carry a file; the rest keeps the row with its retry.
-Widget _fileRow(AdminFileEntry f, DateTime at, bool replaced) {
+Widget _fileRow(
+  AdminFileEntry f,
+  DateTime at,
+  bool replaced,
+  AdminMessage? caption,
+) {
   if (replaced) return AdminMockRow(entry: f);
   if (f.isMock) {
     return f.opensPreview ? AdminMockRow(entry: f) : AdminFileRow(entry: f);
   }
   return switch (f.state) {
+    // A computer photo that did not load keeps its card; a tap tries again.
+    AdminFileState.failed when f.isReceivedPhoto => AdminFileBubble(
+      entry: f,
+      at: at,
+      caption: caption,
+    ),
     AdminFileState.sending ||
     AdminFileState.sent ||
     AdminFileState.receiving ||
-    AdminFileState.ready => AdminFileBubble(entry: f, at: at),
+    AdminFileState.ready => AdminFileBubble(entry: f, at: at, caption: caption),
     _ => AdminFileRow(entry: f),
   };
 }

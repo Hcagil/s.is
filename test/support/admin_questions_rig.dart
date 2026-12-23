@@ -75,6 +75,10 @@ class QRig {
   /// keeps fetching while the panels are left or wait for the unlock.
   bool entry = false;
 
+  /// With [entry]: the app itself asks the server who the owner is, as at home;
+  /// when false, the answer is yes without asking.
+  bool realEntry = false;
+
   /// The app's clock when [useClock] was called.
   DateTime now = DateTime.utc(2026, 1, 1, 12);
   int nextRow = 2;
@@ -90,7 +94,8 @@ class QRig {
       adminSnapshotStoreProvider.overrideWithValue(snaps),
       adminDraftStoreProvider.overrideWithValue(spy),
       adminSeenStoreProvider.overrideWithValue(seen),
-      if (entry) adminEntryProvider.overrideWith((ref) async => true),
+      if (entry && !realEntry)
+        adminEntryProvider.overrideWith((ref) async => true),
       ...extra,
     ],
   );

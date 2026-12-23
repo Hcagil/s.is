@@ -5,9 +5,9 @@ import '../../../app/loading.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/file_attachment.dart';
-import '../application/admin_files_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
+import 'admin_file_bubble.dart' show adminPhoto, AdminFileBubble;
 import 'admin_file_flow.dart';
 
 /// One file row of an admin panel: name, size and a state icon (no words: states are icons).
@@ -18,6 +18,12 @@ class AdminFileRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A photo that was not sent stays the sent card: same width, its caption.
+    if (entry.dir == AdminFileDir.up &&
+        entry.state == AdminFileState.failed &&
+        adminPhoto(entry, entry.srcPath, ref) != null) {
+      return AdminFileBubble(entry: entry);
+    }
     final t = SisBrand.of(context);
     final mine = entry.dir == AdminFileDir.up;
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
@@ -101,7 +107,7 @@ class AdminFileRow extends ConsumerWidget {
       if (entry.state == AdminFileState.ready && entry.localPath != null) {
         await openAdminFile(context, ref, entry, entry.localPath!);
       } else if (entry.state == AdminFileState.failed) {
-        await ref.read(adminFilesProvider.notifier).retry(entry.id);
+        await retryAdminFile(context, ref, entry.id);
       }
     }
 

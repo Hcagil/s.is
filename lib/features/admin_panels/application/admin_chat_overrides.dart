@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../../core/failure.dart';
@@ -27,9 +30,44 @@ List<Override> adminChatOverrides() => [
   // Nothing in Talk may reach the chat's storage or its cache: the video card's
   // poster read fails at once (dark placeholder); admin has no local poster.
   attachmentBytesProvider.overrideWith((ref, path) => _noNetwork()),
-  attachmentThumbProvider.overrideWith((ref, path) => _noNetwork()),
+  // The chat's photo card, showing the state of an admin photo: the file itself arrives by the admin fetch.
+  attachmentThumbProvider.overrideWith(_photoBytes),
+  photoGateProvider.overrideWith(_photoGate),
   avatarBytesProvider.overrideWith((ref, path) => _noNetwork()),
 ];
+
+Future<Uint8List> _photoBytes(Ref ref, String id) async {
+  final (photo, path) = ref.watch(
+    adminFilesProvider.select((l) {
+      final e = l.where((x) => x.id == id).firstOrNull;
+      return (e?.isReceivedPhoto ?? false, e?.localPath);
+    }),
+  );
+  // A video poster: there is none in Talk.
+  if (!photo) return _noNetwork();
+  if (path != null) return File(path).readAsBytes();
+  // Still on its way: the card keeps its place and loading look.
+  return Completer<Uint8List>().future;
+}
+
+/// A failed fetch shows the card's arrow (a tap tries again); anything else shows loading or the picture.
+Future<bool> _photoGate(Ref ref, String id) async => !ref.watch(
+  adminFilesProvider.select(
+    (l) => l.any((x) => x.id == id && x.state == AdminFileState.failed),
+  ),
+);
+
+/// Photos whose bytes cannot be drawn: they show as a file.
+final adminBrokenPhotosProvider =
+    NotifierProvider<AdminBrokenPhotos, Set<String>>(AdminBrokenPhotos.new);
+
+class AdminBrokenPhotos extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+  void add(String id) {
+    if (!state.contains(id)) state = {...state, id};
+  }
+}
 
 Future<Uint8List> _noNetwork() =>
     Future.error(const NotAllowedFailure(reason: 'admin-talk-sealed'));

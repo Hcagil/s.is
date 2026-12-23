@@ -15,6 +15,9 @@ services:
     # the host (the unit tests never touch the network).
     extra_hosts:
       - host.docker.internal:host-gateway
+    # `flutter test --tags` opens every test file; about 960 of them reach the usual limit of 1024.
+    ulimits:
+      nofile: 65536
     volumes:
       - .:/workspace
       - android-home:/home/ubuntu/.android

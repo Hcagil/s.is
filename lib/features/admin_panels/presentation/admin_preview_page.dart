@@ -245,7 +245,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
       if (sheet != null && sheet.isActive) nav.removeRoute(sheet);
       if (route != null && route.isActive) {
         nav.removeRoute(route);
-      } else {
+      } else if (route == null) {
         nav.pop();
       }
       // Paint the removal even while frames are paused.

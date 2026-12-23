@@ -229,10 +229,10 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       // Locked meanwhile: nothing is sent, what was typed stays as the draft.
       final box = textAtSend.trim();
       final caption = typed.trim();
+      // The caption takes the place of the text that filled it; emptied: the box stays.
       if (caption.isEmpty || caption == box) return;
-      final kept = box.isEmpty ? caption : '$textAtSend\n$caption';
-      unawaited(drafts.write(key, kept));
-      if (mounted) _c.text = kept;
+      unawaited(drafts.write(key, caption));
+      if (mounted) _c.text = caption;
       return;
     }
     if (picked.images.isEmpty) return;

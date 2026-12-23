@@ -149,11 +149,13 @@ class _VideoGridPageState extends ConsumerState<VideoGridPage>
     setState(() => _preparing = true);
     // Kept for a page removed meanwhile: `ref` is gone by then.
     final container = ProviderScope.containerOf(context, listen: false);
+    final route = ModalRoute.of(context);
     final pick = await ref
         .read(videoGalleryProvider)
         .prepare(List<GalleryVideo>.of(_picked));
-    // Removed meanwhile (a lock): nobody takes the copies.
-    if (!mounted) {
+    // Removed meanwhile (a lock), with or without a frame since: nobody takes
+    // the copies.
+    if (!mounted || route?.isActive == false) {
       final videos = container.read(deviceVideosProvider);
       for (final video in pick.videos) {
         await videos.discard(video);

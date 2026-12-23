@@ -38,6 +38,8 @@ class AdminDrafts {
   Future<Map<String, String>>? _loading;
   Timer? _timer;
   int _gen = 0;
+  // Counts wipe() calls: a change that waited through one writes nothing.
+  int _wipes = 0;
   // Sent keys a later load must not restore, until the next save.
   final Set<String> _removed = {};
   Future<Map<String, String>> _all() {
@@ -136,6 +138,7 @@ class AdminDrafts {
 
   /// Changes the loaded map and writes at once. Nothing loaded before = the panels are locked: nothing stays in memory after.
   Future<void> _change(bool Function(Map<String, String> m) edit) async {
+    final wipes = _wipes;
     bool locked;
     int gen;
     Map<String, String> m;
@@ -143,6 +146,7 @@ class AdminDrafts {
       locked = _loading == null;
       gen = _gen;
       m = await _all();
+      if (wipes != _wipes) return;
     } while (gen != _gen && _loading == null);
     if (edit(m)) await flush();
     if (locked && _timer == null && gen == _gen) {
@@ -197,6 +201,7 @@ class AdminDrafts {
 
   /// Sign-out: removes the saved drafts and the memory copy.
   Future<void> wipe() async {
+    _wipes++;
     _gen++;
     _timer?.cancel();
     _timer = null;

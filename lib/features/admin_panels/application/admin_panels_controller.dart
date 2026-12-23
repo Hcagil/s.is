@@ -194,9 +194,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     return const AdminPanelsState();
   }
 
-  bool get _holdExpired =>
-      _heldPause &&
-      ref.read(adminClockProvider)().difference(_heldAt!) >= adminPickerHold;
+  // A clock set back (negative time away) counts as time up.
+  bool get _holdExpired {
+    if (!_heldPause) return false;
+    final timeAway = ref.read(adminClockProvider)().difference(_heldAt!);
+    return timeAway.isNegative || timeAway >= adminPickerHold;
+  }
 
   /// True when a pick started at [lockCount] == [since] must be dropped. Ask
   /// BEFORE holdForPicker(false).

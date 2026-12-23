@@ -55,5 +55,97 @@ case_ "edit 4000" passes "" "$BOT" edit $E "$(rep a 4000)"
 case_ "edit 4001" refused "the message must be 1 to 4000 characters" "$BOT" edit $E "$(rep a 4001)"
 case_ "edit 4000 multi-byte" passes "" "$BOT" edit $E "$(rep ğ 4000)"
 case_ "edit 4001 multi-byte" refused "the message must be 1 to 4000 characters" "$BOT" edit $E "$(rep ğ 4001)"
+# Attachment download: the file appears under its final name only when complete.
+export box
+
+cat >"$box/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$box/argv"
+cat >/dev/null
+F=""; U=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) F="$2"; shift ;;
+    http*) U="$1" ;;
+  esac
+  shift
+done
+case "$U" in
+  */auth/v1/token*) echo '{"access_token":"acc-1","refresh_token":"r"}' >"$F"; printf 200 ;;
+  */rpc/activate_session*) echo true >"$F"; printf 200 ;;
+  */rpc/bot_ids*) echo '[]' >"$F"; printf 200 ;;
+  */rest/v1/messages*) echo '[{"attachment_path":"c1/pic.jpg","attachment_name":null,"attachment_mime":"image/jpeg","attachment_duration_ms":null}]' >"$F"; printf 200 ;;
+  */storage/v1/object/authenticated/attachments/*)
+    case "$(cat "$box/mode")" in
+      ok) cp "$box/photo" "$F"; printf 200 ;;
+      http404) echo no >"$F"; printf 404 ;;
+      partial) head -c 10 "$box/photo" >"$F"; exit 18 ;;
+      killed) head -c 10 "$box/photo" >"$F"; kill -KILL $PPID; exit 1 ;;
+    esac ;;
+esac
+EOF
+chmod +x "$box/bin/curl"
+
+: >"$box/argv"
+printf '\xff\xd8\xff\xe0' >"$box/photo"
+head -c 4000 /dev/urandom >>"$box/photo"
+A="$box/.private/bot-attachments"
+umask 022
+for n in 1 2 3 4 5 6; do declare I$n=00000000-0000-0000-0000-0000000000a$n; done
+
+get() {
+  echo "$1" >"$box/mode"
+  out=$("$BOT" attachments "$2" 2>&1) && code=0 || code=$?
+}
+
+# 1. success
+get ok $I1
+[ $code -eq 0 ] || fail "get-ok-code-zero"
+[ "$out" = "$A/$I1/1.jpg" ] || fail "get-ok-output"
+cmp -s "$out" "$box/photo" || fail "get-ok-file-equal"
+stat -c %a "$out" | grep -q '^600$' || fail "get-ok-file-mode"
+stat -c %a "$A/$I1" | grep -q '^700$' || fail "get-ok-folder-mode"
+[ "$(ls -A "$A/$I1")" = "1.jpg" ] || fail "get-ok-only-file"
+
+# 2. HTTP error
+get http404 $I2
+[ $code -eq 1 ] || fail "get-404-code-1"
+[[ $out == *"download failed (http 404)"* ]] || fail "get-404-message"
+[ ! -e "$A/$I2" ] || fail "get-404-folder-absent"
+
+# 3. partial download
+get partial $I3
+[ $code -eq 1 ] || fail "get-partial-code-1"
+[[ $out == *"network error"* ]] || fail "get-partial-message"
+[ ! -e "$A/$I3" ] || fail "get-partial-folder-absent"
+
+# 4. partial download over an earlier success
+get partial $I1
+[ $code -eq 1 ] || fail "get-partial-existing-code-1"
+cmp -s "$A/$I1/1.jpg" "$box/photo" || fail "get-partial-existing-file"
+[ "$(ls -A "$A/$I1")" = "1.jpg" ] || fail "get-partial-existing-only-file"
+
+# 5. killed download
+get killed $I4
+[ $code -ne 0 ] || fail "get-killed-code-nonzero"
+[ ! -e "$A/$I4/1.jpg" ] || fail "get-killed-file-absent"
+[ -n "$(ls -A "$A/$I4")" ] || fail "get-killed-folder-nonempty"
+ls -A "$A/$I4" | grep -qv '\.pyc$' && fail "get-killed-contents-pyc"
+
+# 6. the next run removes the stale temporary file
+get ok $I5
+[ $code -eq 0 ] || fail "get-ok-after-killed-code-0"
+[ ! -e "$A/$I4" ] || fail "get-ok-after-killed-folder-absent"
+
+# 7. killed then ok for the same id
+get killed $I6
+[ $code -ne 0 ] || fail "get-killed-I6-code-nonzero"
+get ok $I6
+[ $code -eq 0 ] || fail "get-ok-I6-code-0"
+[ "$(ls -A "$A/$I6")" = "1.jpg" ] || fail "get-ok-I6-only-file"
+
+# 8. token never in argv
+! grep -q acc-1 "$box/argv" || fail "token-in-argv"
+
 [ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }
-echo "all sis_bot length cases ok"
+echo "all sis_bot cases ok"

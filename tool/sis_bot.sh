@@ -275,11 +275,12 @@ PY
     call POST /rest/v1/rpc/bot_ids '{}'   # access probe: refused while the bot is OFF
     call GET "/rest/v1/messages?select=attachment_path,attachment_name,attachment_mime,attachment_duration_ms&id=eq.$1&deleted=is.null"
     ACCESS="$ACCESS" URL="$URL" ANON="$ANON" python3 - "$TMP" "$1" "$ROOT/.private/bot-attachments" <<'PY'
-import json, os, re, sys, urllib.error, urllib.parse, urllib.request
+import glob, json, os, re, signal, subprocess, sys, urllib.parse
 ACCESS, URL, ANON = os.environ["ACCESS"], os.environ["URL"], os.environ["ANON"]
 def fail(msg):
     sys.stderr.write(msg + "\n")
     sys.exit(1)
+signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
 rows = json.load(open(sys.argv[1]))
 if not rows:
     fail("no such message (or not readable)")
@@ -287,34 +288,55 @@ row = rows[0]
 path, name, mime = row.get("attachment_path"), row.get("attachment_name"), row.get("attachment_mime")
 if not path or row.get("attachment_duration_ms") is not None or (mime and not mime.startswith("image/")):
     fail("that message has no image")
-req = urllib.request.Request(URL + "/storage/v1/object/authenticated/attachments/" + urllib.parse.quote(path))
-req.add_header("apikey", ANON)
-req.add_header("Authorization", "Bearer " + ACCESS)
-try:
-    data = urllib.request.urlopen(req, timeout=60).read()
-except urllib.error.HTTPError as e:
-    fail("download failed (http %d)" % e.code)
-except (urllib.error.URLError, OSError):
-    fail("network error")
-ext = ""
-for cand in (os.path.splitext(name or "")[1], os.path.splitext(path)[1],
-             {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}.get(mime or ""),
-             ".jpg" if data[:3] == b"\xff\xd8\xff" else ".png" if data[:4] == b"\x89PNG" else
-             ".webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else ".gif" if data[:4] == b"GIF8" else ""):
-    if cand and re.fullmatch(r"\.[A-Za-z0-9]{1,5}", cand):
-        ext = cand.lower()
-        break
+# The download goes to part.pyc (a name the copy to our server skips) and is renamed when
+# complete. One run at a time (flock above), so any part.pyc found now is a dead run's.
+for p in glob.glob(os.path.join(glob.escape(sys.argv[3]), "*", "part.pyc")):
+    os.unlink(p)
+    try:
+        os.rmdir(os.path.dirname(p))
+    except OSError:
+        pass
 out = os.path.join(sys.argv[3], sys.argv[2])
 os.makedirs(sys.argv[3], mode=0o700, exist_ok=True)
 os.chmod(sys.argv[3], 0o700)
 os.makedirs(out, mode=0o700, exist_ok=True)
 os.chmod(out, 0o700)
-dest = os.path.join(out, "1" + ext)
-fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+tmp = os.path.join(out, "part.pyc")
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 os.fchmod(fd, 0o600)
-with os.fdopen(fd, "wb") as f:
-    f.write(data)
-print(os.path.abspath(dest))
+os.close(fd)
+try:
+    e = lambda s: s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    cfg = 'header = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' % (e(ANON), e(ACCESS))
+    url = URL + "/storage/v1/object/authenticated/attachments/" + urllib.parse.quote(path)
+    r = subprocess.run(["curl", "-sS", "--max-time", "120", "-K", "-", "-o", tmp, "-w", "%{http_code}", url],
+                       input=cfg, capture_output=True, text=True)
+    if r.returncode != 0:
+        fail("network error")
+    if r.stdout != "200":
+        fail("download failed (http %s)" % r.stdout)
+    with open(tmp, "rb") as f:
+        data = f.read(16)
+    ext = ""
+    for cand in (os.path.splitext(name or "")[1], os.path.splitext(path)[1],
+                 {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}.get(mime or ""),
+                 ".jpg" if data[:3] == b"\xff\xd8\xff" else ".png" if data[:4] == b"\x89PNG" else
+                 ".webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else ".gif" if data[:4] == b"GIF8" else ""):
+        if cand and re.fullmatch(r"\.[A-Za-z0-9]{1,5}", cand):
+            ext = cand.lower()
+            break
+    dest = os.path.join(out, "1" + ext)
+    os.replace(tmp, dest)
+    print(os.path.abspath(dest))
+finally:
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    try:
+        os.rmdir(out)
+    except OSError:
+        pass
 PY
     ;;
 esac

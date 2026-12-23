@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tool/ci_local.sh `sb_isolate` and `sb_cleanup` tests
-# 1 free slot: id, project_id, 7 ports in 55100..55109, api/db ports, exported vars, original config unchanged, .temp not copied
+# 1 free slot: id, project_id, 7 ports in 25100..25109, api/db ports, exported vars, original config unchanged, .temp not copied
 # 2 a long dir name is cut to 30 chars
 # 3 a slot whose lock is held is skipped
 # 4 a slot with a busy port is skipped
@@ -64,16 +64,17 @@ var SB_ID | grep -qxF "$id" || fail "1: SB_ID"
 c="$tmp/My Work.Tree_X/.ci-cache/sb-$id/supabase/config.toml"
 grep -q "^project_id = \"$id\"" "$c" || fail "1: project_id"
 ports "$c" | sort -u | wc -l | grep -qxF 7 || fail "1: ports count"
-ports "$c" | inrange 55100 || fail "1: ports not 7 in 55100..55109"
-secport "$c" api | grep -qxF 55100 || fail "1: api port"
-secport "$c" db | grep -qxF 55101 || fail "1: db port"
+ports "$c" | inrange 25100 || fail "1: ports not 7 in 25100..25109"
+secport "$c" api | grep -qxF 25100 || fail "1: api port"
+secport "$c" db | grep -qxF 25101 || fail "1: db port"
+[ "$(secport "$c" api)" -lt "$(awk '{print $1}' /proc/sys/net/ipv4/ip_local_port_range)" ] || fail "1: port inside the outgoing range"
 var COMPOSE_FILE | grep -qxF "compose.yaml:$tmp/My Work.Tree_X/.ci-cache/sb-$id/compose.sb.yaml" || fail "1: compose file"
 [ -f "$tmp/My Work.Tree_X/.ci-cache/sb-$id/compose.sb.yaml" ] || fail "1: compose.sb.yaml missing"
 grep -q -- --workdir "$tmp/My Work.Tree_X/.ci-cache/sb-$id/compose.sb.yaml" || fail "1: --workdir missing"
-var SUPABASE_TEST_URL | grep -qxF "http://host.docker.internal:55100" || fail "1: test url"
-var SUPABASE_TEST_DB_URL | grep -qxF "postgresql://postgres:postgres@host.docker.internal:55101/postgres" || fail "1: db url"
+var SUPABASE_TEST_URL | grep -qxF "http://host.docker.internal:25100" || fail "1: test url"
+var SUPABASE_TEST_DB_URL | grep -qxF "postgresql://postgres:postgres@host.docker.internal:25101/postgres" || fail "1: db url"
 var SIS_DB_CONTAINER | grep -qxF "supabase_db_$id" || fail "1: db container"
-var SIS_URL | grep -qxF "http://127.0.0.1:55100" || fail "1: sis url"
+var SIS_URL | grep -qxF "http://127.0.0.1:25100" || fail "1: sis url"
 cmp "$tmp/My Work.Tree_X/supabase/config.toml" supabase/config.toml || fail "1: config mismatch"
 [ ! -e "$tmp/My Work.Tree_X/.ci-cache/sb-$id/supabase/.temp" ] || fail "1: .temp was copied"
 [ -d "$tmp/My Work.Tree_X/.ci-cache/sb-$id/supabase/tests" ] && [ -f "$tmp/My Work.Tree_X/.ci-cache/sb-$id/supabase/tests/a.sql" ] || fail "1: tests missing"
@@ -92,18 +93,18 @@ flock -n 8
 iso "$tmp/w3"
 exec 8>&-
 id=$(var SB_ID); c="$tmp/w3/.ci-cache/sb-$id/supabase/config.toml"
-secport "$c" api | grep -qxF 55110 || fail "3: api port"
-ports "$c" | inrange 55110 || fail "3: ports not 7 in 55110..55119"
+secport "$c" api | grep -qxF 25110 || fail "3: api port"
+ports "$c" | inrange 25110 || fail "3: ports not 7 in 25110..25119"
 
 # 4
 fixture "w4"
-echo "LISTEN 0 4096 0.0.0.0:55103 0.0.0.0:*" > "$tmp/ss.out"
+echo "LISTEN 0 4096 0.0.0.0:25103 0.0.0.0:*" > "$tmp/ss.out"
 iso "$tmp/w4"
-id=$(var SB_ID); secport "$tmp/w4/.ci-cache/sb-$id/supabase/config.toml" api | grep -qxF 55110 || fail "4: api port"
+id=$(var SB_ID); secport "$tmp/w4/.ci-cache/sb-$id/supabase/config.toml" api | grep -qxF 25110 || fail "4: api port"
 
 # 5
 fixture "w5"
-for p in $(seq 55100 56099); do echo "LISTEN 0 4096 0.0.0.0:$p 0.0.0.0:*"; done > "$tmp/ss.out"
+for p in $(seq 25100 26099); do echo "LISTEN 0 4096 0.0.0.0:$p 0.0.0.0:*"; done > "$tmp/ss.out"
 rc=0; timeout 60 bash -c 'cd "$1" && PATH=$2/bin:$PATH && source "$2/fn.sh" && sb_isolate' _ "$tmp/w5" "$tmp" >/dev/null 2>&1 || rc=$?
 [ "$rc" != 0 ] || fail "5: sb_isolate succeeded with every port busy"
 [ "$rc" != 124 ] || fail "5: sb_isolate hung"

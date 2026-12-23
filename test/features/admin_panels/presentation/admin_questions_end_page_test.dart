@@ -97,8 +97,8 @@ void main() {
         equals(['Q-1', 'Q-2']),
       );
       expect(rig.repo.sent.last['answer'], equals('b'));
-      expect(find.byKey(const ValueKey('admin-end-all-sent')), findsOneWidget);
-      expect(find.text('All answers sent'), findsOneWidget);
+      // Q-3 is still open and the computer has not confirmed anything yet.
+      expect(find.text('All answers sent'), findsNothing);
       expect(find.byKey(const ValueKey('admin-end-not-sent')), findsNothing);
       expect(find.byKey(const ValueKey('admin-bottom-bar')), findsNothing);
     },

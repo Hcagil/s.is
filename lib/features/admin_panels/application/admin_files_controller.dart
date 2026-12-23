@@ -51,6 +51,8 @@ class AdminReplaced extends Notifier<List<AdminFileEntry>> {
 
 class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<String, String> _mime = {};
+  // Ids (without the 'u') of own files the computer has named in a message: they arrived.
+  final Set<String> _arrived = {};
   final Set<String> _running = {};
   // Downloads that failed only because the bridge uid was not known yet.
   final Set<String> _waitingUid = {};
@@ -64,6 +66,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<int, Future<void>> _mergeTail = {};
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
+
+  /// Ends when the last chosen file has sent its message: messages go out in the chosen order.
+  Future<void>? _pointerTurn;
 
   @override
   List<AdminFileEntry> build() {
@@ -197,7 +202,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       return const NotAllowedFailure();
     }
     final now = ref.read(adminClockProvider)();
-    final id = 'u${now.microsecondsSinceEpoch}';
+    var us = now.microsecondsSinceEpoch;
+    while (state.any((e) => e.id == 'u$us')) {
+      us++;
+    }
+    final id = 'u$us';
     final entry = AdminFileEntry(
       id: id,
       dir: AdminFileDir.up,
@@ -210,11 +219,20 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
     state = [...state, entry];
     _mime[id] = mime;
-    await _persist();
-    return await _upload(id);
+    final turn = _pointerTurn;
+    final done = Completer<void>();
+    _pointerTurn = done.future;
+    try {
+      await _persist();
+      return await _upload(id, turn: turn);
+    } finally {
+      // Nobody behind this one: keep no chain.
+      if (identical(_pointerTurn, done.future)) _pointerTurn = null;
+      done.complete(turn);
+    }
   }
 
-  Future<Failure?> _upload(String id) async {
+  Future<Failure?> _upload(String id, {Future<void>? turn}) async {
     final entry = state.where((e) => e.id == id).firstOrNull;
     if (entry == null) return const NotAllowedFailure();
     if (entry.srcPath == null) return const NotAllowedFailure();
@@ -247,29 +265,24 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         await _persist();
         return failure;
       case Ok(:final value):
+        await turn;
+        // A wipe ran while waiting for the files chosen before.
+        if (gen != _gen) {
+          await _quiet(() => transfer.deleteObject(value.path), 'delete');
+          return const NotAllowedFailure();
+        }
         final f = await ref.read(adminPanelsProvider.notifier).sendFilePointer({
           ...value.toJson(),
           // The id after the 'u' is digits only: valid hex, so the computer's line can name this file.
           'fileId': id.substring(1),
         });
-        if (f != null) {
+        if (f != null && !_arrived.contains(id.substring(1))) {
           await _quiet(() => transfer.deleteObject(value.path), 'delete');
           _set(id, (e) => e.copyWith(state: AdminFileState.failed));
           await _persist();
           return f;
         }
-        _set(
-          id,
-          (e) => e.copyWith(state: AdminFileState.sent, clearProgress: true),
-        );
-        // Keep the sent file inside the admin files folder (Wipe clears it), so its bubble still opens.
-        final kept = await transfer.keepSent(entry.srcPath!);
-        if (kept case Ok(:final value)) {
-          _set(id, (e) => e.copyWith(localPath: value, clearSrcPath: true));
-        } else {
-          dev.log('admin files keep failed', name: 'sis.adminFiles');
-        }
-        await _persist();
+        await _markSent(id, entry.srcPath);
         return null;
     }
   }
@@ -291,6 +304,33 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       return null;
     }
     return null;
+  }
+
+  /// The computer has the file: marks it sent and keeps the copy.
+  Future<void> _markSent(String id, String? srcPath) async {
+    _set(
+      id,
+      (e) => e.copyWith(state: AdminFileState.sent, clearProgress: true),
+    );
+    // Keep the sent file inside the admin files folder (Wipe clears it), so its bubble still opens.
+    if (srcPath != null) {
+      final gen = _gen;
+      final transfer = ref.read(adminFileTransferProvider);
+      final kept = await transfer.keepSent(srcPath);
+      if (gen != _gen) {
+        // Wiped meanwhile: the copy made just now goes too.
+        if (kept case Ok(:final value)) {
+          await _quiet(() => transfer.deleteFile(value), 'delete');
+        }
+        return;
+      }
+      if (kept case Ok(:final value)) {
+        _set(id, (e) => e.copyWith(localPath: value, clearSrcPath: true));
+      } else {
+        dev.log('admin files keep failed', name: 'sis.adminFiles');
+      }
+    }
+    await _persist();
   }
 
   /// Remembers that the owner approved this mock version (kept with the entry, so it survives a restart).
@@ -320,9 +360,24 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   /// [bridgeUid] comes from the sealed snapshot only; a file whose path is not under it is dropped, and with no [bridgeUid] (old computer) files need an update.
-  Future<void> ingest(List<AdminItem> items, {String? bridgeUid}) async {
+  Future<void> ingest(
+    List<AdminItem> items, {
+    String? bridgeUid,
+    Set<String> arrived = const {},
+  }) async {
+    final gen = _gen; // a wipe during any wait ends this intake
     final now = ref.read(adminClockProvider)();
     _noteUid(bridgeUid);
+    _arrived.addAll(arrived);
+    // A send that looked failed (its answer was lost) but the computer has the file.
+    for (final e in [...state]) {
+      if (e.dir == AdminFileDir.up &&
+          e.state == AdminFileState.failed &&
+          arrived.contains(e.id.substring(1))) {
+        await _markSent(e.id, e.srcPath);
+        if (gen != _gen) return;
+      }
+    }
     final added = <AdminFileEntry>[];
     for (final item in items) {
       if (item.kind != 'file' || item.removed) continue;
@@ -334,10 +389,18 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           old.state == AdminFileState.updateNeeded &&
           bridgeUid != null &&
           !AdminFilePointer.isNewerVersion(item.fields);
-      if ((old != null && !replace) || added.any((e) => e.id == item.id)) {
+      // A sent own file without its local copy is fetched again by this pointer.
+      final lost =
+          old != null &&
+          old.dir == AdminFileDir.up &&
+          old.state == AdminFileState.sent &&
+          old.localPath == null;
+      if ((old != null && !replace && !lost) ||
+          added.any((e) => e.id == item.id)) {
         continue;
       }
       if (bridgeUid == null || AdminFilePointer.isNewerVersion(item.fields)) {
+        if (lost) continue;
         added.add(
           AdminFileEntry(
             id: item.id,
@@ -355,6 +418,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       final exp = adminFileExpiry(p.exp, now);
       if (exp == AdminFileExp.tooFar) continue;
       if (exp == AdminFileExp.expired) {
+        if (lost) continue;
         added.add(
           AdminFileEntry(
             id: item.id,
@@ -367,6 +431,15 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           ),
         );
       } else {
+        // The picked copy must not stay behind the replaced entry.
+        final src = lost ? old.srcPath : null;
+        if (src != null) {
+          await _quiet(
+            () => ref.read(adminFileTransferProvider).deleteFile(src),
+            'delete',
+          );
+          if (gen != _gen) return;
+        }
         added.add(
           AdminFileEntry(
             id: item.id,
@@ -395,6 +468,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     ];
     await _persist();
     for (final e in added) {
+      if (gen != _gen) return;
       if (e.state == AdminFileState.receiving) {
         await _download(e.id, knownUid: bridgeUid);
       }
@@ -672,6 +746,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final old = state;
     state = const [];
     _mime.clear();
+    _arrived.clear();
     _running.clear();
     _replaced.clear();
     _publishReplaced();

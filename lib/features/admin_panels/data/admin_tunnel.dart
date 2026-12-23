@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,7 +12,7 @@ import 'supabase_admin_panels_repository.dart';
 export 'admin_cloud_repository.dart';
 
 /// What one probe of the direct door found.
-enum AdminProbe { ok, unauthorized, down }
+enum AdminProbe { ok, unauthorized, down, wrong }
 
 /// What the switching classes need from the direct rail (so a test can fake it).
 abstract interface class AdminDirectRail {
@@ -55,12 +56,32 @@ final class AdminTunnel implements AdminDirectRail {
   /// Counts [reset] calls (forget, unlink, wipe): a late fetch timeout from before one is ignored.
   int _resets = 0;
 
+  /// The door of the last counted failure.
+  AdminEndpoint? _failedDoor;
+
+  /// When that failure was (seconds; null: nothing to add to) and its place in the start order.
+  int? _failedAt;
+  int _failedSeq = 0;
+
+  /// One start order for checks, calls and failures; [_lastGood] is the newest check that succeeded.
+  int _seq = 0;
+  int _lastGood = 0;
+
+  /// How often the road was left without a successful direct call in between.
+  int _leaves = 0;
+
+  /// A send was refused since the last good send: only a good send resets [_leaves].
+  bool _refusedSend = false;
+
   /// The door that refused or did not answer, and until when (seconds) it is left alone.
   AdminEndpoint? _stalled;
   int _stalledUntil = 0;
 
-  /// How long a door that refused or did not answer is left alone.
-  static const _stallSeconds = 300;
+  /// A second failure counts only this long after the first.
+  static const _windowSeconds = 300;
+
+  /// How long a door that refused or did not answer is left alone, longer each time.
+  static const _waits = [30, 60, 120, 300];
 
   /// Drops [_stalled] from memory when its wait is over.
   Timer? _stallTimer;
@@ -108,16 +129,33 @@ final class AdminTunnel implements AdminDirectRail {
 
     // A wipe during the key read: no client is built with the old token.
     if (generation != _generation) return AdminRail.cloud;
-    final stalled = _stalled;
-    if (stalled != null &&
-        stalled.url == ep.url &&
-        stalled.token == ep.token &&
-        now < _stalledUntil) {
+    if (_isStalled(ep)) {
       await drop();
       return AdminRail.cloud;
     }
 
-    final probe = await _probe(ep, keys, cloud.epoch);
+    var started = ++_seq;
+    var probe = await _probe(ep, keys, cloud.epoch);
+    bool lost() =>
+        probe.$1 == AdminProbe.down &&
+        generation == _generation &&
+        _lastGood < started &&
+        _onDoor(ep);
+    // On the direct road one lost check is not enough: it is tried once more.
+    if (lost()) {
+      var second = _countFailure(ep, started);
+      if (second == false) {
+        started = ++_seq;
+        probe = await _probe(ep, keys, cloud.epoch, probe.$2);
+        if (lost()) second = _countFailure(ep, started);
+      }
+      if (lost()) {
+        // Running at the first failure: part of the same drop.
+        if (second != true) return _rail;
+        // Left by checks: no wait, the next good check is the proof that the road works.
+        _failedAt = null;
+      }
+    }
     final r = probe.$1;
     final client = probe.$2;
 
@@ -145,16 +183,21 @@ final class AdminTunnel implements AdminDirectRail {
       // The same door: one client is enough.
       final sameDoor = ep2.url == ep.url && ep2.token == ep.token;
       if (!sameDoor) _discard(client);
+      final again = ++_seq;
       final probe2 = await _probe(
         ep2,
         keys2,
         cloud.epoch,
         sameDoor ? client : null,
       );
-      return _finish(probe2.$1, ep2, probe2.$2, generation);
+      // A refused key is not tried over and over.
+      if (probe2.$1 == AdminProbe.unauthorized && generation == _generation) {
+        _stall(ep2);
+      }
+      return _finish(probe2.$1, ep2, probe2.$2, generation, again);
     }
 
-    return _finish(r, ep, client, generation);
+    return _finish(r, ep, client, generation, started);
   }
 
   /// Ends one probe: the direct road on success, else the cloud. A reset or drop meanwhile wins.
@@ -163,16 +206,20 @@ final class AdminTunnel implements AdminDirectRail {
     AdminEndpoint ep,
     SupabaseClient client,
     int generation,
+    int started,
   ) async {
     if (generation != _generation) {
       _discard(client);
       return AdminRail.cloud;
     }
     if (r == AdminProbe.ok) {
+      if (started > _lastGood) _lastGood = started;
       _adopt(ep, client);
       return AdminRail.direct;
     }
     _discard(client);
+    // A check that started before a good one says nothing new.
+    if (r == AdminProbe.down && _lastGood > started) return _rail;
     await drop();
     return AdminRail.cloud;
   }
@@ -181,6 +228,41 @@ final class AdminTunnel implements AdminDirectRail {
     _stallTimer?.cancel();
     _stallTimer = null;
     _stalled = null;
+  }
+
+  /// True while the direct road uses the door [ep].
+  bool _onDoor(AdminEndpoint ep) =>
+      _rail == AdminRail.direct &&
+      _endpoint?.url == ep.url &&
+      _endpoint?.token == ep.token;
+
+  /// Counts one failure of door [ep] by something that started at [started]: null when it was already running at the failure before (same drop), else true when it is the second.
+  bool? _countFailure(AdminEndpoint ep, int started) {
+    final same = _failedDoor?.url == ep.url && _failedDoor?.token == ep.token;
+    if (same && started < _failedSeq) return null;
+    final now = _nowSec();
+    final at = _failedAt;
+    final second = same && at != null && now - at < _windowSeconds;
+    _failedDoor = ep;
+    _failedAt = now;
+    _failedSeq = ++_seq;
+    return second;
+  }
+
+  bool _isStalled(AdminEndpoint ep) =>
+      _stalled?.url == ep.url &&
+      _stalled?.token == ep.token &&
+      _nowSec() < _stalledUntil;
+
+  /// Leaves door [ep] alone for a while; after that two new failures are needed again.
+  void _stall(AdminEndpoint ep) {
+    final wait = _waits[min(_leaves, _waits.length - 1)];
+    _leaves++;
+    _failedAt = null;
+    _stalled = ep;
+    _stalledUntil = _nowSec() + wait;
+    _stallTimer?.cancel();
+    _stallTimer = Timer(Duration(seconds: wait), _forgetStall);
   }
 
   /// True when the down numbers saved last belong to the other rail than [rail].
@@ -193,6 +275,10 @@ final class AdminTunnel implements AdminDirectRail {
   @override
   Future<void> reset() async {
     _resets++;
+    _failedDoor = null;
+    _failedAt = null;
+    _leaves = 0;
+    _refusedSend = false;
     _forgetStall();
     await drop();
   }
@@ -223,20 +309,27 @@ final class AdminTunnel implements AdminDirectRail {
         _keys,
         rail: AdminRail.direct,
         nowSec: _nowSec,
-        onRoadFailed: () {
-          // Forgotten since: the old door and token must not come back into memory.
-          if (resets != _resets) return;
-          _stalled = ep;
-          _stalledUntil = _nowSec() + _stallSeconds;
-          _stallTimer?.cancel();
-          _stallTimer = Timer(
-            const Duration(seconds: _stallSeconds),
-            _forgetStall,
-          );
-          // Leave at once: the next message goes by the cloud. Not when another door is in use by now.
-          if (_endpoint?.url == ep.url && _endpoint?.token == ep.token) {
-            unawaited(drop());
-          }
+        onCall: ({required bool send}) {
+          final started = ++_seq;
+          return ({required bool failed, required bool refused}) {
+            // Forgotten since: the old door and token must not come back into memory.
+            if (resets != _resets) return;
+            if (!failed) {
+              if (send) _refusedSend = false;
+              if (!_refusedSend) _leaves = 0;
+              return;
+            }
+            if (refused && send) _refusedSend = true;
+            if (_isStalled(ep)) return;
+            // One lost call is not enough; a refused key is.
+            final second = _countFailure(ep, started);
+            if (!refused && second != true) return;
+            _stall(ep);
+            // Leave at once: the next message goes by the cloud. Not when another door is in use by now.
+            if (_endpoint?.url == ep.url && _endpoint?.token == ep.token) {
+              unawaited(drop());
+            }
+          };
         },
       );
       if (old != null) _discard(old);
@@ -273,13 +366,13 @@ final class AdminTunnel implements AdminDirectRail {
       final computerPub = byteaBytes(row['computer_pub']);
 
       if (rowEpoch != epoch) {
-        return (AdminProbe.down, client);
+        return (AdminProbe.wrong, client);
       }
       if (!sameBytes(phonePub, keys.public)) {
-        return (AdminProbe.down, client);
+        return (AdminProbe.wrong, client);
       }
       if (!sameBytes(computerPub, keys.pinned)) {
-        return (AdminProbe.down, client);
+        return (AdminProbe.wrong, client);
       }
 
       return (AdminProbe.ok, client);

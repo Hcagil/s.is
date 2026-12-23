@@ -12,8 +12,10 @@ import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../domain/admin_answer.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_question_draft.dart';
 import '../domain/admin_question_groups.dart';
 import '../domain/admin_write_option.dart';
+import 'admin_end_summary.dart';
 import 'admin_question_group_header.dart';
 import 'admin_question_page.dart';
 import 'admin_question_row.dart';
@@ -48,9 +50,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   final Map<String, TextEditingController> _ctl = {};
   bool _sending = false;
   final Set<String> _saved = {}; // written answers saved with Save
+  // The question (fingerprint) the choice and text in memory belong to.
+  final Map<String, String> _for = {};
   final _talking = <String>{};
   List<AdminQuestion> _pageable = const [];
   List<AdminQuestion> _pageList = const [];
+  // The questions the open pages started with: the last page counts these.
+  List<String> _round = const [];
   int? _page;
   int _pagerGen = 0; // new value = the pager restarts on _page
 
@@ -59,20 +65,77 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
 
   void _restore(AdminQuestion q) {
     if (!_restored.add(q.id)) return;
+    unawaited(_load(q));
+  }
+
+  Future<void> _load(AdminQuestion q) async {
+    final fp = adminQuestionFingerprint(q);
+    final t = await _drafts.read(adminQuestionDraftKey(q.id));
+    final choice = AdminQuestionChoice.tryParse(
+      await _drafts.read(adminChoiceDraftKey(q.id)),
+    );
+    if (!mounted) return;
+    if (choice != null && choice.fingerprint != fp) {
+      unawaited(_drafts.removeQuestion(q.id));
+      return;
+    }
+    if (t.isEmpty && choice == null) return;
+    // The owner already touched it.
+    if (_for.containsKey(q.id)) return;
+    final c = _controller(q.id);
+    if (c.text.isEmpty) c.text = t;
+    final sel = choice?.sel;
+    if (sel != null) {
+      _sel.putIfAbsent(q.id, () => sel);
+    } else if (t.isNotEmpty && q.kind != 'action' && q.kind != 'text') {
+      _sel.putIfAbsent(q.id, () => q.answers.length);
+    }
+    if (choice?.saved ?? false) _saved.add(q.id);
+    _for[q.id] = fp;
+    // Text of the released app: from now on it belongs to this question.
+    if (choice == null) _persist(q);
+    setState(() {});
+  }
+
+  /// Stores what the owner just chose or saved, tied to [q] as shown.
+  void _persist(AdminQuestion q) {
+    final fp = adminQuestionFingerprint(q);
+    _for[q.id] = fp;
+    final sel = q.kind == 'text' ? null : _sel[q.id];
+    final saved = _saved.contains(q.id);
+    final empty =
+        sel == null && !saved && _controller(q.id).text.trim().isEmpty;
     unawaited(
-      _drafts.read(adminQuestionDraftKey(q.id)).then((t) {
-        final c = _controller(q.id);
-        if (!mounted || t.isEmpty || c.text.isNotEmpty) return;
-        c.text = t;
-        if (q.kind != 'action' && q.kind != 'text' && !_sel.containsKey(q.id)) {
-          _sel[q.id] = q.answers.length;
-        }
-        setState(() {});
-      }),
+      _drafts.writeChoice(
+        q.id,
+        empty
+            ? null
+            : AdminQuestionChoice(
+                fingerprint: fp,
+                sel: sel,
+                saved: saved,
+              ).encode(),
+      ),
     );
   }
 
+  /// Drops from memory what was made for a question that changed or is gone.
+  void _dropStale(List<AdminQuestion> list) {
+    final now = {for (final q in list) q.id: adminQuestionFingerprint(q)};
+    for (final id in _restored.toList()) {
+      if (_for.containsKey(id) && _for[id] != now[id]) {
+        _for.remove(id);
+        _sel.remove(id);
+        _saved.remove(id);
+        _ctl[id]?.clear();
+      }
+      if (!now.containsKey(id)) _restored.remove(id);
+    }
+  }
+
   String? _answerOf(AdminQuestion q) {
+    final made = _for[q.id];
+    if (made != null && made != adminQuestionFingerprint(q)) return null;
     final sel = _sel[q.id] ?? -1;
     final typed = _controller(q.id).text.trim();
     if (q.kind == 'action') {
@@ -122,7 +185,14 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
         return c != 0 ? c : b.id.compareTo(a.id);
       });
 
-    if (list.isEmpty) {
+    _dropStale(list);
+    if (_page != null) {
+      // The open pages show the questions as they are now.
+      final live = {for (final q in list) q.id: q};
+      _pageList = [for (final q in _pageList) live[q.id] ?? q];
+    }
+
+    if (list.isEmpty && _page == null) {
       return Center(child: Text(l.adminQuestionsEmpty));
     }
 
@@ -147,7 +217,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           key: ValueKey('admin-questions-pager-$_pagerGen'),
           questions: _pageList,
           initialPage: _page!,
-          answeredCount: _pageList.where((q) => _answerOf(q) != null).length,
           sendBuilder: (context, cur) => _sendFor(
             _pageList.where((x) => x.topic == cur.topic && x.sub == cur.sub),
             s,
@@ -166,9 +235,11 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               if (i == q.answers.length || q.kind == 'text') {
                 _saved.remove(q.id);
               }
+              _persist(q);
             }),
             onTextChanged: () {
               _saved.remove(q.id);
+              _persist(q);
               unawaited(
                 _drafts.write(
                   adminQuestionDraftKey(q.id),
@@ -180,7 +251,10 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             onAdvance: () {
               if (!_subComplete(q)) advance();
             },
-            onSave: () => setState(() => _saved.add(q.id)),
+            onSave: () => setState(() {
+              _saved.add(q.id);
+              _persist(q);
+            }),
             onTalk: _managerQuestion.hasMatch(q.id) ? () => _talk(q.id) : null,
             onOpenConv: q.conv == null
                 ? null
@@ -311,17 +385,43 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     return [...out, ...done];
   }
 
-  /// The last page: each topic group with answered, unsent answers and its own
-  /// Send button below it (owner Q-M-00540); none left: says so.
+  /// The last page: what the computer got and what is still to do; each topic
+  /// group with unsent answers has its own Send (owner Q-M-00540).
   Widget _endList(AdminPanelsState s) {
+    final live = {for (final q in s.snapshot.questions) q.id: q};
+    final round = <AdminQuestion>[];
+    var ready = 0, sending = 0, sent = 0, open = 0;
+    for (final id in _round) {
+      final q = live[id];
+      if (q != null) round.add(q);
+      if (s.latestAnswer('question', id: id)?.status ==
+              AdminAnswerStatus.sent ||
+          (q?.waiting ?? false)) {
+        sent++;
+      } else if (s.sentQuestions.contains(id)) {
+        sending++;
+      } else if (q != null) {
+        _answerOf(q) != null ? ready++ : open++;
+      }
+    }
+    return AdminEndSummary(
+      ready: ready,
+      sending: sending,
+      sent: sent,
+      open: open,
+      sendList: _unsentGroups(round, s),
+    );
+  }
+
+  Widget _unsentGroups(List<AdminQuestion> round, AdminPanelsState s) {
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     String cap(String x) => x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
     final rows = <Widget>[];
-    for (final topic in groupAdminQuestions(_pageList)) {
+    for (final topic in groupAdminQuestions(round)) {
       for (final sub in topic.subs) {
         final open = sub.questions.where(
-          (q) => !s.sentQuestions.contains(q.id),
+          (q) => !q.waiting && !s.sentQuestions.contains(q.id),
         );
         if (!open.any((q) => _answerOf(q) != null)) continue;
         final gKey = adminSubKey(topic.name, sub.name);
@@ -344,13 +444,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           const SizedBox(height: 16),
         ]);
       }
-    }
-    if (rows.isEmpty) {
-      return Text(
-        l.adminQuestionsAllSent,
-        key: const ValueKey('admin-end-all-sent'),
-        textAlign: TextAlign.center,
-      );
     }
     return Column(
       children: [
@@ -392,6 +485,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     if (i < 0) return;
     setState(() {
       _pageList = List.of(_pageable);
+      _round = [for (final q in _pageList) q.id];
       _page = i;
     });
     widget.onQuestionPage?.call(true);
@@ -408,6 +502,19 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   /// order); none left: the last page. Nothing left: the list.
   void _afterPageSend(Set<String> sent, {bool fromEnd = false}) {
     final old = _pageList;
+    // Sent from the last page: stay there, whatever is left.
+    if (fromEnd) {
+      setState(() {
+        _pageList = [
+          for (final q in old)
+            if (!sent.contains(q.id)) q,
+        ];
+        _page = _pageList.length;
+        _pagerGen++;
+      });
+      return;
+    }
+    if (sent.isEmpty) return;
     final first = old.firstWhere((q) => sent.contains(q.id));
     final last = old.lastIndexWhere(
       (q) => q.topic == first.topic && q.sub == first.sub,
@@ -418,15 +525,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     ];
     if (next.isEmpty) {
       _closePage();
-      return;
-    }
-    // Sent from the last page: stay there, the sent topic leaves its list.
-    if (fromEnd) {
-      setState(() {
-        _pageList = next;
-        _page = next.length;
-        _pagerGen++;
-      });
       return;
     }
     // Other topics still hold answered, unsent answers: back to the list.
@@ -481,9 +579,21 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   Future<void> _send(List<AdminQuestion> ready, {bool fromEnd = false}) async {
     setState(() => _sending = true);
     var failed = false;
+    final done = <String>{};
     for (final q in ready) {
       final a = _answerOf(q);
       if (a == null) continue;
+      // Only for the exact question and option the owner saw.
+      final now = ref
+          .read(adminPanelsProvider)
+          .snapshot
+          .questions
+          .where((x) => x.id == q.id)
+          .firstOrNull;
+      if (now == null ||
+          adminQuestionFingerprint(now) != adminQuestionFingerprint(q)) {
+        continue;
+      }
       final f = await ref
           .read(adminPanelsProvider.notifier)
           .answerQuestion(q.id, a);
@@ -497,16 +607,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
         failed = true;
         break;
       } else {
-        _sel.remove(q.id);
-        _saved.remove(q.id);
-        _controller(q.id).clear();
-        unawaited(_drafts.remove(adminQuestionDraftKey(q.id)));
+        done.add(q.id);
       }
     }
     if (mounted) {
       setState(() => _sending = false);
       if (mounted && !failed && _page != null) {
-        _afterPageSend({for (final q in ready) q.id}, fromEnd: fromEnd);
+        _afterPageSend(done, fromEnd: fromEnd);
       }
     }
   }

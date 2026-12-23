@@ -53,6 +53,18 @@ void main() {
               s.state.answers.where((a) => a.status == AdminAnswerStatus.sent),
               isEmpty,
             );
+            final atOnce = e.value.$1 == 401 || e.value.$1 == 403;
+            if (!atOnce) {
+              await s.sec(5);
+              expect(
+                s.rig.tunnel.rail,
+                AdminRail.direct,
+                reason: 'one failure stays direct',
+              );
+              expect(talks(), hasLength(1), reason: 'not sent again by itself');
+              await s.ctrl.sendTalk('one more', conv: 'c:1');
+            }
+            final lost = atOnce ? ['one'] : ['one', 'one more'];
             await s.sec(12);
             expect(s.rig.tunnel.rail, AdminRail.cloud);
             expect(
@@ -60,7 +72,11 @@ void main() {
               greaterThan(cloudFetches),
               reason: 'the panels go on by the cloud',
             );
-            expect(talks(), hasLength(1), reason: 'not sent again by itself');
+            expect(
+              talks(),
+              hasLength(lost.length),
+              reason: 'not sent again by itself',
+            );
             expect(
               s.state.answers.where((a) => a.status == AdminAnswerStatus.sent),
               isEmpty,
@@ -70,7 +86,7 @@ void main() {
             final cloudSends = s.rig.cloudHttp.count(send);
             final doorSends = s.rig.doorHttp.count(send);
             await s.ctrl.sendTalk('two', conv: 'c:1');
-            expect(talks().map((m) => m['text']), ['one', 'two']);
+            expect(talks().map((m) => m['text']), [...lost, 'two']);
             expect(s.rig.cloudHttp.count(send), greaterThan(cloudSends));
             expect(s.rig.doorHttp.count(send), doorSends);
             open(s);
@@ -79,24 +95,28 @@ void main() {
       );
     }
 
-    test(
-      'a message without an answer from the door: cloud next, not sent again',
-      () async {
-        await fast(() async {
-          final s = await DoorScene.onDirect();
-          s.rig.doorHttp.silent.add(send);
-          await s.ctrl.sendTalk('one', conv: 'c:1');
-          await s.sec(12);
-          expect(s.rig.tunnel.rail, AdminRail.cloud);
-          expect(talks(), hasLength(1));
-          expect(
-            s.state.answers.where((a) => a.status == AdminAnswerStatus.sent),
-            isEmpty,
-          );
-          open(s);
-        });
-      },
-    );
+    test('two messages without an answer from the door: cloud next, not sent again', () async {
+      await fast(() async {
+        final s = await DoorScene.onDirect();
+        s.rig.doorHttp.silent.add(send);
+        await s.ctrl.sendTalk('one', conv: 'c:1');
+        expect(
+          s.rig.tunnel.rail,
+          AdminRail.direct,
+          reason: 'one failure stays direct',
+        );
+        await s.sec(2);
+        await s.ctrl.sendTalk('two', conv: 'c:1');
+        await s.sec(12);
+        expect(s.rig.tunnel.rail, AdminRail.cloud);
+        expect(talks(), hasLength(2));
+        expect(
+          s.state.answers.where((a) => a.status == AdminAnswerStatus.sent),
+          isEmpty,
+        );
+        open(s);
+      });
+    });
 
     for (final e in errors.entries) {
       test(
@@ -106,7 +126,7 @@ void main() {
             final s = await DoorScene.onDirect();
             s.rig.doorHttp.refusing[fetch] = e.value;
             final cloudFetches = s.rig.cloudHttp.count(fetch);
-            await s.sec(12);
+            await s.sec(20);
             expect(s.rig.tunnel.rail, AdminRail.cloud);
             expect(
               s.rig.cloudHttp.count(fetch),
@@ -154,16 +174,61 @@ void main() {
       });
     });
 
-    test('the direct road comes back after the 5 minutes', () async {
+    for (final all in [false, true]) {
+      test(
+        'the door refuses ${all ? 'everything' : 'only messages'} with 403: never "denied", also when the direct road is tried again after the wait',
+        () async {
+          await fast(() async {
+            final s = await DoorScene.onDirect();
+            s.rig.doorHttp.refusing[send] = (403, '42501');
+            if (all) {
+              s.rig.doorHttp.refusing[state] = (403, '42501');
+              s.rig.doorHttp.refusing[fetch] = (403, '42501');
+            }
+            await s.ctrl.sendTalk('one', conv: 'c:1');
+            for (var i = 0; i < 70; i++) {
+              await s.sec(1);
+              open(s);
+            }
+          });
+        },
+      );
+    }
+
+    for (final how in [(401, 'PGRST301'), (403, '42501')]) {
+      test(
+        'the door refuses a message with ${how.$1}: a network error for the owner, his next press goes by the cloud',
+        () async {
+          await fast(() async {
+            final s = await DoorScene.onDirect();
+            s.rig.doorHttp.refusing[send] = how;
+            final failure = await s.ctrl.sendTalk('one', conv: 'c:1');
+            expect(talks(), hasLength(1), reason: 'setup: it went to the door');
+            expect(
+              failure,
+              isA<NetworkFailure>(),
+              reason: 'not sent, and never "denied"',
+            );
+            open(s);
+            final cloudSends = s.rig.cloudHttp.count(send);
+            expect(await s.ctrl.sendTalk('one', conv: 'c:1'), isNull);
+            expect(s.rig.cloudHttp.count(send), greaterThan(cloudSends));
+            open(s);
+          });
+        },
+      );
+    }
+
+    test('the direct road comes back after the 30 s', () async {
       await fast(() async {
         final s = await DoorScene.onDirect();
         s.rig.doorHttp.refusing[fetch] = (500, 'XX000');
         await s.sec(12);
         expect(s.rig.tunnel.rail, AdminRail.cloud);
         s.rig.doorHttp.refusing.clear();
-        await s.sec(200);
+        await s.sec(10);
         expect(s.rig.tunnel.rail, AdminRail.cloud);
-        await s.sec(110);
+        await s.sec(40);
         expect(s.rig.tunnel.rail, AdminRail.direct);
       });
     });

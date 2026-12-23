@@ -27,7 +27,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('admin-end-send-tools|')));
     await tester.pumpAndSettle();
     expect(rig.repo.sent.map((m) => m['id']).toList(), equals(['Q-1']));
-    expect(find.byKey(const ValueKey('admin-end-all-sent')), findsOneWidget);
+    // Q-2 is still open and the computer has not confirmed anything yet.
+    expect(find.text('All answers sent'), findsNothing);
+    expect(find.byKey(const ValueKey('admin-end-send-tools|')), findsNothing);
   });
 
   rig.scene('the end page no longer says go back to the list to send', (

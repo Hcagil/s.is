@@ -54,6 +54,11 @@ class LinkRustApi extends RaceRustApi {
 
 /// The production wiring over two fake servers, with the real tunnel between.
 class DoorRig {
+  DoorRig({this.probeLimit = const Duration(seconds: 5)});
+
+  /// How long one test call to the door may take (the app itself uses 3 s).
+  final Duration probeLimit;
+
   final EndpointRig base = EndpointRig();
   final AdminKeyStore store = AdminKeyStore(ParkingStorage());
   final RoadHttp cloudHttp = RoadHttp();
@@ -66,7 +71,7 @@ class DoorRig {
       );
   late final AdminTunnel tunnel = AdminTunnel(
     store,
-    timeout: const Duration(seconds: 5),
+    timeout: probeLimit,
     nowSec: () => nowSec,
     build: (e) => doorHttp.client(e.url, e.token),
   );
@@ -119,5 +124,19 @@ class DoorRig {
         ),
       ),
     );
+  }
+
+  /// The computer has a new key: the cloud serves it, the phone does not have it yet.
+  void cloudServes(String token) {
+    final e = base.keysWith(directRail: false).endpoint!;
+    final wire = LinkRustApi.current.seal(
+      jsonEncode({'v': 1, 'k': 'endpoint', 'u': e.url, 'x': token, 't': e.exp}),
+      seq: e.issued + 1,
+      epoch: e.epoch,
+    );
+    final hex = wire.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    cloudHttp.endpointRow = () => jsonEncode([
+      {'epoch': e.epoch, 'seq': e.issued + 1, 'body': '\\x$hex'},
+    ]);
   }
 }

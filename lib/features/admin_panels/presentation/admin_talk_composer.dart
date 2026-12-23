@@ -154,32 +154,39 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     }
   }
 
+  /// Asked now, answered later: true once any wipe ran since (sign-out, not the
+  /// owner any more, link changed).
+  bool Function() _wipeWatch(
+    AdminPanelsController panels,
+    AdminFilesController files,
+  ) {
+    final owner = panels.wipeCount;
+    final all = files.wipes;
+    return () => panels.wipeCount != owner || files.wipes != all;
+  }
+
   /// Picks files and sends each one (the file row in the conversation shows progress, failure and retry; a file over 25 MB is refused by the controller before any upload).
   Future<void> _files() async {
     // Read before the await: the send must not depend on this widget living on.
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
-    final wipedAt = panels.wipeCount;
-    final filesWipedAt = files.wipes;
-    final lockedAt = panels.lockCount;
+    final wiped = _wipeWatch(panels, files);
     panels.holdForPicker(true);
-    var gone = false;
     final FilePick pick;
     try {
-      pick = await ref.read(adminDeviceFilesProvider).pick();
-      // Asked before the hold ends: a lock made by ending it keeps the pick.
-      gone = panels.lockedSince(lockedAt);
+      pick = await ref
+          .read(adminDeviceFilesProvider)
+          .pick()
+          .whenComplete(() => panels.holdForPicker(false));
     } catch (e) {
       // Error type only, never the message; no user-visible text.
       log('admin file pick failed: ${e.runtimeType}', name: 'sis.adminFiles');
       return;
-    } finally {
-      panels.holdForPicker(false);
     }
-    // Wiped or locked while the picker was open: the file is dropped, and the
-    // copy made of it goes.
-    if (panels.wipeCount != wipedAt || files.wipes != filesWipedAt || gone) {
+    // A wipe ran while the picker was open: the file is dropped, and the copy
+    // made of it goes.
+    if (wiped()) {
       await files.dropPicked(pick.files);
       return;
     }
@@ -213,7 +220,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
-    final wipedAt = panels.wipeCount;
+    final wiped = _wipeWatch(panels, files);
     final textAtSend = _c.text;
     final lockedAt = panels.lockCount;
     final drafts = _drafts;
@@ -236,7 +243,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     } finally {
       panels.holdForPicker(false);
     }
-    if (panels.wipeCount != wipedAt) return;
+    if (wiped()) return;
     if (gone) {
       // Locked meanwhile: nothing is sent, what was typed stays as the draft.
       final box = textAtSend.trim();
@@ -254,7 +261,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     var copied = false;
     var unopened = false;
     for (var i = 0; i < picked.images.length; i++) {
-      if (panels.wipeCount != wipedAt) return;
+      if (wiped()) return;
       var written = false;
       final failure = await files.sendImage(
         picked.images[i],
@@ -274,17 +281,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       if (failure != null) allSent = false;
       if (!written) unopened = true;
     }
-    if (unopened && mounted && panels.wipeCount == wipedAt) {
+    if (unopened && mounted && !wiped()) {
       showSisNotice(
         context,
         AppLocalizations.of(context).attachOpenFailedSome,
         isError: true,
       );
     }
-    if (picked.dropped > 0 &&
-        allSent &&
-        mounted &&
-        panels.wipeCount == wipedAt) {
+    if (picked.dropped > 0 && allSent && mounted && !wiped()) {
       showSisNotice(
         context,
         AppLocalizations.of(context).composerPhotoLimit,
@@ -299,7 +303,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
-    final wipedAt = panels.wipeCount;
+    final wiped = _wipeWatch(panels, files);
     final lockedAt = panels.lockCount;
     var viaGrid = false;
     var pick = const VideoPick();
@@ -362,7 +366,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     } finally {
       panels.holdForPicker(false);
     }
-    if (panels.wipeCount != wipedAt) {
+    if (wiped()) {
       for (final video in chosen) {
         await device.discard(video);
       }
@@ -374,14 +378,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final ids = [for (final v in chosen) files.addVideo(v, conv: conv)];
     for (final (i, video) in chosen.indexed) {
       files.videosWaiting(-1);
-      if (panels.wipeCount != wipedAt) {
+      if (wiped()) {
         await device.discard(video);
         continue;
       }
       final f = await files.sendVideo(video, conv: conv, id: ids[i]);
       if (f is VideoTooBigFailure) tooBig++;
     }
-    if (tooBig > 0 && mounted && panels.wipeCount == wipedAt) {
+    if (tooBig > 0 && mounted && !wiped()) {
       showSisNotice(
         context,
         AppLocalizations.of(context).adminTalkFileTooBig(tooBig),

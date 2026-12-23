@@ -300,6 +300,41 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a shrink that ends after its row failed keeps the source; the retry sends it',
+    (WidgetTester t) async {
+      final (h, v) = diskHost(['a', 'b']);
+      await h.open(t);
+      await sendVideos(t, h);
+      await t.pump(const Duration(seconds: 62));
+      await h.go(t);
+      expect(find.text(notSent), findsOneWidget, reason: 'setup: a failed');
+      expect(v.compressions, hasLength(2), reason: 'setup: b goes on');
+      expect(
+        v.compressions[0].answer.isCompleted,
+        isFalse,
+        reason: 'setup: the first shrink still runs on the phone',
+      );
+      v.compressOk(0);
+      await h.go(t);
+      expect(h.fileMessages, isEmpty, reason: 'a failed row sends nothing');
+      expect(v.hasSource('a'), isTrue, reason: 'the row can still be retried');
+      v.compressOk(1);
+      await h.go(t);
+      expect(h.fileMessages, hasLength(1));
+      await t.tap(find.text(notSent));
+      await h.go(t);
+      expect(v.compressions, hasLength(3));
+      expect(v.compressions[2].source.id, 'a');
+      v.compressOk(2);
+      await h.go(t);
+      expect(h.fileMessages, hasLength(2));
+      expect(find.text(notSent), findsNothing);
+      expect(v.hasSource('a'), isFalse, reason: 'sent, so no copy is left');
+      await h.close(t);
+    },
+  );
+
   testWidgets('progress at 59 s starts the 60 s again', (WidgetTester t) async {
     final (h, v) = diskHost(['a']);
     await h.open(t);

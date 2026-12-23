@@ -44,7 +44,9 @@ class DiskVideosFake extends DeviceVideosFake {
     File(out)
       ..createSync(recursive: true)
       ..writeAsStringSync('mp4');
-    if (File(s.path).existsSync()) File(s.path).deleteSync();
+    // Like the real one: a late success for a row that already failed keeps the source.
+    final keep = s.keepSource?.call() ?? false;
+    if (!keep && File(s.path).existsSync()) File(s.path).deleteSync();
     compressions[i].answer.complete(
       Ok(
         PickedFile(

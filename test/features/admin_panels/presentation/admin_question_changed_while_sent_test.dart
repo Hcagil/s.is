@@ -42,6 +42,32 @@ void main() {
     },
   );
 
+  for (final changed in [true, false]) {
+    rig.scene(
+      'N1: no result for 3 minutes, the question ${changed ? 'changed: Send again sends nothing' : 'is the same: Send again sends'}',
+      (tester) async {
+        final k = s.option;
+        await s.send(tester, k);
+        await rig.deliver(
+          tester,
+          const [],
+          items: [
+            if (changed) s.q1(question: 'A different question now', seq: 2),
+          ],
+        );
+        await rig.advance(tester, const Duration(minutes: 3, seconds: 1));
+        await rig.advance(tester, const Duration(seconds: 6));
+        if (!changed) expect(s.retry, findsOneWidget, reason: 'setup');
+        if (s.retry.evaluate().isNotEmpty) {
+          await tester.tap(s.retry.first);
+          await tester.pump(const Duration(seconds: 1));
+          await tester.pumpAndSettle();
+        }
+        expect(s.answersSent(), hasLength(changed ? 1 : 2));
+      },
+    );
+  }
+
   rig.scene('control: Send again sends when the question is the same', (
     tester,
   ) async {

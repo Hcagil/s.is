@@ -24,6 +24,7 @@ import '../features/admin_panels/application/admin_file_fakes.dart';
 import 'crop_fakes.dart';
 import 'fakes.dart' show ChatFake, ExternalPickerFake, GalleryFake, photoPng;
 import 'file_fakes.dart';
+import 'saved_admin_file_store.dart';
 import 'spy_admin_draft_store.dart';
 import 'talk_transfer_fake.dart';
 import 'video_fakes.dart';
@@ -67,10 +68,10 @@ class TalkPickerHost {
     List<String> photoIds = const ['p0', 'p1', 'p2'],
     VideoGalleryFake? videoGallery,
     DeviceVideosFake? videos,
-    MemoryAdminFileStore? store,
+    AdminFileStore? store,
     Directory? root,
   }) : root = root ?? Directory.systemTemp.createTempSync('talk_picker'),
-       store = store ?? MemoryAdminFileStore(),
+       store = store ?? SavedAdminFileStore(),
        videos = videos ?? DeviceVideosFake() {
     gallery.photos = [for (final id in photoIds) GalleryPhoto(id)];
     for (final id in photoIds) {
@@ -111,7 +112,7 @@ class TalkPickerHost {
   }
 
   final Directory root;
-  final MemoryAdminFileStore store;
+  final AdminFileStore store;
   final repo = FakeAdminRepository();
   final transfer = TalkTransfer();
   final gallery = GalleryFake();

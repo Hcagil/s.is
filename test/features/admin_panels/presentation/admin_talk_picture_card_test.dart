@@ -203,6 +203,13 @@ void main() {
     final again = await restart(t, h);
     expect(t.takeException(), isNull);
     expect(card, findsOneWidget);
+    await again.go(t, 40);
+    expect(picture, findsNothing, reason: 'no picture without its file');
+    expect(
+      find.descendant(of: card, matching: fileRow),
+      findsWidgets,
+      reason: 'the file card instead',
+    );
     await again.close(t);
   });
 }

@@ -196,6 +196,7 @@ AdminRow snapRow(
   List<AdminItem> items = const [],
   int epoch = 1,
   List<AdminAnswerResult> results = const [],
+  List<AdminItem> files = const [],
 }) {
   return AdminRow(
     id: id,
@@ -209,6 +210,7 @@ AdminRow snapRow(
       truncated: false,
       items: items,
       results: results,
+      files: files,
     ),
   );
 }
@@ -221,12 +223,18 @@ AdminRow deltaRow(
   List<AdminItem> items = const [],
   int epoch = 1,
   List<AdminAnswerResult> results = const [],
+  List<AdminItem> files = const [],
 }) {
   return AdminRow(
     id: id,
     epoch: epoch,
     seq: seq,
-    message: AdminDelta(cursor: cursor, items: items, results: results),
+    message: AdminDelta(
+      cursor: cursor,
+      items: items,
+      results: results,
+      files: files,
+    ),
   );
 }
 

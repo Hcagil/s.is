@@ -51,7 +51,11 @@ class PhotoViewer extends ConsumerStatefulWidget {
     this.initialIndex = 0,
     this.isAvatar = false,
     this.onMenu,
+    this.cacheWidth,
   });
+
+  /// Widest the picture is decoded at; null = its own size.
+  final int? cacheWidth;
 
   /// Attachment storage paths, in the order the caller shows them -- or, when
   /// [isAvatar], avatar storage paths (there is only ever one).
@@ -227,6 +231,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer>
               itemBuilder: (context, i) => _Photo(
                 widget.paths[i],
                 isAvatar: widget.isAvatar,
+                cacheWidth: widget.cacheWidth,
                 current: i == _index,
                 pageOffset: () => _offset,
                 onOffset: _setOffset,
@@ -252,9 +257,11 @@ class _Photo extends ConsumerStatefulWidget {
     required this.pageOffset,
     required this.onOffset,
     required this.onRelease,
+    this.cacheWidth,
   });
 
   final String path;
+  final int? cacheWidth;
   final bool isAvatar;
   final ValueChanged<bool> onZoomed;
   final bool current;
@@ -382,6 +389,7 @@ class _PhotoState extends ConsumerState<_Photo>
               child: Image.memory(
                 value,
                 key: ValueKey('viewer-image-$path'),
+                cacheWidth: widget.cacheWidth,
                 fit: BoxFit.contain,
                 errorBuilder: (_, _, _) => Text(
                   AppLocalizations.of(context).commonImageUnavailable,

@@ -26,7 +26,8 @@ Future<void> showAdminPhoto(BuildContext context, String path) =>
               (ref, p) => ref.watch(adminPhotoBytesProvider(p).future),
             ),
           ],
-          child: PhotoViewer(paths: [path]),
+          // A computer's photo can be huge: decoded at most this wide.
+          child: PhotoViewer(paths: [path], cacheWidth: 1600),
         ),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),

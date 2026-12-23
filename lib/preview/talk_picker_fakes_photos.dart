@@ -72,24 +72,23 @@ class FakeGallery implements Gallery {
 }
 
 class FakeExternalPicker implements ExternalPicker {
+  int _shots = 0;
+
   @override
   Future<ExternalPickResult> pickAttachments() async {
     return ExternalPickedImages([
-      PickedImage(
-        bytes: await swatchPng(40, 400),
-        contentType: 'image/jpeg',
-        extension: 'jpg',
-      ),
-      PickedImage(
-        bytes: await swatchPng(41, 400),
-        contentType: 'image/jpeg',
-        extension: 'jpg',
-      ),
-    ]);
+      for (var i = 0; i < 10; i++)
+        PickedImage(
+          bytes: await swatchPng(40 + i, 400),
+          contentType: 'image/jpeg',
+          extension: 'jpg',
+        ),
+    ], dropped: 2);
   }
 
   @override
   Future<ExternalPickResult> takePhoto() async {
+    if (_shots++ == 0) return const ExternalPickFailed();
     return ExternalPickedImages([
       PickedImage(
         bytes: await swatchPng(50, 400),

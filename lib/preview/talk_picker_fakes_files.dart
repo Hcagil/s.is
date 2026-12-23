@@ -35,6 +35,8 @@ class PreviewFiles extends AdminFilesController {
 }
 
 class FakeAdminTransfer implements AdminFileTransfer {
+  int _uploads = 0;
+
   @override
   Future<Result<AdminFilePointer>> upload({
     required String srcPath,
@@ -48,6 +50,7 @@ class FakeAdminTransfer implements AdminFileTransfer {
       await Future<void>.delayed(const Duration(milliseconds: 400));
       onProgress?.call(f);
     }
+    if (++_uploads == 2) return const Err(NotAllowedFailure());
     return Ok(
       AdminFilePointer(
         dir: AdminFileDir.up,

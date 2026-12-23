@@ -110,7 +110,7 @@ void main() {
   // GROUP 'a second failed direct call'
   for (final what in [fetch, send]) {
     test(
-      '$what: a second failure 290 s after the first: the cloud for 5 minutes',
+      '$what: a second failure 290 s after the first: the cloud for 30 s',
       () async {
         await fast(() async {
           final rig = await direct();
@@ -133,17 +133,17 @@ void main() {
             AdminRail.cloud,
             reason: 'two failures within 5 minutes',
           );
-          rig.nowSec += 290;
+          rig.nowSec += 29;
           expect(
             await road(rig),
             AdminRail.cloud,
-            reason: '290 s after the second',
+            reason: '29 s after the second',
           );
-          rig.nowSec += 11;
+          rig.nowSec += 2;
           expect(
             await road(rig),
             AdminRail.direct,
-            reason: '301 s after the second',
+            reason: '31 s after the second',
           );
         });
       },

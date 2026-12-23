@@ -39,17 +39,29 @@ void main() {
     return rig;
   }
 
+  /// Two direct fetches in a row time out: the first stays direct, the second leaves.
   Future<void> stall(DoorRig rig) async {
     rig.doorHttp.silent.add(fetch);
     expect(
       await rig.repo.fetch(0),
       isA<Err<Object?>>(),
-      reason: 'the direct fetch timed out',
+      reason: 'the first fetch timed out',
+    );
+    expect(
+      rig.tunnel.rail,
+      AdminRail.direct,
+      reason: 'one failure stays direct',
+    );
+    rig.nowSec += 5;
+    expect(
+      await rig.repo.fetch(0),
+      isA<Err<Object?>>(),
+      reason: 'the second fetch timed out',
     );
     rig.doorHttp.silent.clear();
   }
 
-  test('a cloud status error does not end the 300 s wait', () async {
+  test('a cloud status error does not end the 30 s wait', () async {
     await fast(() async {
       final rig = await direct();
       await stall(rig);
@@ -65,23 +77,23 @@ void main() {
         reason: 'setup: the cloud status failed',
       );
       rig.cloudHttp.failing.clear();
-      rig.nowSec += 60;
+      rig.nowSec += 10;
       expect(
         await road(rig),
         AdminRail.cloud,
         reason: 'the wait survives a cloud error',
       );
-      rig.nowSec += 230;
+      rig.nowSec += 19;
       expect(
         await road(rig),
         AdminRail.cloud,
-        reason: '290 s after the timeout',
+        reason: '29 s after the second timeout',
       );
-      rig.nowSec += 11;
+      rig.nowSec += 2;
       expect(
         await road(rig),
         AdminRail.direct,
-        reason: 'the wait is over after 300 s',
+        reason: 'the wait is over after 30 s',
       );
     });
   });

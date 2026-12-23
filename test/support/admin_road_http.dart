@@ -26,6 +26,9 @@ class RoadHttp {
   String phonePub = pubHex(2);
   String? computerPub = pubHex(3);
   int epoch = 7;
+  final List<String> keys =
+      []; // the key each call came with, same order as [calls]
+  final Set<String> refusedKeys = {}; // keys this server refuses (401)
 
   final Map<String, List<ScriptedCall>> next = {}; // the fate of the next calls of a function, one entry per call; empty = normal
   bool cut = false; // every call fails at once: the computer cannot be reached
@@ -36,6 +39,8 @@ class RoadHttp {
   Future<http.Response> _handle(http.Request req) async {
     final name = req.url.pathSegments.last;
     calls.add(name);
+    final key = req.headers['apikey'] ?? '';
+    keys.add(key);
     // A call without parameters has an empty body or the text null.
     final decoded = req.body.isEmpty ? null : jsonDecode(req.body);
     final params = decoded is Map<String, dynamic>
@@ -83,7 +88,9 @@ class RoadHttp {
         request: req,
       );
     }
-    final refusal = refusing[name];
+    final refusal = refusedKeys.contains(key)
+        ? (401, 'PGRST301')
+        : refusing[name];
     if (refusal != null) {
       return http.Response(
         jsonEncode({

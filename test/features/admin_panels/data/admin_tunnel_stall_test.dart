@@ -41,28 +41,43 @@ void main() {
     return rig;
   }
 
+  /// Two direct fetches in a row time out: the first stays direct, the second leaves.
   Future<void> stall(DoorRig rig) async {
     rig.doorHttp.silent.add(fetch);
     expect(
       await rig.repo.fetch(0),
       isA<Err<Object?>>(),
-      reason: 'the direct fetch timed out',
+      reason: 'the first fetch timed out',
+    );
+    expect(
+      rig.tunnel.rail,
+      AdminRail.direct,
+      reason: 'one failure stays direct',
+    );
+    rig.nowSec += 5;
+    expect(
+      await rig.repo.fetch(0),
+      isA<Err<Object?>>(),
+      reason: 'the second fetch timed out',
     );
     rig.doorHttp.silent.clear();
   }
 
-  test('after a direct fetch timeout the next passes use the cloud for 300 s, '
-      'then direct may be chosen again', () async {
-    await fast(() async {
-      final rig = await direct();
-      await stall(rig);
-      expect(await road(rig), AdminRail.cloud);
-      rig.nowSec += 290;
-      expect(await road(rig), AdminRail.cloud);
-      rig.nowSec += 11;
-      expect(await road(rig), AdminRail.direct);
-    });
-  });
+  test(
+    'after two direct fetch timeouts the next passes use the cloud for 30 s, '
+    'then direct may be chosen again',
+    () async {
+      await fast(() async {
+        final rig = await direct();
+        await stall(rig);
+        expect(await road(rig), AdminRail.cloud);
+        rig.nowSec += 29;
+        expect(await road(rig), AdminRail.cloud);
+        rig.nowSec += 2;
+        expect(await road(rig), AdminRail.direct);
+      });
+    },
+  );
 
   test('a direct fetch without an answer ends at 60 s, not before', () {
     fakeAsync((a) {
@@ -84,32 +99,47 @@ void main() {
   });
 
   test(
-    'another error of the direct fetch leaves the direct road too',
+    'two other errors of the direct fetch leave the direct road too',
     () async {
       await fast(() async {
         final rig = await direct();
         rig.doorHttp.failing.add(fetch);
         expect(await rig.repo.fetch(0), isA<Err<Object?>>());
+        expect(
+          rig.tunnel.rail,
+          AdminRail.direct,
+          reason: 'one failure stays direct',
+        );
+        rig.nowSec += 5;
+        expect(await rig.repo.fetch(0), isA<Err<Object?>>());
         rig.doorHttp.failing.clear();
         expect(
           await road(rig),
           AdminRail.cloud,
-        ); // new rule: any error, not only a time-out
+        ); // any error counts, not only a time-out
       });
     },
   );
 
-  test('a send timeout leaves the direct road too', () async {
+  test('two send timeouts leave the direct road too', () async {
     await fast(() async {
       final rig = await direct();
       rig.doorHttp.silent.add(send);
       expect(await rig.repo.send({'kind': 'resync'}), isA<Err<Object?>>());
-      expect(rig.doorHttp.count(send), 1, reason: 'the send went to the door');
-      rig.doorHttp.silent.clear();
       expect(
-        await road(rig),
-        AdminRail.cloud,
-      ); // new rule: a send counts like a fetch
+        rig.tunnel.rail,
+        AdminRail.direct,
+        reason: 'one failure stays direct',
+      );
+      rig.nowSec += 5;
+      expect(await rig.repo.send({'kind': 'resync'}), isA<Err<Object?>>());
+      expect(
+        rig.doorHttp.count(send),
+        2,
+        reason: 'both sends went to the door',
+      );
+      rig.doorHttp.silent.clear();
+      expect(await road(rig), AdminRail.cloud); // a send counts like a fetch
     });
   });
 

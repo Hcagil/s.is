@@ -174,6 +174,27 @@ void main() {
       });
     });
 
+    for (final all in [false, true]) {
+      test(
+        'the door refuses ${all ? 'everything' : 'only messages'} with 403: never "denied", also when the direct road is tried again after the wait',
+        () async {
+          await fast(() async {
+            final s = await DoorScene.onDirect();
+            s.rig.doorHttp.refusing[send] = (403, '42501');
+            if (all) {
+              s.rig.doorHttp.refusing[state] = (403, '42501');
+              s.rig.doorHttp.refusing[fetch] = (403, '42501');
+            }
+            await s.ctrl.sendTalk('one', conv: 'c:1');
+            for (var i = 0; i < 70; i++) {
+              await s.sec(1);
+              open(s);
+            }
+          });
+        },
+      );
+    }
+
     test('the direct road comes back after the 30 s', () async {
       await fast(() async {
         final s = await DoorScene.onDirect();

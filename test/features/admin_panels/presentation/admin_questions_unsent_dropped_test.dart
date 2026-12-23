@@ -30,6 +30,8 @@ void main() {
   final rig = QRig();
   setUp(() {
     rig.extra = const [];
+    // As in the app: the home screen keeps fetching under the panels.
+    rig.entry = true;
     rig.setUp();
   });
 

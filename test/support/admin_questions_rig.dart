@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:sis/app/theme.dart';
 import 'package:sis/features/admin_panels/application/admin_drafts.dart';
+import 'package:sis/features/admin_panels/application/admin_entry_provider.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
 import 'package:sis/features/admin_panels/domain/admin_seen_store.dart';
+import 'package:sis/features/admin_panels/presentation/admin_entry_button.dart';
 import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart';
 import 'package:sis/l10n/app_localizations.dart';
 import 'package:sis/features/admin_panels/domain/admin_answer.dart';
@@ -23,6 +25,7 @@ Future<void> _pump(
   Brightness brightness = Brightness.light,
   Locale locale = const Locale('en'),
   Size? size,
+  bool entry = false,
 }) async {
   if (size != null) {
     tester.view.devicePixelRatio = 1.0;
@@ -39,6 +42,7 @@ Future<void> _pump(
         supportedLocales: AppLocalizations.supportedLocales,
         home: Builder(
           builder: (ctx) => Scaffold(
+            appBar: AppBar(actions: entry ? const [AdminEntryButton()] : null),
             body: Center(
               child: ElevatedButton(
                 key: const ValueKey('base-open'),
@@ -64,6 +68,13 @@ class QRig {
 
   /// More overrides for the container; set it before setUp() is called again.
   List<Override> extra = const [];
+
+  /// Mounts the entry button under the panels, as the home screen does: it
+  /// keeps fetching while the panels are left or wait for the unlock.
+  bool entry = false;
+
+  /// The app's clock when [useClock] was called.
+  DateTime now = DateTime.utc(2026, 1, 1, 12);
   int nextRow = 2;
 
   late MemoryAdminSeenStore seen;
@@ -77,6 +88,7 @@ class QRig {
       adminSnapshotStoreProvider.overrideWithValue(snaps),
       adminDraftStoreProvider.overrideWithValue(spy),
       adminSeenStoreProvider.overrideWithValue(seen),
+      if (entry) adminEntryProvider.overrideWith((ref) async => true),
       ...extra,
     ],
   );
@@ -108,8 +120,74 @@ class QRig {
     await open(tester, size: size, locale: locale);
   }
 
+  /// A new container on the current fakes, before the app is opened.
+  void rebuild() {
+    container.dispose();
+    container = _build();
+  }
+
+  /// Like [setUp], with a clock that only [advance] moves.
+  void useClock() {
+    now = DateTime.utc(2026, 1, 1, 12);
+    extra = [adminClockProvider.overrideWithValue(() => now)];
+    setUp();
+  }
+
+  /// Lets [d] pass on the clock and for the timers.
+  Future<void> advance(WidgetTester t, Duration d) async {
+    now = now.add(d);
+    await t.pump(d);
+    await t.pumpAndSettle();
+  }
+
+  /// The next fetch brings a whole new list. A new row number each time: an
+  /// old one would be ignored.
+  void loadFresh(
+    List<AdminItem> items, {
+    List<AdminAnswerResult> results = const [],
+  }) {
+    final n = nextRow++;
+    repo.fetchQueue = [
+      [
+        snapRow(
+          n,
+          n,
+          snapId: 's$n',
+          cursor: 10 + n,
+          items: items,
+          results: results,
+        ),
+      ],
+    ];
+  }
+
+  void toBackground(WidgetTester t) {
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+  }
+
+  void toForeground(WidgetTester t) {
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+  }
+
   void scene(String name, Future<void> Function(WidgetTester) body) {
     testWidgets(name, (tester) async {
+      addTearDown(() {
+        if (tester.binding.lifecycleState == AppLifecycleState.paused) {
+          toForeground(tester);
+        }
+      });
       await body(tester);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
@@ -180,7 +258,7 @@ class QRig {
     Size? size,
     Locale locale = const Locale('en'),
   }) async {
-    await _pump(tester, container, size: size, locale: locale);
+    await _pump(tester, container, size: size, locale: locale, entry: entry);
     await tapTab(tester, 'Questions');
   }
 

@@ -89,6 +89,11 @@ void main() {
   }
 
   void notSent() {
+    expect(
+      find.byKey(const ValueKey('admin-questions-all-title')),
+      findsOneWidget,
+      reason: 'still on the end page',
+    );
     for (final s in [
       'Answer sent',
       'All answers sent',

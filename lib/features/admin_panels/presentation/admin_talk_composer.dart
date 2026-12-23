@@ -97,19 +97,68 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         (s) => s.snapshot.dashboard?.bridgeUid != null,
       ),
     );
-    return Material(
+    final box = Material(
       color: t.surface,
       child: SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              if (_about case final a?)
-                InputChip(
+              KeyedSubtree(
+                key: _attachKey,
+                child: IconButton(
+                  key: const ValueKey('admin-talk-attach'),
+                  icon: const Icon(Icons.attach_file_rounded),
+                  tooltip: l.adminTalkAttach,
+                  onPressed: sending || !hasBridge ? null : _attach,
+                ),
+              ),
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('admin-talk-input'),
+                  controller: _c,
+                  focusNode: _focus,
+                  onChanged: (t) => unawaited(_drafts.write(_key, t)),
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(adminDraftMax),
+                  ],
+                  minLines: 1,
+                  maxLines: 5,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    hintText: l.adminTalkHint,
+                    border: InputBorder.none,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('admin-talk-send'),
+                icon: const Icon(Icons.send_rounded),
+                tooltip: l.commonSend,
+                onPressed: sending ? null : _send,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_about case final a?)
+          Material(
+            color: t.surface,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 8, 0),
+                child: InputChip(
                   key: const ValueKey('admin-talk-about'),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
                   label: Text(
                     a.version == null
                         ? l.adminTalkAboutChipNoVersion(
@@ -128,49 +177,11 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                     l.adminMockLabel(adminMockNumber(a.mock)),
                   ),
                 ),
-              Row(
-                children: [
-                  KeyedSubtree(
-                    key: _attachKey,
-                    child: IconButton(
-                      key: const ValueKey('admin-talk-attach'),
-                      icon: const Icon(Icons.attach_file_rounded),
-                      tooltip: l.adminTalkAttach,
-                      onPressed: sending || !hasBridge ? null : _attach,
-                    ),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('admin-talk-input'),
-                      controller: _c,
-                      focusNode: _focus,
-                      onChanged: (t) => unawaited(_drafts.write(_key, t)),
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(adminDraftMax),
-                      ],
-                      minLines: 1,
-                      maxLines: 5,
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: TextInputAction.newline,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: l.adminTalkHint,
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('admin-talk-send'),
-                    icon: const Icon(Icons.send_rounded),
-                    tooltip: l.commonSend,
-                    onPressed: sending ? null : _send,
-                  ),
-                ],
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        box,
+      ],
     );
   }
 

@@ -52,7 +52,7 @@ void main() {
     final controlChars = ['\n', '\t', '\x00', '\x7f'];
     for (final c in controlChars) {
       final about = AdminMockAbout.tryParse({'mock': 5, 'name': 'Tag${c}back'});
-      expect(about, isNull, reason: '$c');
+      expect(about, isNull, reason: c);
     }
   });
 

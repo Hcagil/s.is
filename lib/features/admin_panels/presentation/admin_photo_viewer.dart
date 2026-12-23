@@ -12,6 +12,8 @@ import '../domain/admin_file_entry.dart';
 
 /// Reads only the header: true when the picture is small enough to decode.
 Future<bool> adminPictureFits(String path) async {
+  // Nothing to read: the viewer shows that, as before.
+  if (!File(path).existsSync()) return true;
   try {
     final buffer = await ui.ImmutableBuffer.fromFilePath(path);
     final head = await ui.ImageDescriptor.encoded(buffer);
@@ -20,7 +22,8 @@ Future<bool> adminPictureFits(String path) async {
     buffer.dispose();
     return fits;
   } catch (_) {
-    return false;
+    // No readable header: it cannot be decoded either.
+    return true;
   }
 }
 

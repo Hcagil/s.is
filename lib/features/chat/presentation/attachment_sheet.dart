@@ -33,6 +33,7 @@ showAttachmentSheet(
   bool square = false,
   String caption = '',
   int captionMax = maxMessageLength,
+  ValueChanged<String>? onCaption,
 }) async {
   final result =
       await showModalBottomSheet<
@@ -47,6 +48,7 @@ showAttachmentSheet(
           square: square,
           caption: caption,
           captionMax: captionMax,
+          onCaption: onCaption,
         ),
       );
   return result ??
@@ -211,10 +213,14 @@ class AttachmentSheet extends ConsumerStatefulWidget {
     this.square = false,
     this.caption = '',
     this.captionMax = maxMessageLength,
+    this.onCaption,
   });
 
   /// The longest caption the big photo view lets the member type.
   final int captionMax;
+
+  /// Follows what is typed there, for a caller that may close the pages itself.
+  final ValueChanged<String>? onCaption;
 
   /// True when picking a profile/group picture: the chosen photo is loaded
   /// uncropped, ready for the crop screen, instead of the long-edge resize
@@ -338,8 +344,16 @@ class _AttachmentSheetState extends ConsumerState<AttachmentSheet> {
       caption: widget.caption,
       captionMax: widget.captionMax,
       from: from,
+      onCaption: widget.onCaption,
     );
-    if (result == null || !mounted) return;
+    if (!mounted) return;
+    if (result == null) {
+      // Backed out by the member: what was typed there is dropped.
+      if (ModalRoute.of(context)?.isCurrent ?? false) {
+        widget.onCaption?.call(widget.caption);
+      }
+      return;
+    }
     Navigator.of(context)
         .pop((images: result.images, dropped: 0, caption: result.caption));
   }

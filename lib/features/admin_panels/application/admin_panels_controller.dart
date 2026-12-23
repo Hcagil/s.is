@@ -165,6 +165,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Counts owner wipes; the Talk composer skips a file the picker returns after a wipe.
   int _wipeCount = 0;
   int get wipeCount => _wipeCount;
+  int get lockCount => _lockCount;
+
+  /// The panels screen closes what lies above it.
+  void Function()? onLocked;
 
   /// Set by beginWipe(); the next lock() then also runs while the unlock prompt is open.
   bool _wiping = false;
@@ -377,6 +381,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _assembler.reset();
     state = const AdminPanelsState();
     unawaited(ref.read(adminDraftsProvider).forget());
+    onLocked?.call();
   }
 
   /// Fetches what the computer sent.

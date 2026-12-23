@@ -206,6 +206,11 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final conv = widget.conv;
     final wipedAt = panels.wipeCount;
     final textAtSend = _c.text;
+    final lockedAt = panels.lockCount;
+    final drafts = _drafts;
+    final key = _key;
+    // What is typed under a photo, kept if the panels lock meanwhile.
+    var typed = '';
     _focus.unfocus();
     panels.holdForPicker(true);
     final ({List<PickedImage> images, int dropped, String caption}) picked;
@@ -214,11 +219,23 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         context,
         caption: _c.text,
         captionMax: adminDraftMax,
+        onCaption: (t) => typed = t,
       );
     } finally {
       panels.holdForPicker(false);
     }
-    if (picked.images.isEmpty || panels.wipeCount != wipedAt) return;
+    if (panels.wipeCount != wipedAt) return;
+    if (panels.lockCount != lockedAt) {
+      // Locked meanwhile: nothing is sent, what was typed stays as the draft.
+      final box = textAtSend.trim();
+      final caption = typed.trim();
+      if (caption.isEmpty || caption == box) return;
+      final kept = box.isEmpty ? caption : '$textAtSend\n$caption';
+      unawaited(drafts.write(key, kept));
+      if (mounted) _c.text = kept;
+      return;
+    }
+    if (picked.images.isEmpty) return;
     final caption = picked.caption.trim();
     var allSent = true;
     // The caption goes with the first photo whose copy is written; box and draft keep the text until then.
@@ -271,6 +288,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final panels = ref.read(adminPanelsProvider.notifier);
     final conv = widget.conv;
     final wipedAt = panels.wipeCount;
+    final lockedAt = panels.lockCount;
     var viaGrid = false;
     var pick = const VideoPick();
     List<VideoSource> chosen = [];
@@ -278,7 +296,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     try {
       if (ref.read(videoGridEnabledProvider)) {
         final grid = await showVideoGrid(context);
-        if (!mounted) {
+        if (!mounted || panels.lockCount != lockedAt) {
           if (grid != null && !grid.phonePicker) {
             for (final video in grid.pick.videos) {
               await device.discard(video);
@@ -293,7 +311,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         }
       }
       if (!viaGrid) pick = await device.pick();
-      if (!mounted) {
+      if (!mounted || panels.lockCount != lockedAt) {
         for (final video in pick.videos) {
           await device.discard(video);
         }
@@ -320,7 +338,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       for (final video in pick.videos) {
         if (!chosen.contains(video)) await device.discard(video);
       }
-      if (!mounted) {
+      if (!mounted || panels.lockCount != lockedAt) {
         for (final video in chosen) {
           await device.discard(video);
         }

@@ -65,6 +65,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _panels = ref.read(adminPanelsProvider.notifier);
+    _panels.onLocked = _closeAbove;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final n = ref.read(adminPanelsProvider.notifier);
@@ -73,9 +74,30 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     });
   }
 
+  /// A real lock: every page above the panels screen goes (picker, caption,
+  /// video review, big photo, text viewer).
+  void _closeAbove() {
+    final own = ModalRoute.of(context);
+    if (own == null || !own.isActive) return;
+    final nav = Navigator.of(context);
+    // Removed, not popped: no frames run in the background, so an animation
+    // would not end.
+    while (!own.isCurrent) {
+      Route<dynamic>? top;
+      nav.popUntil((r) {
+        top = r;
+        return true;
+      });
+      if (top == null || top == own) break;
+      nav.removeRoute(top!);
+    }
+    WidgetsBinding.instance.scheduleForcedFrame();
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _panels.onLocked = null;
     // The home icon keeps the panels alive: stop the refresh when leaving.
     _panels.setForeground(false);
     super.dispose();

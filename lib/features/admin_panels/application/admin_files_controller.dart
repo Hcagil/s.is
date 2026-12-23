@@ -1106,7 +1106,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     await step(() async {
       stored = await ref.read(adminFileStoreProvider).load();
     });
-    for (final entry in [...old, ...stored]) {
+    final unlisted = stored.where((s) => !old.any((o) => o.id == s.id));
+    for (final entry in [...old, ...unlisted]) {
       if (entry.shrinkSrc != null) {
         await step(
           () => ref

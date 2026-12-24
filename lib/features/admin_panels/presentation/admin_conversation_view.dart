@@ -91,7 +91,7 @@ class AdminConversationView extends ConsumerWidget {
     final feed = buildTalkFeed(msgs, [...files, ...replaced]);
     final replacedIds = {for (final f in replaced) f.id};
     final rows = <Widget>[];
-    int? anchorRow;
+    String? opensAt;
     final rowOf = <String, int>{};
     DateTime? prev;
     for (final item in feed) {
@@ -122,21 +122,14 @@ class AdminConversationView extends ConsumerWidget {
           ),
         );
         final isAnchor =
-            anchorRow == null &&
+            opensAt == null &&
             anchorId != null &&
             f.dir == AdminFileDir.down &&
             ((f.pointer?.meta ?? f.meta)?.caption?.contains(anchorId!) ??
                 false);
-        if (isAnchor) anchorRow = rows.length;
+        if (isAnchor) opensAt = f.id;
         rowOf[f.id] = rows.length;
-        rows.add(
-          isAnchor
-              ? AdminAnchorFlash(
-                  key: ValueKey('admin-anchor-${f.id}'),
-                  child: row,
-                )
-              : row,
-        );
+        rows.add(row);
       } else if (m != null) {
         final bubble = _Bubble(
           key: ValueKey('admin-msg-${m.id}'),
@@ -157,21 +150,14 @@ class AdminConversationView extends ConsumerWidget {
                 ),
         );
         final isAnchor =
-            anchorRow == null &&
+            opensAt == null &&
             anchorId != null &&
             m.from != 'owner' &&
             m.text.contains(anchorId!);
-        if (isAnchor) anchorRow = rows.length;
+        if (isAnchor) opensAt = m.id;
         rowOf[m.id] = rows.length;
         if (f != null) rowOf[f.id] = rows.length;
-        rows.add(
-          isAnchor
-              ? AdminAnchorFlash(
-                  key: ValueKey('admin-anchor-${m.id}'),
-                  child: bubble,
-                )
-              : bubble,
-        );
+        rows.add(bubble);
       }
     }
 
@@ -251,21 +237,28 @@ class AdminConversationView extends ConsumerWidget {
                         ?item.message?.id,
                       ],
                     ],
-                    builder: (sends, anchored) {
-                      // Anchored at the asked message, else at the row that was
-                      // newest when it opened (or he sent): later rows do not
-                      // move what is being read.
-                      final at =
-                          anchorRow ?? rowOf[anchored] ?? rows.length - 1;
+                    opensAt: opensAt,
+                    builder: (sends, anchored, atOpened) {
+                      // Anchored at the asked message it opened at, else at the
+                      // row that was newest when it opened (or he sent): later
+                      // rows do not move what is being read.
+                      final at = rowOf[anchored] ?? rows.length - 1;
+                      final older = rows.sublist(0, at + 1);
+                      if (atOpened) {
+                        older[at] = AdminAnchorFlash(
+                          key: ValueKey('admin-anchor-$anchored'),
+                          child: older[at],
+                        );
+                      }
                       return ProviderScope(
                         overrides: _chatOverrides,
                         child: AdminAnchoredList(
                           // A new list starts at its end.
-                          key: anchorRow == null ? ValueKey(sends) : null,
+                          key: ValueKey(sends),
                           sends: sends,
                           below: s.latestAnswer('talk', id: conv)?.status,
                           padding: _listPadding,
-                          older: rows.sublist(0, at + 1).reversed.toList(),
+                          older: older.reversed.toList(),
                           newer: rows.sublist(at + 1),
                         ),
                       );

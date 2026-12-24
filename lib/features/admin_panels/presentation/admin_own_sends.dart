@@ -11,6 +11,7 @@ class AdminOwnSends extends ConsumerStatefulWidget {
     super.key,
     required this.conv,
     required this.rows,
+    this.opensAt,
     required this.builder,
   });
 
@@ -18,7 +19,11 @@ class AdminOwnSends extends ConsumerStatefulWidget {
 
   /// Row ids, oldest first.
   final List<String> rows;
-  final Widget Function(int sends, String? anchored) builder;
+
+  /// The row the conversation opens at, or null (the newest). It counts only
+  /// once: what arrives later never moves the owner to another row.
+  final String? opensAt;
+  final Widget Function(int sends, String? anchored, bool atOpened) builder;
 
   @override
   ConsumerState<AdminOwnSends> createState() => _AdminOwnSendsState();
@@ -27,6 +32,8 @@ class AdminOwnSends extends ConsumerStatefulWidget {
 class _AdminOwnSendsState extends ConsumerState<AdminOwnSends> {
   int _sends = 0;
   String? _anchored;
+  bool _opened = false;
+  bool _atOpened = false;
 
   @override
   Widget build(BuildContext context) {
@@ -39,8 +46,10 @@ class _AdminOwnSendsState extends ConsumerState<AdminOwnSends> {
     });
     // Gone or not yet chosen: the newest row.
     if (!widget.rows.contains(_anchored)) {
-      _anchored = widget.rows.lastOrNull;
+      _atOpened = !_opened && widget.opensAt != null;
+      _anchored = _atOpened ? widget.opensAt : widget.rows.lastOrNull;
+      _opened = _opened || widget.rows.isNotEmpty;
     }
-    return widget.builder(_sends, _anchored);
+    return widget.builder(_sends, _anchored, _atOpened);
   }
 }

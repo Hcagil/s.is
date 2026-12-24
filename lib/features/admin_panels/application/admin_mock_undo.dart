@@ -25,24 +25,22 @@ final adminMockUndoProvider = NotifierProvider<AdminMockUndo, AdminMockNotice?>(
 class AdminMockUndo extends Notifier<AdminMockNotice?> {
   final _sending = <String>{};
 
+  // No watch of the panels provider: that one must be disposed when the screen
+  // is left. The bar ends the notice itself when its page goes (lock, wipe).
   @override
-  AdminMockNotice? build() {
-    // A lock, a wipe or a new link ends the notice.
-    ref.watch(adminPanelsProvider.select((s) => s.gate));
-    return null;
-  }
+  AdminMockNotice? build() => null;
 
   bool get _ready => ref.read(adminPanelsProvider).gate == AdminGate.ready;
 
   /// Shows the approved notice for this entry (ignored unless the app is ready).
   void approved(String entryId) {
-    if (!_ready) return;
+    if (!ref.mounted || !_ready) return;
     state = AdminMockNotice(AdminMockNoticeKind.approved, entryId);
   }
 
   /// Clears the notice only if it is still the same one.
   void dismiss(AdminMockNotice notice) {
-    if (identical(state, notice)) state = null;
+    if (ref.mounted && identical(state, notice)) state = null;
   }
 
   /// Clears the notice.
@@ -78,7 +76,9 @@ class AdminMockUndo extends Notifier<AdminMockNotice?> {
         conv: entry.conv,
       );
       if (failure == null) {
-        dashboard = ref.read(adminPanelsProvider).snapshot.dashboard;
+        if (ref.mounted) {
+          dashboard = ref.read(adminPanelsProvider).snapshot.dashboard;
+        }
         await files.markTakenBack(
           entryId,
           listed: adminMockUpTo(entry, dashboard?.mockApproved ?? const {}),

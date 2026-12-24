@@ -134,6 +134,16 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       ref.read(adminMockRequestProvider.notifier).clear();
       unawaited(showAdminPreview(context, id));
     });
+    // A take-back hides the computer's "approved" until the computer drops it.
+    ref.listen(
+      adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockApproved),
+      (_, listed) {
+        if (listed == null) return;
+        unawaited(
+          ref.read(adminFilesProvider.notifier).settleTakenBack(listed),
+        );
+      },
+    );
     final gate = panels.gate;
     final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);

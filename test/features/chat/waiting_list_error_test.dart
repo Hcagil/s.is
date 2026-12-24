@@ -45,6 +45,39 @@ Future<void> end(WidgetTester t, App a) async {
 
 void main() {
   testWidgets(
+    'an old 503 does not keep using up the tries while the phone is only offline',
+    (WidgetTester t) async {
+      final a = await startFailing(
+        t,
+        (await t.runAsync(() => failureFor(503)))!,
+      );
+      await passTime(t, 3);
+      a.chat.conversationsResult = const Err(
+        NetworkFailure('No connection', retryable: true),
+      );
+      // 20 minutes without a connection: far more than 15 tries.
+      for (var i = 0; i < 240; i++) {
+        await t.pump(const Duration(seconds: 5));
+        await hop(t);
+      }
+      expect(
+        a.chat.listReads,
+        greaterThan(15),
+        reason: 'setup: the tries were made',
+      );
+      expect(a.enc.sends, isEmpty);
+      recover(a);
+      await passTime(t, 120);
+      expect(
+        [for (final s in a.enc.sends) s.id],
+        ['m1'],
+        reason: 'the text stepped aside on an old 503',
+      );
+      await end(t, a);
+    },
+  );
+
+  testWidgets(
     'a locked edit after a failed list load works once the server recovers',
     (WidgetTester t) async {
       final a = App(MemorySendQueueStore());

@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
-import '../domain/admin_models.dart';
 import 'admin_conversation_page.dart';
 import 'admin_question_page.dart';
 
@@ -21,23 +20,7 @@ class AdminDecidedPage extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
 
-    final q = s.snapshot.questions.where((x) => x.id == id).firstOrNull;
-    final sent = s.sentQuestions.contains(id);
-    final AdminDecided? d;
-    if (q != null && (q.waiting || sent)) {
-      final sentAnswer = sent
-          ? s.latestAnswer('question', id: id)?.message['answer']
-          : null;
-      d = AdminDecided(
-        id: id,
-        text: q.text,
-        answer: sentAnswer is String ? sentAnswer : q.answer,
-        closed: false,
-        conv: q.conv,
-      );
-    } else {
-      d = s.snapshot.decided.where((x) => x.id == id).firstOrNull;
-    }
+    final d = s.readOnlyQuestion(id);
     final conv = d?.conv;
     final title = conv == null
         ? null

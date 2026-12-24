@@ -68,5 +68,16 @@ int adminNewMockCount(
       .length;
 }
 
+/// The newest preview file of mock [n], or null.
+AdminFileEntry? adminNewestPreview(Iterable<AdminFileEntry> files, int n) {
+  AdminFileEntry? newest;
+  for (final e in files) {
+    if (e.opensPreview && e.mock == n && (newest == null || e.at > newest.at)) {
+      newest = e;
+    }
+  }
+  return newest;
+}
+
 /// A mock number as the phone shows it: 5 digits (the "Mock-M-00001" form).
 String adminMockNumber(int n) => n.toString().padLeft(5, '0');

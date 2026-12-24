@@ -7,6 +7,10 @@ final _adminIdPattern = RegExp(
   r'(?<![\w\[/-])(?:Mock-M|Q(?:-[A-Za-z]+)+)-\d{5}(?![\w\]-])',
 );
 
+/// Whether [text] is one question or mock id and nothing else.
+bool isAdminId(String text) =>
+    _adminIdPattern.matchAsPrefix(text)?.end == text.length;
+
 // shortcut: ids inside `code spans` are linked too, upgrade if that ever shows.
 /// Replaces each id in [text] that is in [known] with a markdown link to itself.
 String linkifyAdminIds(String text, Set<String> known) {

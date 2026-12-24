@@ -27,12 +27,10 @@ class AdminMockRow extends ConsumerWidget {
         ref.read(adminMockRequestProvider.notifier).request(entry.id);
         return;
       }
-      AdminFileEntry? newest;
-      for (final e in ref.read(adminFilesProvider)) {
-        if (e.opensPreview && e.mock == entry.mock) {
-          if (newest == null || e.at > newest.at) newest = e;
-        }
-      }
+      final newest = adminNewestPreview(
+        ref.read(adminFilesProvider),
+        entry.mock!,
+      );
       if (newest != null) {
         ref.read(adminMockRequestProvider.notifier).request(newest.id);
       }

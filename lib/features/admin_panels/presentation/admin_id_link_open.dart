@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
-import '../domain/admin_file_entry.dart';
+import '../domain/admin_id_links.dart';
 import '../domain/admin_marks.dart';
 import 'admin_number_page.dart';
 import 'admin_preview_page.dart';
@@ -16,17 +16,12 @@ import 'admin_preview_page.dart';
 /// as seen. If no such file exists, nothing happens. Any other id opens the
 /// admin question page for that id.
 void openAdminIdLink(BuildContext context, WidgetRef ref, String id) {
+  // Only a whole, exact id opens anything: a link may carry any text.
+  if (!isAdminId(id)) return;
   if (id.startsWith('Mock-M-')) {
     final n = int.tryParse(id.substring('Mock-M-'.length));
     if (n == null) return;
-    AdminFileEntry? newest;
-    for (final e in ref.read(adminFilesProvider)) {
-      if (e.opensPreview &&
-          e.mock == n &&
-          (newest == null || e.at > newest.at)) {
-        newest = e;
-      }
-    }
+    final newest = adminNewestPreview(ref.read(adminFilesProvider), n);
     if (newest != null) {
       ref
           .read(adminPanelsProvider.notifier)

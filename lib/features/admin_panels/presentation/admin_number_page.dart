@@ -35,19 +35,7 @@ class _AdminNumberPageState extends ConsumerState<AdminNumberPage> {
     final s = ref.watch(adminPanelsProvider);
     final shown = _shown;
     if (shown != null) {
-      // Same as firstOrNull, written without it so no extra import is needed.
-      final matches = s.snapshot.questions.where((x) => x.id == shown);
-      final q = matches.isEmpty ? null : matches.first;
-      final decided = s.snapshot.decided.any((x) => x.id == shown);
-      final sent = s.sentQuestions.contains(shown);
-      // What this page sent stays answerable, or the rest of that send would be
-      // cut off; a number already sent when it is opened is read only.
-      final readOnly =
-          !(_answerable && sent) &&
-          (decided ||
-              (q != null && q.waiting) ||
-              (!_answerable && (q == null || sent)));
-      _answerable = !readOnly;
+      _answerable = !s.opensReadOnly(shown, wasAnswerable: _answerable);
     }
     return Scaffold(
       backgroundColor: SisBrand.of(context).background,

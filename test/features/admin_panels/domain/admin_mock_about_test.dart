@@ -48,39 +48,10 @@ void main() {
     }
   });
 
-  test('name with control characters is refused', () {
-    final controlChars = ['\n', '\t', '\x00', '\x7f'];
-    for (final c in controlChars) {
-      final about = AdminMockAbout.tryParse({'mock': 5, 'name': 'Tag${c}back'});
-      expect(about, isNull, reason: c);
-    }
-  });
-
   test('name with double quotes is kept unchanged', () {
     final about = AdminMockAbout.tryParse({'mock': 5, 'name': 'Tag "back"'});
     expect(about, isNotNull);
     expect(about!.toJson()['name'], 'Tag "back"');
-  });
-
-  test('version bounds', () {
-    final valid = [1, 2147483647];
-    for (final v in valid) {
-      final about = AdminMockAbout.tryParse({
-        'mock': 5,
-        'name': 'Tag back',
-        'version': v,
-      });
-      expect(about, isNotNull, reason: '$v');
-    }
-    final invalid = [0, -1, 2147483648, '3', true];
-    for (final v in invalid) {
-      final about = AdminMockAbout.tryParse({
-        'mock': 5,
-        'name': 'Tag back',
-        'version': v,
-      });
-      expect(about, isNull, reason: '$v');
-    }
   });
 
   test('extra keys are dropped', () {

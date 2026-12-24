@@ -71,6 +71,7 @@ jobs:
               - 'supabase/**'
               - '.github/compose.ci.yaml'
               - '.github/workflows/**'
+              - 'tool/reserve_db_ports.sh'
             # Only the server: the old app check replays old builds against it.
             supabase:
               - 'supabase/**'
@@ -235,6 +236,9 @@ jobs:
         with:
           # Full history and every tag: the old app check extracts old builds (tags v<name>+<build>).
           fetch-depth: 0
+      # Right after checkout: the sooner the ports are reserved, the fewer outgoing connections can already hold one.
+      - name: Reserve the database ports
+        run: tool/reserve_db_ports.sh --self-test && tool/reserve_db_ports.sh
       - name: Log in to the base image registry
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         env:

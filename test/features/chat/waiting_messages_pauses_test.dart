@@ -110,7 +110,8 @@ void main() {
     expect(app.server.accepted, [free]);
     expect(app.ids('c2'), isEmpty);
     expect(app.ids(), hasLength(1), reason: 'the hanging one still waits');
-    await t.pump(const Duration(seconds: 30));
+    await app.kill();
+    await t.pump(longestTry);
   });
 
   testWidgets('pauses between tries grow and have an upper limit', (
@@ -148,7 +149,8 @@ void main() {
       reason: 'pauses have a limit: $gaps',
     );
     expect(app.ids(), hasLength(1));
-    await t.pump(const Duration(seconds: 30));
+    await app.kill();
+    await t.pump(longestTry);
   });
 
   testWidgets(

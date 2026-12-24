@@ -86,13 +86,12 @@ final class AdminSession {
 
   static AdminTaskRow _parseRow(Map<String, Object?> m) {
     String text(String key) => m[key] is String ? m[key] as String : '';
-    final waits = text('waits');
     return (
       state: m['state']?.toString() ?? '',
       goal: m['goal']?.toString() ?? '',
       name: text('name'),
       about: text('about'),
-      waits: waits == 'you' || waits == 'others' ? waits : '',
+      waits: text('waits'),
       waitsFor: text('waits_for'),
     );
   }
@@ -305,15 +304,30 @@ final class AdminDashboard {
   final Map<int, int> mockApproved;
 }
 
-/// The four groups of "Tasks left".
-enum AdminTaskGroup { working, waitsYou, waitsOthers, notStarted }
+/// The groups of "Tasks left", in the order they are shown.
+enum AdminTaskGroup {
+  waitsYou,
+  testers,
+  designer,
+  working,
+  release,
+  notStarted,
+  later,
+}
 
-/// The group of [row]: who it waits for wins over its state.
+/// The group of [row]: who it waits for wins over its state. A value this
+/// app does not know counts as none, so the state decides.
 AdminTaskGroup adminTaskGroup(AdminTaskRow row) {
-  if (row.waits == 'you') return AdminTaskGroup.waitsYou;
-  if (row.waits == 'others' || row.state == 'blocked') {
-    return AdminTaskGroup.waitsOthers;
-  }
-  if (row.state == 'pending') return AdminTaskGroup.notStarted;
-  return AdminTaskGroup.working;
+  return switch (row.waits) {
+    'you' => AdminTaskGroup.waitsYou,
+    'testers' => AdminTaskGroup.testers,
+    'designer' => AdminTaskGroup.designer,
+    'release' => AdminTaskGroup.release,
+    // 'others' comes from an older computer and means the same as 'later'.
+    'later' || 'others' => AdminTaskGroup.later,
+    _ =>
+      row.state == 'pending'
+          ? AdminTaskGroup.notStarted
+          : AdminTaskGroup.working,
+  };
 }

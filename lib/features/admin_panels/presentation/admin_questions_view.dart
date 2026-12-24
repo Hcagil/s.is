@@ -338,7 +338,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
                 (q) => q.group != _filter && isOpen(q) && _answerOf(q) != null,
               )
               .length;
-    final muted = TextStyle(color: SisBrand.of(context).muted);
+    final muted = TextStyle(color: SisBrand.of(context).muted, fontSize: 12);
     final emptyText = switch (_filter) {
       AdminQuestionGroup.urgent => l.adminQuestionsUrgentEmpty,
       AdminQuestionGroup.job => l.adminQuestionsJobEmpty,
@@ -347,27 +347,25 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     };
     return Column(
       children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AdminQuestionFilters(
+            selected: _filter,
+            counts: counts,
+            onSelected: (g) => setState(() => _filter = g),
+          ),
+        ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AdminQuestionFilters(
-                  selected: _filter,
-                  counts: counts,
-                  onSelected: (g) => setState(() => _filter = g),
-                ),
-                if (elsewhere > 0)
-                  Text(
-                    l.adminQuestionsUnsentElsewhere(elsewhere),
+            child: elsewhere > 0
+                ? Text(
+                    '${l.adminQuestionNewestFirst} · ${l.adminQuestionsUnsentElsewhere(elsewhere)}',
                     key: const ValueKey('admin-questions-unsent-elsewhere'),
                     style: muted,
-                  ),
-                Text(l.adminQuestionNewestFirst, style: muted),
-              ],
-            ),
+                  )
+                : Text(l.adminQuestionNewestFirst, style: muted),
           ),
         ),
         Expanded(

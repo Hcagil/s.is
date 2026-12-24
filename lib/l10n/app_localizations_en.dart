@@ -3207,22 +3207,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminQuestionsUrgent(int n) {
-    return 'Urgent ($n)';
+    return 'Urgent $n';
   }
 
   @override
   String adminQuestionsJobWaiting(int n) {
-    return 'Job waiting ($n)';
+    return 'Job waiting $n';
   }
 
   @override
   String adminQuestionsNoRush(int n) {
-    return 'No rush ($n)';
+    return 'No rush $n';
   }
 
   @override
   String adminQuestionsAll(int n) {
-    return 'All ($n)';
+    return 'All $n';
   }
 
   @override
@@ -3236,26 +3236,61 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminQuestionsUnsentElsewhere(int n) {
-    return 'Answers not sent yet in other groups: $n';
+    return 'Unsent answers elsewhere: $n';
   }
+
+  @override
+  String get adminDashTasksWaitYou => 'Your review';
+
+  @override
+  String get adminDashTasksWaitYouLine =>
+      'You check, approve, answer or do a step';
+
+  @override
+  String get adminDashTasksTesters => 'Tester review';
+
+  @override
+  String get adminDashTasksTestersLine => 'Testers try it on their phones';
+
+  @override
+  String get adminDashTasksDesigner => 'Designer';
+
+  @override
+  String get adminDashTasksDesignerLine => 'Waits for a drawing or an answer';
 
   @override
   String get adminDashTasksWorking => 'In progress';
 
   @override
-  String get adminDashTasksWaitYou => 'Waits for you';
+  String get adminDashTasksWorkingLine => 'Being built or tested now';
 
   @override
-  String get adminDashTasksWaitOthers => 'Waits for others';
+  String get adminDashTasksReady => 'Ready';
+
+  @override
+  String get adminDashTasksReadyLine =>
+      'Finished; goes out with the next release';
 
   @override
   String get adminDashTasksNotStarted => 'Not started';
+
+  @override
+  String get adminDashTasksNotStartedLine => 'Will start when there is room';
+
+  @override
+  String get adminDashTasksLater => 'Later';
+
+  @override
+  String get adminDashTasksLaterLine => 'Waits for a date or another job';
 
   @override
   String get adminDashTaskDetails => 'Task details';
 
   @override
   String get adminDashTaskWhat => 'What it is';
+
+  @override
+  String get adminDashTaskToDo => 'What you need to do';
 
   @override
   String get adminDashTaskWaitsFor => 'What it waits for';

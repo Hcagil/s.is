@@ -3165,22 +3165,22 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminQuestionsUrgent(int n) {
-    return 'Acil ($n)';
+    return 'Acil $n';
   }
 
   @override
   String adminQuestionsJobWaiting(int n) {
-    return 'İş bekliyor ($n)';
+    return 'İş bekliyor $n';
   }
 
   @override
   String adminQuestionsNoRush(int n) {
-    return 'Acelesi yok ($n)';
+    return 'Acele yok $n';
   }
 
   @override
   String adminQuestionsAll(int n) {
-    return 'Tümü ($n)';
+    return 'Tümü $n';
   }
 
   @override
@@ -3194,26 +3194,60 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminQuestionsUnsentElsewhere(int n) {
-    return 'Başka gruplarda $n yanıt henüz gönderilmedi';
+    return 'Başka grupta gönderilmemiş: $n';
   }
-
-  @override
-  String get adminDashTasksWorking => 'Üzerinde çalışılıyor';
 
   @override
   String get adminDashTasksWaitYou => 'Sizi bekliyor';
 
   @override
-  String get adminDashTasksWaitOthers => 'Başkalarını bekliyor';
+  String get adminDashTasksWaitYouLine =>
+      'İnceleme, onay, yanıt ya da bir adım';
+
+  @override
+  String get adminDashTasksTesters => 'Kullanıcı testinde';
+
+  @override
+  String get adminDashTasksTestersLine => 'Test kullanıcıları telefonda dener';
+
+  @override
+  String get adminDashTasksDesigner => 'Tasarımcı';
+
+  @override
+  String get adminDashTasksDesignerLine => 'Çizim ya da yanıt bekleniyor';
+
+  @override
+  String get adminDashTasksWorking => 'Üzerinde çalışılıyor';
+
+  @override
+  String get adminDashTasksWorkingLine => 'Şu an yapılıyor ya da deneniyor';
+
+  @override
+  String get adminDashTasksReady => 'Hazır';
+
+  @override
+  String get adminDashTasksReadyLine => 'Bitti, sonraki sürümle çıkacak';
 
   @override
   String get adminDashTasksNotStarted => 'Başlamadı';
+
+  @override
+  String get adminDashTasksNotStartedLine => 'Yer açılınca başlayacak';
+
+  @override
+  String get adminDashTasksLater => 'Sonra';
+
+  @override
+  String get adminDashTasksLaterLine => 'Bir tarih ya da başka bir iş bekliyor';
 
   @override
   String get adminDashTaskDetails => 'Görev ayrıntıları';
 
   @override
   String get adminDashTaskWhat => 'Açıklama';
+
+  @override
+  String get adminDashTaskToDo => 'Yapmanız gerekenler';
 
   @override
   String get adminDashTaskWaitsFor => 'Neyi bekliyor';

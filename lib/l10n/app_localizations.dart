@@ -5513,25 +5513,25 @@ abstract class AppLocalizations {
   /// Admin questions filter chip
   ///
   /// In en, this message translates to:
-  /// **'Urgent ({n})'**
+  /// **'Urgent {n}'**
   String adminQuestionsUrgent(int n);
 
   /// Admin questions filter chip
   ///
   /// In en, this message translates to:
-  /// **'Job waiting ({n})'**
+  /// **'Job waiting {n}'**
   String adminQuestionsJobWaiting(int n);
 
   /// Admin questions filter chip
   ///
   /// In en, this message translates to:
-  /// **'No rush ({n})'**
+  /// **'No rush {n}'**
   String adminQuestionsNoRush(int n);
 
   /// Admin questions filter chip
   ///
   /// In en, this message translates to:
-  /// **'All ({n})'**
+  /// **'All {n}'**
   String adminQuestionsAll(int n);
 
   /// Admin questions: empty Urgent group
@@ -5552,11 +5552,47 @@ abstract class AppLocalizations {
   /// **'No questions that can wait'**
   String get adminQuestionsNoRushEmpty;
 
-  /// Admin questions: sign under the chips
+  /// Admin questions: end of the small line under the chips
   ///
   /// In en, this message translates to:
-  /// **'Answers not sent yet in other groups: {n}'**
+  /// **'Unsent answers elsewhere: {n}'**
   String adminQuestionsUnsentElsewhere(int n);
+
+  /// Dashboard, Tasks left group title
+  ///
+  /// In en, this message translates to:
+  /// **'Your review'**
+  String get adminDashTasksWaitYou;
+
+  /// Dashboard, Tasks left: small line under the group title
+  ///
+  /// In en, this message translates to:
+  /// **'You check, approve, answer or do a step'**
+  String get adminDashTasksWaitYouLine;
+
+  /// Dashboard, Tasks left group title
+  ///
+  /// In en, this message translates to:
+  /// **'Tester review'**
+  String get adminDashTasksTesters;
+
+  /// Dashboard, Tasks left: small line under the group title
+  ///
+  /// In en, this message translates to:
+  /// **'Testers try it on their phones'**
+  String get adminDashTasksTestersLine;
+
+  /// Dashboard, Tasks left group title
+  ///
+  /// In en, this message translates to:
+  /// **'Designer'**
+  String get adminDashTasksDesigner;
+
+  /// Dashboard, Tasks left: small line under the group title
+  ///
+  /// In en, this message translates to:
+  /// **'Waits for a drawing or an answer'**
+  String get adminDashTasksDesignerLine;
 
   /// Dashboard, Tasks left group title
   ///
@@ -5564,23 +5600,47 @@ abstract class AppLocalizations {
   /// **'In progress'**
   String get adminDashTasksWorking;
 
-  /// Dashboard, Tasks left group title
+  /// Dashboard, Tasks left: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Waits for you'**
-  String get adminDashTasksWaitYou;
+  /// **'Being built or tested now'**
+  String get adminDashTasksWorkingLine;
 
   /// Dashboard, Tasks left group title
   ///
   /// In en, this message translates to:
-  /// **'Waits for others'**
-  String get adminDashTasksWaitOthers;
+  /// **'Ready'**
+  String get adminDashTasksReady;
+
+  /// Dashboard, Tasks left: small line under the group title
+  ///
+  /// In en, this message translates to:
+  /// **'Finished; goes out with the next release'**
+  String get adminDashTasksReadyLine;
 
   /// Dashboard, Tasks left group title
   ///
   /// In en, this message translates to:
   /// **'Not started'**
   String get adminDashTasksNotStarted;
+
+  /// Dashboard, Tasks left: small line under the group title
+  ///
+  /// In en, this message translates to:
+  /// **'Will start when there is room'**
+  String get adminDashTasksNotStartedLine;
+
+  /// Dashboard, Tasks left group title
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get adminDashTasksLater;
+
+  /// Dashboard, Tasks left: small line under the group title
+  ///
+  /// In en, this message translates to:
+  /// **'Waits for a date or another job'**
+  String get adminDashTasksLaterLine;
 
   /// Dashboard, task details page title
   ///
@@ -5593,6 +5653,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'What it is'**
   String get adminDashTaskWhat;
+
+  /// Task details page heading, task that waits for the owner
+  ///
+  /// In en, this message translates to:
+  /// **'What you need to do'**
+  String get adminDashTaskToDo;
 
   /// Task details page heading
   ///

@@ -9,7 +9,7 @@ import '../domain/admin_dashboard.dart';
 import 'admin_english.dart';
 
 /// The "Tasks left" list on the admin Dashboard: one short line per task in
-/// four groups; a tap opens the details.
+/// groups; a tap opens the details.
 class AdminTasksLeft extends StatelessWidget {
   const AdminTasksLeft({super.key, required this.sessions});
 
@@ -33,19 +33,24 @@ class AdminTasksLeft extends StatelessWidget {
       final inGroup = rows.where((r) => adminTaskGroup(r) == group).toList();
       final extra = group == AdminTaskGroup.notStarted ? hidden : 0;
       if (inGroup.isEmpty && extra == 0) continue;
-      final title = switch (group) {
-        AdminTaskGroup.working => l.adminDashTasksWorking,
-        AdminTaskGroup.waitsYou => l.adminDashTasksWaitYou,
-        AdminTaskGroup.waitsOthers => l.adminDashTasksWaitOthers,
-        AdminTaskGroup.notStarted => l.adminDashTasksNotStarted,
-      };
+      final title = _groupTitle(l, group);
       children.add(
         Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 4),
-          child: Text(
-            '$title · ${inGroup.length + extra}',
-            key: ValueKey('admin-tasks-group-${group.name}'),
-            style: Theme.of(context).textTheme.titleSmall,
+          padding: const EdgeInsets.only(top: 20, bottom: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$title · ${inGroup.length + extra}',
+                key: ValueKey('admin-tasks-group-${group.name}'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              Text(
+                _groupLine(l, group),
+                key: ValueKey('admin-tasks-group-line-${group.name}'),
+                style: muted.copyWith(fontSize: 12),
+              ),
+            ],
           ),
         ),
       );
@@ -107,6 +112,26 @@ class AdminTasksLeft extends StatelessWidget {
   );
 }
 
+String _groupTitle(AppLocalizations l, AdminTaskGroup group) => switch (group) {
+  AdminTaskGroup.waitsYou => l.adminDashTasksWaitYou,
+  AdminTaskGroup.testers => l.adminDashTasksTesters,
+  AdminTaskGroup.designer => l.adminDashTasksDesigner,
+  AdminTaskGroup.working => l.adminDashTasksWorking,
+  AdminTaskGroup.release => l.adminDashTasksReady,
+  AdminTaskGroup.notStarted => l.adminDashTasksNotStarted,
+  AdminTaskGroup.later => l.adminDashTasksLater,
+};
+
+String _groupLine(AppLocalizations l, AdminTaskGroup group) => switch (group) {
+  AdminTaskGroup.waitsYou => l.adminDashTasksWaitYouLine,
+  AdminTaskGroup.testers => l.adminDashTasksTestersLine,
+  AdminTaskGroup.designer => l.adminDashTasksDesignerLine,
+  AdminTaskGroup.working => l.adminDashTasksWorkingLine,
+  AdminTaskGroup.release => l.adminDashTasksReadyLine,
+  AdminTaskGroup.notStarted => l.adminDashTasksNotStartedLine,
+  AdminTaskGroup.later => l.adminDashTasksLaterLine,
+};
+
 /// The details of one task.
 class _TaskDetailsPage extends StatelessWidget {
   const _TaskDetailsPage(this.row);
@@ -116,15 +141,41 @@ class _TaskDetailsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final text = Theme.of(context).textTheme;
-    Widget block(String heading, String body) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 16),
-        Text(heading, style: text.titleSmall),
-        const SizedBox(height: 4),
-        SisMarkdown(body),
-      ],
+    final theme = Theme.of(context);
+    final text = theme.textTheme;
+    final brand = SisBrand.of(context);
+    final group = adminTaskGroup(row);
+    final what = row.about.isNotEmpty ? row.about : row.goal;
+    final you = group == AdminTaskGroup.waitsYou;
+    final bodyStyle = text.bodyLarge?.copyWith(
+      fontSize: 17,
+      height: 1.5,
+      color: brand.text,
+    );
+    Widget part(String id, String heading, String body) => Card(
+      key: ValueKey('admin-task-part-$id'),
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(heading, style: text.labelLarge?.copyWith(color: brand.muted)),
+            const SizedBox(height: 8),
+            // SisMarkdown takes its text size from the theme and its list numbers
+            // from the default text style.
+            Theme(
+              data: theme.copyWith(
+                textTheme: text.copyWith(bodyMedium: bodyStyle),
+              ),
+              child: DefaultTextStyle.merge(
+                style: bodyStyle,
+                child: SisMarkdown(body),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
     return Scaffold(
       backgroundColor: SisBrand.of(context).background,
@@ -142,7 +193,10 @@ class _TaskDetailsPage extends StatelessWidget {
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
                   Expanded(
-                    child: Text(l.adminDashTaskDetails, style: text.titleLarge),
+                    child: Text(
+                      l.adminDashTaskDetails,
+                      style: text.titleMedium,
+                    ),
                   ),
                 ],
               ),
@@ -151,28 +205,60 @@ class _TaskDetailsPage extends StatelessWidget {
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _GroupLabel(group),
+                    ),
                     if (row.name.isNotEmpty)
-                      Text(
-                        row.name,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          row.name,
+                          style: text.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    block(
-                      l.adminDashTaskWhat,
-                      row.about.isNotEmpty ? row.about : row.goal,
-                    ),
-                    if (row.waitsFor.isNotEmpty)
-                      block(l.adminDashTaskWaitsFor, row.waitsFor),
+                    if (you && row.waitsFor.isNotEmpty)
+                      part('todo', l.adminDashTaskToDo, row.waitsFor),
+                    if (what.isNotEmpty)
+                      part('what', l.adminDashTaskWhat, what),
+                    if (!you && row.waitsFor.isNotEmpty)
+                      part('waits', l.adminDashTaskWaitsFor, row.waitsFor),
                   ],
                 ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The small coloured label with the task's group.
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel(this.group);
+
+  final AdminTaskGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = SisBrand.of(context);
+    final on = group == AdminTaskGroup.waitsYou;
+    return Container(
+      key: const ValueKey('admin-task-details-group'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: on ? SisBrand.forWhiteText(brand.brand) : brand.surfaceHigh,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        _groupTitle(AppLocalizations.of(context), group),
+        style: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(color: on ? Colors.white : brand.text),
       ),
     );
   }

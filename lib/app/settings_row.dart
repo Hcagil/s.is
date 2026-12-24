@@ -19,6 +19,7 @@ class SisSettingsRow extends StatelessWidget {
     this.iconColor,
     this.valueColor,
     this.valueStyle,
+    this.trailing,
     this.showArrow = true,
   });
 
@@ -41,6 +42,9 @@ class SisSettingsRow extends StatelessWidget {
 
   /// Format of [value]; null = the title's.
   final TextStyle? valueStyle;
+
+  /// Drawn before the arrow, after [value].
+  final Widget? trailing;
   final bool showArrow;
 
   @override
@@ -103,6 +107,7 @@ class SisSettingsRow extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (trailing != null) ...[const SizedBox(width: 8), trailing!],
                 if (showArrow) ...[
                   const SizedBox(width: 4),
                   Icon(Icons.chevron_right, color: t.muted),

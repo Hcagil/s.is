@@ -20,8 +20,8 @@ import 'admin_kept_pages.dart';
 import 'admin_rename_dialog.dart';
 import 'admin_talk_composer.dart';
 import 'admin_talk_time.dart';
-import 'admin_answer_status.dart';
 import 'admin_work_colors.dart';
+import 'admin_answer_status.dart';
 
 class AdminTalkView extends ConsumerStatefulWidget {
   /// What stays open while another panel is shown; null = nothing is kept.
@@ -151,63 +151,58 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
     return Column(
       key: ValueKey('admin-conv-tile-${c.id}'),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Builder(
-                builder: (rowCtx) => SisSettingsRow(
-                  onLongPress: () => _openMenu(rowCtx, c, s),
-                  icon: unread
-                      ? Icons.mark_chat_unread_outlined
-                      : Icons.chat_bubble_outline_rounded,
-                  iconColor: unread ? t.brand : null,
-                  title: c.topic,
-                  value: c.waiting > 0 ? '${c.waiting}' : null,
-                  // The waiting count is yellow (the same amber as the shell dot).
-                  valueColor: adminWorkDotColors['shell'],
-                  valueStyle: Theme.of(context).textTheme.bodySmall,
-                  onTap: () {
-                    unawaited(
-                      ref
-                          .read(adminPanelsProvider.notifier)
-                          .markConversationRead(c, c.mat),
-                    );
-                    unawaited(
-                      ref
-                          .read(adminPanelsProvider.notifier)
-                          .requestHistory(c.id),
-                    );
-                    setState(() => _open = c.id);
-                  },
-                ),
-              ),
-            ),
-            if (last[c.id] != null || c.at > 0)
-              Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: Text(
-                  adminListTime(
-                    l,
-                    last[c.id] ??
-                        DateTime.fromMillisecondsSinceEpoch(c.at * 1000),
-                    DateTime.now(),
+        Builder(
+          builder: (rowCtx) => SisSettingsRow(
+            onLongPress: () => _openMenu(rowCtx, c, s),
+            icon: unread
+                ? Icons.mark_chat_unread_outlined
+                : Icons.chat_bubble_outline_rounded,
+            iconColor: unread ? t.brand : null,
+            title: c.topic,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                // The owner's yellow (the amber of the shell dot), badge as on the bar.
+                if (c.waiting > 0)
+                  Badge(
+                    backgroundColor: adminWorkDotColors['shell'],
+                    textColor: Colors.black,
+                    label: Text('${c.waiting}'),
                   ),
-                  key: ValueKey('admin-conv-time-${c.id}'),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            if (s.isPinned(c) && !s.isDone(c))
-              Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: Icon(
-                  Icons.push_pin,
-                  key: ValueKey('admin-conv-pinmark-${c.id}'),
-                  size: 16,
-                  color: t.muted,
-                  semanticLabel: l.adminTalkPinned,
-                ),
-              ),
-          ],
+                if (last[c.id] != null || c.at > 0)
+                  Text(
+                    adminListTime(
+                      l,
+                      last[c.id] ??
+                          DateTime.fromMillisecondsSinceEpoch(c.at * 1000),
+                      DateTime.now(),
+                    ),
+                    key: ValueKey('admin-conv-time-${c.id}'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                if (s.isPinned(c) && !s.isDone(c))
+                  Icon(
+                    Icons.push_pin,
+                    key: ValueKey('admin-conv-pinmark-${c.id}'),
+                    size: 16,
+                    color: t.muted,
+                    semanticLabel: l.adminTalkPinned,
+                  ),
+              ],
+            ),
+            onTap: () {
+              unawaited(
+                ref
+                    .read(adminPanelsProvider.notifier)
+                    .markConversationRead(c, c.mat),
+              );
+              unawaited(
+                ref.read(adminPanelsProvider.notifier).requestHistory(c.id),
+              );
+              setState(() => _open = c.id);
+            },
+          ),
         ),
         const FadeDivider(),
       ],

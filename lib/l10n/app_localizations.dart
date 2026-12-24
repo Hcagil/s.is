@@ -5228,13 +5228,13 @@ abstract class AppLocalizations {
   /// **'Not sent yet'**
   String get adminQuestionsNotSentYet;
 
-  /// Admin question group header: chosen answers not sent yet
+  /// Admin question group header: every question answered, not sent yet
   ///
   /// In en, this message translates to:
-  /// **'{n} not sent'**
-  String adminQuestionsNotSent(int n);
+  /// **'Ready to send'**
+  String get adminQuestionsReadyToSend;
 
-  /// Screen reader name of a group button with a pencil: group, questions, answers not sent yet
+  /// Screen reader name of a group button with the send arrow: group, questions, answers not sent yet
   ///
   /// In en, this message translates to:
   /// **'{group, select, urgent{Urgent} job{Job waiting} noRush{No rush} other{All}}, {q, plural, =1{1 question} other{{q} questions}}, {n, plural, =1{1 answer not sent yet} other{{n} answers not sent yet}}'**
@@ -5357,7 +5357,7 @@ abstract class AppLocalizations {
   /// Admin tasks, Your go: row under the tasks; a tap opens All tasks at the group Your review
   ///
   /// In en, this message translates to:
-  /// **'{n, plural, =1{1 task to review: open \'Your review\'} other{{n} tasks to review: open \'Your review\'}}'**
+  /// **'{n, plural, =1{1 task to review} other{{n} tasks to review}}'**
   String adminTasksReviewMore(int n);
 
   /// Admin panels, Cards tab text
@@ -6329,7 +6329,7 @@ abstract class AppLocalizations {
   /// Admin panels, Mock tab text
   ///
   /// In en, this message translates to:
-  /// **'To check · {count}'**
+  /// **'To check {count}'**
   String adminMockToCheckCount(int count);
 
   /// Admin panels, Mock tab text

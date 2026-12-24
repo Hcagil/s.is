@@ -5,6 +5,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_dashboard.dart';
 import 'admin_english.dart';
+import 'admin_block.dart';
 import 'admin_question_group_header.dart';
 
 /// The "All tasks" list of the admin Tasks page: one short line per task,
@@ -100,11 +101,7 @@ class AdminTasksLeft extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
-            Icon(
-              Icons.chevron_right,
-              size: 20,
-              color: SisBrand.of(context).muted,
-            ),
+            Icon(Icons.chevron_right, color: SisBrand.of(context).muted),
           ],
         ),
       ),
@@ -166,20 +163,10 @@ class _TaskDetailsPage extends StatelessWidget {
     final group = adminTaskGroup(row);
     final what = row.about.isNotEmpty ? row.about : row.goal;
     final you = group == AdminTaskGroup.waitsYou;
-    Widget part(String id, String heading, String body) => Card(
+    Widget part(String id, String heading, String body) => Padding(
       key: ValueKey('admin-task-part-$id'),
-      margin: const EdgeInsets.only(top: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(heading, style: text.titleMedium),
-            const SizedBox(height: 8),
-            SisMarkdown(body),
-          ],
-        ),
-      ),
+      padding: const EdgeInsets.only(top: 16),
+      child: AdminBlock(heading: heading, child: SisMarkdown(body)),
     );
     return Scaffold(
       backgroundColor: SisBrand.of(context).background,

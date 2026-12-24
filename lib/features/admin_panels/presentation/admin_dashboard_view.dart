@@ -9,6 +9,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_dashboard.dart';
+import 'admin_talk_time.dart';
 import 'admin_work_colors.dart';
 import 'admin_work_row.dart';
 
@@ -164,7 +165,7 @@ String _usageTime(AppLocalizations l, AdminRateLimit u) {
   if (at == null) return '-';
   return switch (u.kind) {
     'five_hour' => DateFormat.Hm(l.localeName).format(at),
-    _ => DateFormat.MMMd(l.localeName).format(at),
+    _ => adminShortDate(l, at, DateTime.now()),
   };
 }
 

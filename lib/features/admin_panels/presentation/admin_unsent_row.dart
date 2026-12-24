@@ -31,9 +31,14 @@ class AdminUnsentRow extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
                 child: Row(
                   children: [
-                    Expanded(child: Text(text)),
+                    Expanded(
+                      child: Text(
+                        text,
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
+                    ),
                     const SizedBox(width: 4),
-                    Icon(Icons.chevron_right, size: 20, color: t.muted),
+                    Icon(Icons.chevron_right, color: t.muted),
                   ],
                 ),
               ),

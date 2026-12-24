@@ -3029,9 +3029,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminQuestionsNotSentYet => 'Not sent yet';
 
   @override
-  String adminQuestionsNotSent(int n) {
-    return '$n not sent';
-  }
+  String get adminQuestionsReadyToSend => 'Ready to send';
 
   @override
   String adminQuestionsDraftA11y(String group, int q, int n) {
@@ -3150,8 +3148,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       n,
       locale: localeName,
-      other: '$n tasks to review: open \'Your review\'',
-      one: '1 task to review: open \'Your review\'',
+      other: '$n tasks to review',
+      one: '1 task to review',
     );
     return '$_temp0';
   }
@@ -3709,7 +3707,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminMockToCheckCount(int count) {
-    return 'To check · $count';
+    return 'To check $count';
   }
 
   @override

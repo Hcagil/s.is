@@ -3000,9 +3000,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminQuestionsNotSentYet => 'Henüz gönderilmedi';
 
   @override
-  String adminQuestionsNotSent(int n) {
-    return '$n gönderilmedi';
-  }
+  String get adminQuestionsReadyToSend => 'Göndermeye hazır';
 
   @override
   String adminQuestionsDraftA11y(String group, int q, int n) {
@@ -3093,7 +3091,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminTasksReviewMore(int n) {
-    return 'İncelemenizde $n görev var: aç';
+    return 'İncelemenizde $n görev var';
   }
 
   @override
@@ -3649,7 +3647,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminMockToCheckCount(int count) {
-    return 'Kontrol edilecek · $count';
+    return 'Kontrol edilecek $count';
   }
 
   @override

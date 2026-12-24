@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
+import 'admin_block.dart';
 import 'admin_conversation_page.dart';
 import 'admin_question_page.dart';
 
@@ -73,25 +74,10 @@ class AdminDecidedPage extends ConsumerWidget {
                   else if (d.answer.isEmpty)
                     Text(l.adminWaiting, style: TextStyle(color: t.muted))
                   else
-                    Container(
+                    AdminBlock(
                       key: const ValueKey('admin-decided-answer'),
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: t.surface,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l.adminQuestionYourAnswer,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(d.answer),
-                        ],
-                      ),
+                      heading: l.adminQuestionYourAnswer,
+                      child: Text(d.answer),
                     ),
                 ],
               ),

@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../chat/presentation/conversation_tile.dart' show FadeDivider;
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_file_entry.dart';
 import 'admin_english.dart';
 import 'admin_preview_page.dart';
+import 'admin_question_filters.dart';
+import 'admin_talk_time.dart';
 
 /// The Mock tab: stored live mocks, newest first, split into to check and approved.
 class AdminMockView extends ConsumerStatefulWidget {
@@ -98,46 +100,39 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
       });
     }
 
-    // Beside the name there is no room for the date with big letters.
-    final bigLetters = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-    Widget date(AdminFileEntry m) => Text(
-      DateFormat.yMMMd(l.localeName)
-          .format(DateTime.fromMillisecondsSinceEpoch(m.at)),
-      style: Theme.of(context).textTheme.bodySmall,
-    );
-
-    Widget row(AdminFileEntry m) => ListTile(
-      key: ValueKey('admin-mock-${m.id}'),
-      leading:
-          seen != null &&
-              !(seen['mock'] ?? const <String>{}).contains(adminMockMark(m))
-          ? Icon(
-              Icons.circle,
-              key: ValueKey('admin-mock-dot-${m.id}'),
-              size: 10,
-              color: t.brand,
-            )
-          : const SizedBox(width: 10),
-      title: Text(l.adminMockLabel(adminMockNumber(m.mock!))),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            m.mockName!,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: SisBrand.of(context).muted),
+    Widget row(AdminFileEntry m) => Column(
+      children: [
+        ListTile(
+          key: ValueKey('admin-mock-${m.id}'),
+          leading:
+              seen != null &&
+                  !(seen['mock'] ?? const <String>{}).contains(adminMockMark(m))
+              ? Icon(
+                  Icons.circle,
+                  key: ValueKey('admin-mock-dot-${m.id}'),
+                  size: 10,
+                  color: t.brand,
+                )
+              : const SizedBox(width: 10),
+          title: Text(m.mockName!),
+          subtitle: Text(
+            [
+              l.adminMockLabel(adminMockNumber(m.mock!)),
+              ?adminQuestionTime(l, m.at ~/ 1000, DateTime.now()),
+            ].join(' · '),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-          if (bigLetters) date(m),
-        ],
-      ),
-      trailing: bigLetters ? null : date(m),
-      onTap: () {
-        ref.read(adminPanelsProvider.notifier).markMockSeen(adminMockMark(m));
-        showAdminPreview(context, m.id);
-      },
-      onLongPress: () => askDeleteAdminMock(context, ref, m),
+          trailing: Icon(Icons.chevron_right, color: t.muted),
+          onTap: () {
+            ref
+                .read(adminPanelsProvider.notifier)
+                .markMockSeen(adminMockMark(m));
+            showAdminPreview(context, m.id);
+          },
+          onLongPress: () => askDeleteAdminMock(context, ref, m),
+        ),
+        const FadeDivider(),
+      ],
     );
 
     final list = ListView(
@@ -151,24 +146,26 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             // Large letters on a narrow phone: the second chip goes below.
             child: Wrap(
               spacing: 8,
               children: [
-                ChoiceChip(
-                  key: const ValueKey('admin-mock-filter-open'),
-                  label: Text(l.adminMockToCheckCount(toCheck.length)),
+                adminGroupChip(
+                  context,
+                  key: 'admin-mock-filter-open',
+                  label: l.adminMockToCheckCount(toCheck.length),
                   selected: !_showApproved,
-                  onSelected: (_) => setState(() => _showApproved = false),
+                  onTap: () => setState(() => _showApproved = false),
                 ),
-                ChoiceChip(
-                  key: const ValueKey('admin-mock-filter-approved'),
-                  label: Text(l.adminMockApproved),
+                adminGroupChip(
+                  context,
+                  key: 'admin-mock-filter-approved',
+                  label: l.adminMockApproved,
                   selected: _showApproved,
-                  onSelected: (_) => setState(() => _showApproved = true),
+                  onTap: () => setState(() => _showApproved = true),
                 ),
               ],
             ),

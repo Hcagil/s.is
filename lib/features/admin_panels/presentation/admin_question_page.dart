@@ -6,6 +6,7 @@ import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
 import 'admin_talk_time.dart';
 import 'admin_answer_area.dart';
+import 'admin_block.dart';
 
 /// The number and text of a question, as the question page draws them.
 class AdminQuestionHead extends StatelessWidget {
@@ -90,8 +91,7 @@ class AdminQuestionTalkLine extends StatelessWidget {
                 ),
               ),
             ),
-            if (onOpenConv != null)
-              Icon(Icons.chevron_right, size: 18, color: t.brand),
+            if (onOpenConv != null) Icon(Icons.chevron_right, color: t.brand),
           ],
         ),
       ),
@@ -133,7 +133,6 @@ class AdminQuestionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);
     return Column(
       children: [
@@ -166,24 +165,9 @@ class AdminQuestionPage extends StatelessWidget {
                     onOpenConv: onOpenConv,
                   ),
                 if (question.ctx.isNotEmpty)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: t.surface,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l.adminQuestionWhy,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 8),
-                        SisMarkdown(question.ctx, color: t.muted),
-                      ],
-                    ),
+                  AdminBlock(
+                    heading: l.adminQuestionWhy,
+                    child: SisMarkdown(question.ctx),
                   ),
                 const SizedBox(height: 16),
                 AdminAnswerOptions(

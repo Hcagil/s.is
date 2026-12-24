@@ -446,17 +446,15 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
           .toList();
       final unanswered = open.where((q) => _answerOf(q) == null).length;
-      final ready = open.length - unanswered;
       final children = <Widget>[
         AdminQuestionGroupHeader(
           key: ValueKey('admin-question-group-$gKey'),
           title: sub.name.isEmpty ? cap(name) : '${cap(name)} · ${sub.name}',
           line: open.isEmpty
               ? l.adminQuestionsSent
-              : [
-                  if (unanswered > 0) l.adminQuestionCountText(unanswered),
-                  if (ready > 0) l.adminQuestionsNotSent(ready),
-                ].join(' · '),
+              : unanswered > 0
+              ? l.adminQuestionCountText(unanswered)
+              : l.adminQuestionsReadyToSend,
           send: open.isEmpty
               ? null
               : _sendFor(sub.questions, s, needAll: false, key: sendKey),

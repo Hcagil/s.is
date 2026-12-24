@@ -126,7 +126,7 @@ class AdminQuestionRow extends StatelessWidget {
               ),
               if (!waiting) ...[
                 const SizedBox(width: 8),
-                Icon(Icons.chevron_right, size: 20, color: t.muted),
+                Icon(Icons.chevron_right, color: t.muted),
               ],
             ],
           ),

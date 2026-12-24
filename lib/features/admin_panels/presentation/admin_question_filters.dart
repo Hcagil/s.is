@@ -11,7 +11,7 @@ double _spaceAbove(BuildContext context) =>
     math.max(0, (34 - MediaQuery.textScalerOf(context).scale(20)) / 2);
 
 /// One group button of the admin panels (Questions, Tasks). [draftLabel],
-/// when set, puts the pencil on its corner and is what a screen reader says.
+/// when set, puts the send arrow on its corner and is what a screen reader says.
 Widget adminGroupChip(
   BuildContext context, {
   required String key,
@@ -20,7 +20,7 @@ Widget adminGroupChip(
   required VoidCallback onTap,
   String? draftLabel,
 }) {
-  // Always a Stack: nothing is rebuilt or moves when the pencil comes or goes.
+  // Always a Stack: nothing is rebuilt or moves when the arrow comes or goes.
   return Semantics(
     label: draftLabel,
     button: draftLabel == null ? null : true,
@@ -52,7 +52,7 @@ Widget adminGroupChip(
   );
 }
 
-/// The pencil of an answer that is chosen but not sent yet.
+/// The arrow of the Send button: an answer is chosen but not sent yet.
 class _DraftMark extends StatelessWidget {
   const _DraftMark();
 
@@ -68,7 +68,7 @@ class _DraftMark extends StatelessWidget {
         color: t.text,
         border: Border.all(color: t.background, width: 1.5),
       ),
-      child: Icon(Icons.edit_rounded, size: 10, color: t.background),
+      child: Icon(Icons.send_rounded, size: 10, color: t.background),
     );
   }
 }
@@ -89,7 +89,7 @@ class AdminQuestionFilters extends StatelessWidget {
   /// Questions still to answer per group; All shows their sum.
   final Map<AdminQuestionGroup, int> counts;
 
-  /// Chosen answers not sent yet per group; All shows their sum.
+  /// Chosen answers not sent yet per group; All shows no arrow.
   final Map<AdminQuestionGroup, int> drafts;
   final ValueChanged<AdminQuestionGroup?> onSelected;
 
@@ -105,7 +105,7 @@ class AdminQuestionFilters extends StatelessWidget {
       String Function(int) label,
     ) {
       final questions = count(counts, group);
-      final notSent = count(drafts, group);
+      final notSent = drafts[group] ?? 0;
       return adminGroupChip(
         context,
         key: 'admin-questions-filter-$key',
@@ -114,16 +114,12 @@ class AdminQuestionFilters extends StatelessWidget {
         onTap: () => onSelected(group),
         draftLabel: notSent == 0
             ? null
-            : l.adminQuestionsDraftA11y(
-                group?.name ?? 'all',
-                questions,
-                notSent,
-              ),
+            : l.adminQuestionsDraftA11y(group!.name, questions, notSent),
       );
     }
 
     return Padding(
-      // With big letters the pencil needs room above the buttons.
+      // With big letters the arrow needs room above the buttons.
       padding: EdgeInsets.fromLTRB(
         16,
         math.max(0, 6 - _spaceAbove(context)),

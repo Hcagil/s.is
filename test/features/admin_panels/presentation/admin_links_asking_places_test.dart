@@ -84,6 +84,22 @@ void main() {
 
   linksScene(
     r,
+    'the asking message is the first of 60: it sits at the top, nothing empty above it, also after a drag',
+    semantics: false,
+    (t) async {
+      final p = LinksReading(r);
+      p.load(p.messages(60, at: 0));
+      await p.fromQuestion(t);
+      final y = p.topOf(t, 'm0')!;
+      // Only the day stands above it.
+      expect(y - p.barBottom(t), inInclusiveRange(0, 100));
+      await p.drag(t, 400);
+      expect(p.topOf(t, 'm0'), closeTo(y, 0.5));
+    },
+  );
+
+  linksScene(
+    r,
     'a question that is the only message sits where it sits from the Talk list',
     semantics: false,
     (t) async {

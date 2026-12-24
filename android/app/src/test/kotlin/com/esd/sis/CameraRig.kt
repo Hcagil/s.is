@@ -43,7 +43,11 @@ class NoEngineCameraActivity : ShadowActivity() {
 }
 
 /** One running MainActivity whose platform channels can be called as Dart calls them. */
-class CameraRig(state: Bundle? = null, intent: Intent = Intent(Intent.ACTION_MAIN)) {
+class CameraRig(
+    state: Bundle? = null,
+    intent: Intent = Intent(Intent.ACTION_MAIN),
+    newProcess: Boolean = state != null,
+) {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val captures = File(app.cacheDir, "captures")
 
@@ -55,7 +59,7 @@ class CameraRig(state: Bundle? = null, intent: Intent = Intent(Intent.ACTION_MAI
 
     init {
         // Android killed the old process: what it knew is gone, only the saved state is left.
-        if (state != null) {
+        if (newProcess) {
             MainActivity::class.java.getDeclaredField("captureInUse").apply { isAccessible = true }.set(null, null)
         }
     }

@@ -93,11 +93,10 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
       AdminMockNoticeKind.failed => const ValueKey('admin-mock-retry'),
     };
 
-    final swipe = n.kind != AdminMockNoticeKind.failed;
     final bar = Semantics(
       liveRegion: true,
       container: true,
-      onDismiss: swipe ? () => _undo.dismiss(n) : null,
+      onDismiss: () => _undo.dismiss(n),
       child: SafeArea(
         top: false,
         bottom: widget.safeBottom,
@@ -150,7 +149,6 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
         ),
       ),
     );
-    if (!swipe) return bar;
     // Down, towards its edge, as the app's top card goes up; it only removes
     // the bar.
     return Dismissible(

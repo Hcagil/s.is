@@ -6,8 +6,8 @@ import '../../../core/failure.dart';
 
 /// When a waiting message is tried again (AWS Builders' Library, "Timeouts, retries and backoff with jitter").
 abstract final class SendLimits {
-  /// Tries the server may fail (5xx) before a message lets the ones behind it go first.
-  static const triesBeforeAside = 8;
+  /// Tries the server may fail (5xx) before a message steps aside: the ones behind it go, and it is tried again when the person comes back to the app. 15 tries take about 5 minutes, so a short outage does not reorder a chat.
+  static const triesBeforeAside = 15;
 
   /// The longest pause between two tries, also when the server asks for more.
   static const longestPause = Duration(minutes: 1);

@@ -717,7 +717,7 @@ Owner Q-M-00277: encrypted chat notifications get the same Mark as read button a
 
 **Context.** One 503, 429 or expired sign-in counted as a refusal and emptied a chat's whole waiting list, with its kept photos and videos.
 
-**Decision.** Only a refusal of this very message takes it out, alone. No connection, 408, 429, 5xx, an expired sign-in (renewed once for all chats) or no sign of life means: wait and try again under the same message id. Every number is in `send_limits.dart`. Without a connection the pauses stay 1, 2, 4, 5 s; a busy server gets exponential pauses with jitter, and Retry-After is respected up to the longest pause. A message that keeps failing with 5xx lets the ones behind it go first and stays waiting.
+**Decision.** Only a refusal of this very message takes it out, alone. No connection, 408, 429, 5xx, an expired sign-in (renewed once for all chats) or no sign of life means: wait and try again under the same message id. Every number is in `send_limits.dart`. Without a connection the pauses stay 1, 2, 4, 5 s; a busy server gets exponential pauses with jitter, and Retry-After is respected up to the longest pause. A message that keeps failing with 5xx lets the ones behind it go first, stays waiting and is tried again when the person comes back to the app.
 
 **Consequences.** The number of failed tries is not saved, so after an app restart a message that keeps failing holds its chat again until it steps aside.
 

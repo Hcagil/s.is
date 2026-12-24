@@ -763,8 +763,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     var told = false; // a refusal of this run already has its notice
     while (true) {
       final items = _queues[conversationId];
-      if (items == null || items.isEmpty) break;
+      if (items == null) break;
       final item = _next(items);
+      if (item == null) break;
       final progress = ref.read(videoProgressProvider.notifier);
       final video = item.video;
       if (video != null) {
@@ -898,15 +899,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         : await _sendText(conversationId, item);
   }
 
-  /// The send to try now: the oldest that has not stepped aside; when all have, the one the server failed least often.
-  _QueuedSend _next(List<_QueuedSend> items) {
-    var next = items.first;
-    for (final item in items) {
-      if (item.faults < SendLimits.triesBeforeAside) return item;
-      if (item.faults < next.faults) next = item;
-    }
-    return next;
-  }
+  /// The send to try now: the oldest that has not stepped aside; null when all have (they wait for [resumeForeground]).
+  _QueuedSend? _next(List<_QueuedSend> items) => items
+      .where((item) => item.faults < SendLimits.triesBeforeAside)
+      .firstOrNull;
 
   /// A refusal: takes only [item] out of this conversation's queue and hands its typed text back to the draft with one notice; its photo or video file that never got sent is deleted.
   void _refuse(

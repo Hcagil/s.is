@@ -39,11 +39,14 @@ class _AdminNumberPageState extends ConsumerState<AdminNumberPage> {
       final matches = s.snapshot.questions.where((x) => x.id == shown);
       final q = matches.isEmpty ? null : matches.first;
       final decided = s.snapshot.decided.any((x) => x.id == shown);
-      // A send from this very page keeps the answerable body; a number already sent when it is opened is read only.
+      final sent = s.sentQuestions.contains(shown);
+      // What this page sent stays answerable, or the rest of that send would be
+      // cut off; a number already sent when it is opened is read only.
       final readOnly =
-          decided ||
-          (q != null && q.waiting) ||
-          (!_answerable && (q == null || s.sentQuestions.contains(shown)));
+          !(_answerable && sent) &&
+          (decided ||
+              (q != null && q.waiting) ||
+              (!_answerable && (q == null || sent)));
       _answerable = !readOnly;
     }
     return Scaffold(

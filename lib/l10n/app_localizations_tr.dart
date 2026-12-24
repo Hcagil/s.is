@@ -3158,7 +3158,70 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTasksLeft => 'Kalan görevler';
 
   @override
-  String get adminConnConnected => 'Bağlandı';
+  String get adminConnDirect => 'Doğrudan bilgisayarınıza bağlı.';
+
+  @override
+  String get adminConnCloud => 'Bulut sunucusu üzerinden bağlı.';
+
+  @override
+  String adminQuestionsUrgent(int n) {
+    return 'Acil ($n)';
+  }
+
+  @override
+  String adminQuestionsJobWaiting(int n) {
+    return 'İş bekliyor ($n)';
+  }
+
+  @override
+  String adminQuestionsNoRush(int n) {
+    return 'Acelesi yok ($n)';
+  }
+
+  @override
+  String adminQuestionsAll(int n) {
+    return 'Tümü ($n)';
+  }
+
+  @override
+  String get adminQuestionsUrgentEmpty => 'Acil soru yok';
+
+  @override
+  String get adminQuestionsJobEmpty => 'Yanıtınızı bekleyen iş yok';
+
+  @override
+  String get adminQuestionsNoRushEmpty => 'Bekleyebilecek soru yok';
+
+  @override
+  String adminQuestionsUnsentElsewhere(int n) {
+    return 'Başka gruplarda henüz gönderilmedi: $n';
+  }
+
+  @override
+  String get adminDashTasksWorking => 'Üzerinde çalışılıyor';
+
+  @override
+  String get adminDashTasksWaitYou => 'Sizi bekliyor';
+
+  @override
+  String get adminDashTasksWaitOthers => 'Başkalarını bekliyor';
+
+  @override
+  String get adminDashTasksNotStarted => 'Başlamadı';
+
+  @override
+  String get adminDashTaskDetails => 'Görev ayrıntıları';
+
+  @override
+  String get adminDashTaskWhat => 'Görev ne';
+
+  @override
+  String get adminDashTaskWaitsFor => 'Neyi bekliyor';
+
+  @override
+  String adminDashTasksMore(int n) {
+    return '$n tane daha gösterilmiyor';
+  }
 
   @override
   String get adminConnConnecting => 'Bağlanıyor';
@@ -3168,26 +3231,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminDashEmpty => 'Açık bir şey yok';
-
-  @override
-  String adminDashStateRunning(int count) {
-    return 'Çalışıyor $count';
-  }
-
-  @override
-  String adminDashStateReview(int count) {
-    return 'İncelemede $count';
-  }
-
-  @override
-  String adminDashStateBlocked(int count) {
-    return 'Takılı $count';
-  }
-
-  @override
-  String adminDashStatePending(int count) {
-    return 'Başlamadı $count';
-  }
 
   @override
   String get adminDashWorkStateRunning => 'çalışıyor';

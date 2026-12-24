@@ -4,14 +4,23 @@ import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
+import 'admin_talk_time.dart';
 import 'admin_answer_area.dart';
 
 /// The number and text of a question, as the question page draws them.
 class AdminQuestionHead extends StatelessWidget {
-  const AdminQuestionHead({super.key, required this.id, required this.text});
+  const AdminQuestionHead({
+    super.key,
+    required this.id,
+    required this.text,
+    this.at = 0,
+  });
 
   final String id;
   final String text;
+
+  /// Seconds since the epoch; 0 = unknown.
+  final int at;
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +29,13 @@ class AdminQuestionHead extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(id, style: TextStyle(color: t.muted, fontSize: 12)),
+        if (adminQuestionTime(AppLocalizations.of(context), at, DateTime.now())
+            case final time?)
+          Text(
+            time,
+            key: ValueKey('admin-question-head-time-$id'),
+            style: TextStyle(color: t.muted, fontSize: 12),
+          ),
         const SizedBox(height: 8),
         Theme(
           data: Theme.of(context).copyWith(
@@ -134,7 +150,11 @@ class AdminQuestionPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AdminQuestionHead(id: question.id, text: question.text),
+                AdminQuestionHead(
+                  id: question.id,
+                  text: question.text,
+                  at: question.at,
+                ),
                 if (onTalk != null)
                   Align(
                     alignment: Alignment.centerLeft,

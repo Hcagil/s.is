@@ -1,0 +1,64 @@
+import 'package:flutter/material.dart';
+
+import '../../../l10n/app_localizations.dart';
+import '../application/admin_panels_state.dart';
+
+/// The connection icon in the top bar: its shape, colour and words say which
+/// way the last read came.
+class AdminConnIcon extends StatelessWidget {
+  const AdminConnIcon(this.conn, this.onTap, {super.key});
+  final AdminConn conn;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final (key, icon, color, label) = switch (conn) {
+      AdminConn.direct => (
+        'direct',
+        Icons.link_rounded,
+        Colors.green,
+        l.adminConnDirect,
+      ),
+      AdminConn.cloud => (
+        'cloud',
+        Icons.cloud_rounded,
+        Colors.blue,
+        l.adminConnCloud,
+      ),
+      AdminConn.connecting => (
+        'connecting',
+        Icons.sync_rounded,
+        Colors.orange,
+        l.adminConnConnecting,
+      ),
+      AdminConn.offline => (
+        'offline',
+        Icons.cloud_off_rounded,
+        Colors.red,
+        l.adminConnOffline,
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(right: 16),
+      child: Semantics(
+        label: label,
+        button: true,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: Tooltip(
+          message: label,
+          excludeFromSemantics: true,
+          child: InkResponse(
+            onTap: onTap,
+            radius: 24,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Icon(icon, key: ValueKey('admin-conn-$key'), color: color),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

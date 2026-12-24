@@ -5498,11 +5498,113 @@ abstract class AppLocalizations {
   /// **'Tasks left'**
   String get adminDashTasksLeft;
 
-  /// Admin panels: screen-reader label of the connection icon when the last check worked
+  /// Admin panels: connection icon, direct
   ///
   /// In en, this message translates to:
-  /// **'Connected'**
-  String get adminConnConnected;
+  /// **'Connected straight to your computer.'**
+  String get adminConnDirect;
+
+  /// Admin panels: connection icon, cloud
+  ///
+  /// In en, this message translates to:
+  /// **'Connected through the cloud server.'**
+  String get adminConnCloud;
+
+  /// Admin questions filter chip
+  ///
+  /// In en, this message translates to:
+  /// **'Urgent ({n})'**
+  String adminQuestionsUrgent(int n);
+
+  /// Admin questions filter chip
+  ///
+  /// In en, this message translates to:
+  /// **'Job waiting ({n})'**
+  String adminQuestionsJobWaiting(int n);
+
+  /// Admin questions filter chip
+  ///
+  /// In en, this message translates to:
+  /// **'No rush ({n})'**
+  String adminQuestionsNoRush(int n);
+
+  /// Admin questions filter chip
+  ///
+  /// In en, this message translates to:
+  /// **'All ({n})'**
+  String adminQuestionsAll(int n);
+
+  /// Admin questions: empty Urgent group
+  ///
+  /// In en, this message translates to:
+  /// **'No urgent questions'**
+  String get adminQuestionsUrgentEmpty;
+
+  /// Admin questions: empty Job waiting group
+  ///
+  /// In en, this message translates to:
+  /// **'No job is waiting for your answer'**
+  String get adminQuestionsJobEmpty;
+
+  /// Admin questions: empty No rush group
+  ///
+  /// In en, this message translates to:
+  /// **'No questions that can wait'**
+  String get adminQuestionsNoRushEmpty;
+
+  /// Admin questions: sign under the chips
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent yet in other groups: {n}'**
+  String adminQuestionsUnsentElsewhere(int n);
+
+  /// Dashboard, Tasks left group title
+  ///
+  /// In en, this message translates to:
+  /// **'Working now'**
+  String get adminDashTasksWorking;
+
+  /// Dashboard, Tasks left group title
+  ///
+  /// In en, this message translates to:
+  /// **'Waits for you'**
+  String get adminDashTasksWaitYou;
+
+  /// Dashboard, Tasks left group title
+  ///
+  /// In en, this message translates to:
+  /// **'Waits for others'**
+  String get adminDashTasksWaitOthers;
+
+  /// Dashboard, Tasks left group title
+  ///
+  /// In en, this message translates to:
+  /// **'Not started'**
+  String get adminDashTasksNotStarted;
+
+  /// Dashboard, task details page title
+  ///
+  /// In en, this message translates to:
+  /// **'Task details'**
+  String get adminDashTaskDetails;
+
+  /// Task details page heading
+  ///
+  /// In en, this message translates to:
+  /// **'What it is'**
+  String get adminDashTaskWhat;
+
+  /// Task details page heading
+  ///
+  /// In en, this message translates to:
+  /// **'What it waits for'**
+  String get adminDashTaskWaitsFor;
+
+  /// Dashboard, tasks the computer did not send
+  ///
+  /// In en, this message translates to:
+  /// **'{n} more not shown'**
+  String adminDashTasksMore(int n);
 
   /// Admin panels: screen-reader label of the connection icon while the first check runs
   ///
@@ -5521,30 +5623,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing open'**
   String get adminDashEmpty;
-
-  /// Dashboard, Tasks left row: number of tasks being worked on now
-  ///
-  /// In en, this message translates to:
-  /// **'Running {count}'**
-  String adminDashStateRunning(int count);
-
-  /// Dashboard, Tasks left row: number of tasks done and waiting for a check
-  ///
-  /// In en, this message translates to:
-  /// **'In review {count}'**
-  String adminDashStateReview(int count);
-
-  /// Dashboard, Tasks left row: number of tasks stuck, waiting on something
-  ///
-  /// In en, this message translates to:
-  /// **'Stuck {count}'**
-  String adminDashStateBlocked(int count);
-
-  /// Dashboard, Tasks left row: number of tasks not started yet
-  ///
-  /// In en, this message translates to:
-  /// **'Not started {count}'**
-  String adminDashStatePending(int count);
 
   /// Dashboard, Running now row: screen-reader state word for a working agent
   ///

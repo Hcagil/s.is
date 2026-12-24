@@ -14,6 +14,7 @@ import '../application/admin_files_controller.dart';
 import '../domain/admin_marks.dart';
 import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
+import 'admin_conn_icon.dart';
 import 'admin_dashboard_view.dart';
 import 'admin_link_view.dart';
 import 'admin_mock_view.dart';
@@ -175,9 +176,8 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
               title: Text(l.adminTitle),
               actions: [
                 if (gate == AdminGate.ready)
-                  _ConnIcon(
+                  AdminConnIcon(
                     panels.conn,
-                    t.muted,
                     () => unawaited(
                       ref.read(adminPanelsProvider.notifier).reconnect(),
                     ),
@@ -315,57 +315,6 @@ class _Message extends StatelessWidget {
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The connection icon in the top bar: exactly one state at a time.
-class _ConnIcon extends StatelessWidget {
-  const _ConnIcon(this.conn, this.mutedColor, this.onTap);
-
-  final AdminConn conn;
-  final Color mutedColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final (key, icon, color, label) = switch (conn) {
-      AdminConn.connected => (
-        'connected',
-        Icons.cloud_done_rounded,
-        Colors.green,
-        l.adminConnConnected,
-      ),
-      AdminConn.connecting => (
-        'connecting',
-        Icons.cloud_sync_rounded,
-        Colors.orange,
-        l.adminConnConnecting,
-      ),
-      AdminConn.offline => (
-        'offline',
-        Icons.cloud_off_rounded,
-        mutedColor,
-        l.adminConnOffline,
-      ),
-    };
-    return Padding(
-      padding: const EdgeInsets.only(right: 16),
-      child: Semantics(
-        label: label,
-        button: true,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: InkResponse(
-          onTap: onTap,
-          radius: 24,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Icon(icon, key: ValueKey('admin-conn-$key'), color: color),
-          ),
         ),
       ),
     );

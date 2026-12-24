@@ -15,6 +15,9 @@ const adminQuestionTopics = <String>[
   'other',
 ];
 
+/// How pressing a question is: its group on the Questions page.
+enum AdminQuestionGroup { urgent, job, noRush }
+
 /// A question item from the admin export.
 final class AdminQuestion {
   /// Creates an [AdminQuestion] with the given values.
@@ -31,6 +34,7 @@ final class AdminQuestion {
     this.conv,
     this.at = 0,
     this.answer = '',
+    this.group = AdminQuestionGroup.job,
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -75,11 +79,19 @@ final class AdminQuestion {
       conv: conv,
       at: f['at'] is int ? f['at'] as int : 0,
       answer: f['answer'] is String ? f['answer'] as String : '',
+      group: switch (f['group']) {
+        'urgent' => AdminQuestionGroup.urgent,
+        'norush' => AdminQuestionGroup.noRush,
+        _ => AdminQuestionGroup.job,
+      },
     );
   }
 
   /// The answer the computer holds (a waiting question), else empty.
   final String answer;
+
+  /// Group sent by the computer ('urgent' | 'job' | 'norush'); missing or unknown = job waiting, so it is never overlooked.
+  final AdminQuestionGroup group;
 
   /// The question id (Q-letter-number).
   final String id;
@@ -123,12 +135,16 @@ final class AdminDecided {
   final bool closed;
   final String? conv;
 
+  /// Seconds since the epoch; 0 = unknown.
+  final int at;
+
   const AdminDecided({
     required this.id,
     required this.text,
     required this.answer,
     required this.closed,
     required this.conv,
+    this.at = 0,
   });
 
   factory AdminDecided.fromFields(Map<String, Object?> f) {
@@ -144,6 +160,7 @@ final class AdminDecided {
       answer: answer,
       closed: closed,
       conv: conv,
+      at: f['at'] is int ? f['at'] as int : 0,
     );
   }
 }

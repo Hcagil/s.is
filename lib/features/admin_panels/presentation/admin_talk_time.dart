@@ -30,3 +30,14 @@ String adminListTime(AppLocalizations l, DateTime at, DateTime now) {
     l.localeName,
   ).format(local);
 }
+
+/// A question's date and time ("Today 14:05", "18 Dec 09:12"); null when the
+/// computer sent no time (0).
+String? adminQuestionTime(AppLocalizations l, int atSeconds, DateTime now) {
+  if (atSeconds == 0) return null;
+  final at = DateTime.fromMillisecondsSinceEpoch(atSeconds * 1000);
+  final day = isSameLocalDay(at, now)
+      ? l.dayChipToday
+      : adminListTime(l, at, now);
+  return '$day ${clockTime(at)}';
+}

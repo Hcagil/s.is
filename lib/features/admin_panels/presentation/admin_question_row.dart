@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
+import 'admin_talk_time.dart';
 
 class AdminQuestionRow extends StatelessWidget {
   const AdminQuestionRow({
@@ -57,6 +58,13 @@ class AdminQuestionRow extends StatelessWidget {
                       spacing: 12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (adminQuestionTime(l, question.at, DateTime.now())
+                            case final time?)
+                          Text(
+                            time,
+                            key: ValueKey('admin-question-time-${question.id}'),
+                            style: TextStyle(color: t.muted, fontSize: 12),
+                          ),
                         if (conv != null && onOpenConv != null && !waiting)
                           InkWell(
                             key: convKey,

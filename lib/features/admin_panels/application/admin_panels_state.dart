@@ -34,8 +34,11 @@ enum AdminConn {
   /// A poll round is running and none has worked since the screen opened.
   connecting,
 
-  /// The last round worked.
-  connected,
+  /// The last read came straight from the computer.
+  direct,
+
+  /// The last read came by the cloud server.
+  cloud,
 
   /// The last round failed (stays so until a round works).
   offline,
@@ -164,6 +167,7 @@ final class AdminPanelsState {
       answer: answer is String ? answer : q.answer,
       closed: false,
       conv: q.conv,
+      at: q.at,
     );
   }
 

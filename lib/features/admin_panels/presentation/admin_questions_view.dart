@@ -18,6 +18,7 @@ import '../domain/admin_write_option.dart';
 import 'admin_end_summary.dart';
 import 'admin_question_group_header.dart';
 import 'admin_question_page.dart';
+import 'admin_question_filters.dart';
 import 'admin_conversation_page.dart';
 import 'admin_question_row.dart';
 import 'admin_questions_pager.dart';
@@ -74,6 +75,8 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   int? _page;
   int _pagerGen = 0; // new value = the pager restarts on _page
   bool _onlyTried = false; // onlyQuestionId was looked up once
+  AdminQuestionGroup? _filter; // null = All
+  bool _filterChosen = false; // chosen once per opening, never switched alone
 
   TextEditingController _controller(String id) =>
       _ctl.putIfAbsent(id, TextEditingController.new);
@@ -196,6 +199,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       _sel.clear();
       _saved.clear();
       _for.clear();
+      _filterChosen = false;
       for (final c in _ctl.values) {
         c.clear();
       }
@@ -229,11 +233,22 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       _restore(q);
     }
 
+    bool isOpen(AdminQuestion q) =>
+        !q.waiting && !s.sentQuestions.contains(q.id);
+    if (!_filterChosen && list.isNotEmpty) {
+      _filterChosen = true;
+      _filter = adminOpeningGroup(list.where(isOpen));
+    }
+    // A page opened for one question number is never filtered.
+    final shown = widget.onlyQuestionId != null || _filter == null
+        ? list
+        : list.where((q) => q.group == _filter).toList();
+
     _pageable = [
-      for (final t in groupAdminQuestions(list))
+      for (final t in groupAdminQuestions(shown))
         for (final sub in t.subs)
           for (final q in sub.questions)
-            if (!q.waiting && !s.sentQuestions.contains(q.id)) q,
+            if (isOpen(q)) q,
     ];
 
     final only = widget.onlyQuestionId;
@@ -312,27 +327,62 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       );
     }
 
+    final toAnswer = list
+        .where((q) => isOpen(q) && _answerOf(q) == null)
+        .toList();
+    final counts = {
+      for (final g in AdminQuestionGroup.values)
+        g: toAnswer.where((q) => q.group == g).length,
+    };
+    // Saved, unsent answers the chosen group does not show.
+    final elsewhere = _filter == null
+        ? 0
+        : list
+              .where(
+                (q) => q.group != _filter && isOpen(q) && _answerOf(q) != null,
+              )
+              .length;
+    final muted = TextStyle(color: SisBrand.of(context).muted);
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l.adminQuestionNewestFirst,
-                  style: TextStyle(color: SisBrand.of(context).muted),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AdminQuestionFilters(
+                  selected: _filter,
+                  counts: counts,
+                  onSelected: (g) => setState(() => _filter = g),
                 ),
-              ),
-            ],
+                if (elsewhere > 0)
+                  Text(
+                    l.adminQuestionsUnsentElsewhere(elsewhere),
+                    key: const ValueKey('admin-questions-unsent-elsewhere'),
+                    style: TextStyle(color: SisBrand.of(context).brand),
+                  ),
+                Text(l.adminQuestionNewestFirst, style: muted),
+              ],
+            ),
           ),
         ),
         Expanded(
-          child: ListView(
-            key: const PageStorageKey('admin-questions-list'),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            children: _groups(list, s),
-          ),
+          child: shown.isEmpty
+              ? Center(
+                  child: Text(switch (_filter) {
+                    AdminQuestionGroup.urgent => l.adminQuestionsUrgentEmpty,
+                    AdminQuestionGroup.job => l.adminQuestionsJobEmpty,
+                    AdminQuestionGroup.noRush => l.adminQuestionsNoRushEmpty,
+                    null => l.adminQuestionsEmpty,
+                  }, textAlign: TextAlign.center),
+                )
+              : ListView(
+                  key: const PageStorageKey('admin-questions-list'),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  children: _groups(shown, s),
+                ),
         ),
       ],
     );

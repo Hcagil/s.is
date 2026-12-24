@@ -3200,7 +3200,70 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksLeft => 'Tasks left';
 
   @override
-  String get adminConnConnected => 'Connected';
+  String get adminConnDirect => 'Connected straight to your computer.';
+
+  @override
+  String get adminConnCloud => 'Connected through the cloud server.';
+
+  @override
+  String adminQuestionsUrgent(int n) {
+    return 'Urgent ($n)';
+  }
+
+  @override
+  String adminQuestionsJobWaiting(int n) {
+    return 'Job waiting ($n)';
+  }
+
+  @override
+  String adminQuestionsNoRush(int n) {
+    return 'No rush ($n)';
+  }
+
+  @override
+  String adminQuestionsAll(int n) {
+    return 'All ($n)';
+  }
+
+  @override
+  String get adminQuestionsUrgentEmpty => 'No urgent questions';
+
+  @override
+  String get adminQuestionsJobEmpty => 'No job is waiting for your answer';
+
+  @override
+  String get adminQuestionsNoRushEmpty => 'No questions that can wait';
+
+  @override
+  String adminQuestionsUnsentElsewhere(int n) {
+    return 'Not sent yet in other groups: $n';
+  }
+
+  @override
+  String get adminDashTasksWorking => 'Working now';
+
+  @override
+  String get adminDashTasksWaitYou => 'Waits for you';
+
+  @override
+  String get adminDashTasksWaitOthers => 'Waits for others';
+
+  @override
+  String get adminDashTasksNotStarted => 'Not started';
+
+  @override
+  String get adminDashTaskDetails => 'Task details';
+
+  @override
+  String get adminDashTaskWhat => 'What it is';
+
+  @override
+  String get adminDashTaskWaitsFor => 'What it waits for';
+
+  @override
+  String adminDashTasksMore(int n) {
+    return '$n more not shown';
+  }
 
   @override
   String get adminConnConnecting => 'Connecting';
@@ -3210,26 +3273,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminDashEmpty => 'Nothing open';
-
-  @override
-  String adminDashStateRunning(int count) {
-    return 'Running $count';
-  }
-
-  @override
-  String adminDashStateReview(int count) {
-    return 'In review $count';
-  }
-
-  @override
-  String adminDashStateBlocked(int count) {
-    return 'Stuck $count';
-  }
-
-  @override
-  String adminDashStatePending(int count) {
-    return 'Not started $count';
-  }
 
   @override
   String get adminDashWorkStateRunning => 'running';

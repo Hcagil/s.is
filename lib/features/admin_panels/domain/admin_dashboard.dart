@@ -1,5 +1,15 @@
 import 'admin_file_rules.dart';
 
+/// One open task row. name/about/waits/waitsFor are new and empty from an old computer.
+typedef AdminTaskRow = ({
+  String state,
+  String goal,
+  String name,
+  String about,
+  String waits,
+  String waitsFor,
+});
+
 /// Session data for one desk session.
 final class AdminSession {
   const AdminSession({
@@ -28,9 +38,9 @@ final class AdminSession {
     }
 
     final rowsRaw = f['rows'];
-    final List<({String state, String goal})> rows;
+    final List<AdminTaskRow> rows;
     if (rowsRaw is List) {
-      rows = <({String state, String goal})>[
+      rows = <AdminTaskRow>[
         for (final element in rowsRaw)
           if (element is Map) _parseRow(Map<String, Object?>.from(element)),
       ];
@@ -69,15 +79,22 @@ final class AdminSession {
   final Map<String, int> counts;
 
   /// Open rows with state and goal.
-  final List<({String state, String goal})> rows;
+  final List<AdminTaskRow> rows;
 
   /// Open to-do lines.
   final List<String> todo;
 
-  static ({String state, String goal}) _parseRow(Map<String, Object?> m) {
-    final state = m['state']?.toString() ?? '';
-    final goal = m['goal']?.toString() ?? '';
-    return (state: state, goal: goal);
+  static AdminTaskRow _parseRow(Map<String, Object?> m) {
+    String text(String key) => m[key] is String ? m[key] as String : '';
+    final waits = text('waits');
+    return (
+      state: m['state']?.toString() ?? '',
+      goal: m['goal']?.toString() ?? '',
+      name: text('name'),
+      about: text('about'),
+      waits: waits == 'you' || waits == 'others' ? waits : '',
+      waitsFor: text('waits_for'),
+    );
   }
 
   static String _parseTodoItem(Map<String, Object?> m) {
@@ -286,4 +303,17 @@ final class AdminDashboard {
 
   /// Mocks the computer marked approved: mock number -> newest approved version.
   final Map<int, int> mockApproved;
+}
+
+/// The four groups of "Tasks left".
+enum AdminTaskGroup { working, waitsYou, waitsOthers, notStarted }
+
+/// The group of [row]: who it waits for wins over its state.
+AdminTaskGroup adminTaskGroup(AdminTaskRow row) {
+  if (row.waits == 'you') return AdminTaskGroup.waitsYou;
+  if (row.waits == 'others' || row.state == 'blocked') {
+    return AdminTaskGroup.waitsOthers;
+  }
+  if (row.state == 'pending') return AdminTaskGroup.notStarted;
+  return AdminTaskGroup.working;
 }

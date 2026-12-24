@@ -47,7 +47,7 @@ class AdminDecidedPage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  AdminQuestionHead(id: d.id, text: d.text),
+                  AdminQuestionHead(id: d.id, text: d.text, at: d.at),
                   if (conv != null)
                     AdminQuestionTalkLine(
                       id: d.id,

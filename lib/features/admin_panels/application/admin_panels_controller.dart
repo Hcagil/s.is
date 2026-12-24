@@ -521,7 +521,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               state = state.copyWith(failure: failure, conn: AdminConn.offline);
               return;
             case Ok(value: final rows):
-              state = state.copyWith(conn: AdminConn.connected);
+              state = state.copyWith(
+                conn: s.rail == AdminRail.direct
+                    ? AdminConn.direct
+                    : AdminConn.cloud,
+              );
               await _applyRows(rows, s.epoch, lockedAt, road, clears);
           }
       }

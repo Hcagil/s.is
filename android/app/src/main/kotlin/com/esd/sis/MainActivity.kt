@@ -51,6 +51,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private var pendingTone: MethodChannel.Result? = null
     private var cameraFile: File? = null
+    // The camera file this window had saved before Android restarted it.
+    private var savedCapture: File? = null
 
     // Once per process: a share can start a second window while the camera is open.
     private companion object {
@@ -75,7 +77,9 @@ class MainActivity : FlutterFragmentActivity() {
         // Before super: the Flutter plugins read the launch intent from there. A tap without our proof is dropped.
         TapProof.admit(this, intent)
         super.onCreate(savedInstanceState)
-        savedInstanceState?.getString(STATE_CAPTURE)?.let { captureInUse = File(it) }
+        savedCapture = savedInstanceState?.getString(STATE_CAPTURE)?.let { File(it) }
+        // A newer photo of another window stays protected.
+        if (captureInUse == null) captureInUse = savedCapture
         pickExecutor.execute { cleanCaptures() }
         // Marks cold-start timing only: a log label, no behaviour change.
         val decor = window.decorView
@@ -353,8 +357,9 @@ class MainActivity : FlutterFragmentActivity() {
             cameraFile = null
             if (result == null) {
                 // Nobody takes it (Android restarted the app): the photo goes and nothing is protected.
-                (file ?: captureInUse)?.delete()
-                captureInUse = null
+                val mine = file ?: savedCapture
+                mine?.delete()
+                if (captureInUse == mine) captureInUse = null
                 return
             }
             if (resultCode != Activity.RESULT_OK || file == null || !file.exists() || file.length() == 0L) {

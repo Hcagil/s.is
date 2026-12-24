@@ -5156,6 +5156,12 @@ abstract class AppLocalizations {
   /// **'Closed without an answer'**
   String get adminQuestionClosedNoAnswer;
 
+  /// Admin question pages: the conversation of the question no longer exists
+  ///
+  /// In en, this message translates to:
+  /// **'Talk: deleted conversation'**
+  String get adminQuestionTalkDeleted;
+
   /// Admin question page: heading of the why box
   ///
   /// In en, this message translates to:

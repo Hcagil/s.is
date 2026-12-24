@@ -875,6 +875,7 @@
   "adminQuestionNewestFirst": "Önce yeniler",
   "adminQuestionYourAnswer": "Yanıtınız",
   "adminQuestionClosedNoAnswer": "Yanıtlanmadan kapatıldı",
+  "adminQuestionTalkDeleted": "Talk: silinmiş konuşma",
   "adminQuestionWhy": "Neden soruyoruz",
   "adminSave": "Kaydet",
   "adminWriteAnswer": "Yanıtınızı yazın",

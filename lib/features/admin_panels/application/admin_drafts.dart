@@ -88,6 +88,11 @@ class AdminDrafts {
 
   /// Removes one draft now (it was sent); with [ifText], only when it still holds that text.
   Future<void> remove(String key, {String? ifText}) async {
+    // Sent while the first read still runs: the waiting write turns into a removal.
+    final waiting = _pending[key];
+    if (waiting != null && (ifText == null || waiting.trim() == ifText)) {
+      _pending[key] = '';
+    }
     await _change((m) {
       if (ifText != null && (m[key] ?? '').trim() != ifText) return false;
       _removed.add(key);
@@ -132,6 +137,9 @@ class AdminDrafts {
   Future<void> removeQuestion(String id) async {
     final qKey = adminQuestionDraftKey(id);
     final cKey = adminChoiceDraftKey(id);
+    for (final k in [qKey, cKey]) {
+      if (_pending.containsKey(k)) _pending[k] = '';
+    }
     await _change((m) {
       _removed.add(qKey);
       _removed.add(cKey);
@@ -145,7 +153,8 @@ class AdminDrafts {
   Future<Map<String, AdminQuestionChoice>> choices() async {
     final prefix = adminChoiceDraftKey('');
     return {
-      for (final e in (await _all()).entries)
+      // Records still waiting for the first read count too.
+      for (final e in {...await _all(), ..._pending}.entries)
         if (e.key.startsWith(prefix))
           e.key.substring(prefix.length): ?AdminQuestionChoice.tryParse(
             e.value,
@@ -184,6 +193,9 @@ class AdminDrafts {
 
   Future<void> _mark(String id, AdminSentMark? mark) async {
     final key = adminChoiceDraftKey(id);
+    // A record still waiting for the first read gets the mark too.
+    final waiting = AdminQuestionChoice.tryParse(_pending[key] ?? '');
+    if (waiting != null) _pending[key] = waiting.withSent(mark).encode();
     await _change((m) {
       final choice = AdminQuestionChoice.tryParse(m[key] ?? '');
       if (choice == null) return false;

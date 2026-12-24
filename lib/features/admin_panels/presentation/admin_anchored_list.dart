@@ -11,11 +11,15 @@ class AdminAnchoredList extends StatefulWidget {
     required this.older,
     required this.newer,
     required this.padding,
+    this.sends = 0,
   });
 
   final List<Widget> older;
   final List<Widget> newer;
   final EdgeInsets padding;
+
+  /// How often the owner sent something; each rise scrolls to the newest end.
+  final int sends;
 
   @override
   State<AdminAnchoredList> createState() => _AdminAnchoredListState();
@@ -38,6 +42,16 @@ class _AdminAnchoredListState extends State<AdminAnchoredList> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(AdminAnchoredList old) {
+    super.didUpdateWidget(old);
+    if (widget.sends == old.sends) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      _controller.jumpTo(_controller.position.minScrollExtent);
+    });
   }
 
   @override

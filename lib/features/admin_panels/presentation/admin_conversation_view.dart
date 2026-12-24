@@ -20,6 +20,7 @@ import '../../chat/presentation/day_chip.dart';
 import 'admin_mock_row.dart';
 import 'admin_anchor_flash.dart';
 import 'admin_anchored_list.dart';
+import 'admin_own_sends.dart';
 import 'admin_id_link_open.dart';
 import '../domain/admin_id_links.dart';
 import '../../../core/date_label.dart';
@@ -205,20 +206,34 @@ class AdminConversationView extends ConsumerWidget {
           ),
         Expanded(
           // The scope lets the chat's file widgets read the admin file store.
-          child: ProviderScope(
-            overrides: _chatOverrides,
-            // Opened at a message: only the rows near it are built.
-            child: anchorRow == null
-                ? ListView(
-                    reverse: true,
-                    padding: _listPadding,
-                    children: rows.reversed.toList(),
-                  )
-                : AdminAnchoredList(
-                    padding: _listPadding,
-                    older: rows.sublist(0, anchorRow + 1).reversed.toList(),
-                    newer: rows.sublist(anchorRow + 1),
-                  ),
+          child: AdminOwnSends(
+            rows: [
+              for (final item in feed)
+                (
+                  id: item.file?.id ?? item.message!.id,
+                  mine: item.file != null
+                      ? item.file!.dir == AdminFileDir.up
+                      : item.message!.from == 'owner',
+                ),
+            ],
+            builder: (sends) => ProviderScope(
+              overrides: _chatOverrides,
+              // Opened at a message: only the rows near it are built.
+              child: anchorRow == null
+                  ? ListView(
+                      // A new list starts at its end.
+                      key: ValueKey(sends),
+                      reverse: true,
+                      padding: _listPadding,
+                      children: rows.reversed.toList(),
+                    )
+                  : AdminAnchoredList(
+                      sends: sends,
+                      padding: _listPadding,
+                      older: rows.sublist(0, anchorRow + 1).reversed.toList(),
+                      newer: rows.sublist(anchorRow + 1),
+                    ),
+            ),
           ),
         ),
         if (room == null)

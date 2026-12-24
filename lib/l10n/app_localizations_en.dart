@@ -2972,6 +2972,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminQuestionClosedNoAnswer => 'Closed without an answer';
 
   @override
+  String get adminQuestionTalkDeleted => 'Talk: deleted conversation';
+
+  @override
   String get adminQuestionWhy => 'Why we ask';
 
   @override

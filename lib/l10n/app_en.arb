@@ -1953,6 +1953,8 @@
   "@adminQuestionYourAnswer": {"description": "Admin panels, decided question page"},
   "adminQuestionClosedNoAnswer": "Closed without an answer",
   "@adminQuestionClosedNoAnswer": {"description": "Admin panels, decided question page"},
+  "adminQuestionTalkDeleted": "Talk: deleted conversation",
+  "@adminQuestionTalkDeleted": {"description": "Admin question pages: the conversation of the question no longer exists"},
   "adminQuestionWhy": "Why we ask",
   "@adminQuestionWhy": {"description": "Admin question page: heading of the why box"},
   "adminSave": "Save",

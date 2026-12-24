@@ -2949,6 +2949,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminQuestionClosedNoAnswer => 'Yanıtlanmadan kapatıldı';
 
   @override
+  String get adminQuestionTalkDeleted => 'Talk: silinmiş konuşma';
+
+  @override
   String get adminQuestionWhy => 'Neden soruyoruz';
 
   @override

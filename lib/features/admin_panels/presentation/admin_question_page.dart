@@ -67,7 +67,9 @@ class AdminQuestionTalkLine extends StatelessWidget {
           children: [
             Flexible(
               child: Text(
-                '${l.adminTalk}: ${convTitle ?? conv}',
+                convTitle == null
+                    ? l.adminQuestionTalkDeleted
+                    : '${l.adminTalk}: $convTitle',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

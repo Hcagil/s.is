@@ -970,6 +970,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       hasSnapshot: false,
       syncing: false,
       clearSeen: true,
+      // What was sent to the old link is not offered to the new one.
+      answers: const [],
+      sentQuestions: const {},
+      decidedTasks: const {},
     );
     unawaited(_clearSaved());
   }

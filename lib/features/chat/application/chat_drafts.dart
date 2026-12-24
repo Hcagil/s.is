@@ -93,20 +93,23 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// whatever is already drafted, joined with a newline; the reply target is
   /// restored only when the draft has none of its own; [failure] is stashed
   /// to show once -- at once if this conversation's composer is already
-  /// open, or the next time it opens. Sends refused one after the other keep
+  /// open, or the next time it opens. With [inOrder] they go behind the texts
+  /// an earlier call put there, so sends refused one after the other keep
   /// their typed order.
   void restoreFailure(
     String conversationId,
     List<String> bodies,
     Message? replyTo,
-    Failure failure,
-  ) {
+    Failure failure, {
+    bool inOrder = false,
+  }) {
     final current = draftFor(conversationId);
     final block = bodies.join('\n');
     final before = _restored[conversationId];
     var own = current.text;
     var refused = block;
-    if (before != null &&
+    if (inOrder &&
+        before != null &&
         block.isNotEmpty &&
         (own == before || own.startsWith('$before\n'))) {
       refused = '$before\n$block';
@@ -757,6 +760,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       return;
     }
     _draining.add(conversationId);
+    var told = false; // a refusal of this run already has its notice
     while (true) {
       final items = _queues[conversationId];
       if (items == null || items.isEmpty) break;
@@ -788,7 +792,8 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
             item.video = null;
             _persist();
           case Err(:final failure):
-            _refuse(conversationId, items, item, failure);
+            _refuse(conversationId, items, item, failure, told: told);
+            told = true;
             continue;
         }
       }
@@ -818,7 +823,8 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           _persist();
         case Err(:final failure):
           if (failure is! NetworkFailure || !failure.retryable) {
-            _refuse(conversationId, items, item, failure);
+            _refuse(conversationId, items, item, failure, told: told);
+            told = true;
             continue;
           }
           if (failure.busy == ServerBusy.fault) item.faults++;
@@ -907,13 +913,16 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     String conversationId,
     List<_QueuedSend> items,
     _QueuedSend item,
-    Failure failure,
-  ) {
+    Failure failure, {
+    required bool told,
+  }) {
     items.remove(item);
     _retries.remove(conversationId);
     _forgetVideo(item);
     _publish(conversationId);
     _persist();
+    // The rest of a refused album: no words to give back, one notice is enough.
+    if (told && item.body.isEmpty) return;
     ref
         .read(draftsProvider.notifier)
         .restoreFailure(
@@ -921,6 +930,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           [if (item.body.isNotEmpty) item.body],
           item.replyTo,
           failure,
+          inOrder: true,
         );
   }
 

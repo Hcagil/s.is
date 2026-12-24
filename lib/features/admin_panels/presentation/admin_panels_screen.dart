@@ -230,7 +230,10 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
           },
         },
       ),
-      bottomNavigationBar: gate == AdminGate.ready
+      // No empty bar on a full page: any bottom bar takes the body's bottom inset.
+      bottomNavigationBar:
+          gate == AdminGate.ready &&
+              (!full || ref.watch(adminMockUndoProvider) != null)
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [

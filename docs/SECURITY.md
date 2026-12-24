@@ -372,7 +372,7 @@ Google native sign-in (Credential Manager) → ID token →
 `auth.signInWithIdToken` → profile trigger → `activate_session()` →
 `allowed` | `denied` | `error(reason)`.
 
-All requests of the Supabase client, sign-in and its renewal included, and the chat file uploads and downloads pass `SisHttpClient` (`lib/data/sis_http_client.dart`). It reads only the address, status and Retry-After, logs nothing, ends a request in which nothing moves for 2 minutes, and after a 429 on the renewal sends no other renewal for up to a minute, so a busy server neither signs the person out nor gets a burst.
+All requests of the Supabase client, sign-in and its renewal included, and the chat file uploads and downloads pass `SisHttpClient` (`lib/data/sis_http_client.dart`). It reads only the address, status and Retry-After, logs nothing, ends a request in which nothing moves for 2 minutes, and after a 429 (or a 503 with Retry-After) on the renewal sends no other renewal for 10 seconds to a minute, so a busy server neither signs the person out nor gets a burst.
 
 Android requirement: an Android OAuth client registered in the same Google
 Cloud project as the Web client ID, for package `com.esd.sis`, with the SHA-1

@@ -46,9 +46,13 @@ final class SisHttpClient extends http.BaseClient {
   /// also used when the server names none.
   static const renewalPause = Duration(minutes: 1);
 
+  /// The shortest wait after a refused renewal, so that a Retry-After of 0 or
+  /// 1 cannot cause a burst.
+  static const renewalFloor = Duration(seconds: 10);
+
   final http.Client _inner;
 
-  /// When the server last refused a sign-in renewal (429), or null.
+  /// When the server last refused a sign-in renewal (429, or 503 with Retry-After), or null.
   DateTime? _refusedAt;
 
   /// How long to wait after that refusal before asking again.
@@ -107,17 +111,23 @@ final class SisHttpClient extends http.BaseClient {
       timer.cancel();
     }
 
-    if (renewal && response.statusCode == 429) {
+    final refusedFor = response.headers['retry-after'];
+    if (renewal &&
+        (response.statusCode == 429 ||
+            (response.statusCode == 503 && refusedFor != null))) {
       // Hold back the next renewal; the auth SDK's own retries would hit the limit again.
-      final refusedFor = response.headers['retry-after'];
       final pause = refusedFor == null ? null : _asked(refusedFor);
       _refusedAt = DateTime.now();
       _renewalWait = pause == null || pause > renewalPause
           ? renewalPause
+          : pause < renewalFloor
+          ? renewalFloor
           : pause;
-      // The auth SDK signs the person out on any answer below 500; an exception it retries.
-      unawaited(response.stream.drain<void>().catchError((_) {}));
-      throw _renewalRefused(request.url);
+      if (response.statusCode == 429) {
+        // The auth SDK signs the person out on any answer below 500; an exception it retries.
+        unawaited(response.stream.drain<void>().catchError((_) {}));
+        throw _renewalRefused(request.url);
+      }
     }
 
     final asked = response.headers['retry-after'];

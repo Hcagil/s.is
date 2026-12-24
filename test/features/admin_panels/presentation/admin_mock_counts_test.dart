@@ -8,7 +8,7 @@ Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
   await h.go(t);
 }
 
-/// Opens the mock, taps Approve when [approve], and closes it.
+/// Opens the mock and closes it; with [approve] Approve closes it by itself.
 Future<void> look(
   WidgetTester t,
   MockListHost h,
@@ -16,8 +16,14 @@ Future<void> look(
   bool approve = false,
 }) async {
   await h.openMock(t, id);
-  if (approve) await h.tap(t, 'admin-preview-approve');
-  await press(t, h, find.text(l10nEn.adminPreviewClose));
+  if (!approve) return press(t, h, find.text(l10nEn.adminPreviewClose));
+  await h.tap(t, 'admin-preview-approve');
+  await h.go(t);
+  expect(
+    find.textContaining('view http'),
+    findsNothing,
+    reason: 'the mock closes by itself',
+  );
 }
 
 /// The chip, the rows and the red number, all at once.

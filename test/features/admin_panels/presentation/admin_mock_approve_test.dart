@@ -275,6 +275,19 @@ Future<void> tapApprove(WidgetTester t, _Host h) async {
   await t.pump(const Duration(milliseconds: 300));
 }
 
+/// Approve closed the viewer; the page under it is in front.
+Future<void> closed(WidgetTester t) async {
+  await t.pump(const Duration(seconds: 1));
+  expect(find.textContaining('view http'), findsNothing);
+  expect(find.text('below'), findsOneWidget);
+}
+
+Future<void> openAgain(WidgetTester t, String id) async {
+  showAdminPreview(t.element(find.text('below')), id);
+  await t.pump();
+  await t.pump(const Duration(seconds: 1));
+}
+
 void scene(String name, Future<void> Function(WidgetTester) body) {
   testWidgets(name, (tester) async {
     await body(tester);
@@ -324,38 +337,48 @@ void main() {
     },
   );
 
-  scene('A3 after a successful send the button becomes a quiet Approved mark', (
-    tester,
-  ) async {
-    final h = _Host();
-    await openMock(tester, h);
-    await tapApprove(tester, h);
-    expect(approve, findsNothing);
-    expect(approved, findsOneWidget);
-    expect(
-      find.descendant(
-        of: approved,
-        matching: find.text(l.adminMockApproved),
-        matchRoot: true,
-      ),
-      findsOneWidget,
-    );
-    final sem = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('This version is approved'), findsOneWidget);
-    sem.dispose();
-    await tester.tap(approved, warnIfMissed: false);
-    await h.run(
-      tester,
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
-    await tester.pump();
-    expect(approvals(h).length, 1);
-  });
+  scene(
+    'A3 opened again after its approval: a quiet Approved mark that does nothing',
+    (tester) async {
+      final h = _Host();
+      await openMock(tester, h);
+      await tapApprove(tester, h);
+      await closed(tester);
+      await openAgain(tester, 'f1');
+      expect(approve, findsNothing);
+      expect(approved, findsOneWidget);
+      expect(
+        find.descendant(
+          of: approved,
+          matching: find.text(l.adminMockApproved),
+          matchRoot: true,
+        ),
+        findsOneWidget,
+      );
+      final sem = tester.ensureSemantics();
+      expect(find.bySemanticsLabel('This version is approved'), findsOneWidget);
+      sem.dispose();
+      await tester.tap(approved, warnIfMissed: false);
+      await h.run(
+        tester,
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(approvals(h).length, 1);
+      expect(
+        find.textContaining('view http'),
+        findsOneWidget,
+        reason: 'the mark closes nothing',
+      );
+    },
+  );
 
   scene('A4 a newer version brings the Approve button back', (tester) async {
     final h = _Host();
     await openMock(tester, h, version: 1);
     await tapApprove(tester, h);
+    await closed(tester);
+    await openAgain(tester, 'f1');
     expect(approved, findsOneWidget);
     await add(tester, h, mockItem('f2', 12, hex2, version: 2), '/tmp/in/b.zip');
     expect(approve, findsOneWidget);
@@ -364,18 +387,13 @@ void main() {
     expect(approvals(h).last, 'Approved: Mock-M-00012 version 2');
   });
 
-  scene('A5a reopening an approved version shows the mark', (tester) async {
+  scene('A5a Approve closes the viewer by itself, once', (tester) async {
     final h = _Host();
     await openMock(tester, h);
     await tapApprove(tester, h);
-    await tester.tap(find.text(l.adminPreviewClose));
-    await tester.pumpAndSettle();
-    expect(find.text('below'), findsOneWidget);
-    showAdminPreview(tester.element(find.text('below')), 'f1');
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(approved, findsOneWidget);
-    expect(approve, findsNothing);
+    await closed(tester);
+    expect(approvals(h).length, 1);
+    expect(h.handles.single.closes, 1, reason: 'the mock is shut down');
   });
 
   scene('A5b the approval survives a save and load of the entry', (
@@ -409,10 +427,14 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(
+      find.textContaining('view http'),
+      findsOneWidget,
+      reason: 'it stays open',
+    );
     h.repo.sendResult = null;
     await tapApprove(tester, h);
-    expect(approved, findsOneWidget);
-    expect(approvals(h).length, 2);
+    await closed(tester);
   });
 
   scene('A6b a second tap while sending is ignored', (tester) async {
@@ -441,6 +463,6 @@ void main() {
     await openMock(tester, h, version: null);
     await tapApprove(tester, h);
     expect(approvals(h), ['Approved: Mock-M-00012']);
-    expect(approved, findsOneWidget);
+    await closed(tester);
   });
 }

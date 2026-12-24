@@ -29,6 +29,16 @@ Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
 Future<void> leave(WidgetTester t, MockListHost h) =>
     press(t, h, find.text(l10nEn.adminPreviewClose));
 
+/// The mock closed by itself after Approve, and its row has left the list.
+Future<void> closedItself(WidgetTester t, MockListHost h) async {
+  await h.go(t);
+  expect(
+    find.textContaining('view http'),
+    findsNothing,
+    reason: 'the mock closes by itself',
+  );
+}
+
 void main() {
   // Test A
   testWidgets(
@@ -37,7 +47,7 @@ void main() {
       final h = await two(t);
       await h.openMock(t, 'f1');
       await h.tap(t, 'admin-preview-approve');
-      await leave(t, h);
+      await closedItself(t, h);
       expect(label(toCheck, 'To check · 1'), findsOneWidget);
       expect(mockRow('f1'), findsNothing);
       expect(mockRow('f2'), findsOneWidget);
@@ -72,7 +82,7 @@ void main() {
       final h = await two(t);
       await h.openMock(t, 'f1');
       await h.tap(t, 'admin-preview-approve');
-      await leave(t, h);
+      await closedItself(t, h);
       await h.approvedOnComputer(t, [
         {'n': 5, 'v': 3},
       ]);
@@ -136,7 +146,7 @@ void main() {
 
   // Test F
   testWidgets(
-    'point 9: the mock card in Talk stays as it is, approved or not',
+    'point 4d: the mock card in Talk says Approved when it is approved, and stays a button',
     (t) async {
       final h = await two(t);
       await h.openTab(t, 'Talk');
@@ -157,7 +167,9 @@ void main() {
       await h.approvedOnComputer(t, [
         {'n': 5, 'v': 3},
       ]);
-      expect(texts(), before);
+      expect(before, isNot(contains(l10nEn.adminMockApproved)));
+      expect(texts(), contains(l10nEn.adminMockApproved));
+      expect(texts(), containsAll(before));
       expect(k('admin-mock-open-f1'), findsOneWidget);
       await h.close(t);
     },

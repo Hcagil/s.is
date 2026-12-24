@@ -241,6 +241,7 @@ void main() {
     fakeAsync((async) {
       final wire = Wire();
       final controller = StreamController<List<int>>();
+      wire.takeEvery = const Duration(seconds: 1);
       wire.respond = () => http.StreamedResponse(controller.stream, 200);
       final client = SisHttpClient(wire);
       final req = http.Request('GET', Uri.parse('$url$restPath'));
@@ -261,7 +262,10 @@ void main() {
             onError: (e) {
               error = e;
             },
-          );
+          )
+          .catchError((Object e) {
+            error = e;
+          });
 
       async.flushMicrotasks();
       controller.add([1, 2, 3]);

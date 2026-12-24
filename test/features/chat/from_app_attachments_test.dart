@@ -375,9 +375,11 @@ void main() {
           of: find.byKey(const ValueKey('album-img-1')),
           matching: find.byType(RawImage),
         ),
-        findsAtLeastNWidgets(2),
+        findsNWidgets(4),
       );
       final shown = notices(tester);
+      // One for the refused photo, one for the two over the cap of ten.
+      expect(shown, hasLength(2));
       expect(shown.where((n) => n.isError), hasLength(1));
       expect(
         composerText(tester),

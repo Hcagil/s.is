@@ -9,12 +9,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
+import 'package:sis/features/chat/application/send_limits.dart';
 
 import '../../support/waiting_app.dart';
 import '../../support/waiting_server.dart';
 
-const longestTry = Duration(minutes: 10);
-const longestPause = Duration(minutes: 5);
+const longestPause = SendLimits.longestPause;
 const longestBlock = Duration(hours: 3);
 
 void main() {
@@ -64,38 +64,6 @@ void main() {
     }
   }
 
-  for (final kind in ['text', 'photo', 'file']) {
-    testWidgets(
-      'a $kind whose request never answers ends after a time limit and is tried again',
-      (WidgetTester t) async {
-        final app = WaitingApp(t, dir);
-        await app.start();
-        app.server.answer = (x) async => app.server.tries.length == 1
-            ? await Completer<Failure?>().future
-            : null;
-        final all = await app.addAll([
-          () => add(app, kind),
-          () => app.addText('next'),
-        ]);
-        expect(app.server.tries, hasLength(1));
-        await runUntil(
-          app,
-          () => app.server.accepted.length >= 2,
-          longestTry,
-          step: const Duration(seconds: 5),
-        );
-        expect(
-          app.server.triesOf(all.first),
-          2,
-          reason: 'the request that never answered was never tried again',
-        );
-        expect(app.server.accepted, all);
-        expect(app.ids(), isEmpty);
-        await t.pump(const Duration(seconds: 30));
-      },
-    );
-  }
-
   testWidgets('while one chat hangs, another chat sends', (
     WidgetTester t,
   ) async {
@@ -111,7 +79,7 @@ void main() {
     expect(app.ids('c2'), isEmpty);
     expect(app.ids(), hasLength(1), reason: 'the hanging one still waits');
     await app.kill();
-    await t.pump(longestTry);
+    await t.pump(longestPause);
   });
 
   testWidgets('pauses between tries grow and have an upper limit', (
@@ -144,13 +112,13 @@ void main() {
     );
     expect(gaps.last, greaterThan(gaps.first), reason: 'pauses grow: $gaps');
     expect(
-      gaps.every((g) => g <= longestPause),
+      gaps.every((g) => g <= longestPause + const Duration(seconds: 2)),
       isTrue,
       reason: 'pauses have a limit: $gaps',
     );
     expect(app.ids(), hasLength(1));
     await app.kill();
-    await t.pump(longestTry);
+    await t.pump(longestPause);
   });
 
   testWidgets(

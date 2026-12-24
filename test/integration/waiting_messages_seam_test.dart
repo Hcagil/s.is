@@ -265,6 +265,20 @@ void main() {
     ], reason: 'the messages beside the refused one were lost');
   }, timeout: const Timeout(Duration(minutes: 4)));
 
+  test('a request that never answers is aborted after 2 minutes and tried '
+      'again: one copy', () async {
+    // status -1: this door never answers; it ends only when the app aborts.
+    host.script = (n, {required files}) => n == 0 ? const BusyAnswer(-1) : null;
+    final all = await addAll([() => queue().enqueue(club, body: 'hello')]);
+    await Future<void>.delayed(const Duration(seconds: 100));
+    expect(host.aborted, 0, reason: 'cut before 2 minutes');
+    await Future<void>.delayed(const Duration(seconds: 40));
+    await drained();
+    expect(host.aborted, 1, reason: 'the dead request was left running');
+    expect(await stored(), all);
+    expect(waiting(), isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 6)));
+
   test('Retry-After: the next try waits as long as the server asks', () async {
     host.script = (n, {required files}) =>
         n == 0 ? const BusyAnswer(429, headers: {'retry-after': '6'}) : null;

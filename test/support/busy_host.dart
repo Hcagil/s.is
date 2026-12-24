@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:sis/data/sis_http_client.dart';
 
 /// One answer the test gives instead of the real server's.
 class BusyAnswer {
@@ -35,6 +37,9 @@ class BusyHost extends http.BaseClient {
 
   int _fileWrites = 0;
 
+  /// Requests that never got an answer and that the app aborted.
+  int aborted = 0;
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final path = request.url.path;
@@ -49,6 +54,14 @@ class BusyHost extends http.BaseClient {
     if (!files) databaseWrites.add(DateTime.now());
     final busy = script?.call(n, files: files);
     if (busy == null) return _inner.send(request);
+    if (busy.status == -1) {
+      // Never answers. Ends only when the app itself aborts the request.
+      final trigger = request is http.Abortable ? request.abortTrigger : null;
+      if (trigger == null) return Completer<http.StreamedResponse>().future;
+      await trigger;
+      aborted++;
+      throw http.RequestAbortedException(request.url);
+    }
     if (busy.stored) await (await _inner.send(request)).stream.drain<void>();
     if (busy.status == 0) {
       throw http.ClientException('connection broken (test)', request.url);
@@ -87,7 +100,7 @@ Future<SupabaseClient> busySignedIn(SupabaseClient live, BusyHost host) async {
   final c = SupabaseClient(
     _url,
     _key,
-    httpClient: host,
+    httpClient: SisHttpClient(host),
     authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit),
   );
   await c.auth.recoverSession(jsonEncode(live.auth.currentSession!.toJson()));

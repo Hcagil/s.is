@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/failure.dart';
-import '../../../core/send_moved.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/domain/session_state.dart';
 import '../domain/attachment.dart';
@@ -217,9 +216,6 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// Chats whose busy server is given its pause: a new message there waits for it too.
   final _held = <String>{};
 
-  /// The running try of each chat, ended when nothing moves (see [_try]).
-  final _stalls = <String, Timer>{};
-
   /// True from [pauseForBackground] to [resumeForeground] -- while paused,
   /// [_drain] leaves a retryable failure queued without scheduling a new
   /// timer, so a send that fails just as the app backgrounds does not wake
@@ -231,17 +227,16 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final userId = ref.watch(currentUserIdProvider);
     // A new owner (or none: Denied, signed out) starts with nothing queued --
     // a revoked member's waiting sends are dropped, never retried.
-    for (final t in [..._timers.values, ..._stalls.values]) {
+    for (final t in _timers.values) {
       t.cancel();
     }
     _timers.clear();
-    _stalls.clear();
     _held.clear();
     _queues.clear();
     _retries.clear();
     _draining.clear();
     ref.onDispose(() {
-      for (final t in [..._timers.values, ..._stalls.values]) {
+      for (final t in _timers.values) {
         t.cancel();
       }
     });
@@ -332,7 +327,6 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   bool dropForLeft(String conversationId) {
     final items = _queues.remove(conversationId);
     _timers.remove(conversationId)?.cancel();
-    _stalls.remove(conversationId)?.cancel();
     _held.remove(conversationId);
     _retries.remove(conversationId);
     _draining.remove(conversationId);
@@ -804,7 +798,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         progress.set(item.message.id, const VideoProgress(VideoStage.sending));
       }
       final renewed = _renewals;
-      final result = await _try(conversationId, item);
+      final result = await _send(conversationId, item);
       if (!ref.mounted) return;
       switch (result) {
         case Ok(:final value):
@@ -1076,41 +1070,6 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
 
   static final _random = Random();
 
-  /// One try of [item]. It ends as "no answer" (tried again later, under the
-  /// same message id) when nothing moved for [SendLimits.stall]; every sign of
-  /// life the HTTP client reports starts that time anew, so a slow upload is
-  /// never cut. The late answer of an ended try is ignored: the next try finds
-  /// the stored message.
-  Future<Result<Message>> _try(String conversationId, _QueuedSend item) {
-    final done = Completer<Result<Message>>();
-    Timer? stall;
-    void moved() {
-      if (done.isCompleted) return;
-      stall?.cancel();
-      _stalls[conversationId] = stall = Timer(SendLimits.stall, () {
-        if (done.isCompleted) return;
-        done.complete(
-          Err(NetworkFailure.localized((s) => s.failOffline, retryable: true)),
-        );
-      });
-    }
-
-    void end(void Function() complete) {
-      stall?.cancel();
-      if (!done.isCompleted) complete();
-    }
-
-    moved();
-    runZoned(
-      () => _send(conversationId, item),
-      zoneValues: {sendMovedKey: moved},
-    ).then(
-      (result) => end(() => done.complete(result)),
-      onError: (Object e, StackTrace s) => end(() => done.completeError(e, s)),
-    );
-    return done.future;
-  }
-
   /// Counts the finished sign-in renewals: a try that started before the last
   /// one failed only because it still carried the old sign-in.
   int _renewals = 0;
@@ -1122,7 +1081,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final renew = ref.read(renewSignInProvider);
     if (renew == null || seen != _renewals) return;
     await (_renewing ??= renew()
-        .timeout(SendLimits.stall)
+        .timeout(SendLimits.longestPause)
         .then<void>((_) => _renewals++, onError: (_) {})
         .whenComplete(() => _renewing = null));
   }

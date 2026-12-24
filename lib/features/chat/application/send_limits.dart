@@ -12,9 +12,6 @@ abstract final class SendLimits {
   /// The longest pause between two tries, also when the server asks for more.
   static const longestPause = Duration(minutes: 1);
 
-  /// A try in which nothing moved for this long is given up and made again. Long, because a slow network may still be emptying the phone's own send buffer.
-  static const stall = Duration(minutes: 2);
-
   /// Pauses in seconds without a connection: short, a message should leave soon after the network is back.
   static const offlineSteps = [1, 2, 4, 5];
 

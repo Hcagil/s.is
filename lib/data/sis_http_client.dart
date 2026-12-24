@@ -4,10 +4,8 @@ import 'dart:math' show min;
 
 import 'package:http/http.dart' as http;
 
-import '../core/send_moved.dart';
-
-/// The moment until which the server asked this phone to wait (Retry-After);
-/// shared by all requests, because the limit is per phone.
+/// The moment until which the server asked this phone to wait (Retry-After).
+/// One value for all requests is intended: the limit is per phone.
 DateTime? _notBefore;
 
 /// How long the server still wants this phone to wait, or null.
@@ -28,11 +26,16 @@ DateTime? _until(String header) {
   }
 }
 
-/// The app's HTTP client: remembers Retry-After, tells the send queue when
-/// an upload moves, and keeps a rate-limited sign-in renewal from ending the
+/// The app's HTTP client: remembers Retry-After, ends a request in which
+/// nothing moves, and keeps a rate-limited sign-in renewal from ending the
 /// session.
 final class SisHttpClient extends http.BaseClient {
   SisHttpClient(this._inner);
+
+  /// How long a request may go without any byte moving before it is ended.
+  /// Long on purpose: a slow network may still be emptying the phone's own
+  /// send buffer, so a slow upload or answer that still moves is never cut.
+  static const stall = Duration(minutes: 2);
 
   final http.Client _inner;
 
@@ -41,13 +44,41 @@ final class SisHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final moved = Zone.current[sendMovedKey] as void Function()?;
-    final response = await _inner.send(
-      moved != null && request is http.MultipartRequest
-          ? _WatchedUpload(request, moved)
-          : request,
-    );
-    moved?.call();
+    final abort = Completer<void>();
+    final stalled = Completer<http.StreamedResponse>();
+
+    void end() {
+      if (!abort.isCompleted) abort.complete();
+    }
+
+    if (request case http.Abortable(:final abortTrigger?)) {
+      // The caller's own way to end its request still works.
+      unawaited(abortTrigger.whenComplete(end));
+    }
+
+    void onStall() {
+      stalled.completeError(TimeoutException('nothing moved', stall));
+      end();
+    }
+
+    var timer = Timer(stall, onStall);
+
+    void moved() {
+      if (!timer.isActive) return;
+      timer.cancel();
+      timer = Timer(stall, onStall);
+    }
+
+    final http.StreamedResponse response;
+    try {
+      // Future.any ignores the late error of the aborted request.
+      response = await Future.any([
+        _inner.send(_Watched(request, moved, abort.future)),
+        stalled.future,
+      ]);
+    } finally {
+      timer.cancel();
+    }
 
     final asked = response.headers['retry-after'];
     if (asked != null &&
@@ -65,36 +96,56 @@ final class SisHttpClient extends http.BaseClient {
         request.url,
       );
     }
-    return response;
+
+    return http.StreamedResponse(
+      response.stream.timeout(
+        stall,
+        onTimeout: (sink) {
+          sink
+            ..addError(TimeoutException('nothing moved', stall))
+            ..close();
+          end();
+        },
+      ),
+      response.statusCode,
+      contentLength: response.contentLength,
+      request: request,
+      headers: response.headers,
+      isRedirect: response.isRedirect,
+      persistentConnection: response.persistentConnection,
+      reasonPhrase: response.reasonPhrase,
+    );
   }
 }
 
-/// An upload that reports each piece the network takes.
-class _WatchedUpload extends http.BaseRequest {
-  _WatchedUpload(this._upload, this._moved)
-    : super(_upload.method, _upload.url) {
-    contentLength = _upload.contentLength;
-    followRedirects = _upload.followRedirects;
-    maxRedirects = _upload.maxRedirects;
-    persistentConnection = _upload.persistentConnection;
+/// A request that reports each piece the network takes and can be aborted.
+class _Watched extends http.BaseRequest with http.Abortable {
+  _Watched(http.BaseRequest original, this._moved, this.abortTrigger)
+    : _body = original.finalize(),
+      super(original.method, original.url) {
+    headers.addAll(original.headers);
+    contentLength = original.contentLength;
+    followRedirects = original.followRedirects;
+    maxRedirects = original.maxRedirects;
+    persistentConnection = original.persistentConnection;
   }
 
-  final http.MultipartRequest _upload;
+  final Stream<List<int>> _body;
   final void Function() _moved;
 
   @override
+  final Future<void> abortTrigger;
+
+  @override
   http.ByteStream finalize() {
-    // First: this sets the upload's content-type header.
-    final body = _upload.finalize();
-    headers.addAll(_upload.headers);
     super.finalize();
-    return http.ByteStream(_pieces(body));
+    return http.ByteStream(_pieces(_body));
   }
 
   /// The network takes a piece only when it has room, so each piece taken is
   /// progress.
   Stream<List<int>> _pieces(Stream<List<int>> body) async* {
-    const size = 32 * 1024;
+    const size = 64 * 1024;
     await for (final chunk in body) {
       for (var at = 0; at < chunk.length; at += size) {
         yield chunk.sublist(at, min(at + size, chunk.length));

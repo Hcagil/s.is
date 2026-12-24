@@ -5,11 +5,59 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_mock_request.dart';
+import '../application/admin_panels_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 
 /// A mock sent in Talk: one pressable line "Mock 12: feature name" instead
 /// of a file bubble. Pressing it opens the Mock tab with that mock open.
+/// The word "Approved" on a mock card. It appears only once no page covers the
+/// chat, so that the change is seen; a card already approved just shows it.
+class _ApprovedMark extends StatefulWidget {
+  const _ApprovedMark({required this.entryId, required this.approved});
+
+  final String entryId;
+  final bool approved;
+
+  @override
+  State<_ApprovedMark> createState() => _ApprovedMarkState();
+}
+
+class _ApprovedMarkState extends State<_ApprovedMark> {
+  late bool _shown = widget.approved;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.approved) {
+      _shown = false;
+    } else if (!_shown && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      _shown = true;
+    }
+    final t = SisBrand.of(context);
+    final l = AppLocalizations.of(context);
+    return AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 400),
+      transitionBuilder: (child, a) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: a, child: child),
+      ),
+      child: !_shown
+          ? const SizedBox.shrink()
+          : Semantics(
+              label: l.adminMockApprovedA11y,
+              excludeSemantics: true,
+              child: Text(
+                l.adminMockApproved,
+                key: ValueKey('admin-mock-approved-${widget.entryId}'),
+                style: TextStyle(color: t.onTheirs.withValues(alpha: 0.7)),
+              ),
+            ),
+    );
+  }
+}
+
 class AdminMockRow extends ConsumerWidget {
   const AdminMockRow({super.key, required this.entry});
   final AdminFileEntry entry;
@@ -35,6 +83,21 @@ class AdminMockRow extends ConsumerWidget {
         ref.read(adminMockRequestProvider.notifier).request(newest.id);
       }
     }
+
+    final listed =
+        ref.watch(
+          adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockApproved),
+        ) ??
+        const <int, int>{};
+    // The mark is about the version this card opens (a replaced card opens the newest).
+    final approved = ref.watch(
+      adminFilesProvider.select((s) {
+        final e = replaced
+            ? adminNewestPreview(s, entry.mock!)
+            : s.where((e) => e.id == entry.id).firstOrNull;
+        return e != null && adminMockIsApproved(e, listed);
+      }),
+    );
 
     return Align(
       alignment: Alignment.centerLeft,
@@ -87,19 +150,26 @@ class AdminMockRow extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             // The replaced card's own label already opens the newest version: one node.
-            ExcludeSemantics(
-              excluding: replaced,
-              child: Semantics(
-                label: l.adminMockOpenA11y(
-                  l.adminMockLabel(adminMockNumber(entry.mock!)),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ExcludeSemantics(
+                  excluding: replaced,
+                  child: Semantics(
+                    label: l.adminMockOpenA11y(
+                      l.adminMockLabel(adminMockNumber(entry.mock!)),
+                    ),
+                    excludeSemantics: true,
+                    child: FilledButton(
+                      key: ValueKey('admin-mock-open-${entry.id}'),
+                      onPressed: onTap,
+                      child: Text(l.adminMockOpen),
+                    ),
+                  ),
                 ),
-                excludeSemantics: true,
-                child: FilledButton(
-                  key: ValueKey('admin-mock-open-${entry.id}'),
-                  onPressed: onTap,
-                  child: Text(l.adminMockOpen),
-                ),
-              ),
+                _ApprovedMark(entryId: entry.id, approved: approved),
+              ],
             ),
           ],
         ),

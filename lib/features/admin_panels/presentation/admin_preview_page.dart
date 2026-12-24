@@ -31,19 +31,27 @@ final previewViewProvider = Provider<Widget Function(Uri entryUri)>(
 );
 
 /// Opens the preview of file entry [entryId] full screen.
-Future<void> showAdminPreview(BuildContext context, String entryId) =>
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) =>
-            adminEnglish(context, AdminPreviewPage(entryId: entryId)),
-      ),
-    );
+Future<void> showAdminPreview(
+  BuildContext context,
+  String entryId, {
+  ValueChanged<bool>? onClosed,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => adminEnglish(
+      context,
+      AdminPreviewPage(entryId: entryId, onClosed: onClosed),
+    ),
+  ),
+);
 
 class AdminPreviewPage extends ConsumerStatefulWidget {
-  const AdminPreviewPage({super.key, required this.entryId});
+  const AdminPreviewPage({super.key, required this.entryId, this.onClosed});
 
   final String entryId;
+
+  /// Told when the page has closed itself: true after an approval by its button.
+  final ValueChanged<bool>? onClosed;
 
   @override
   ConsumerState<AdminPreviewPage> createState() => _AdminPreviewPageState();
@@ -61,6 +69,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
   late String _entryId = widget.entryId;
   Timer? _noticeTimer;
   bool _approving = false;
+  bool _approved = false;
 
   @override
   void initState() {
@@ -210,10 +219,14 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
       adminMockApprovalText(entry.mock!, entry.version),
       conv: entry.conv,
     );
-    _approving = false;
     if (f == null) {
+      // _approving stays true: one approval, one close.
       await files.markApproved(id);
+      if (!mounted || _closing) return;
+      _approved = true;
+      await _close();
     } else {
+      _approving = false;
       _showNotice('approveFailed');
     }
   }
@@ -296,6 +309,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
       } else if (route == null) {
         nav.pop();
       }
+      widget.onClosed?.call(_approved);
       // Paint the removal even while frames are paused.
       WidgetsBinding.instance.scheduleForcedFrame();
     }

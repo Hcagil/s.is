@@ -126,12 +126,20 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
   @override
   Widget build(BuildContext context) {
     final panels = ref.watch(adminPanelsProvider);
-    // A tap on a mock message in Talk: show the Mock tab with that mock open.
+    // A tap on a mock message in Talk: open it over the chat. Approving returns
+    // to the chat; closing it any other way shows the Mock tab.
     ref.listen(adminMockRequestProvider, (_, id) {
       if (id == null) return;
       ref.read(adminMockRequestProvider.notifier).clear();
-      setState(() => _index = 5);
-      unawaited(showAdminPreview(context, id));
+      unawaited(
+        showAdminPreview(
+          context,
+          id,
+          onClosed: (approved) {
+            if (!approved && mounted) setState(() => _index = 5);
+          },
+        ),
+      );
     });
     final gate = panels.gate;
     final t = SisBrand.of(context);

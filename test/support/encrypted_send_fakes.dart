@@ -138,6 +138,9 @@ class FakeEncryptedMessageRepository implements EncryptedMessageRepository {
   /// The signed-in member: the server writes the sender from the session.
   final String self;
   final sends = <LockedSend>[];
+
+  /// While set, a send's answer is held.
+  Future<void>? hold;
   final edits = <({String id, String ciphertext, int olmType})>[];
 
   /// Forced answers for the next sends / edits, in order.
@@ -165,6 +168,7 @@ class FakeEncryptedMessageRepository implements EncryptedMessageRepository {
       forwarded: forwarded,
     ));
     await Future<void>.value();
+    await hold;
     if (sendAnswers.isNotEmpty) return sendAnswers.removeAt(0);
     final row = Message(
       id: id,

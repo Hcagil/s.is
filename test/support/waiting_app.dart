@@ -70,7 +70,14 @@ class WaitingApp {
   final server = WaitingServer();
   final store = MemorySendQueueStore();
 
-  late final files = DeviceFilesFake(onDisk: true, root: '${dir.path}/kept');
+  /// How long the phone's disk takes; set before [start].
+  Duration diskLatency = const Duration(milliseconds: 2);
+
+  late final files = DeviceFilesFake(
+    onDisk: true,
+    root: '${dir.path}/kept',
+    latency: diskLatency,
+  );
 
   late final videos = ShrinksAtOnce(dir.path);
   late final chat = WaitingChat(server);

@@ -171,6 +171,38 @@ void main() {
       await hop(t);
     }
 
+    testWidgets(
+      "the answer to A's locked send after the switch: A's words are not in B's chat list",
+      (t) async {
+        final a = App(MemorySendQueueStore());
+        a.c.listen(conversationListProvider, (_, _) {});
+        final answer = Completer<void>();
+        a.enc.hold = answer.future;
+        await hop(t);
+        a.q.enqueue('c1', body: 'secret of A');
+        await hop(t);
+        expect(
+          a.enc.sends,
+          hasLength(1),
+          reason: 'setup: the locked send is waiting',
+        );
+        await switchToBob(a, t);
+        answer.complete();
+        await hop(t);
+        expect(
+          [
+            for (final c
+                in a.c.read(conversationListProvider).value ??
+                    const <Conversation>[])
+              c.lastMessage,
+          ],
+          isNot(contains('secret of A')),
+          reason: "A's words are in B's chat list",
+        );
+        a.c.dispose();
+        await t.pump(const Duration(minutes: 3));
+      },
+    );
     testWidgets('while the chat list is read for a group: nothing is sent', (
       t,
     ) async {

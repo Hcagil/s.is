@@ -8,6 +8,7 @@ import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 
 import '../../support/waiting_app.dart';
+import '../../support/waiting_server.dart';
 
 const bob = Member(userId: 'u2', displayName: 'Bob');
 
@@ -103,6 +104,58 @@ void main() {
     await end(app);
   });
 
+  testWidgets(
+    'signed out while a photo is being copied: nothing is queued and the copy is deleted',
+    (WidgetTester t) async {
+      final app = WaitingApp(t, Directory.systemTemp.createTempSync('account'));
+      app.diskLatency = const Duration(seconds: 2);
+      await app.start();
+      app.addPhoto(body: 'caption of A');
+      await t.pump(const Duration(milliseconds: 100));
+      expect(
+        app.server.tries,
+        isEmpty,
+        reason: 'setup: the copy is still being made',
+      );
+      await switchToBob(app);
+      await t.pump(const Duration(seconds: 5));
+      await app.hop();
+      expect(app.waiting(), isEmpty, reason: "A's photo was queued for B");
+      expect(
+        app.keptPhotos(),
+        isEmpty,
+        reason: "A's photo copy stayed on the phone",
+      );
+      await expectNothingOfA(app, 0);
+      await end(app);
+    },
+  );
+  testWidgets('signed out while the sign-in is being renewed: no further try', (
+    WidgetTester t,
+  ) async {
+    final renewal = Completer<void>();
+    var renewals = 0;
+    final expired = (await t.runAsync(
+      () =>
+          failureFor(401, body: '{"code":"PGRST303","message":"JWT expired"}'),
+    ))!;
+    final app = WaitingApp(t, Directory.systemTemp.createTempSync('account'));
+    app.renew = () {
+      renewals++;
+      return renewal.future;
+    };
+    await app.start();
+    app.server.answer = (x) async => expired;
+    app.addText('secret of A');
+    await app.hop();
+    expect(renewals, 1, reason: 'setup: the renewal is waiting');
+    expect(app.server.tries, hasLength(1));
+    await switchToBob(app);
+    renewal.complete();
+    await app.hop();
+    await expectNothingOfA(app, 1);
+    await end(app);
+  });
   for (final kind in ['text', 'photo', 'file', 'voice message']) {
     for (final pair in [
       ('refused for good', const DeniedFailure()),

@@ -36,6 +36,7 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
           s.phase,
           code: s.code,
           epoch: s.epoch,
+          computerAgeSec: s.computerAgeSec,
           rail: rail,
           railChanged: await _tunnel.savedRailDiffers(rail),
           road: AdminRoad.of(

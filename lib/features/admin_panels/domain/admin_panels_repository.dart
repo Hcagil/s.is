@@ -32,6 +32,7 @@ final class AdminStatus {
     this.rail = AdminRail.cloud,
     this.railChanged = false,
     this.road,
+    this.computerAgeSec,
   });
   final AdminLinkPhase phase;
 
@@ -49,6 +50,15 @@ final class AdminStatus {
 
   /// The server's key epoch (0 = none yet).
   final int epoch;
+
+  /// Seconds since the computer last said, through the cloud, that it reads messages (the server's clock on both sides). null = unknown.
+  final int? computerAgeSec;
+
+  /// The computer says it is there about every 20 seconds; older than this, nobody there reads messages.
+  static const computerGoneAfterSec = 90;
+
+  /// Nobody at the computer reads messages. Unknown (an older computer program) is never gone. Says nothing about [rail].
+  bool get computerGone => (computerAgeSec ?? 0) > computerGoneAfterSec;
 }
 
 /// What one refresh pass does on one way, so that a change of way in the middle cannot mix the two.

@@ -10,7 +10,7 @@ import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 
 /// A mock sent in Talk: one pressable line "Mock 12: feature name" instead
-/// of a file bubble. Pressing it opens the Mock tab with that mock open.
+/// of a file bubble. Pressing it opens that mock over the chat.
 /// The word "Approved" on a mock card. It appears only once no page covers the
 /// chat, so that the change is seen; a card already approved just shows it.
 class _ApprovedMark extends StatefulWidget {

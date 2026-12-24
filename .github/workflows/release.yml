@@ -163,8 +163,11 @@ jobs:
         with:
           ref: ${{ needs.scope.outputs.sha }}
           fetch-depth: 0
+      # The script comes from the workflow's own commit: an older release commit may not have it. The ports come from the release commit.
       - name: Reserve the database ports
-        run: tool/reserve_db_ports.sh
+        run: |
+          git show "$GITHUB_SHA:tool/reserve_db_ports.sh" > "$RUNNER_TEMP/reserve_db_ports.sh"
+          RESERVE_PORTS_CONFIG=supabase/config.toml bash "$RUNNER_TEMP/reserve_db_ports.sh"
       - name: Log in to the base image registry
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         env:

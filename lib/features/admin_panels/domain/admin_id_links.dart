@@ -2,7 +2,7 @@ import 'admin_file_entry.dart';
 import 'admin_marks.dart';
 import 'admin_models.dart';
 
-/// Matches admin question and mock ids such as Q-M-00573 or Mock-M-00005.
+/// Matches admin question and mock ids such as Q-M-00001 or Mock-M-00005.
 final _adminIdPattern = RegExp(
   r'(?<![\w\[/-])(?:Mock-M|Q(?:-[A-Za-z]+)+)-\d{5}(?![\w\]-])',
 );

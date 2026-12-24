@@ -78,13 +78,16 @@ class AdminDrafts {
   );
 
   /// Writes one draft at once, also while the panels lock: nothing stays in memory after.
-  Future<void> keep(String key, String text) => _change((m) {
-    _removed.remove(key);
-    m[key] = text.length > adminDraftMax
-        ? text.substring(0, adminDraftMax)
-        : text;
-    return true;
-  });
+  Future<void> keep(String key, String text) {
+    _pending.remove(key); // older typed text must not be written over it
+    return _change((m) {
+      _removed.remove(key);
+      m[key] = text.length > adminDraftMax
+          ? text.substring(0, adminDraftMax)
+          : text;
+      return true;
+    });
+  }
 
   /// Removes one draft now (it was sent); with [ifText], only when it still holds that text.
   Future<void> remove(String key, {String? ifText}) async {
@@ -152,9 +155,12 @@ class AdminDrafts {
   /// Every stored choice record by question id.
   Future<Map<String, AdminQuestionChoice>> choices() async {
     final prefix = adminChoiceDraftKey('');
+    final wipes = _wipes;
+    // Records still waiting for the first read count too.
+    final all = {...await _all(), ..._pending};
+    if (wipes != _wipes) return {}; // overtaken by a wipe, as in read()
     return {
-      // Records still waiting for the first read count too.
-      for (final e in {...await _all(), ..._pending}.entries)
+      for (final e in all.entries)
         if (e.key.startsWith(prefix))
           e.key.substring(prefix.length): ?AdminQuestionChoice.tryParse(
             e.value,

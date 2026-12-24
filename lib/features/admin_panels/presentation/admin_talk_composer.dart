@@ -71,6 +71,26 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     );
   }
 
+  bool _covered = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
+    // A page above may have changed the draft: read it again when it closes.
+    if (_covered && !covered && ref.read(adminPanelsProvider).hasSnapshot) {
+      final before = _c.text;
+      unawaited(
+        _drafts.read(_key).then((t) {
+          if (!mounted || _c.text != before || t == before) return;
+          // A box he is typing in is never shortened.
+          if (!_focus.hasFocus || t.length > before.length) _c.text = t;
+        }),
+      );
+    }
+    _covered = covered;
+  }
+
   @override
   void dispose() {
     unawaited(_drafts.flush());

@@ -73,11 +73,18 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) setState(() => _open = null);
         },
-        child: AdminConversationView(
-          key: ValueKey('admin-conv-$_open'),
-          conv: _open!,
-          topic: c?.topic ?? '',
-          onBack: () => setState(() => _open = null),
+        // Phone on its side with the keyboard: only what writing needs.
+        child: LayoutBuilder(
+          builder: (context, box) => AdminConversationView(
+            key: ValueKey('admin-conv-$_open'),
+            conv: _open!,
+            topic: c?.topic ?? '',
+            onBack: () => setState(() => _open = null),
+            freeHeight:
+                View.of(context).viewInsets.bottom > 0 && box.maxHeight < 220
+                ? box.maxHeight
+                : null,
+          ),
         ),
       );
     }

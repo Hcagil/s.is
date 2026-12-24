@@ -1099,6 +1099,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       ref.read(adminSendLogProvider).own(ref.read(adminClockProvider)());
     }
     final wipedAt = _wipeCount;
+    final clears = _clears;
     final question = message['kind'] == 'question'
         ? message['id'] as String?
         : null;
@@ -1137,6 +1138,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     // A refused sequence number made the repository forget the key: show the Link screen again.
     if (r case Err(failure: DeniedFailure()) when _lockCount == lockedAt) {
       await _apply(await repo.status(), lockedAt);
+    }
+    // A new link meanwhile: nothing of this send comes back to the screen.
+    if (ref.mounted && _clears != clears) {
+      return switch (r) {
+        Err(:final failure) => failure,
+        Ok() => null,
+      };
     }
     switch (r) {
       case Err(:final failure):

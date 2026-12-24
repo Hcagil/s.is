@@ -97,7 +97,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onSaveInstanceState(outState: android.os.Bundle) {
         super.onSaveInstanceState(outState)
-        captureInUse?.let { outState.putString(STATE_CAPTURE, it.path) }
+        // This window's own photo only, never another window's.
+        (cameraFile ?: savedCapture)?.let { outState.putString(STATE_CAPTURE, it.path) }
     }
 
     private fun cleanCaptures() = CaptureFolder.clean(File(cacheDir, "captures"), captureInUse)

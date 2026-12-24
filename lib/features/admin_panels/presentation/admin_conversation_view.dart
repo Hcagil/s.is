@@ -223,7 +223,12 @@ class AdminConversationView extends ConsumerWidget {
                       id: item.file?.id ?? item.message!.id,
                       mine: item.file != null
                           ? item.file!.dir == AdminFileDir.up
-                          : item.message!.from == 'owner',
+                          // The Approve button's own line is not typed here: the
+                          // chat stays where it is.
+                          : item.message!.from == 'owner' &&
+                                !item.message!.text.startsWith(
+                                  'Approved: Mock-M-',
+                                ),
                     ),
                 ],
                 builder: (sends) => ProviderScope(

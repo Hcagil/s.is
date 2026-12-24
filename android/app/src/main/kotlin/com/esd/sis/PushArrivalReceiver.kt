@@ -110,7 +110,8 @@ class PushArrivalReceiver : BroadcastReceiver() {
                 val drawn = AdminNoteNotifier.handle(context, extras)
                 val reason = AdminNoteNotifier.takeFailReason()
                 // ",peek=<code>" only when the line did not open; the app sends it with the push receipts (PushReceiptLog.addAdminReasons).
-                if (key != null) prefs.edit().putString(key, if (drawn) "$head,n" + (reason?.let { ",peek=$it" } ?: "") else head).apply()
+                // Only while the ",q" note from above is still there: a sign-out or another member during the draw removed it (PushReceiptLog.clear).
+                if (key != null && prefs.contains(key)) prefs.edit().putString(key, if (drawn) "$head,n" + (reason?.let { ",peek=$it" } ?: "") else head).apply()
             } catch (ex: Exception) {
                 // A measurement must never break push delivery.
             } finally {

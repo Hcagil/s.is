@@ -66,8 +66,8 @@ object AdminNoteNotifier {
 
             failReason = if (result == null) "no_ct" else result.reason.takeIf { it != "ok" }
             val title = context.getString(TITLES[kind] ?: R.string.admin_note_title)
-            // The title already says it: "Status update: ..." is shown without its prefix.
-            val body = line?.let { l -> l.removePrefix("$title:").trimStart().ifEmpty { l } }
+            // The title already says it: "Status update: ..." is shown without its prefix. Blanks at the ends are not shown.
+            val body = line?.trim()?.let { l -> l.removePrefix("$title:").trim().ifEmpty { l } }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(

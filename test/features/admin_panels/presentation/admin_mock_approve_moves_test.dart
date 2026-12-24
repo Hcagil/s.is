@@ -114,35 +114,41 @@ void main() {
   );
 
   // Test E
-  testWidgets('nothing extra: no sorting, search, swipe or un-approve', (
-    t,
-  ) async {
-    final h = await two(t);
-    await h.approvedOnComputer(t, [
-      {'n': 5, 'v': 3},
-    ]);
-    await press(t, h, approvedChip);
-    final tab = k('admin-panel-5');
-    expect(tab, findsOneWidget);
-    for (final f in [
-      find.byType(TextField),
-      find.byType(Dismissible),
-      find.byIcon(Icons.search),
-      find.byIcon(Icons.sort),
-    ]) {
-      expect(find.descendant(of: tab, matching: f), findsNothing);
-    }
-    await t.drag(mockRow('f1'), const Offset(-300, 0));
-    await h.go(t);
-    expect(mockRow('f1'), findsOneWidget);
-    await h.openMock(t, 'f1');
-    await t.tap(k('admin-preview-approved'), warnIfMissed: false);
-    await h.go(t);
-    expect(k('admin-preview-approved'), findsOneWidget);
-    await leave(t, h);
-    expect(mockRow('f1'), findsOneWidget);
-    await h.close(t);
-  });
+  testWidgets(
+    'nothing extra: no sorting, search or swipe, and one tap on Approved takes nothing back',
+    (t) async {
+      final h = await two(t);
+      await h.approvedOnComputer(t, [
+        {'n': 5, 'v': 3},
+      ]);
+      await press(t, h, approvedChip);
+      final tab = k('admin-panel-5');
+      expect(tab, findsOneWidget);
+      for (final f in [
+        find.byType(TextField),
+        find.byType(Dismissible),
+        find.byIcon(Icons.search),
+        find.byIcon(Icons.sort),
+      ]) {
+        expect(find.descendant(of: tab, matching: f), findsNothing);
+      }
+      await t.drag(mockRow('f1'), const Offset(-300, 0));
+      await h.go(t);
+      expect(mockRow('f1'), findsOneWidget);
+      await h.openMock(t, 'f1');
+      await t.tap(k('admin-preview-approved'));
+      await h.go(t);
+      expect(k('admin-mock-take-back'), findsOneWidget, reason: 'it only asks');
+      await t.binding.handlePopRoute();
+      await h.go(t);
+      expect(k('admin-mock-take-back'), findsNothing);
+      expect(k('admin-preview-approved'), findsOneWidget);
+      expect(h.repo.sent.where((m) => m['kind'] == 'talk'), isEmpty);
+      await leave(t, h);
+      expect(mockRow('f1'), findsOneWidget);
+      await h.close(t);
+    },
+  );
 
   // Test F
   testWidgets(

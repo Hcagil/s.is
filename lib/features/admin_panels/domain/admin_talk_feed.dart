@@ -14,7 +14,7 @@ final class TalkFeedItem {
   /// Local time shown on the row.
   final DateTime at;
 
-  /// Null when the row is only a file.
+  /// Null when the row is only a file. Set together with [file] for a mock: one row.
   final AdminMessage? message;
 
   /// Null when the row is only text.
@@ -52,7 +52,7 @@ Map<String, DateTime> lastTimeByConv(List<AdminMessage> messages) {
   return {for (final e in last.entries) e.key: talkTimeOfMessage(e.value)};
 }
 
-/// The rows of one conversation, oldest first. A down file that has a message with its own id, or an up file whose message names it (file_id), is ONE row (the file's card carries the message's time); a card replaces the text line, any other state keeps the line and puts the file row right after it.
+/// The rows of one conversation, oldest first. A down file that has a message with its own id, or an up file whose message names it (file_id), is ONE row (the file's card carries the message's time); a card replaces the text line, any other state keeps the line and puts the file row right after it. A mock and its message are one row; any other file of a computer message stands right after it, at its time.
 List<TalkFeedItem> buildTalkFeed(
   List<AdminMessage> messages,
   List<AdminFileEntry> files,
@@ -63,11 +63,8 @@ List<TalkFeedItem> buildTalkFeed(
     for (final m in messages)
       if (m.fileId != null && m.from == 'owner') m.fileId!: m,
   };
-  // A file the computer sends back on an own line without a file id carries the line's item id.
-  final ownByItemId = {
-    for (final m in messages)
-      if (m.from == 'owner') 'm:${m.id}': m,
-  };
+  // A file the computer sends inside a message carries that message's item id.
+  final byItemId = {for (final m in messages) 'm:${m.id}': m};
   final rows = <({int secs, int tie, int sub, TalkFeedItem item})>[];
   final replaced = <String>{};
 
@@ -75,10 +72,22 @@ List<TalkFeedItem> buildTalkFeed(
     final m = f.id.startsWith('u')
         ? byFileId[f.id.substring(1)]
         : f.dir == AdminFileDir.down
-        ? byId[f.id] ?? ownByItemId[f.id]
+        ? byId[f.id] ?? byItemId[f.id]
         : null;
     if (m != null) {
-      final replaces = talkFileReplacesLine(f);
+      if (f.isMock) {
+        replaced.add(m.id);
+        rows.add((
+          secs: m.shownAt,
+          tie: m.tie,
+          sub: 0,
+          item: TalkFeedItem(at: talkTimeOfMessage(m), message: m, file: f),
+        ));
+        continue;
+      }
+      // The computer's words stay: its file stands right after them.
+      final replaces =
+          talkFileReplacesLine(f) && (m.from == 'owner' || f.id == m.id);
       if (replaces) replaced.add(m.id);
       rows.add((
         secs: m.shownAt,

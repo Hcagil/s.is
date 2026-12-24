@@ -110,7 +110,7 @@ class AdminConversationView extends ConsumerWidget {
       prev = item.at;
       final f = item.file;
       final m = item.message;
-      if (f != null) {
+      if (f != null && m == null) {
         final row = KeyedSubtree(
           key: ValueKey('admin-file-at-${f.id}'),
           child: _fileRow(
@@ -145,6 +145,16 @@ class AdminConversationView extends ConsumerWidget {
           about: m.about,
           time: clockTime(item.at),
           linkable: linkable,
+          card: f == null
+              ? null
+              : _fileRow(
+                  f,
+                  item.at,
+                  replacedIds.contains(f.id),
+                  null,
+                  linkable,
+                  m.text,
+                ),
         );
         final isAnchor =
             anchorRow == null &&
@@ -153,6 +163,7 @@ class AdminConversationView extends ConsumerWidget {
             m.text.contains(anchorId!);
         if (isAnchor) anchorRow = rows.length;
         rowOf[m.id] = rows.length;
+        if (f != null) rowOf[f.id] = rows.length;
         rows.add(
           isAnchor
               ? AdminAnchorFlash(
@@ -235,8 +246,10 @@ class AdminConversationView extends ConsumerWidget {
                   AdminOwnSends(
                     conv: conv,
                     rows: [
-                      for (final item in feed)
-                        item.file?.id ?? item.message!.id,
+                      for (final item in feed) ...[
+                        ?item.file?.id,
+                        ?item.message?.id,
+                      ],
                     ],
                     builder: (sends, anchored) {
                       // Anchored at the asked message, else at the row that was
@@ -297,11 +310,14 @@ Widget _fileRow(
   DateTime at,
   bool replaced,
   AdminMessage? caption,
-  Set<String> linkable,
-) {
-  if (replaced) return AdminMockRow(entry: f);
+  Set<String> linkable, [
+  String? messageText,
+]) {
+  if (replaced) return AdminMockRow(entry: f, messageText: messageText);
   if (f.isMock) {
-    return f.opensPreview ? AdminMockRow(entry: f) : AdminFileRow(entry: f);
+    return f.opensPreview
+        ? AdminMockRow(entry: f, messageText: messageText)
+        : AdminFileRow(entry: f);
   }
   return switch (f.state) {
     // A computer photo that did not load keeps its card; a tap tries again.
@@ -331,10 +347,14 @@ class _Bubble extends ConsumerWidget {
     required this.mine,
     required this.time,
     this.about,
+    this.card,
     required this.linkable,
   });
 
   final AdminMockAbout? about;
+
+  /// The mock card of this message, under its text.
+  final Widget? card;
 
   final String text;
   final bool mine;
@@ -350,6 +370,13 @@ class _Bubble extends ConsumerWidget {
     final t = SisBrand.of(context);
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
+    final words = mine
+        ? Text(text, style: TextStyle(color: fg))
+        : SisMarkdown(
+            linkifyAdminIds(text, linkable),
+            color: fg,
+            onOtherLink: (id) => openAdminIdLink(context, ref, id),
+          );
 
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
@@ -368,13 +395,14 @@ class _Bubble extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (mine && about != null) AdminAboutLine(about!, color: fg),
-            mine
-                ? Text(text, style: TextStyle(color: fg))
-                : SisMarkdown(
-                    linkifyAdminIds(text, linkable),
-                    color: fg,
-                    onOtherLink: (id) => openAdminIdLink(context, ref, id),
-                  ),
+            if (card case final card?)
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [words, const SizedBox(height: 8), card],
+              )
+            else
+              words,
             Text(
               time,
               style: TextStyle(

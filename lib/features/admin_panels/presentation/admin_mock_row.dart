@@ -59,8 +59,11 @@ class _ApprovedMarkState extends State<_ApprovedMark> {
 }
 
 class AdminMockRow extends ConsumerWidget {
-  const AdminMockRow({super.key, required this.entry});
+  const AdminMockRow({super.key, required this.entry, this.messageText});
   final AdminFileEntry entry;
+
+  /// The text of the message bubble this card is drawn in; null: a bubble of its own.
+  final String? messageText;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -69,6 +72,8 @@ class AdminMockRow extends ConsumerWidget {
     final text =
         '${l.adminMockLabel(adminMockNumber(entry.mock!))}: ${entry.mockName!}';
     final replaced = entry.state == AdminFileState.replaced;
+    // The message above already says the name.
+    final titled = !(messageText?.contains(text) ?? false);
 
     void onTap() {
       if (!replaced) {
@@ -104,10 +109,77 @@ class AdminMockRow extends ConsumerWidget {
       }),
     );
 
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (titled || replaced) ...[
+          Semantics(
+            button: true,
+            label: replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
+            excludeSemantics: true,
+            onTap: onTap,
+            child: InkWell(
+              onTap: onTap,
+              // A hold must not count as a tap on a replaced card.
+              onLongPress: replaced ? () {} : null,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (titled)
+                    Text(
+                      text,
+                      style: TextStyle(
+                        color: t.onTheirs,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  if (replaced)
+                    Text(
+                      l.adminFileReplaced,
+                      style: TextStyle(
+                        color: t.onTheirs.withValues(alpha: 0.7),
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        // The replaced card's own label already opens the newest version: one node.
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ExcludeSemantics(
+              excluding: replaced,
+              child: Semantics(
+                label: l.adminMockOpenA11y(
+                  l.adminMockLabel(adminMockNumber(entry.mock!)),
+                ),
+                excludeSemantics: true,
+                child: FilledButton(
+                  key: ValueKey('admin-mock-open-${entry.id}'),
+                  onPressed: onTap,
+                  child: Text(l.adminMockOpen),
+                ),
+              ),
+            ),
+            _ApprovedMark(entryId: entry.id, approved: approved),
+          ],
+        ),
+      ],
+    );
+    final key = ValueKey('admin-mock-row-${entry.id}');
+    if (messageText != null) return KeyedSubtree(key: key, child: content);
+
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
-        key: ValueKey('admin-mock-row-${entry.id}'),
+        key: key,
         margin: const EdgeInsets.symmetric(vertical: 3),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         constraints: BoxConstraints(
@@ -117,67 +189,7 @@ class AdminMockRow extends ConsumerWidget {
           color: t.theirs,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Semantics(
-              button: true,
-              label: replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
-              excludeSemantics: true,
-              onTap: onTap,
-              child: InkWell(
-                onTap: onTap,
-                // A hold must not count as a tap on a replaced card.
-                onLongPress: replaced ? () {} : null,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      text,
-                      style: TextStyle(
-                        color: t.onTheirs,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (replaced)
-                      Text(
-                        l.adminFileReplaced,
-                        style: TextStyle(
-                          color: t.onTheirs.withValues(alpha: 0.7),
-                          fontSize: 12,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // The replaced card's own label already opens the newest version: one node.
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                ExcludeSemantics(
-                  excluding: replaced,
-                  child: Semantics(
-                    label: l.adminMockOpenA11y(
-                      l.adminMockLabel(adminMockNumber(entry.mock!)),
-                    ),
-                    excludeSemantics: true,
-                    child: FilledButton(
-                      key: ValueKey('admin-mock-open-${entry.id}'),
-                      onPressed: onTap,
-                      child: Text(l.adminMockOpen),
-                    ),
-                  ),
-                ),
-                _ApprovedMark(entryId: entry.id, approved: approved),
-              ],
-            ),
-          ],
-        ),
+        child: content,
       ),
     );
   }

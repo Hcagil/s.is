@@ -46,24 +46,32 @@ class AdminQuestionRow extends StatelessWidget {
                       question.text,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
-                        height: 1.5,
-                        color: waiting ? t.muted : t.text,
-                      ),
+                      style: Theme.of(context).textTheme.bodyLarge
+                          ?.copyWith(color: waiting ? t.muted : t.text),
                     ),
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        if (adminQuestionTime(l, question.at, DateTime.now())
+                        if (answer != null && !waiting)
+                          Text(
+                            l.adminQuestionsNotSentYet,
+                            key: ValueKey(
+                              'admin-question-not-sent-${question.id}',
+                            ),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          )
+                        else if (adminQuestionTime(
+                              l,
+                              question.at,
+                              DateTime.now(),
+                            )
                             case final time?)
                           Text(
                             time,
                             key: ValueKey('admin-question-time-${question.id}'),
-                            style: TextStyle(color: t.muted, fontSize: 15),
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
                         if (conv != null && onOpenConv != null && !waiting)
                           InkWell(
@@ -71,14 +79,15 @@ class AdminQuestionRow extends StatelessWidget {
                             onTap: onOpenConv,
                             child: Text(
                               l.adminQuestionFromLabel(conv),
-                              style: TextStyle(color: t.brand, fontSize: 15),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: t.brand),
                             ),
                           ),
                         if (conv != null && (onOpenConv == null || waiting))
                           Text(
                             l.adminQuestionFromLabel(conv),
                             key: convKey,
-                            style: TextStyle(color: t.muted, fontSize: 15),
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
                       ],
                     ),
@@ -86,7 +95,7 @@ class AdminQuestionRow extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         l.adminWaiting,
-                        style: TextStyle(color: t.muted, fontSize: 15),
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
                     if (answer != null && !waiting) ...[
@@ -105,7 +114,8 @@ class AdminQuestionRow extends StatelessWidget {
                               answer,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: t.brand, fontSize: 15),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: t.brand),
                             ),
                           ),
                         ],

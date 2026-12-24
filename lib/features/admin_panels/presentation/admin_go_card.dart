@@ -77,21 +77,17 @@ class AdminGoCard extends ConsumerWidget {
                       children: [
                         Text(
                           t.name,
-                          style: const TextStyle(fontSize: 17, height: 1.5),
+                          style: Theme.of(context).textTheme.bodyLarge,
                         ),
                         if (t.change.isNotEmpty)
                           isOpen
-                              ? _whole(context, t.change)
+                              ? SisMarkdown(t.change, color: muted)
                               // Markdown marks are left out: the two lines are plain text.
                               : Text(
                                   t.change.replaceAll(RegExp(r'[*`]'), ''),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    height: 1.4,
-                                    color: muted,
-                                  ),
+                                  style: TextStyle(color: muted),
                                 ),
                       ],
                     ),
@@ -122,16 +118,20 @@ class AdminGoCard extends ConsumerWidget {
                 if (t.basis.isNotEmpty)
                   Text(
                     '${l.adminBasis}: ${t.basis.join(', ')}',
-                    style: TextStyle(color: muted),
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
+                    // One word per button: it shrinks only when it does not fit.
                     Expanded(
                       child: FilledButton(
                         key: ValueKey('admin-task-go-${t.id}'),
                         onPressed: busy ? null : () => onDecide(t.id, true),
-                        child: Text(l.adminGo),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l.adminGo, maxLines: 1),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -139,7 +139,10 @@ class AdminGoCard extends ConsumerWidget {
                       child: OutlinedButton(
                         key: ValueKey('admin-task-discard-${t.id}'),
                         onPressed: busy ? null : () => onDecide(t.id, false),
-                        child: Text(l.adminDiscard),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l.adminDiscard, maxLines: 1),
+                        ),
                       ),
                     ),
                   ],
@@ -148,26 +151,6 @@ class AdminGoCard extends ConsumerWidget {
             ),
           ),
       ],
-    );
-  }
-
-  Widget _whole(BuildContext context, String text) {
-    final theme = Theme.of(context);
-    final muted = SisBrand.of(context).muted;
-    // SisMarkdown takes its size from the theme.
-    final style = theme.textTheme.bodyMedium?.copyWith(
-      fontSize: 17,
-      height: 1.5,
-      color: muted,
-    );
-    return Theme(
-      data: theme.copyWith(
-        textTheme: theme.textTheme.copyWith(bodyMedium: style),
-      ),
-      child: DefaultTextStyle.merge(
-        style: style,
-        child: SisMarkdown(text, color: muted),
-      ),
     );
   }
 }

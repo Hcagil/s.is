@@ -86,7 +86,7 @@ class AdminDecidedPage extends ConsumerWidget {
                         children: [
                           Text(
                             l.adminQuestionYourAnswer,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 8),
                           Text(d.answer),

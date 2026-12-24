@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/sis_markdown.dart';
-import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
 
@@ -27,7 +26,7 @@ class AdminCardDetail extends StatelessWidget {
             Expanded(
               child: Text(
                 card.id,
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleLarge,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -70,7 +69,7 @@ Widget _typeStateLine(
       : l.adminCardsActive;
   return SelectableText(
     '$typeLabel - $stateLabel',
-    style: TextStyle(color: SisBrand.of(context).muted),
+    style: Theme.of(context).textTheme.bodySmall,
   );
 }
 
@@ -80,7 +79,7 @@ Widget _field(BuildContext context, String label, String body) {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(color: SisBrand.of(context).muted)),
+        Text(label, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         SisMarkdown(body, selectable: true),
       ],

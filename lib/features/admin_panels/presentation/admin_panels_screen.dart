@@ -16,6 +16,7 @@ import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
 import 'admin_conn_icon.dart';
 import 'admin_dashboard_view.dart';
+import 'admin_english.dart';
 import 'admin_kept_pages.dart';
 import 'admin_link_view.dart';
 import 'admin_mock_view.dart';
@@ -26,14 +27,10 @@ import 'admin_tasks_view.dart';
 
 /// Opens Admin Panels. Everything inside is English whatever the app language
 /// is (owner Q-M-00509); sheets and dialogs opened from inside re-apply it.
-Future<void> showAdminPanels(BuildContext context) =>
-    Navigator.of(context).push<void>(
+Future<void> showAdminPanels(BuildContext context) => Navigator.of(context)
+    .push<void>(
       MaterialPageRoute(
-        builder: (ctx) => Localizations.override(
-          context: ctx,
-          locale: const Locale('en'),
-          child: const AdminPanelsScreen(),
-        ),
+        builder: (ctx) => adminEnglish(ctx, const AdminPanelsScreen()),
       ),
     );
 

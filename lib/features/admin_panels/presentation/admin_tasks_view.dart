@@ -85,12 +85,14 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
               spacing: 8,
               children: [
                 adminGroupChip(
+                  context,
                   key: 'admin-tasks-part-go',
                   label: l.adminTasksYourGo(tasks.length),
                   selected: !_kept.allTasks,
                   onTap: () => setState(() => _kept.allTasks = false),
                 ),
                 adminGroupChip(
+                  context,
                   key: 'admin-tasks-part-all',
                   label: l.adminTasksAll(
                     tasks.length + adminTaskTotal(sessions),

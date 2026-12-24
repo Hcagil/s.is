@@ -94,7 +94,8 @@ class AdminFileBubble extends ConsumerWidget {
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
-    final timeStyle = TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.7));
+    final timeStyle = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: fg.withValues(alpha: 0.7));
     final clock = Text(clockTime(at ?? m.createdAt), style: timeStyle);
     // Like the normal chat: the pending tick while our file goes up.
     final time = mine && entry.state == AdminFileState.sending
@@ -106,7 +107,7 @@ class AdminFileBubble extends ConsumerWidget {
               DeliveryTick(
                 key: ValueKey('tick-${entry.id}'),
                 delivery: Delivery.pending,
-                color: timeStyle.color,
+                color: timeStyle?.color,
                 size: 14,
               ),
             ],
@@ -179,10 +180,8 @@ class AdminFileBubble extends ConsumerWidget {
                                   child: Text(
                                     AppLocalizations.of(context)
                                         .adminTalkFileNotSent,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                    ),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: Colors.white),
                                   ),
                                 ),
                               ],
@@ -204,7 +203,14 @@ class AdminFileBubble extends ConsumerWidget {
             time: time,
             canCancel: false,
           )
-        : FileCard(message: m, ink: fg, accent: fg, time: time);
+        : FileCard(
+            message: m,
+            ink: fg,
+            accent: fg,
+            time: time,
+            nameStyle: Theme.of(context).textTheme.bodyLarge,
+            noteStyle: Theme.of(context).textTheme.bodySmall,
+          );
 
     final plain = linkifyAdminIds(m.body);
     final linked = mine ? plain : linkifyAdminIds(m.body, linkable);
@@ -306,10 +312,8 @@ class AdminAboutLine extends StatelessWidget {
         l.adminMockLabel(adminMockNumber(about.mock)),
         about.name,
       ),
-      style: TextStyle(
-        fontSize: SisTokens.timeFontSize,
-        color: color.withValues(alpha: SisTokens.timeOpacity),
-      ),
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: color.withValues(alpha: SisTokens.timeOpacity)),
     );
   }
 }

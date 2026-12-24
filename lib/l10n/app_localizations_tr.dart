@@ -2994,13 +2994,26 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get adminQuestionsReadyToSend => 'Göndermeye hazır';
-
-  @override
   String get adminQuestionsSent => 'Gönderildi';
 
   @override
   String get adminQuestionsNotSentYet => 'Henüz gönderilmedi';
+
+  @override
+  String adminQuestionsNotSent(int n) {
+    return '$n gönderilmedi';
+  }
+
+  @override
+  String adminQuestionsDraftA11y(String group, int q, int n) {
+    String _temp0 = intl.Intl.selectLogic(group, {
+      'urgent': 'Acil',
+      'job': 'İş bekliyor',
+      'noRush': 'Acele yok',
+      'other': 'Tümü',
+    });
+    return '$_temp0, $q soru, $n yanıt henüz gönderilmedi';
+  }
 
   @override
   String adminQuestionsAllSent(int s) {
@@ -3214,21 +3227,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminQuestionsNoRushEmpty => 'Bekleyebilecek soru yok';
-
-  @override
-  String adminQuestionsUnsentUrgent(int n) {
-    return '$n yanıt henüz gönderilmedi: \'Acil\' grubunu aç';
-  }
-
-  @override
-  String adminQuestionsUnsentJob(int n) {
-    return '$n yanıt henüz gönderilmedi: \'İş bekliyor\' grubunu aç';
-  }
-
-  @override
-  String adminQuestionsUnsentNoRush(int n) {
-    return '$n yanıt henüz gönderilmedi: \'Acele yok\' grubunu aç';
-  }
 
   @override
   String get adminDashTasksWaitYou => 'İncelemenizde';

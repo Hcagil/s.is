@@ -143,6 +143,7 @@ class _AdminCardsViewState extends ConsumerState<AdminCardsView> {
                             value: c.state == 'proposed'
                                 ? l.adminCardsProposed
                                 : l.adminCardsActive,
+                            valueStyle: Theme.of(context).textTheme.bodySmall,
                             onTap: () => setState(() => _open = c.id),
                           ),
                           const FadeDivider(),

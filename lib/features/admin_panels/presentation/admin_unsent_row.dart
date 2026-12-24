@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
 
-/// One sentence about another group (answers not sent yet, tasks to review);
-/// a tap opens that group.
+/// One sentence about another group (tasks to review); a tap opens it.
 class AdminUnsentRow extends StatelessWidget {
   const AdminUnsentRow({super.key, required this.text, required this.onTap});
 
@@ -32,12 +31,7 @@ class AdminUnsentRow extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        text,
-                        style: TextStyle(fontSize: 15, color: t.text),
-                      ),
-                    ),
+                    Expanded(child: Text(text)),
                     const SizedBox(width: 4),
                     Icon(Icons.chevron_right, size: 20, color: t.muted),
                   ],

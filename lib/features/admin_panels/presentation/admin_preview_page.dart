@@ -375,7 +375,11 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
             onPressed: () => unawaited(_close()),
             child: Text(l.adminPreviewClose),
           ),
-          title: Text(l.adminPreviewTitle),
+          // Between two buttons: it shrinks only when it does not fit.
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(l.adminPreviewTitle),
+          ),
           actions: [
             if (hasConv && _handle != null && !_closing)
               approved

@@ -1,25 +1,77 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
 
-/// One group button of the admin panels (Questions, Tasks).
-Widget adminGroupChip({
+/// The space above a drawn group button inside its 48 touch area.
+double _spaceAbove(BuildContext context) =>
+    math.max(0, (34 - MediaQuery.textScalerOf(context).scale(20)) / 2);
+
+/// One group button of the admin panels (Questions, Tasks). [draftLabel],
+/// when set, puts the pencil on its corner and is what a screen reader says.
+Widget adminGroupChip(
+  BuildContext context, {
   required String key,
   required String label,
   required bool selected,
   required VoidCallback onTap,
-}) => ChoiceChip(
-  key: ValueKey(key),
-  label: Text(label, style: const TextStyle(fontSize: 13, height: 20 / 13)),
-  selected: selected,
-  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-  labelPadding: EdgeInsets.zero,
-  // Colour alone shows the choice: a tick would change the width.
-  showCheckmark: false,
-  materialTapTargetSize: MaterialTapTargetSize.padded,
-  onSelected: (_) => onTap(),
-);
+  String? draftLabel,
+}) {
+  // Always a Stack: nothing is rebuilt or moves when the pencil comes or goes.
+  return Semantics(
+    label: draftLabel,
+    button: draftLabel == null ? null : true,
+    selected: draftLabel == null ? null : selected,
+    onTap: draftLabel == null ? null : onTap,
+    excludeSemantics: draftLabel != null,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        ChoiceChip(
+          key: ValueKey(key),
+          label: Text(label),
+          selected: selected,
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+          labelPadding: EdgeInsets.zero,
+          // Colour alone shows the choice: a tick would change the width.
+          showCheckmark: false,
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+          onSelected: (_) => onTap(),
+        ),
+        if (draftLabel != null)
+          Positioned(
+            top: _spaceAbove(context) - 6,
+            right: -6,
+            child: const IgnorePointer(child: _DraftMark()),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The pencil of an answer that is chosen but not sent yet.
+class _DraftMark extends StatelessWidget {
+  const _DraftMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SisBrand.of(context);
+    return Container(
+      key: const ValueKey('admin-draft-mark'),
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: t.text,
+        border: Border.all(color: t.background, width: 1.5),
+      ),
+      child: Icon(Icons.edit_rounded, size: 10, color: t.background),
+    );
+  }
+}
 
 /// The four group chips above the Questions list; they go on to a second line
 /// when they do not fit. null = All. One choice at a time.
@@ -28,6 +80,7 @@ class AdminQuestionFilters extends StatelessWidget {
     super.key,
     required this.selected,
     required this.counts,
+    required this.drafts,
     required this.onSelected,
   });
 
@@ -35,44 +88,55 @@ class AdminQuestionFilters extends StatelessWidget {
 
   /// Questions still to answer per group; All shows their sum.
   final Map<AdminQuestionGroup, int> counts;
+
+  /// Chosen answers not sent yet per group; All shows their sum.
+  final Map<AdminQuestionGroup, int> drafts;
   final ValueChanged<AdminQuestionGroup?> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    Widget chip(AdminQuestionGroup? group, String key, String label) =>
-        adminGroupChip(
-          key: 'admin-questions-filter-$key',
-          label: label,
-          selected: selected == group,
-          onTap: () => onSelected(group),
-        );
-    int n(AdminQuestionGroup g) => counts[g] ?? 0;
+    int count(Map<AdminQuestionGroup, int> m, AdminQuestionGroup? g) =>
+        g == null ? m.values.fold(0, (a, b) => a + b) : m[g] ?? 0;
+
+    Widget chip(
+      AdminQuestionGroup? group,
+      String key,
+      String Function(int) label,
+    ) {
+      final questions = count(counts, group);
+      final notSent = count(drafts, group);
+      return adminGroupChip(
+        context,
+        key: 'admin-questions-filter-$key',
+        label: label(questions),
+        selected: selected == group,
+        onTap: () => onSelected(group),
+        draftLabel: notSent == 0
+            ? null
+            : l.adminQuestionsDraftA11y(
+                group?.name ?? 'all',
+                questions,
+                notSent,
+              ),
+      );
+    }
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      // With big letters the pencil needs room above the buttons.
+      padding: EdgeInsets.fromLTRB(
+        16,
+        math.max(0, 6 - _spaceAbove(context)),
+        16,
+        0,
+      ),
       child: Wrap(
         spacing: 8,
         children: [
-          chip(
-            AdminQuestionGroup.urgent,
-            'urgent',
-            l.adminQuestionsUrgent(n(AdminQuestionGroup.urgent)),
-          ),
-          chip(
-            AdminQuestionGroup.job,
-            'job',
-            l.adminQuestionsJobWaiting(n(AdminQuestionGroup.job)),
-          ),
-          chip(
-            AdminQuestionGroup.noRush,
-            'norush',
-            l.adminQuestionsNoRush(n(AdminQuestionGroup.noRush)),
-          ),
-          chip(
-            null,
-            'all',
-            l.adminQuestionsAll(counts.values.fold(0, (a, b) => a + b)),
-          ),
+          chip(AdminQuestionGroup.urgent, 'urgent', l.adminQuestionsUrgent),
+          chip(AdminQuestionGroup.job, 'job', l.adminQuestionsJobWaiting),
+          chip(AdminQuestionGroup.noRush, 'norush', l.adminQuestionsNoRush),
+          chip(null, 'all', l.adminQuestionsAll),
         ],
       ),
     );

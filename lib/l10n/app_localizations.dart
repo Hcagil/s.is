@@ -5216,12 +5216,6 @@ abstract class AppLocalizations {
   /// **'{n} to answer'**
   String adminQuestionCountText(int n);
 
-  /// Admin question group header: every question answered, not sent yet
-  ///
-  /// In en, this message translates to:
-  /// **'Ready to send'**
-  String get adminQuestionsReadyToSend;
-
   /// Admin question group header: everything of the group is sent
   ///
   /// In en, this message translates to:
@@ -5233,6 +5227,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not sent yet'**
   String get adminQuestionsNotSentYet;
+
+  /// Admin question group header: chosen answers not sent yet
+  ///
+  /// In en, this message translates to:
+  /// **'{n} not sent'**
+  String adminQuestionsNotSent(int n);
+
+  /// Screen reader name of a group button with a pencil: group, questions, answers not sent yet
+  ///
+  /// In en, this message translates to:
+  /// **'{group, select, urgent{Urgent} job{Job waiting} noRush{No rush} other{All}}, {q, plural, =1{1 question} other{{q} questions}}, {n, plural, =1{1 answer not sent yet} other{{n} answers not sent yet}}'**
+  String adminQuestionsDraftA11y(String group, int q, int n);
 
   /// Admin questions end page title: every answer of the round was sent
   ///
@@ -5581,24 +5587,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No questions that can wait'**
   String get adminQuestionsNoRushEmpty;
-
-  /// Admin questions: row under the group buttons; a tap opens Urgent
-  ///
-  /// In en, this message translates to:
-  /// **'{n, plural, =1{1 answer not sent yet: open \'Urgent\'} other{{n} answers not sent yet: open \'Urgent\'}}'**
-  String adminQuestionsUnsentUrgent(int n);
-
-  /// Admin questions: row under the group buttons; a tap opens Job waiting
-  ///
-  /// In en, this message translates to:
-  /// **'{n, plural, =1{1 answer not sent yet: open \'Job waiting\'} other{{n} answers not sent yet: open \'Job waiting\'}}'**
-  String adminQuestionsUnsentJob(int n);
-
-  /// Admin questions: row under the group buttons; a tap opens No rush
-  ///
-  /// In en, this message translates to:
-  /// **'{n, plural, =1{1 answer not sent yet: open \'No rush\'} other{{n} answers not sent yet: open \'No rush\'}}'**
-  String adminQuestionsUnsentNoRush(int n);
 
   /// Admin tasks, All tasks: group title
   ///

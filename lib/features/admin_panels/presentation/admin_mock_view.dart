@@ -98,6 +98,14 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
       });
     }
 
+    // Beside the name there is no room for the date with big letters.
+    final bigLetters = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    Widget date(AdminFileEntry m) => Text(
+      DateFormat.yMMMd(l.localeName)
+          .format(DateTime.fromMillisecondsSinceEpoch(m.at)),
+      style: Theme.of(context).textTheme.bodySmall,
+    );
+
     Widget row(AdminFileEntry m) => ListTile(
       key: ValueKey('admin-mock-${m.id}'),
       leading:
@@ -111,12 +119,20 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
             )
           : const SizedBox(width: 10),
       title: Text(l.adminMockLabel(adminMockNumber(m.mock!))),
-      subtitle: Text(m.mockName!, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Text(
-        DateFormat.yMMMd(l.localeName)
-            .format(DateTime.fromMillisecondsSinceEpoch(m.at)),
-        style: TextStyle(color: SisBrand.of(context).muted),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            m.mockName!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: SisBrand.of(context).muted),
+          ),
+          if (bigLetters) date(m),
+        ],
       ),
+      trailing: bigLetters ? null : date(m),
       onTap: () {
         ref.read(adminPanelsProvider.notifier).markMockSeen(adminMockMark(m));
         showAdminPreview(context, m.id);

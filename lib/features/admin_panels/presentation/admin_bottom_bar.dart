@@ -87,14 +87,14 @@ class AdminBottomBar extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              d.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: w < 72 ? 11 : 12,
-                                fontWeight: FontWeight.w500,
-                                color: on ? t.text : t.muted,
+                            // Whole names on narrow phones: only there they shrink.
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                d.label,
+                                maxLines: 1,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: on ? t.text : t.muted),
                               ),
                             ),
                           ],

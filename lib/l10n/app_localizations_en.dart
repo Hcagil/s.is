@@ -3023,13 +3023,38 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get adminQuestionsReadyToSend => 'Ready to send';
-
-  @override
   String get adminQuestionsSent => 'Sent';
 
   @override
   String get adminQuestionsNotSentYet => 'Not sent yet';
+
+  @override
+  String adminQuestionsNotSent(int n) {
+    return '$n not sent';
+  }
+
+  @override
+  String adminQuestionsDraftA11y(String group, int q, int n) {
+    String _temp0 = intl.Intl.selectLogic(group, {
+      'urgent': 'Urgent',
+      'job': 'Job waiting',
+      'noRush': 'No rush',
+      'other': 'All',
+    });
+    String _temp1 = intl.Intl.pluralLogic(
+      q,
+      locale: localeName,
+      other: '$q questions',
+      one: '1 question',
+    );
+    String _temp2 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n answers not sent yet',
+      one: '1 answer not sent yet',
+    );
+    return '$_temp0, $_temp1, $_temp2';
+  }
 
   @override
   String adminQuestionsAllSent(int s) {
@@ -3262,39 +3287,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminQuestionsNoRushEmpty => 'No questions that can wait';
-
-  @override
-  String adminQuestionsUnsentUrgent(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n answers not sent yet: open \'Urgent\'',
-      one: '1 answer not sent yet: open \'Urgent\'',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String adminQuestionsUnsentJob(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n answers not sent yet: open \'Job waiting\'',
-      one: '1 answer not sent yet: open \'Job waiting\'',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String adminQuestionsUnsentNoRush(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n answers not sent yet: open \'No rush\'',
-      one: '1 answer not sent yet: open \'No rush\'',
-    );
-    return '$_temp0';
-  }
 
   @override
   String get adminDashTasksWaitYou => 'Your review';

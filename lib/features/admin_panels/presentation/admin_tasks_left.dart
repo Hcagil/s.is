@@ -20,7 +20,6 @@ class AdminTasksLeft extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final muted = TextStyle(color: SisBrand.of(context).muted);
     final rows = [for (final s in sessions) ...s.rows];
     final hidden = adminHiddenTasks(sessions);
 
@@ -44,7 +43,7 @@ class AdminTasksLeft extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(16, inGroup.isEmpty ? 12 : 4, 16, 12),
             child: Text(
               l.adminDashTasksMore(extra),
-              style: muted.copyWith(fontSize: 15),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
         );
@@ -72,7 +71,7 @@ class AdminTasksLeft extends StatelessWidget {
               if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: _ReadingText(line),
+                child: SisMarkdown(line),
               ),
             ],
           ], headerKey: const ValueKey('admin-tasks-todo')),
@@ -98,7 +97,7 @@ class AdminTasksLeft extends StatelessWidget {
                 row.name.isNotEmpty ? row.name : row.goal,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 17, height: 1.5),
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
             Icon(
@@ -175,15 +174,9 @@ class _TaskDetailsPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              heading,
-              style: text.bodyLarge?.copyWith(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text(heading, style: text.titleMedium),
             const SizedBox(height: 8),
-            _ReadingText(body),
+            SisMarkdown(body),
           ],
         ),
       ),
@@ -204,10 +197,7 @@ class _TaskDetailsPage extends StatelessWidget {
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
                   Expanded(
-                    child: Text(
-                      l.adminDashTaskDetails,
-                      style: text.titleMedium,
-                    ),
+                    child: Text(l.adminDashTaskDetails, style: text.titleLarge),
                   ),
                 ],
               ),
@@ -225,12 +215,7 @@ class _TaskDetailsPage extends StatelessWidget {
                     if (row.name.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
-                        child: Text(
-                          row.name,
-                          style: text.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        child: Text(row.name, style: text.titleLarge),
                       ),
                     if (you && row.waitsFor.isNotEmpty)
                       part('todo', l.adminDashTaskToDo, row.waitsFor),
@@ -267,34 +252,9 @@ class _GroupLabel extends StatelessWidget {
       ),
       child: Text(
         _groupTitle(AppLocalizations.of(context), group),
-        style: Theme.of(context).textTheme.labelLarge
+        style: Theme.of(context).textTheme.bodySmall
             ?.copyWith(color: brand.text),
       ),
-    );
-  }
-}
-
-/// Text to read: 17 with room between the lines.
-class _ReadingText extends StatelessWidget {
-  const _ReadingText(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final style = theme.textTheme.bodyLarge?.copyWith(
-      fontSize: 17,
-      height: 1.5,
-      color: SisBrand.of(context).text,
-    );
-    // SisMarkdown takes its text size from the theme and its list numbers
-    // from the default text style.
-    return Theme(
-      data: theme.copyWith(
-        textTheme: theme.textTheme.copyWith(bodyMedium: style),
-      ),
-      child: DefaultTextStyle.merge(style: style, child: SisMarkdown(text)),
     );
   }
 }

@@ -62,7 +62,6 @@ class AdminConversationView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(adminPanelsProvider);
     final l = AppLocalizations.of(context);
-    final t = SisBrand.of(context);
 
     final msgs = s.snapshot.messages.where((m) => m.conv == conv).toList();
     final files = ref
@@ -98,6 +97,7 @@ class AdminConversationView extends ConsumerWidget {
       if (prev == null || !isSameLocalDay(prev, item.at)) {
         rows.add(
           DayChip(
+            textStyle: Theme.of(context).textTheme.bodySmall,
             key: ValueKey(
               'admin-day-${item.at.toLocal().toIso8601String().substring(0, 10)}',
             ),
@@ -180,7 +180,7 @@ class AdminConversationView extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       topic,
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: Theme.of(context).textTheme.titleLarge,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -195,7 +195,7 @@ class AdminConversationView extends ConsumerWidget {
                 child: Text(
                   l.adminTalkHistoryLoading,
                   key: const ValueKey('admin-talk-history-loading'),
-                  style: TextStyle(color: t.muted),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               )
             else if (head && older)
@@ -207,7 +207,7 @@ class AdminConversationView extends ConsumerWidget {
                 child: Text(
                   l.adminTalkOlderMissing,
                   key: const ValueKey('admin-talk-older-missing'),
-                  style: TextStyle(color: t.muted),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               )
             else if (head && short)
@@ -219,7 +219,7 @@ class AdminConversationView extends ConsumerWidget {
                 child: Text(
                   l.adminTalkTruncated,
                   key: const ValueKey('admin-talk-truncated'),
-                  style: TextStyle(color: t.muted),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
             Expanded(
@@ -419,8 +419,7 @@ class _Bubble extends ConsumerWidget {
                   ),
             Text(
               time,
-              style: TextStyle(
-                fontSize: SisTokens.timeFontSize,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: fg.withValues(alpha: SisTokens.timeOpacity),
               ),
             ),

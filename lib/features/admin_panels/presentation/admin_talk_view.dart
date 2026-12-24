@@ -165,6 +165,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                   value: c.waiting > 0 ? '${c.waiting}' : null,
                   // The waiting count is yellow (the same amber as the shell dot).
                   valueColor: adminWorkDotColors['shell'],
+                  valueStyle: Theme.of(context).textTheme.bodySmall,
                   onTap: () {
                     unawaited(
                       ref
@@ -192,10 +193,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                     DateTime.now(),
                   ),
                   key: ValueKey('admin-conv-time-${c.id}'),
-                  style: TextStyle(
-                    fontSize: SisTokens.timeFontSize,
-                    color: t.muted,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
             if (s.isPinned(c) && !s.isDone(c))

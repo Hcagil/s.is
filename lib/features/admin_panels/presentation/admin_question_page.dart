@@ -24,28 +24,22 @@ class AdminQuestionHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = SisBrand.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(id, style: TextStyle(color: t.muted, fontSize: 12)),
+        Text(id, style: Theme.of(context).textTheme.bodySmall),
         if (adminQuestionTime(AppLocalizations.of(context), at, DateTime.now())
             case final time?)
           Text(
             time,
             key: ValueKey('admin-question-head-time-$id'),
-            style: TextStyle(color: t.muted, fontSize: 12),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         const SizedBox(height: 8),
         Theme(
           data: Theme.of(context).copyWith(
-            textTheme: Theme.of(context).textTheme.copyWith(
-              bodyMedium: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontSize: 18,
-                height: 1.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            textTheme: Theme.of(context).textTheme
+                .copyWith(bodyMedium: Theme.of(context).textTheme.titleLarge),
           ),
           child: SisMarkdown(text),
         ),
@@ -184,7 +178,7 @@ class AdminQuestionPage extends StatelessWidget {
                       children: [
                         Text(
                           l.adminQuestionWhy,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 8),
                         SisMarkdown(question.ctx, color: t.muted),

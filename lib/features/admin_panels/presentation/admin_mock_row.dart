@@ -51,7 +51,8 @@ class _ApprovedMarkState extends State<_ApprovedMark> {
               child: Text(
                 l.adminMockApproved,
                 key: ValueKey('admin-mock-approved-${widget.entryId}'),
-                style: TextStyle(color: t.onTheirs.withValues(alpha: 0.7)),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: t.onTheirs.withValues(alpha: 0.7)),
               ),
             ),
     );
@@ -131,17 +132,14 @@ class AdminMockRow extends ConsumerWidget {
                   children: [
                     Text(
                       text,
-                      style: TextStyle(
-                        color: t.onTheirs,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: Theme.of(context).textTheme.bodyLarge
+                          ?.copyWith(color: t.onTheirs),
                     ),
                     if (replaced)
                       Text(
                         l.adminFileReplaced,
-                        style: TextStyle(
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: t.onTheirs.withValues(alpha: 0.7),
-                          fontSize: 12,
                         ),
                       ),
                   ],

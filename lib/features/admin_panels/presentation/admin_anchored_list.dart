@@ -57,31 +57,31 @@ class _AdminAnchoredListState extends State<AdminAnchoredList> {
   @override
   Widget build(BuildContext context) {
     final padding = widget.padding;
-    return CustomScrollView(
-      reverse: true,
-      controller: _controller,
-      center: _center,
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            padding.left,
-            0,
-            padding.right,
-            widget.newer.isEmpty ? 0 : padding.bottom,
+    // The bottom gap is outside the list: inside it, the first newer row would
+    // move the older ones.
+    return Padding(
+      padding: EdgeInsets.only(bottom: padding.bottom),
+      child: CustomScrollView(
+        reverse: true,
+        controller: _controller,
+        center: _center,
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.only(left: padding.left, right: padding.right),
+            sliver: SliverList(delegate: SliverChildListDelegate(widget.newer)),
           ),
-          sliver: SliverList(delegate: SliverChildListDelegate(widget.newer)),
-        ),
-        SliverPadding(
-          key: _center,
-          padding: EdgeInsets.fromLTRB(
-            padding.left,
-            padding.top,
-            padding.right,
-            widget.newer.isEmpty ? padding.bottom : 0,
+          SliverPadding(
+            key: _center,
+            padding: EdgeInsets.fromLTRB(
+              padding.left,
+              padding.top,
+              padding.right,
+              0,
+            ),
+            sliver: SliverList(delegate: SliverChildListDelegate(widget.older)),
           ),
-          sliver: SliverList(delegate: SliverChildListDelegate(widget.older)),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

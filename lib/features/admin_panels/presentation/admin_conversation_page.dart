@@ -7,7 +7,6 @@ import '../../../app/theme.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_conversation_view.dart';
 import 'admin_english.dart';
-import 'admin_undo_bar.dart';
 
 /// Opens a conversation as its own pushed page, so the system Back
 /// button returns to the screen it was opened from.
@@ -57,18 +56,11 @@ class _AdminConversationPageState extends ConsumerState<AdminConversationPage> {
     return Scaffold(
       backgroundColor: SisBrand.of(context).background,
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: AdminConversationView(
-                conv: widget.conv,
-                topic: c?.topic ?? '',
-                anchorId: widget.anchorId,
-                onBack: () => Navigator.of(context).maybePop(),
-              ),
-            ),
-            const AdminUndoBar(safeBottom: false),
-          ],
+        child: AdminConversationView(
+          conv: widget.conv,
+          topic: c?.topic ?? '',
+          anchorId: widget.anchorId,
+          onBack: () => Navigator.of(context).maybePop(),
         ),
       ),
     );

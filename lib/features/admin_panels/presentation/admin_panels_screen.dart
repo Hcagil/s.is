@@ -136,11 +136,19 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     });
     // A take-back hides the computer's "approved" until the computer drops it.
     ref.listen(
-      adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockApproved),
-      (_, listed) {
+      adminPanelsProvider.select(
+        (s) => (
+          s.snapshot.dashboard?.mockApproved,
+          s.snapshot.dashboard?.mockTakenBack,
+        ),
+      ),
+      (_, lists) {
+        final (listed, takenBack) = lists;
         if (listed == null) return;
         unawaited(
-          ref.read(adminFilesProvider.notifier).settleTakenBack(listed),
+          ref
+              .read(adminFilesProvider.notifier)
+              .settleTakenBack(listed, takenBack ?? const {}),
         );
       },
     );
@@ -238,7 +246,8 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 // The bottom bar below takes the phone's bottom edge itself.
-                AdminUndoBar(safeBottom: full),
+                // A chat lays it over its messages itself (nothing moves).
+                if (_index != 1) AdminUndoBar(safeBottom: full),
                 if (!full)
                   AdminBottomBar(
                     order: adminBarOrder(panels.seen),

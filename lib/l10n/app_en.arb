@@ -2323,6 +2323,6 @@
   "@adminMockTakeBackNotSent": {"description": "Bar when the take-back could not be sent"},
   "adminMockTryAgain": "Try again",
   "@adminMockTryAgain": {"description": "Bar button to send the take-back again"},
-  "adminMockMoreA11y": "More actions",
+  "adminMockMoreA11y": "More options",
   "@adminMockMoreA11y": {"description": "Screen reader label of the row menu button of an approved mock"}
 }

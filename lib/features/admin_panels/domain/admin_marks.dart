@@ -69,8 +69,16 @@ bool adminMockIsApproved(
 }
 
 /// The entry after the computer's list was seen: a take-back stops hiding the
-/// list once the computer listed the version and then stopped.
-AdminFileEntry adminMockSettle(AdminFileEntry e, Map<int, int> listed) {
+/// list once the computer listed the version and then stopped, or at once when
+/// the computer says the take-back is done ([takenBack]).
+AdminFileEntry adminMockSettle(
+  AdminFileEntry e,
+  Map<int, int> listed, [
+  Map<int, int> takenBack = const {},
+]) {
+  if (e.takeBack != AdminTakeBack.none && adminMockUpTo(e, takenBack)) {
+    return e.copyWith(takeBack: AdminTakeBack.none);
+  }
   if (e.takeBack == AdminTakeBack.sent && adminMockUpTo(e, listed)) {
     return e.copyWith(takeBack: AdminTakeBack.listed);
   }

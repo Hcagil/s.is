@@ -714,9 +714,12 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   /// Applies the server's listed mock versions to every entry. Saves only if an entry changed.
-  Future<void> settleTakenBack(Map<int, int> listed) async {
+  Future<void> settleTakenBack(
+    Map<int, int> listed, [
+    Map<int, int> takenBack = const {},
+  ]) async {
     if (!ref.mounted) return;
-    final next = [for (final e in state) adminMockSettle(e, listed)];
+    final next = [for (final e in state) adminMockSettle(e, listed, takenBack)];
     var same = true;
     for (var i = 0; i < next.length; i++) {
       if (!identical(next[i], state[i])) {

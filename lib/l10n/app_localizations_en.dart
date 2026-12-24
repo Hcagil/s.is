@@ -3652,5 +3652,5 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminMockTryAgain => 'Try again';
 
   @override
-  String get adminMockMoreA11y => 'More actions';
+  String get adminMockMoreA11y => 'More options';
 }

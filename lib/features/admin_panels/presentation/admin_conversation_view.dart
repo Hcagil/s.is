@@ -11,9 +11,11 @@ import 'admin_answer_status.dart';
 import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
 import '../application/admin_chat_overrides.dart';
+import '../domain/admin_answer.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_mock_about.dart';
+import '../domain/admin_mock_approval.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_talk_feed.dart';
 import '../../chat/presentation/day_chip.dart';
@@ -21,6 +23,7 @@ import 'admin_mock_row.dart';
 import 'admin_anchor_flash.dart';
 import 'admin_anchored_list.dart';
 import 'admin_own_sends.dart';
+import 'admin_undo_bar.dart';
 import 'admin_id_link_open.dart';
 import '../domain/admin_id_links.dart';
 import '../../../core/date_label.dart';
@@ -38,6 +41,7 @@ class AdminConversationView extends ConsumerWidget {
     required this.onBack,
     this.about,
     this.anchorId,
+    this.showNotice = true,
   });
 
   /// The mock the conversation was opened from, or null (the Talk tab).
@@ -49,6 +53,9 @@ class AdminConversationView extends ConsumerWidget {
 
   /// A question id: the view opens at the first manager message that holds it, when that message is loaded.
   final String? anchorId;
+
+  /// False where a notice must not show (the chat beside an opened mock).
+  final bool showNotice;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -85,6 +92,7 @@ class AdminConversationView extends ConsumerWidget {
     final replacedIds = {for (final f in replaced) f.id};
     final rows = <Widget>[];
     int? anchorRow;
+    final rowOf = <String, int>{};
     DateTime? prev;
     for (final item in feed) {
       if (prev == null || !isSameLocalDay(prev, item.at)) {
@@ -117,6 +125,7 @@ class AdminConversationView extends ConsumerWidget {
             ((f.pointer?.meta ?? f.meta)?.caption?.contains(anchorId!) ??
                 false);
         if (isAnchor) anchorRow = rows.length;
+        rowOf[f.id] = rows.length;
         rows.add(
           isAnchor
               ? AdminAnchorFlash(
@@ -140,6 +149,7 @@ class AdminConversationView extends ConsumerWidget {
             m.from != 'owner' &&
             m.text.contains(anchorId!);
         if (isAnchor) anchorRow = rows.length;
+        rowOf[m.id] = rows.length;
         rows.add(
           isAnchor
               ? AdminAnchorFlash(
@@ -215,50 +225,58 @@ class AdminConversationView extends ConsumerWidget {
                 ),
               ),
             Expanded(
-              // The scope lets the chat's file widgets read the admin file store.
-              child: AdminOwnSends(
-                rows: [
-                  for (final item in feed)
-                    (
-                      id: item.file?.id ?? item.message!.id,
-                      mine: item.file != null
-                          ? item.file!.dir == AdminFileDir.up
-                          // Approve and take-back lines are not typed here: the
-                          // chat stays where it is.
-                          : item.message!.from == 'owner' &&
-                                !item.message!.text.startsWith(
-                                  'Approved: Mock-M-',
-                                ) &&
-                                !item.message!.text.startsWith(
-                                  'Approval taken back: Mock-M-',
-                                ),
-                    ),
-                ],
-                builder: (sends) => ProviderScope(
-                  overrides: _chatOverrides,
-                  // Opened at a message: only the rows near it are built.
-                  child: anchorRow == null
-                      ? ListView(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // The scope lets the chat's file widgets read the admin file store.
+                  AdminOwnSends(
+                    rows: [
+                      for (final item in feed)
+                        (
+                          id: item.file?.id ?? item.message!.id,
+                          mine: item.file != null
+                              ? item.file!.dir == AdminFileDir.up
+                              // Approve and take-back lines are not typed here:
+                              // the chat stays where it is.
+                              : item.message!.from == 'owner' &&
+                                    !adminIsMockLine(item.message!.text),
+                        ),
+                    ],
+                    builder: (sends, anchored) {
+                      // Anchored at the asked message, else at the row that was
+                      // newest when it opened (or he sent): later rows do not
+                      // move what is being read.
+                      final at =
+                          anchorRow ?? rowOf[anchored] ?? rows.length - 1;
+                      return ProviderScope(
+                        overrides: _chatOverrides,
+                        child: AdminAnchoredList(
                           // A new list starts at its end.
-                          key: ValueKey(sends),
-                          reverse: true,
-                          padding: _listPadding,
-                          children: rows.reversed.toList(),
-                        )
-                      : AdminAnchoredList(
+                          key: anchorRow == null ? ValueKey(sends) : null,
                           sends: sends,
                           padding: _listPadding,
-                          older: rows
-                              .sublist(0, anchorRow + 1)
-                              .reversed
-                              .toList(),
-                          newer: rows.sublist(anchorRow + 1),
+                          older: rows.sublist(0, at + 1).reversed.toList(),
+                          newer: rows.sublist(at + 1),
                         ),
-                ),
+                      );
+                    },
+                  ),
+                  // The notice lies over the messages: the chat keeps its
+                  // height, so nothing being read moves.
+                  if (showNotice)
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: AdminUndoBar(safeBottom: false),
+                    ),
+                ],
               ),
             ),
             if (room == null)
-              if (s.latestAnswer('talk', id: conv) case final a?)
+              if (s.latestAnswer('talk', id: conv) case final a?
+                  when !(a.status == AdminAnswerStatus.sending &&
+                      adminIsMockLine('${a.message['text']}')))
                 AdminAnswerStatusLine(answer: a),
             AdminTalkComposer(
               key: ValueKey('admin-composer-$conv'),

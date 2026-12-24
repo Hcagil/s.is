@@ -6275,7 +6275,7 @@ abstract class AppLocalizations {
   /// Screen reader label of the row menu button of an approved mock
   ///
   /// In en, this message translates to:
-  /// **'More actions'**
+  /// **'More options'**
   String get adminMockMoreA11y;
 }
 

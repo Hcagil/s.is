@@ -3611,5 +3611,5 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminMockTryAgain => 'Tekrar dene';
 
   @override
-  String get adminMockMoreA11y => 'Diğer işlemler';
+  String get adminMockMoreA11y => 'Daha fazla seçenek';
 }

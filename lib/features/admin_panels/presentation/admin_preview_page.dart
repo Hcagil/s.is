@@ -181,6 +181,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                         about: AdminMockAbout.fromEntry(entry),
                         topic: title,
                         onBack: () => Navigator.of(ctx).pop(),
+                        // The notice belongs to the page under the mock.
+                        showNotice: false,
                       ),
                     ),
                   ),

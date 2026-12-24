@@ -41,7 +41,7 @@ class AdminTasksLeft extends StatelessWidget {
       };
       children.add(
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: const EdgeInsets.only(top: 12, bottom: 4),
           child: Text(
             '$title · ${inGroup.length + extra}',
             key: ValueKey('admin-tasks-group-${group.name}'),
@@ -55,7 +55,7 @@ class AdminTasksLeft extends StatelessWidget {
       if (extra > 0) {
         children.add(
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Text(l.adminDashTasksMore(extra), style: muted),
           ),
         );
@@ -68,7 +68,7 @@ class AdminTasksLeft extends StatelessWidget {
         for (final s in sessions)
           for (final line in s.todo)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: SisMarkdown(line, color: muted.color),
             ),
       ],
@@ -85,7 +85,7 @@ class AdminTasksLeft extends StatelessWidget {
     child: ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
             Expanded(

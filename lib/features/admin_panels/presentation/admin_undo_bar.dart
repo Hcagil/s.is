@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -169,12 +170,7 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
         bottom: widget.safeBottom,
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: GestureDetector(
-            // A drag on the bar ends here: no swipe-back, no scrolling.
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onHorizontalDragStart: (_) {},
-            onVerticalDragStart: (_) {},
+          child: _HoldDrags(
             child: Material(
               type: MaterialType.transparency,
               child: Container(
@@ -237,5 +233,55 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
       });
     }
     super.dispose();
+  }
+}
+
+/// A drag that starts on [child] ends there: no swipe-back, no scrolling. Taps stay.
+class _HoldDrags extends StatefulWidget {
+  const _HoldDrags({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_HoldDrags> createState() => _HoldDragsState();
+}
+
+class _HoldDragsState extends State<_HoldDrags> implements GestureArenaMember {
+  final _down = <int, (Offset, GestureArenaEntry)>{};
+
+  @override
+  void acceptGesture(int pointer) {}
+
+  @override
+  void rejectGesture(int pointer) {}
+
+  void _start(PointerDownEvent e) {
+    _down[e.pointer] = (
+      e.position,
+      GestureBinding.instance.gestureArena.add(e.pointer, this),
+    );
+  }
+
+  // A Listener hears a move before every recognizer, also the page's edge swipe.
+  void _move(PointerMoveEvent e) {
+    final d = _down[e.pointer];
+    if (d == null || (e.position - d.$1).distance <= kTouchSlop) return;
+    _down.remove(e.pointer);
+    d.$2.resolve(GestureDisposition.accepted);
+  }
+
+  void _end(PointerEvent e) =>
+      _down.remove(e.pointer)?.$2.resolve(GestureDisposition.rejected);
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: _start,
+      onPointerMove: _move,
+      onPointerUp: _end,
+      onPointerCancel: _end,
+      child: widget.child,
+    );
   }
 }

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
 
-/// The header inside a section card (Questions, Tasks left): title, a small
+/// The header inside a section card (Questions, All tasks): title, a small
 /// line under it, and on the right the section's Send button, if it has one.
 class AdminQuestionGroupHeader extends StatelessWidget {
   const AdminQuestionGroupHeader({

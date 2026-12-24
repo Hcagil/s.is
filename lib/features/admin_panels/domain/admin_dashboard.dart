@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'admin_file_rules.dart';
 
 /// One open task row. name/about/waits/waitsFor are new and empty from an old computer.
@@ -302,9 +304,29 @@ final class AdminDashboard {
 
   /// Mocks the computer marked approved: mock number -> newest approved version.
   final Map<int, int> mockApproved;
+
+  /// True when this status is too old to show; [nowSec] is seconds since
+  /// epoch, 300 s is the computer's own limit.
+  bool isStale(int nowSec) => stale || (at != null && nowSec - at! > 300);
 }
 
-/// The groups of "Tasks left", in the order they are shown.
+/// Not started tasks the computer counted but did not send.
+int adminHiddenTasks(List<AdminSession> sessions) {
+  var hidden = 0;
+  for (final s in sessions) {
+    final sent = s.rows.where((r) => r.state == 'pending').length;
+    hidden += math.max(0, (s.counts['pending'] ?? 0) - sent);
+  }
+  return hidden;
+}
+
+/// All task rows of all sessions plus the tasks the computer did not send.
+int adminTaskTotal(List<AdminSession> sessions) {
+  final rows = sessions.fold<int>(0, (n, s) => n + s.rows.length);
+  return rows + adminHiddenTasks(sessions);
+}
+
+/// The groups of the task list, in the order they are shown.
 enum AdminTaskGroup {
   waitsYou,
   testers,

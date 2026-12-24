@@ -2940,9 +2940,6 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get adminQuestionNewestFirst => 'Önce yeniler';
-
-  @override
   String get adminQuestionYourAnswer => 'Yanıtınız';
 
   @override
@@ -3055,7 +3052,20 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDecided => 'Karar kaydedildi';
 
   @override
-  String get adminTasksEmpty => 'Sizi bekleyen görev yok';
+  String get adminTasksEmpty => 'Şu an onayınızı bekleyen görev yok';
+
+  @override
+  String adminTasksYourGo(int n) {
+    return 'Onayınız $n';
+  }
+
+  @override
+  String adminTasksAll(int n) {
+    return 'Tüm görevler $n';
+  }
+
+  @override
+  String get adminTasksAllEmpty => 'Şu an hiç görev yok';
 
   @override
   String get adminCards => 'Kartlar';
@@ -3155,9 +3165,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashComputer => 'Bilgisayar yükü';
 
   @override
-  String get adminDashTasksLeft => 'Kalan görevler';
-
-  @override
   String get adminConnDirect => 'Bilgisayarınıza doğrudan bağlısınız';
 
   @override
@@ -3193,8 +3200,18 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminQuestionsNoRushEmpty => 'Bekleyebilecek soru yok';
 
   @override
-  String adminQuestionsUnsentElsewhere(int n) {
-    return 'Başka grupta gönderilmemiş: $n';
+  String adminQuestionsUnsentUrgent(int n) {
+    return '\'Acil\' grubunda $n yanıt henüz gönderilmedi';
+  }
+
+  @override
+  String adminQuestionsUnsentJob(int n) {
+    return '\'İş bekliyor\' grubunda $n yanıt henüz gönderilmedi';
+  }
+
+  @override
+  String adminQuestionsUnsentNoRush(int n) {
+    return '\'Acele yok\' grubunda $n yanıt henüz gönderilmedi';
   }
 
   @override

@@ -2963,9 +2963,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get adminQuestionNewestFirst => 'Newest first';
-
-  @override
   String get adminQuestionYourAnswer => 'Your answer';
 
   @override
@@ -3097,7 +3094,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDecided => 'Decision saved';
 
   @override
-  String get adminTasksEmpty => 'No tasks waiting for you';
+  String get adminTasksEmpty => 'No task needs your go right now';
+
+  @override
+  String adminTasksYourGo(int n) {
+    return 'Your go $n';
+  }
+
+  @override
+  String adminTasksAll(int n) {
+    return 'All tasks $n';
+  }
+
+  @override
+  String get adminTasksAllEmpty => 'There are no tasks right now';
 
   @override
   String get adminCards => 'Cards';
@@ -3197,9 +3207,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashComputer => 'Computer load';
 
   @override
-  String get adminDashTasksLeft => 'Tasks left';
-
-  @override
   String get adminConnDirect => 'Connected directly to your computer';
 
   @override
@@ -3235,8 +3242,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminQuestionsNoRushEmpty => 'No questions that can wait';
 
   @override
-  String adminQuestionsUnsentElsewhere(int n) {
-    return 'Unsent answers elsewhere: $n';
+  String adminQuestionsUnsentUrgent(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n answers in \'Urgent\' aren\'t sent yet',
+      one: '1 answer in \'Urgent\' isn\'t sent yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminQuestionsUnsentJob(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n answers in \'Job waiting\' aren\'t sent yet',
+      one: '1 answer in \'Job waiting\' isn\'t sent yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminQuestionsUnsentNoRush(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n answers in \'No rush\' aren\'t sent yet',
+      one: '1 answer in \'No rush\' isn\'t sent yet',
+    );
+    return '$_temp0';
   }
 
   @override

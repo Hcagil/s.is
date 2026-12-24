@@ -13,6 +13,12 @@ final class AdminKeptPages {
   /// The open task id, or null.
   String? task;
 
+  /// The Tasks page shows All tasks (true) or Your go (false).
+  bool allTasks = false;
+
+  /// True once the opening part of Tasks was picked: it is picked only once.
+  bool taskPartChosen = false;
+
   /// The open card id, or null for the list.
   String? card;
 

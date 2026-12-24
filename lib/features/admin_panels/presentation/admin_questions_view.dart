@@ -25,6 +25,7 @@ import 'admin_questions_pager.dart';
 import 'admin_send_button.dart';
 import 'admin_answer_status.dart';
 import 'admin_kept_pages.dart';
+import 'admin_unsent_row.dart';
 
 class AdminQuestionsView extends ConsumerStatefulWidget {
   const AdminQuestionsView({
@@ -339,15 +340,14 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       for (final g in AdminQuestionGroup.values)
         g: list.where((q) => q.group == g && isOpen(q)).length,
     };
-    // Saved, unsent answers the chosen group does not show.
-    final elsewhere = _filter == null
-        ? 0
-        : list
-              .where(
-                (q) => q.group != _filter && isOpen(q) && _answerOf(q) != null,
-              )
-              .length;
-    final muted = TextStyle(color: SisBrand.of(context).muted, fontSize: 15);
+    // Picked, unsent answers per group the chosen one does not show.
+    final unsent = <AdminQuestionGroup, int>{
+      for (final g in AdminQuestionGroup.values)
+        if (_filter != null && g != _filter)
+          g: list
+              .where((q) => q.group == g && isOpen(q) && _answerOf(q) != null)
+              .length,
+    };
     final emptyText = switch (_filter) {
       AdminQuestionGroup.urgent => l.adminQuestionsUrgentEmpty,
       AdminQuestionGroup.job => l.adminQuestionsJobEmpty,
@@ -364,19 +364,17 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             onSelected: (g) => setState(() => _filter = g),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: elsewhere > 0
-                ? Text(
-                    '${l.adminQuestionNewestFirst} · ${l.adminQuestionsUnsentElsewhere(elsewhere)}',
-                    key: const ValueKey('admin-questions-unsent-elsewhere'),
-                    style: muted,
-                  )
-                : Text(l.adminQuestionNewestFirst, style: muted),
-          ),
-        ),
+        for (final MapEntry(key: g, value: n) in unsent.entries)
+          if (n > 0)
+            AdminUnsentRow(
+              key: ValueKey('admin-questions-unsent-${g.name}'),
+              text: switch (g) {
+                AdminQuestionGroup.urgent => l.adminQuestionsUnsentUrgent(n),
+                AdminQuestionGroup.job => l.adminQuestionsUnsentJob(n),
+                AdminQuestionGroup.noRush => l.adminQuestionsUnsentNoRush(n),
+              },
+              onTap: () => setState(() => _filter = g),
+            ),
         Expanded(
           child: shown.isEmpty
               ? Center(child: Text(emptyText, textAlign: TextAlign.center))

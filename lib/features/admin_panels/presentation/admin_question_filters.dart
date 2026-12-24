@@ -3,6 +3,24 @@ import 'package:flutter/material.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
 
+/// One group button of the admin panels (Questions, Tasks).
+Widget adminGroupChip({
+  required String key,
+  required String label,
+  required bool selected,
+  required VoidCallback onTap,
+}) => ChoiceChip(
+  key: ValueKey(key),
+  label: Text(label, style: const TextStyle(fontSize: 13, height: 20 / 13)),
+  selected: selected,
+  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+  labelPadding: EdgeInsets.zero,
+  // Colour alone shows the choice: a tick would change the width.
+  showCheckmark: false,
+  materialTapTargetSize: MaterialTapTargetSize.padded,
+  onSelected: (_) => onTap(),
+);
+
 /// The four group chips above the Questions list; they go on to a second line
 /// when they do not fit. null = All. One choice at a time.
 class AdminQuestionFilters extends StatelessWidget {
@@ -23,19 +41,11 @@ class AdminQuestionFilters extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     Widget chip(AdminQuestionGroup? group, String key, String label) =>
-        ChoiceChip(
-          key: ValueKey('admin-questions-filter-$key'),
-          label: Text(
-            label,
-            style: const TextStyle(fontSize: 13, height: 20 / 13),
-          ),
+        adminGroupChip(
+          key: 'admin-questions-filter-$key',
+          label: label,
           selected: selected == group,
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-          labelPadding: EdgeInsets.zero,
-          // Colour alone shows the choice: a tick would change the width.
-          showCheckmark: false,
-          materialTapTargetSize: MaterialTapTargetSize.padded,
-          onSelected: (_) => onSelected(group),
+          onTap: () => onSelected(group),
         );
     int n(AdminQuestionGroup g) => counts[g] ?? 0;
     return Padding(

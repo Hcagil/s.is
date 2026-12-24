@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../../app/sis_markdown.dart';
@@ -9,7 +7,7 @@ import '../domain/admin_dashboard.dart';
 import 'admin_english.dart';
 import 'admin_question_group_header.dart';
 
-/// The "Tasks left" list on the admin Dashboard: one short line per task,
+/// The "All tasks" list of the admin Tasks page: one short line per task,
 /// one card per group; a tap opens the details.
 class AdminTasksLeft extends StatelessWidget {
   const AdminTasksLeft({super.key, required this.sessions});
@@ -21,12 +19,7 @@ class AdminTasksLeft extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final muted = TextStyle(color: SisBrand.of(context).muted);
     final rows = [for (final s in sessions) ...s.rows];
-    // Not started tasks the computer counted but did not send.
-    var hidden = 0;
-    for (final s in sessions) {
-      final sent = s.rows.where((r) => r.state == 'pending').length;
-      hidden += math.max(0, (s.counts['pending'] ?? 0) - sent);
-    }
+    final hidden = adminHiddenTasks(sessions);
 
     final children = <Widget>[];
     var index = 0;

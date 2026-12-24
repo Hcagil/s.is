@@ -9,7 +9,6 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_dashboard.dart';
-import 'admin_tasks_left.dart';
 import 'admin_work_colors.dart';
 import 'admin_work_row.dart';
 
@@ -30,10 +29,9 @@ class AdminDashboardView extends ConsumerWidget {
     }
 
     final d = s.snapshot.dashboard;
-    // 300 s = the computer's own stale limit (one number, one meaning).
     final nowSec =
         ref.read(adminClockProvider)().millisecondsSinceEpoch ~/ 1000;
-    if (d != null && (d.stale || (d.at != null && nowSec - d.at! > 300))) {
+    if (d != null && d.isStale(nowSec)) {
       return Center(
         child: Text(
           l.adminDashboardStale,
@@ -147,15 +145,6 @@ class AdminDashboardView extends ConsumerWidget {
                   ? t.danger
                   : null,
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
-            child: Text(
-              l.adminDashTasksLeft,
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontSize: 24),
-            ),
-          ),
-          AdminTasksLeft(sessions: d.sessions),
         ],
       ],
     );

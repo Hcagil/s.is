@@ -7,9 +7,12 @@ import '../../../app/settings_row.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
+import '../domain/admin_dashboard.dart';
 import '../domain/admin_models.dart';
 import 'admin_answer_status.dart';
 import 'admin_kept_pages.dart';
+import 'admin_question_filters.dart';
+import 'admin_tasks_left.dart';
 
 class AdminTasksView extends ConsumerStatefulWidget {
   /// What stays open while another panel is shown; null = nothing is kept.
@@ -43,8 +46,47 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
         .where((t) => !s.decidedTasks.contains(t.id))
         .toList();
 
+    if (!_kept.taskPartChosen) {
+      _kept.taskPartChosen = true;
+      _kept.allTasks = tasks.isEmpty;
+    }
+
+    final d = s.snapshot.dashboard;
+    final sessions = d?.sessions ?? const <AdminSession>[];
+
+    return Column(
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 5,
+              children: [
+                adminGroupChip(
+                  key: 'admin-tasks-part-go',
+                  label: l.adminTasksYourGo(tasks.length),
+                  selected: !_kept.allTasks,
+                  onTap: () => setState(() => _kept.allTasks = false),
+                ),
+                adminGroupChip(
+                  key: 'admin-tasks-part-all',
+                  label: l.adminTasksAll(adminTaskTotal(sessions)),
+                  selected: _kept.allTasks,
+                  onTap: () => setState(() => _kept.allTasks = true),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(child: _kept.allTasks ? _allTasks(d, l) : _yourGo(tasks, l)),
+      ],
+    );
+  }
+
+  Widget _yourGo(List<AdminTask> tasks, AppLocalizations l) {
     if (tasks.isEmpty) {
-      return Center(child: Text(l.adminTasksEmpty));
+      return _sentence(l.adminTasksEmpty);
     }
 
     const groups = ['M', 'C', 'S'];
@@ -55,6 +97,36 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
       children: [for (final group in groups) ..._buildGroup(tasks, group, l)],
     );
   }
+
+  Widget _allTasks(AdminDashboard? d, AppLocalizations l) {
+    final nowSec =
+        ref.read(adminClockProvider)().millisecondsSinceEpoch ~/ 1000;
+    if (d != null && d.isStale(nowSec)) {
+      return _sentence(
+        l.adminDashboardStale,
+        key: const ValueKey('admin-tasks-stale'),
+      );
+    }
+
+    if (d == null ||
+        (adminTaskTotal(d.sessions) == 0 &&
+            d.sessions.every((x) => x.todo.isEmpty))) {
+      return _sentence(l.adminTasksAllEmpty);
+    }
+
+    return ListView(
+      key: const PageStorageKey('admin-tasks-all-list'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      children: [AdminTasksLeft(sessions: d.sessions)],
+    );
+  }
+
+  Widget _sentence(String text, {Key? key}) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(text, key: key, textAlign: TextAlign.center),
+    ),
+  );
 
   List<Widget> _buildGroup(
     List<AdminTask> tasks,

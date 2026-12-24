@@ -8,6 +8,7 @@ import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
 
 import 'package:sis/features/crypto/domain/session_engine.dart';
+
 import 'encrypted_send_fakes.dart';
 import 'fakes.dart';
 import 'key_directory_fakes.dart';

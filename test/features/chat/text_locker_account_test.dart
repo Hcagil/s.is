@@ -168,6 +168,10 @@ void main() {
     }
     final before = w.engine.encrypts.length;
     await running;
-    expect(w.engine.encrypts.length, before, reason: 'no encrypt after the switch');
+    expect(
+      w.engine.encrypts.length,
+      before,
+      reason: 'no encrypt after the switch',
+    );
   });
 }

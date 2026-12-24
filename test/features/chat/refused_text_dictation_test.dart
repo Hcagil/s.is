@@ -6,11 +6,9 @@ import '../../support/file_fakes.dart';
 import '../../support/video_chat.dart';
 import '../../support/voice_fakes.dart';
 import '../../support/held_send_chat.dart' hide me;
-import '../../support/fakes.dart';
 
 import 'package:sis/core/failure.dart';
 
-import '../../support/sis_ui.dart';
 
 String _composerFieldText(WidgetTester t) {
   final finder = find.descendant(

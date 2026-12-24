@@ -16,6 +16,7 @@ import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
 import 'admin_conn_icon.dart';
 import 'admin_dashboard_view.dart';
+import 'admin_kept_pages.dart';
 import 'admin_link_view.dart';
 import 'admin_mock_view.dart';
 import 'admin_preview_page.dart';
@@ -59,6 +60,8 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
   late String? _pendingConv = widget.initialConversation;
   bool _questionPage = false; // a question page hides the bars
   bool _locked = false;
+  // what stays open in each panel; a lock forgets it
+  AdminKeptPages _kept = AdminKeptPages();
   late final AdminPanelsController _panels;
 
   @override
@@ -133,6 +136,10 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       ref.read(adminMockRequestProvider.notifier).clear();
       unawaited(showAdminPreview(context, id));
     });
+    // a new link or a wipe drops the snapshot: nothing of the old one is reopened
+    ref.listen(adminPanelsProvider.select((s) => s.hasSnapshot), (was, now) {
+      if (was == true && !now) _kept = AdminKeptPages();
+    });
     final gate = panels.gate;
     final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);
@@ -167,6 +174,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     );
     // An open question page dies with its view (a lock, another tab).
     if (gate != AdminGate.ready || _index != 2) _questionPage = false;
+    if (gate != AdminGate.ready) _kept = AdminKeptPages();
     final full = _questionPage;
     return Scaffold(
       backgroundColor: t.background,
@@ -204,14 +212,24 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
             onPressed: _reopen,
           ),
           AdminGate.ready => switch (_index) {
-            1 => const AdminTalkView(key: ValueKey('admin-panel-0')),
+            1 => AdminTalkView(
+              key: const ValueKey('admin-panel-0'),
+              kept: _kept,
+            ),
             2 => AdminQuestionsView(
               key: const ValueKey('admin-panel-1'),
+              kept: _kept,
               onOpenTalk: () => setState(() => _index = 1),
               onQuestionPage: (on) => setState(() => _questionPage = on),
             ),
-            3 => const AdminTasksView(key: ValueKey('admin-panel-2')),
-            4 => const AdminCardsView(key: ValueKey('admin-panel-4')),
+            3 => AdminTasksView(
+              key: const ValueKey('admin-panel-2'),
+              kept: _kept,
+            ),
+            4 => AdminCardsView(
+              key: const ValueKey('admin-panel-4'),
+              kept: _kept,
+            ),
             5 => const AdminMockView(key: ValueKey('admin-panel-5')),
             _ => const AdminDashboardView(key: ValueKey('admin-panel-3')),
           },

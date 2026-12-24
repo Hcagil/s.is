@@ -8,8 +8,8 @@ import '../../../l10n/app_localizations.dart';
 import '../domain/admin_dashboard.dart';
 import 'admin_english.dart';
 
-/// The "Tasks left" list on the admin Dashboard: one short line per task in
-/// groups; a tap opens the details.
+/// The "Tasks left" list on the admin Dashboard: one short line per task,
+/// one card per group; a tap opens the details.
 class AdminTasksLeft extends StatelessWidget {
   const AdminTasksLeft({super.key, required this.sessions});
 
@@ -34,37 +34,59 @@ class AdminTasksLeft extends StatelessWidget {
       final extra = group == AdminTaskGroup.notStarted ? hidden : 0;
       if (inGroup.isEmpty && extra == 0) continue;
       final title = _groupTitle(l, group);
+      final body = <Widget>[];
+      for (final row in inGroup) {
+        if (body.isNotEmpty) {
+          body.add(const Divider(height: 1, indent: 16, endIndent: 16));
+        }
+        body.add(_line(context, row, index++));
+      }
       children.add(
-        Padding(
-          padding: const EdgeInsets.only(top: 20, bottom: 4),
+        Card(
+          margin: const EdgeInsets.only(top: 12),
+          clipBehavior: Clip.antiAlias,
+          // Else a card with one task is read out as one big button.
+          semanticContainer: false,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '$title · ${inGroup.length + extra}',
-                key: ValueKey('admin-tasks-group-${group.name}'),
-                style: Theme.of(context).textTheme.titleSmall,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$title · ${inGroup.length + extra}',
+                      key: ValueKey('admin-tasks-group-${group.name}'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(
+                      _groupLine(l, group),
+                      key: ValueKey('admin-tasks-group-line-${group.name}'),
+                      style: muted.copyWith(fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
-              Text(
-                _groupLine(l, group),
-                key: ValueKey('admin-tasks-group-line-${group.name}'),
-                style: muted.copyWith(fontSize: 12),
-              ),
+              const Divider(height: 1),
+              ...body,
+              if (extra > 0)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    inGroup.isEmpty ? 12 : 4,
+                    16,
+                    12,
+                  ),
+                  child: Text(
+                    l.adminDashTasksMore(extra),
+                    style: muted.copyWith(fontSize: 12),
+                  ),
+                ),
             ],
           ),
         ),
       );
-      for (final row in inGroup) {
-        children.add(_line(context, row, index++));
-      }
-      if (extra > 0) {
-        children.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(l.adminDashTasksMore(extra), style: muted),
-          ),
-        );
-      }
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,7 +95,7 @@ class AdminTasksLeft extends StatelessWidget {
         for (final s in sessions)
           for (final line in s.todo)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: SisMarkdown(line, color: muted.color),
             ),
       ],
@@ -90,7 +112,7 @@ class AdminTasksLeft extends StatelessWidget {
     child: ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
         child: Row(
           children: [
             Expanded(

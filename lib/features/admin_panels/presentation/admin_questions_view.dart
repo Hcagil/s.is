@@ -24,6 +24,7 @@ import 'admin_question_row.dart';
 import 'admin_questions_pager.dart';
 import 'admin_send_button.dart';
 import 'admin_answer_status.dart';
+import 'admin_kept_pages.dart';
 
 class AdminQuestionsView extends ConsumerStatefulWidget {
   const AdminQuestionsView({
@@ -32,10 +33,14 @@ class AdminQuestionsView extends ConsumerStatefulWidget {
     this.onQuestionPage,
     this.onlyQuestionId,
     this.onShown,
+    this.kept,
   });
 
   /// Told the number on screen in the question pages, null on the last page.
   final ValueChanged<String?>? onShown;
+
+  /// What stays open while another panel is shown; null = nothing is kept.
+  final AdminKeptPages? kept;
 
   /// Set when this view is a pushed page for one question (an id link in Talk): it opens that question's page at once and closing the page pops the route.
   final String? onlyQuestionId;
@@ -75,8 +80,12 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   int? _page;
   int _pagerGen = 0; // new value = the pager restarts on _page
   bool _onlyTried = false; // onlyQuestionId was looked up once
-  AdminQuestionGroup? _filter; // null = All
-  bool _filterChosen = false; // chosen once per opening, never switched alone
+  late final AdminKeptPages _kept = widget.kept ?? AdminKeptPages();
+  AdminQuestionGroup? get _filter => _kept.group; // null = All
+  set _filter(AdminQuestionGroup? group) => _kept.group = group;
+  bool get _filterChosen =>
+      _kept.groupChosen; // chosen once, never switched alone
+  set _filterChosen(bool chosen) => _kept.groupChosen = chosen;
 
   TextEditingController _controller(String id) =>
       _ctl.putIfAbsent(id, TextEditingController.new);

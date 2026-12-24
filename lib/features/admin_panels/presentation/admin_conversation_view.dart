@@ -38,6 +38,8 @@ class AdminConversationView extends ConsumerWidget {
     required this.onBack,
     this.about,
     this.anchorId,
+    this.place = 0,
+    this.onPlace,
   });
 
   /// The mock the conversation was opened from, or null (the Talk tab).
@@ -49,6 +51,12 @@ class AdminConversationView extends ConsumerWidget {
 
   /// A question id: the view opens at the first manager message that holds it, when that message is loaded.
   final String? anchorId;
+
+  /// How far the list is scrolled up from its newest end when the view opens.
+  final double place;
+
+  /// Told each new place.
+  final ValueChanged<double>? onPlace;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -235,11 +243,11 @@ class AdminConversationView extends ConsumerWidget {
                   overrides: _chatOverrides,
                   // Opened at a message: only the rows near it are built.
                   child: anchorRow == null
-                      ? ListView(
+                      ? _TalkList(
                           // A new list starts at its end.
                           key: ValueKey(sends),
-                          reverse: true,
-                          padding: _listPadding,
+                          start: sends == 0 ? place : 0,
+                          onPlace: onPlace,
                           children: rows.reversed.toList(),
                         )
                       : AdminAnchoredList(
@@ -269,6 +277,58 @@ class AdminConversationView extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// The rows, newest at the bottom; keeps its owner told where it is scrolled to.
+class _TalkList extends StatefulWidget {
+  const _TalkList({
+    super.key,
+    required this.start,
+    required this.onPlace,
+    required this.children,
+  });
+
+  final double start;
+  final ValueChanged<double>? onPlace;
+  final List<Widget> children;
+
+  @override
+  State<_TalkList> createState() => _TalkListState();
+}
+
+class _TalkListState extends State<_TalkList> {
+  late final _controller = ScrollController(
+    initialScrollOffset: widget.start,
+    keepScrollOffset: false,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onPlace?.call(widget.start);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<ScrollUpdateNotification>(
+      onNotification: (n) {
+        if (n.depth == 0) widget.onPlace?.call(n.metrics.pixels);
+        return false;
+      },
+      child: ListView(
+        controller: _controller,
+        reverse: true,
+        padding: _listPadding,
+        children: widget.children,
+      ),
     );
   }
 }

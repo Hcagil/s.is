@@ -16,6 +16,7 @@ import '../domain/admin_answer.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_talk_feed.dart';
 import 'admin_conversation_view.dart';
+import 'admin_kept_pages.dart';
 import 'admin_rename_dialog.dart';
 import 'admin_talk_composer.dart';
 import 'admin_talk_time.dart';
@@ -23,15 +24,36 @@ import 'admin_answer_status.dart';
 import 'admin_work_colors.dart';
 
 class AdminTalkView extends ConsumerStatefulWidget {
-  const AdminTalkView({super.key});
+  /// What stays open while another panel is shown; null = nothing is kept.
+  final AdminKeptPages? kept;
+
+  const AdminTalkView({super.key, this.kept});
 
   @override
   ConsumerState<AdminTalkView> createState() => _AdminTalkViewState();
 }
 
 class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
-  String? _open;
+  late final AdminKeptPages _kept = widget.kept ?? AdminKeptPages();
+  String? get _open => _kept.conversation;
+  set _open(String? id) {
+    if (id == _kept.conversation) return;
+    _kept.conversation = id;
+    // A conversation opened from the list starts at its newest end.
+    _kept.place = 0;
+  }
+
   bool _showDone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = ref.read(adminPanelsProvider);
+    // It may be gone since it was kept.
+    if (s.hasSnapshot && !s.snapshot.conversations.any((c) => c.id == _open)) {
+      _open = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +99,8 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
           key: ValueKey('admin-conv-$_open'),
           conv: _open!,
           topic: c?.topic ?? '',
+          place: _kept.place,
+          onPlace: (p) => _kept.place = p,
           onBack: () => setState(() => _open = null),
         ),
       );

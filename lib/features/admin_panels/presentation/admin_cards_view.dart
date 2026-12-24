@@ -11,16 +11,22 @@ import '../domain/admin_card_filter.dart';
 import 'admin_card_detail.dart';
 import 'admin_cards_filter_sheet.dart';
 import 'admin_cards_filters.dart';
+import 'admin_kept_pages.dart';
 
 class AdminCardsView extends ConsumerStatefulWidget {
-  const AdminCardsView({super.key});
+  /// What stays open while another panel is shown; null = nothing is kept.
+  final AdminKeptPages? kept;
+
+  const AdminCardsView({super.key, this.kept});
 
   @override
   ConsumerState<AdminCardsView> createState() => _AdminCardsViewState();
 }
 
 class _AdminCardsViewState extends ConsumerState<AdminCardsView> {
-  String? _open;
+  late final AdminKeptPages _kept = widget.kept ?? AdminKeptPages();
+  String? get _open => _kept.card;
+  set _open(String? id) => _kept.card = id;
   String _query = '';
   String? _state;
   String? _type;

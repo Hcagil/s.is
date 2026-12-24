@@ -9,16 +9,22 @@ import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_models.dart';
 import 'admin_answer_status.dart';
+import 'admin_kept_pages.dart';
 
 class AdminTasksView extends ConsumerStatefulWidget {
-  const AdminTasksView({super.key});
+  /// What stays open while another panel is shown; null = nothing is kept.
+  final AdminKeptPages? kept;
+
+  const AdminTasksView({super.key, this.kept});
 
   @override
   ConsumerState<AdminTasksView> createState() => _AdminTasksViewState();
 }
 
 class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
-  String? _open;
+  late final AdminKeptPages _kept = widget.kept ?? AdminKeptPages();
+  String? get _open => _kept.task;
+  set _open(String? id) => _kept.task = id;
   bool _busy = false;
 
   @override

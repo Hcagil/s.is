@@ -52,9 +52,12 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingTone: MethodChannel.Result? = null
     private var cameraFile: File? = null
 
-    // The newest camera file, maybe still in use: the clean-up leaves it.
-    @Volatile
-    private var captureInUse: File? = null
+    // Once per process: a share can start a second window while the camera is open.
+    private companion object {
+        // The newest camera file, maybe still in use: the clean-up leaves it.
+        @Volatile
+        private var captureInUse: File? = null
+    }
 
     // PickedImageProcessor.process() does file I/O, bitmap decode/rotate/
     // scale and JPEG compression for up to 10 photos; on the main thread
@@ -72,7 +75,7 @@ class MainActivity : FlutterFragmentActivity() {
         // Before super: the Flutter plugins read the launch intent from there. A tap without our proof is dropped.
         TapProof.admit(this, intent)
         super.onCreate(savedInstanceState)
-        captureInUse = savedInstanceState?.getString(STATE_CAPTURE)?.let { File(it) }
+        savedInstanceState?.getString(STATE_CAPTURE)?.let { captureInUse = File(it) }
         pickExecutor.execute { cleanCaptures() }
         // Marks cold-start timing only: a log label, no behaviour change.
         val decor = window.decorView

@@ -49,6 +49,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   final Map<String, int> _sel = {};
   final Map<String, TextEditingController> _ctl = {};
   bool _sending = false;
+  int _drops = 0; // counts dropped snapshots: an older draft load is ignored
   final Set<String> _saved = {}; // written answers saved with Save
   // The question (fingerprint) the choice and text in memory belong to.
   final Map<String, String> _for = {};
@@ -69,12 +70,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   }
 
   Future<void> _load(AdminQuestion q) async {
+    final drops = _drops;
     final fp = adminQuestionFingerprint(q);
     final t = await _drafts.read(adminQuestionDraftKey(q.id));
     final choice = AdminQuestionChoice.tryParse(
       await _drafts.read(adminChoiceDraftKey(q.id)),
     );
-    if (!mounted) return;
+    if (!mounted || drops != _drops) return;
     if (choice != null && choice.fingerprint != fp) {
       unawaited(_drafts.removeQuestion(q.id));
       return;
@@ -171,6 +173,19 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   Widget build(BuildContext context) {
     final s = ref.watch(adminPanelsProvider);
     final l = AppLocalizations.of(context);
+    // The snapshot was dropped (new link, wipe, lock): nothing typed or chosen
+    // stays in memory; saved drafts load again.
+    ref.listen(adminPanelsProvider.select((s) => s.hasSnapshot), (was, now) {
+      if (was != true || now) return;
+      _drops++;
+      _restored.clear();
+      _sel.clear();
+      _saved.clear();
+      _for.clear();
+      for (final c in _ctl.values) {
+        c.clear();
+      }
+    });
 
     if (!s.hasSnapshot) {
       return const Align(

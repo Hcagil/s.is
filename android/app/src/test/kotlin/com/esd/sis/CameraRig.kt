@@ -43,7 +43,7 @@ class NoEngineCameraActivity : ShadowActivity() {
 }
 
 /** One running MainActivity whose platform channels can be called as Dart calls them. */
-class CameraRig(state: Bundle? = null) {
+class CameraRig(state: Bundle? = null, intent: Intent = Intent(Intent.ACTION_MAIN)) {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val captures = File(app.cacheDir, "captures")
 
@@ -53,7 +53,7 @@ class CameraRig(state: Bundle? = null) {
         writeBytes(byteArrayOf(0))
     }
     private val controller: ActivityController<MainActivity> =
-        Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).create(state)
+        Robolectric.buildActivity(MainActivity::class.java, intent).create(state)
     val activity: MainActivity = controller.get()
     private val dart = DartExecutor(
         object : FlutterJNI() {

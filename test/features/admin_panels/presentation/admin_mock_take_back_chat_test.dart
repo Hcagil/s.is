@@ -193,7 +193,7 @@ void main() {
       await r.tapKey(t, 'admin-mock-row-f1');
       await r.tapKey(t, 'admin-preview-approve');
       final hold = Completer<void>();
-      r.q.repo.sendHold = hold;
+      r.q.repo.slowSend = hold;
       r.q.repo.sendResult = const Err(NetworkFailure('x'));
       await r.tapKey(t, 'admin-mock-undo');
       await r.tapKey(t, 'admin-talk-back');
@@ -203,7 +203,7 @@ void main() {
         reason: 'setup: the list',
       );
       hold.complete();
-      r.q.repo.sendHold = null;
+      r.q.repo.slowSend = null;
       await r.go(t);
       expect(barSays('Not sent. The approval still counts.'), findsOneWidget);
       r.q.repo.sendResult = null;

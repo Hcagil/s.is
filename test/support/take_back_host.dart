@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
 
@@ -21,7 +20,22 @@ List<Map<String, int>> listed(List<(int, int)> list) => [
 
 /// The Mock tab with a computer that also tells about shipping and taken-back mocks.
 class TakeBackHost extends MockListHost {
-  TakeBackHost({super.store, super.root, super.drafts});
+  TakeBackHost({
+    super.store,
+    super.root,
+    super.drafts,
+    super.panels,
+    super.brightness,
+  });
+
+  /// Over the real repository the first page keeps loading a while, so it never settles.
+  @override
+  Future<void> openPanels(WidgetTester t) async {
+    if (panels == null) return super.openPanels(t);
+    await home(t);
+    await t.tap(k('base-open'));
+    await go(t, 40);
+  }
 
   /// The computer's dashboard now; a null field is left out, as an older computer does.
   Future<void> dashboard(

@@ -1,9 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/widgets.dart';
 
-import '../../../support/mock_list_host.dart';
 import '../../../support/take_back_host.dart';
 import 'admin_mock_approve_lock_test.dart' show lock, newLink, wipe;
 
@@ -78,12 +76,12 @@ void main() {
       await h.start(t);
       await h.dashboard(t, approved: listed([(5, 3)]));
       final hold = Completer<void>();
-      h.repo.sendHold = hold;
+      h.repo.slowSend = hold;
       await h.takeBack(t, 'f1');
       expect(h.lines, hasLength(1), reason: 'setup: on its way');
       await h.away(t, const Duration(minutes: 3), asleep: true);
       hold.complete();
-      h.repo.sendHold = null;
+      h.repo.slowSend = null;
       await h.go(t);
       await h.back(t);
       await h.go(t, 40);
@@ -117,7 +115,7 @@ void main() {
       await h.start(t);
       await h.approve(t, 'f1');
       final hold = Completer<void>();
-      h.repo.sendHold = hold;
+      h.repo.slowSend = hold;
       final spot = t.getCenter(undoButton);
       await t.tapAt(spot);
       await h.go(t, 4);

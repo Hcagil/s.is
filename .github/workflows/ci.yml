@@ -71,6 +71,7 @@ jobs:
               - 'supabase/**'
               - '.github/compose.ci.yaml'
               - '.github/workflows/**'
+              - 'tool/reserve_db_ports.sh'
             # Only the server: the old app check replays old builds against it.
             supabase:
               - 'supabase/**'

@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../appearance/domain/contrast.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_mock_undo.dart';
 import '../application/admin_panels_controller.dart';
@@ -93,71 +95,127 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
       AdminMockNoticeKind.failed => const ValueKey('admin-mock-retry'),
     };
 
-    final bar = Semantics(
+    // The brand colour, moved towards the text colour until it reads here.
+    var action = t.brand;
+    for (
+      var i = 0;
+      i < 20 &&
+          contrastRatio(action.toARGB32(), t.surfaceHigh.toARGB32()) <
+              textMinContrast;
+      i++
+    ) {
+      action = Color.lerp(action, t.text, .1)!;
+    }
+
+    // With big letters a word would be cut beside the buttons: they go under it.
+    final room =
+        MediaQuery.sizeOf(context).width *
+        14 /
+        MediaQuery.textScalerOf(context).scale(14);
+    final under = switch (n.kind) {
+      AdminMockNoticeKind.approved => room < 195,
+      AdminMockNoticeKind.takenBack => false,
+      AdminMockNoticeKind.failed => room < 343,
+    };
+    final words = Text(message, style: TextStyle(color: t.text, fontSize: 16));
+    final buttons = <Widget>[
+      if (label != null) ...[
+        TextButton(
+          key: buttonKey,
+          style:
+              TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                visualDensity: VisualDensity.standard,
+              ).copyWith(
+                // No tinted box while a pointer only rests on it.
+                overlayColor: WidgetStateProperty.resolveWith(
+                  (states) =>
+                      states.contains(WidgetState.pressed) ||
+                          states.contains(WidgetState.focused)
+                      ? action.withValues(alpha: .1)
+                      : Colors.transparent,
+                ),
+              ),
+          onPressed: () => _undo.takeBack(n.entryId),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: action,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+      ],
+      IconButton(
+        key: const ValueKey('admin-mock-undo-close'),
+        tooltip: l.adminPreviewClose,
+        style: IconButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          visualDensity: VisualDensity.standard,
+          foregroundColor: t.text,
+        ),
+        onPressed: () => _undo.dismiss(n),
+        icon: const Icon(Icons.close_rounded),
+      ),
+    ];
+    return Semantics(
       liveRegion: true,
       container: true,
-      onDismiss: () => _undo.dismiss(n),
       child: SafeArea(
         top: false,
         bottom: widget.safeBottom,
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Container(
-              key: const ValueKey('admin-mock-undo-bar'),
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: t.surfaceHigh,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: t.line),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x8C000000),
-                    blurRadius: 30,
-                    offset: Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      message,
-                      style: TextStyle(color: t.text, fontSize: 14),
-                    ),
-                  ),
-                  if (label != null) ...[
-                    const SizedBox(width: 8),
-                    TextButton(
-                      key: buttonKey,
-                      onPressed: () => _undo.takeBack(n.entryId),
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          color: t.brand,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+          child: _HoldDrags(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                key: const ValueKey('admin-mock-undo-bar'),
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.only(left: 16, right: 4),
+                decoration: BoxDecoration(
+                  color: t.surfaceHigh,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: t.line),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x8C000000),
+                      blurRadius: 30,
+                      offset: Offset(0, 10),
                     ),
                   ],
-                ],
+                ),
+                child: under
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12, right: 12),
+                            child: words,
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: buttons,
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: words),
+                          const SizedBox(width: 8),
+                          ...buttons,
+                        ],
+                      ),
               ),
             ),
           ),
         ),
       ),
-    );
-    // Down, towards its edge, as the app's top card goes up; it only removes
-    // the bar.
-    return Dismissible(
-      key: ObjectKey(n),
-      direction: DismissDirection.down,
-      resizeDuration: null,
-      behavior: HitTestBehavior.deferToChild,
-      onDismissed: (_) => _undo.dismiss(n),
-      child: bar,
     );
   }
 
@@ -175,5 +233,55 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
       });
     }
     super.dispose();
+  }
+}
+
+/// A drag that starts on [child] ends there: no swipe-back, no scrolling. Taps stay.
+class _HoldDrags extends StatefulWidget {
+  const _HoldDrags({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_HoldDrags> createState() => _HoldDragsState();
+}
+
+class _HoldDragsState extends State<_HoldDrags> implements GestureArenaMember {
+  final _down = <int, (Offset, GestureArenaEntry)>{};
+
+  @override
+  void acceptGesture(int pointer) {}
+
+  @override
+  void rejectGesture(int pointer) {}
+
+  void _start(PointerDownEvent e) {
+    _down[e.pointer] = (
+      e.position,
+      GestureBinding.instance.gestureArena.add(e.pointer, this),
+    );
+  }
+
+  // A Listener hears a move before every recognizer, also the page's edge swipe.
+  void _move(PointerMoveEvent e) {
+    final d = _down[e.pointer];
+    if (d == null || (e.position - d.$1).distance <= kTouchSlop) return;
+    _down.remove(e.pointer);
+    d.$2.resolve(GestureDisposition.accepted);
+  }
+
+  void _end(PointerEvent e) =>
+      _down.remove(e.pointer)?.$2.resolve(GestureDisposition.rejected);
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: _start,
+      onPointerMove: _move,
+      onPointerUp: _end,
+      onPointerCancel: _end,
+      child: widget.child,
+    );
   }
 }

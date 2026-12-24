@@ -86,5 +86,17 @@ class _PreviewWebViewState extends State<_PreviewWebView> {
   }
 
   @override
-  Widget build(BuildContext context) => WebViewWidget(controller: _controller);
+  Widget build(BuildContext context) {
+    final platform = _controller.platform;
+    if (platform is! WebKitWebViewController) {
+      return WebViewWidget(controller: _controller);
+    }
+    // iOS 26: with the default setting a web view can stop hearing touches (flutter#175099, #191267).
+    return WebViewWidget.fromPlatformCreationParams(
+      params: WebKitWebViewWidgetCreationParams(
+        controller: platform,
+        uiKitGestureBlockingPolicy: .doNotBlockGesture,
+      ),
+    );
+  }
 }

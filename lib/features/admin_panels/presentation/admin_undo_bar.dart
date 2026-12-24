@@ -169,46 +169,53 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
         bottom: widget.safeBottom,
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Container(
-              key: const ValueKey('admin-mock-undo-bar'),
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.only(left: 16, right: 4),
-              decoration: BoxDecoration(
-                color: t.surfaceHigh,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: t.line),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x8C000000),
-                    blurRadius: 30,
-                    offset: Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: under
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12, right: 12),
-                          child: words,
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: buttons,
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        Expanded(child: words),
-                        const SizedBox(width: 8),
-                        ...buttons,
-                      ],
+          child: GestureDetector(
+            // A drag on the bar ends here: no swipe-back, no scrolling.
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onHorizontalDragStart: (_) {},
+            onVerticalDragStart: (_) {},
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                key: const ValueKey('admin-mock-undo-bar'),
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.only(left: 16, right: 4),
+                decoration: BoxDecoration(
+                  color: t.surfaceHigh,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: t.line),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x8C000000),
+                      blurRadius: 30,
+                      offset: Offset(0, 10),
                     ),
+                  ],
+                ),
+                child: under
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12, right: 12),
+                            child: words,
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: buttons,
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: words),
+                          const SizedBox(width: 8),
+                          ...buttons,
+                        ],
+                      ),
+              ),
             ),
           ),
         ),

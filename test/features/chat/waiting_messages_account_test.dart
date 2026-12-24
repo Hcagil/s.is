@@ -8,7 +8,6 @@ import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 
 import '../../support/waiting_app.dart';
-import '../../support/waiting_server.dart';
 
 const bob = Member(userId: 'u2', displayName: 'Bob');
 

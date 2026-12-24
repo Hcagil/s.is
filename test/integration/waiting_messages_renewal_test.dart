@@ -1,7 +1,6 @@
 @Tags(['integration'])
 library;
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -143,7 +142,11 @@ void main() {
 
   test('a 429 on a password sign-in is passed on as before, and the next attempt is sent', () async {
     host.auth = (grant) => grant == 'password'
-        ? const BusyAnswer(429, headers: {'retry-after': '60'})
+        ? const BusyAnswer(
+            429,
+            body: '{"code":429,"msg":"too many requests"}',
+            headers: {'retry-after': '60'},
+          )
         : null;
 
     for (var i = 0; i < 2; i++) {

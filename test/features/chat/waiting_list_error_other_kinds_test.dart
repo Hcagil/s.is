@@ -5,7 +5,6 @@ import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
-import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/shared_location.dart';
 import 'package:sis/features/chat/domain/sticker.dart';
 

@@ -95,22 +95,26 @@ class _AdminMockViewState extends ConsumerState<AdminMockView> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Row(
-            children: [
-              ChoiceChip(
-                key: const ValueKey('admin-mock-filter-open'),
-                label: Text(l.adminMockToCheckCount(toCheck.length)),
-                selected: !_showApproved,
-                onSelected: (_) => setState(() => _showApproved = false),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                key: const ValueKey('admin-mock-filter-approved'),
-                label: Text(l.adminMockApproved),
-                selected: _showApproved,
-                onSelected: (_) => setState(() => _showApproved = true),
-              ),
-            ],
+          child: Align(
+            alignment: Alignment.centerLeft,
+            // Large letters on a narrow phone: the second chip goes below.
+            child: Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  key: const ValueKey('admin-mock-filter-open'),
+                  label: Text(l.adminMockToCheckCount(toCheck.length)),
+                  selected: !_showApproved,
+                  onSelected: (_) => setState(() => _showApproved = false),
+                ),
+                ChoiceChip(
+                  key: const ValueKey('admin-mock-filter-approved'),
+                  label: Text(l.adminMockApproved),
+                  selected: _showApproved,
+                  onSelected: (_) => setState(() => _showApproved = true),
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(

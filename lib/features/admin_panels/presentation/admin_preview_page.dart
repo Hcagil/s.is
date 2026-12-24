@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as dev;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -130,7 +131,15 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                 bottom: MediaQuery.viewInsetsOf(ctx).bottom,
               ),
               child: SizedBox(
-                height: MediaQuery.sizeOf(ctx).height * 0.5,
+                // Half the screen; higher with large letters, so that the
+                // message list does not get too low.
+                height: math.min(
+                  MediaQuery.sizeOf(ctx).height * 0.9,
+                  math.max(
+                    MediaQuery.sizeOf(ctx).height * 0.5,
+                    MediaQuery.textScalerOf(ctx).scale(260),
+                  ),
+                ),
                 child: AdminConversationView(
                   conv: conv,
                   about: AdminMockAbout.fromEntry(entry),

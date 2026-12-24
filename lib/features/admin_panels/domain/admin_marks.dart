@@ -44,12 +44,13 @@ List<int> adminBarOrder(Map<String, Set<String>>? seen) {
 /// The seen mark of one mock: its entry and version (a new version is not seen).
 String adminMockMark(AdminFileEntry e) => '${e.id}#${e.version ?? 0}';
 
-/// Approved on this phone, or [listed] by the computer at this version or a newer one.
+/// Approved on this phone, or [listed] by the computer at this version or a newer
+/// one. A mock without a version is older than every version.
 bool adminMockIsApproved(AdminFileEntry e, Map<int, int> listed) {
   if (e.approved) return true;
   final upTo = listed[e.mock];
   final version = e.version;
-  return upTo != null && version != null && version <= upTo;
+  return upTo != null && (version == null || version <= upTo);
 }
 
 /// How many mocks in [entries] are neither seen nor approved (the Mock button's number).

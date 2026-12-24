@@ -221,7 +221,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
           ? AdminBottomBar(
               order: adminBarOrder(panels.seen),
               selected: _index,
-              onSelected: (i) => setState(() => _index = i),
+              onSelected: _onBar,
               onReorder: ref.read(adminPanelsProvider.notifier).setBarOrder,
               destinations: {
                 0: NavigationDestination(
@@ -273,6 +273,19 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
             )
           : null,
     );
+  }
+
+  void _onBar(int i) {
+    if (i != _index) {
+      setState(() => _index = i);
+      return;
+    }
+    // The panel's own button closes its open page the way the page's back
+    // arrow does. On the list nothing holds this route back: no pop.
+    if (ModalRoute.of(context)?.popDisposition ==
+        RoutePopDisposition.doNotPop) {
+      unawaited(Navigator.of(context).maybePop());
+    }
   }
 
   void _reopen() => ref

@@ -86,7 +86,7 @@ class AdminDrafts {
           ? text.substring(0, adminDraftMax)
           : text;
       return true;
-    });
+    }, current: true);
   }
 
   /// Removes one draft now (it was sent); with [ifText], only when it still holds that text.
@@ -190,7 +190,13 @@ class AdminDrafts {
       m = await _all();
       if (wipes != _wipes) return;
     } while (gen != _gen && (current || _loading == null));
-    if (edit(m)) await flush();
+    // Another change that waited for the same load may have dropped the cache.
+    final changed = edit(m);
+    if (changed && _cache == null && gen == _gen) {
+      await _store.save(Map.of(m));
+    } else if (changed) {
+      await flush();
+    }
     if (locked && _timer == null && gen == _gen) {
       _cache = null;
       _loading = null;

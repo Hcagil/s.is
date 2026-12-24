@@ -83,8 +83,11 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       unawaited(
         _drafts.read(_key).then((t) {
           if (!mounted || _c.text != before || t == before) return;
-          // A box he is typing in is never shortened.
-          if (!_focus.hasFocus || t.length >= before.length) _c.text = t;
+          // The cursor goes to the end of the draft.
+          _c.value = TextEditingValue(
+            text: t,
+            selection: TextSelection.collapsed(offset: t.length),
+          );
         }),
       );
     }

@@ -37,13 +37,8 @@ class AdminConversationView extends ConsumerWidget {
     required this.topic,
     required this.onBack,
     this.about,
-    this.freeHeight,
     this.anchorId,
   });
-
-  /// Set only when very little height is left (keyboard on a phone on its
-  /// side): what is not needed for writing gives way.
-  final double? freeHeight;
 
   /// The mock the conversation was opened from, or null (the Talk tab).
   final AdminMockAbout? about;
@@ -77,8 +72,6 @@ class AdminConversationView extends ConsumerWidget {
       decided: [for (final d in s.snapshot.decided) d.id],
     );
 
-    final room = freeHeight;
-    final head = room == null || room >= 210;
     final loading = s.histPending.contains(conv);
     // One hint: the computer said it could not send the whole conversation, else fewer messages than the conversation has (an old computer sends no count: the global flag).
     final older = c != null && c.full == false;
@@ -158,97 +151,119 @@ class AdminConversationView extends ConsumerWidget {
       }
     }
 
-    return Column(
-      children: [
-        if (head)
-          Row(
-            children: [
-              IconButton(
-                key: const ValueKey('admin-talk-back'),
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: onBack,
-              ),
-              Expanded(
-                child: Text(
-                  topic,
-                  style: Theme.of(context).textTheme.titleMedium,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        if (head && loading)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text(
-              l.adminTalkHistoryLoading,
-              key: const ValueKey('admin-talk-history-loading'),
-              style: TextStyle(color: t.muted),
-            ),
-          )
-        else if (head && older)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text(
-              l.adminTalkOlderMissing,
-              key: const ValueKey('admin-talk-older-missing'),
-              style: TextStyle(color: t.muted),
-            ),
-          )
-        else if (head && short)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text(
-              l.adminTalkTruncated,
-              key: const ValueKey('admin-talk-truncated'),
-              style: TextStyle(color: t.muted),
-            ),
-          ),
-        Expanded(
-          // The scope lets the chat's file widgets read the admin file store.
-          child: AdminOwnSends(
-            rows: [
-              for (final item in feed)
-                (
-                  id: item.file?.id ?? item.message!.id,
-                  mine: item.file != null
-                      ? item.file!.dir == AdminFileDir.up
-                      : item.message!.from == 'owner',
-                ),
-            ],
-            builder: (sends) => ProviderScope(
-              overrides: _chatOverrides,
-              // Opened at a message: only the rows near it are built.
-              child: anchorRow == null
-                  ? ListView(
-                      // A new list starts at its end.
-                      key: ValueKey(sends),
-                      reverse: true,
-                      padding: _listPadding,
-                      children: rows.reversed.toList(),
-                    )
-                  : AdminAnchoredList(
-                      sends: sends,
-                      padding: _listPadding,
-                      older: rows.sublist(0, anchorRow + 1).reversed.toList(),
-                      newer: rows.sublist(anchorRow + 1),
+    // Keyboard up with very little height (phone on its side): what is not needed for writing gives way.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final room =
+            View.of(context).viewInsets.bottom > 0 && box.maxHeight < 220
+            ? box.maxHeight
+            : null;
+        final head = room == null || room >= 210;
+        return Column(
+          children: [
+            if (head)
+              Row(
+                children: [
+                  IconButton(
+                    key: const ValueKey('admin-talk-back'),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: onBack,
+                  ),
+                  Expanded(
+                    child: Text(
+                      topic,
+                      style: Theme.of(context).textTheme.titleMedium,
+                      overflow: TextOverflow.ellipsis,
                     ),
+                  ),
+                ],
+              ),
+            if (head && loading)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Text(
+                  l.adminTalkHistoryLoading,
+                  key: const ValueKey('admin-talk-history-loading'),
+                  style: TextStyle(color: t.muted),
+                ),
+              )
+            else if (head && older)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Text(
+                  l.adminTalkOlderMissing,
+                  key: const ValueKey('admin-talk-older-missing'),
+                  style: TextStyle(color: t.muted),
+                ),
+              )
+            else if (head && short)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Text(
+                  l.adminTalkTruncated,
+                  key: const ValueKey('admin-talk-truncated'),
+                  style: TextStyle(color: t.muted),
+                ),
+              ),
+            Expanded(
+              // The scope lets the chat's file widgets read the admin file store.
+              child: AdminOwnSends(
+                rows: [
+                  for (final item in feed)
+                    (
+                      id: item.file?.id ?? item.message!.id,
+                      mine: item.file != null
+                          ? item.file!.dir == AdminFileDir.up
+                          : item.message!.from == 'owner',
+                    ),
+                ],
+                builder: (sends) => ProviderScope(
+                  overrides: _chatOverrides,
+                  // Opened at a message: only the rows near it are built.
+                  child: anchorRow == null
+                      ? ListView(
+                          // A new list starts at its end.
+                          key: ValueKey(sends),
+                          reverse: true,
+                          padding: _listPadding,
+                          children: rows.reversed.toList(),
+                        )
+                      : AdminAnchoredList(
+                          sends: sends,
+                          padding: _listPadding,
+                          older: rows
+                              .sublist(0, anchorRow + 1)
+                              .reversed
+                              .toList(),
+                          newer: rows.sublist(anchorRow + 1),
+                        ),
+                ),
+              ),
             ),
-          ),
-        ),
-        if (room == null)
-          if (s.latestAnswer('talk', id: conv) case final a?)
-            AdminAnswerStatusLine(answer: a),
-        AdminTalkComposer(
-          key: ValueKey('admin-composer-$conv'),
-          conv: conv,
-          about: about,
-          compact: room != null,
-          showChip:
-              room == null ||
-              room >= 88 + MediaQuery.textScalerOf(context).scale(24),
-        ),
-      ],
+            if (room == null)
+              if (s.latestAnswer('talk', id: conv) case final a?)
+                AdminAnswerStatusLine(answer: a),
+            AdminTalkComposer(
+              key: ValueKey('admin-composer-$conv'),
+              conv: conv,
+              about: about,
+              compact: room != null,
+              showChip:
+                  room == null ||
+                  room >= 88 + MediaQuery.textScalerOf(context).scale(24),
+            ),
+          ],
+        );
+      },
     );
   }
 }

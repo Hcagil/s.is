@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/data/failures.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
+import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/file_attachment.dart';
 import 'package:sis/features/chat/domain/file_repository.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
@@ -83,6 +84,18 @@ class WaitingServer {
 class WaitingChat extends ChatFake {
   WaitingChat(this.server) : super(self: 'u1');
   final WaitingServer server;
+
+  /// While set, the chat list read is held.
+  Completer<void>? listGate;
+  int listReads = 0;
+
+  @override
+  Future<Result<List<Conversation>>> conversations() async {
+    listReads++;
+    final gate = listGate;
+    if (gate != null) await gate.future;
+    return super.conversations();
+  }
 
   @override
   Future<Result<Message>> send({

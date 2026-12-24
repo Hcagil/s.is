@@ -25,18 +25,24 @@ import 'held_send_chat.dart';
 class _SignedIn extends SessionController {
   @override
   Future<SessionState> build() async => const Allowed(me);
+
+  void emit(SessionState s) => state = AsyncData(s);
 }
 
 /// Shrinks a video immediately and deletes the source file.
 class ShrinksAtOnce extends DeviceVideosFake {
   ShrinksAtOnce(this.root);
   final String root;
+  Completer<void>? gate;
+  int shrinks = 0;
 
   @override
   Future<Result<PickedFile>> compress(
     VideoSource source, {
     void Function(double fraction)? onProgress,
   }) async {
+    shrinks++;
+    await gate?.future;
     final out = File('$root/${source.id}.mp4')..writeAsStringSync('mp4');
     if (File(source.path).existsSync()) File(source.path).deleteSync();
     return Ok(
@@ -64,7 +70,13 @@ class WaitingApp {
 
   late final files = DeviceFilesFake(onDisk: true, root: '${dir.path}/kept');
 
+  late final videos = ShrinksAtOnce(dir.path);
+  late final chat = WaitingChat(server);
+
   late ProviderContainer c;
+
+  void session(SessionState s) =>
+      (c.read(sessionControllerProvider.notifier) as _SignedIn).emit(s);
 
   SendQueueController get queue => c.read(sendQueueProvider.notifier);
   DraftsController get drafts => c.read(draftsProvider.notifier);
@@ -79,8 +91,8 @@ class WaitingApp {
   Future<void> start() async {
     c = ProviderContainer.test(
       overrides: [
-        ...videoOverrides(store: store, videos: ShrinksAtOnce(dir.path)),
-        chatRepositoryProvider.overrideWithValue(WaitingChat(server)),
+        ...videoOverrides(store: store, videos: videos),
+        chatRepositoryProvider.overrideWithValue(chat),
         chatFileRepositoryProvider.overrideWithValue(WaitingFiles(server)),
         deviceFilesProvider.overrideWithValue(files),
         sessionControllerProvider.overrideWith(_SignedIn.new),

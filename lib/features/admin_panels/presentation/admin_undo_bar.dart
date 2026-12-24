@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../application/admin_files_controller.dart';
 import '../application/admin_mock_undo.dart';
+import '../application/admin_panels_controller.dart';
+import '../domain/admin_marks.dart';
 
 /// The admin notice bar: shows the last mock action with an undo, retry, or nothing.
 class AdminUndoBar extends ConsumerStatefulWidget {
@@ -31,15 +34,30 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
   @override
   Widget build(BuildContext context) {
     final n = ref.watch(adminMockUndoProvider);
+    final entry = ref.watch(
+      adminFilesProvider.select(
+        (s) => s.where((e) => e.id == n?.entryId).firstOrNull,
+      ),
+    );
+    final dash = ref.watch(
+      adminPanelsProvider.select((s) => s.snapshot.dashboard),
+    );
     final current = ModalRoute.of(context)?.isCurrent ?? true;
     if (n == null) {
       _timer?.cancel();
       _shown = null;
       return const SizedBox.shrink();
     }
-    if (!current) {
+    // The rule of takeBack(): a button that can do nothing is not shown.
+    final shipping = dash?.mockShipping ?? const <int, int>{};
+    final live =
+        entry != null &&
+        (n.kind == AdminMockNoticeKind.takenBack ||
+            (!adminMockIsShipping(entry, shipping) &&
+                adminMockIsApproved(entry, dash?.mockApproved ?? const {})));
+    if (!live || !current) {
       // Leaving the page ends the notice.
-      if (identical(_shown, n)) {
+      if (!live || identical(_shown, n)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _undo.dismiss(n);
         });

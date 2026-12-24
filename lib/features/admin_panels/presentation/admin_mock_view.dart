@@ -162,7 +162,7 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                 children: [
                   Text(
                     m.mockName!,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
@@ -172,7 +172,12 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                   ),
                 ],
               )
-            : Text(m.mockName!, maxLines: 1, overflow: TextOverflow.ellipsis),
+            : Text(
+                m.mockName!,
+                // Beside the three-dot button the name needs a second line.
+                maxLines: _showApproved ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+              ),
         trailing: _showApproved && !ships && m.conv != null
             ? Row(
                 mainAxisSize: MainAxisSize.min,

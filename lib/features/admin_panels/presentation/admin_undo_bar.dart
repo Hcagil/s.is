@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../appearance/domain/contrast.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_mock_undo.dart';
 import '../application/admin_panels_controller.dart';
@@ -93,30 +94,56 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
       AdminMockNoticeKind.failed => const ValueKey('admin-mock-retry'),
     };
 
+    // The brand colour, moved towards the text colour until it reads here.
+    var action = t.brand;
+    for (
+      var i = 0;
+      i < 20 &&
+          contrastRatio(action.toARGB32(), t.surfaceHigh.toARGB32()) <
+              textMinContrast;
+      i++
+    ) {
+      action = Color.lerp(action, t.text, .1)!;
+    }
+
     // With big letters a word would be cut beside the buttons: they go under it.
     final room =
         MediaQuery.sizeOf(context).width *
         14 /
         MediaQuery.textScalerOf(context).scale(14);
     final under = switch (n.kind) {
-      AdminMockNoticeKind.approved => room < 170,
+      AdminMockNoticeKind.approved => room < 195,
       AdminMockNoticeKind.takenBack => false,
-      AdminMockNoticeKind.failed => room < 300,
+      AdminMockNoticeKind.failed => room < 343,
     };
-    final words = Text(message, style: TextStyle(color: t.text, fontSize: 14));
+    final words = Text(message, style: TextStyle(color: t.text, fontSize: 16));
     final buttons = <Widget>[
       if (label != null) ...[
         TextButton(
           key: buttonKey,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            tapTargetSize: MaterialTapTargetSize.padded,
-            visualDensity: VisualDensity.standard,
-          ),
+          style:
+              TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                visualDensity: VisualDensity.standard,
+              ).copyWith(
+                // No tinted box while a pointer only rests on it.
+                overlayColor: WidgetStateProperty.resolveWith(
+                  (states) =>
+                      states.contains(WidgetState.pressed) ||
+                          states.contains(WidgetState.focused)
+                      ? action.withValues(alpha: .1)
+                      : Colors.transparent,
+                ),
+              ),
           onPressed: () => _undo.takeBack(n.entryId),
           child: Text(
             label,
-            style: TextStyle(color: t.brand, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              color: action,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
         const SizedBox(width: 8),

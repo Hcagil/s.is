@@ -118,34 +118,72 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     final label = AppLocalizations.of(context)
         .adminMockLabel(adminMockNumber(entry.mock!));
     final title = '$label: ${entry.mockName}';
+    final top = MediaQuery.paddingOf(context).top;
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
+        showDragHandle: false,
         builder: (ctx) {
           _sheet = ModalRoute.of(ctx) as Route<void>?;
+          final keyboard = MediaQuery.viewInsetsOf(ctx).bottom;
+          final free = MediaQuery.sizeOf(ctx).height - keyboard - top;
+          // Phone on its side with the keyboard open: only what writing needs.
+          final tight = keyboard > 0 && free < 220;
+          // Material's drag handle, drawn here so that it can give way.
+          final handle = Semantics(
+            label: MaterialLocalizations.of(ctx).modalBarrierDismissLabel,
+            container: true,
+            button: true,
+            onTap: () => Navigator.of(ctx).pop(),
+            child: SizedBox(
+              width: kMinInteractiveDimension,
+              height: kMinInteractiveDimension,
+              child: Center(
+                child: Container(
+                  width: 32,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+          );
           return adminEnglish(
             context,
             Padding(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.viewInsetsOf(ctx).bottom,
               ),
-              child: SizedBox(
-                // Half the screen; higher with large letters, so that the
-                // message list does not get too low.
-                height: math.min(
-                  MediaQuery.sizeOf(ctx).height * 0.9,
-                  math.max(
-                    MediaQuery.sizeOf(ctx).height * 0.5,
-                    MediaQuery.textScalerOf(ctx).scale(260),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!tight) handle,
+                  Flexible(
+                    child: SizedBox(
+                      // Half the screen; higher with large letters, so that the
+                      // message list does not get too low.
+                      height: tight
+                          ? free
+                          : math.min(
+                              MediaQuery.sizeOf(ctx).height * 0.9,
+                              math.max(
+                                MediaQuery.sizeOf(ctx).height * 0.5,
+                                MediaQuery.textScalerOf(ctx).scale(260),
+                              ),
+                            ),
+                      child: AdminConversationView(
+                        conv: conv,
+                        about: AdminMockAbout.fromEntry(entry),
+                        topic: title,
+                        onBack: () => Navigator.of(ctx).pop(),
+                        freeHeight: tight ? free : null,
+                      ),
+                    ),
                   ),
-                ),
-                child: AdminConversationView(
-                  conv: conv,
-                  about: AdminMockAbout.fromEntry(entry),
-                  topic: title,
-                  onBack: () => Navigator.of(ctx).pop(),
-                ),
+                ],
               ),
             ),
           );

@@ -26,7 +26,19 @@ import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
-  const AdminTalkComposer({super.key, this.conv, this.about});
+  const AdminTalkComposer({
+    super.key,
+    this.conv,
+    this.about,
+    this.compact = false,
+    this.showChip = true,
+  });
+
+  /// Very little height: the box stays one line.
+  final bool compact;
+
+  /// False hides the chip only: the message still carries the mock.
+  final bool showChip;
   final String? conv;
 
   /// The mock this box is about (opened from a mock), or null.
@@ -102,7 +114,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          padding: EdgeInsets.fromLTRB(
+            12,
+            widget.compact ? 4 : 8,
+            8,
+            widget.compact ? 4 : 8,
+          ),
           child: Row(
             children: [
               KeyedSubtree(
@@ -124,7 +141,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                     LengthLimitingTextInputFormatter(adminDraftMax),
                   ],
                   minLines: 1,
-                  maxLines: 5,
+                  maxLines: widget.compact ? 1 : 5,
                   keyboardType: TextInputType.multiline,
                   textInputAction: TextInputAction.newline,
                   textCapitalization: TextCapitalization.sentences,
@@ -148,7 +165,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (_about case final a?)
+        if (_about case final a? when widget.showChip)
           Material(
             color: t.surface,
             child: Align(

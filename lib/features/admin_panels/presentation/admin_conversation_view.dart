@@ -30,7 +30,12 @@ class AdminConversationView extends ConsumerWidget {
     required this.topic,
     required this.onBack,
     this.about,
+    this.freeHeight,
   });
+
+  /// Set only when very little height is left (keyboard on a phone on its
+  /// side): what is not needed for writing gives way.
+  final double? freeHeight;
 
   /// The mock the conversation was opened from, or null (the Talk tab).
   final AdminMockAbout? about;
@@ -56,6 +61,8 @@ class AdminConversationView extends ConsumerWidget {
         .toList();
     final c = s.snapshot.conversations.where((c) => c.id == conv).firstOrNull;
 
+    final room = freeHeight;
+    final head = room == null || room >= 210;
     final loading = s.histPending.contains(conv);
     // One hint: the computer said it could not send the whole conversation, else fewer messages than the conversation has (an old computer sends no count: the global flag).
     final older = c != null && c.full == false;
@@ -104,23 +111,24 @@ class AdminConversationView extends ConsumerWidget {
 
     return Column(
       children: [
-        Row(
-          children: [
-            IconButton(
-              key: const ValueKey('admin-talk-back'),
-              icon: const Icon(Icons.arrow_back_rounded),
-              onPressed: onBack,
-            ),
-            Expanded(
-              child: Text(
-                topic,
-                style: Theme.of(context).textTheme.titleMedium,
-                overflow: TextOverflow.ellipsis,
+        if (head)
+          Row(
+            children: [
+              IconButton(
+                key: const ValueKey('admin-talk-back'),
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: onBack,
               ),
-            ),
-          ],
-        ),
-        if (loading)
+              Expanded(
+                child: Text(
+                  topic,
+                  style: Theme.of(context).textTheme.titleMedium,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        if (head && loading)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(
@@ -129,7 +137,7 @@ class AdminConversationView extends ConsumerWidget {
               style: TextStyle(color: t.muted),
             ),
           )
-        else if (older)
+        else if (head && older)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(
@@ -138,7 +146,7 @@ class AdminConversationView extends ConsumerWidget {
               style: TextStyle(color: t.muted),
             ),
           )
-        else if (short)
+        else if (head && short)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(
@@ -158,12 +166,17 @@ class AdminConversationView extends ConsumerWidget {
             ),
           ),
         ),
-        if (s.latestAnswer('talk', id: conv) case final a?)
-          AdminAnswerStatusLine(answer: a),
+        if (room == null)
+          if (s.latestAnswer('talk', id: conv) case final a?)
+            AdminAnswerStatusLine(answer: a),
         AdminTalkComposer(
           key: ValueKey('admin-composer-$conv'),
           conv: conv,
           about: about,
+          compact: room != null,
+          showChip:
+              room == null ||
+              room >= 88 + MediaQuery.textScalerOf(context).scale(24),
         ),
       ],
     );

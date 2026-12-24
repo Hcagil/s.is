@@ -93,10 +93,50 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
       AdminMockNoticeKind.failed => const ValueKey('admin-mock-retry'),
     };
 
-    final bar = Semantics(
+    // With big letters a word would be cut beside the buttons: they go under it.
+    final room =
+        MediaQuery.sizeOf(context).width *
+        14 /
+        MediaQuery.textScalerOf(context).scale(14);
+    final under = switch (n.kind) {
+      AdminMockNoticeKind.approved => room < 170,
+      AdminMockNoticeKind.takenBack => false,
+      AdminMockNoticeKind.failed => room < 300,
+    };
+    final words = Text(message, style: TextStyle(color: t.text, fontSize: 14));
+    final buttons = <Widget>[
+      if (label != null) ...[
+        TextButton(
+          key: buttonKey,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            tapTargetSize: MaterialTapTargetSize.padded,
+            visualDensity: VisualDensity.standard,
+          ),
+          onPressed: () => _undo.takeBack(n.entryId),
+          child: Text(
+            label,
+            style: TextStyle(color: t.brand, fontWeight: FontWeight.w700),
+          ),
+        ),
+        const SizedBox(width: 8),
+      ],
+      IconButton(
+        key: const ValueKey('admin-mock-undo-close'),
+        tooltip: l.adminPreviewClose,
+        style: IconButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          visualDensity: VisualDensity.standard,
+          foregroundColor: t.text,
+        ),
+        onPressed: () => _undo.dismiss(n),
+        icon: const Icon(Icons.close_rounded),
+      ),
+    ];
+    return Semantics(
       liveRegion: true,
       container: true,
-      onDismiss: () => _undo.dismiss(n),
       child: SafeArea(
         top: false,
         bottom: widget.safeBottom,
@@ -107,7 +147,7 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
             child: Container(
               key: const ValueKey('admin-mock-undo-bar'),
               constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.only(left: 16, right: 4),
               decoration: BoxDecoration(
                 color: t.surfaceHigh,
                 borderRadius: BorderRadius.circular(14),
@@ -120,44 +160,32 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
                   ),
                 ],
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      message,
-                      style: TextStyle(color: t.text, fontSize: 14),
-                    ),
-                  ),
-                  if (label != null) ...[
-                    const SizedBox(width: 8),
-                    TextButton(
-                      key: buttonKey,
-                      onPressed: () => _undo.takeBack(n.entryId),
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          color: t.brand,
-                          fontWeight: FontWeight.w700,
+              child: under
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12, right: 12),
+                          child: words,
                         ),
-                      ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: buttons,
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: words),
+                        const SizedBox(width: 8),
+                        ...buttons,
+                      ],
                     ),
-                  ],
-                ],
-              ),
             ),
           ),
         ),
       ),
-    );
-    // Down, towards its edge, as the app's top card goes up; it only removes
-    // the bar.
-    return Dismissible(
-      key: ObjectKey(n),
-      direction: DismissDirection.down,
-      resizeDuration: null,
-      behavior: HitTestBehavior.deferToChild,
-      onDismissed: (_) => _undo.dismiss(n),
-      child: bar,
     );
   }
 

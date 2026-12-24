@@ -206,8 +206,9 @@ class AdminFileBubble extends ConsumerWidget {
           )
         : FileCard(message: m, ink: fg, accent: fg, time: time);
 
-    final linked = mine ? m.body : linkifyAdminIds(m.body, linkable);
-    final hasLink = linked != m.body;
+    final plain = linkifyAdminIds(m.body);
+    final linked = mine ? plain : linkifyAdminIds(m.body, linkable);
+    final hasLink = linked != plain;
     final inner = m.body.isNotEmpty && !hasLink
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,7 +216,7 @@ class AdminFileBubble extends ConsumerWidget {
             children: [
               card,
               const SizedBox(height: 6),
-              Text(m.body, style: TextStyle(color: fg)),
+              Text(plain, style: TextStyle(color: fg)),
             ],
           )
         : card;

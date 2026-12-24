@@ -411,7 +411,7 @@ class _Bubble extends ConsumerWidget {
           children: [
             if (mine && about != null) AdminAboutLine(about!, color: fg),
             mine
-                ? Text(text, style: TextStyle(color: fg))
+                ? Text(linkifyAdminIds(text), style: TextStyle(color: fg))
                 : SisMarkdown(
                     linkifyAdminIds(text, linkable),
                     color: fg,

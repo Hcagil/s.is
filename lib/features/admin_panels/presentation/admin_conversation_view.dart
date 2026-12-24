@@ -111,12 +111,15 @@ class AdminConversationView extends ConsumerWidget {
       final f = item.file;
       final m = item.message;
       if (f != null) {
-        final row = _fileRow(
-          f,
-          item.at,
-          replacedIds.contains(f.id),
-          item.captionFrom,
-          linkable,
+        final row = KeyedSubtree(
+          key: ValueKey('admin-file-at-${f.id}'),
+          child: _fileRow(
+            f,
+            item.at,
+            replacedIds.contains(f.id),
+            item.captionFrom,
+            linkable,
+          ),
         );
         final isAnchor =
             anchorRow == null &&
@@ -230,17 +233,10 @@ class AdminConversationView extends ConsumerWidget {
                 children: [
                   // The scope lets the chat's file widgets read the admin file store.
                   AdminOwnSends(
+                    conv: conv,
                     rows: [
                       for (final item in feed)
-                        (
-                          id: item.file?.id ?? item.message!.id,
-                          mine: item.file != null
-                              ? item.file!.dir == AdminFileDir.up
-                              // Approve and take-back lines are not typed here:
-                              // the chat stays where it is.
-                              : item.message!.from == 'owner' &&
-                                    !adminIsMockLine(item.message!.text),
-                        ),
+                        item.file?.id ?? item.message!.id,
                     ],
                     builder: (sends, anchored) {
                       // Anchored at the asked message, else at the row that was
@@ -254,6 +250,7 @@ class AdminConversationView extends ConsumerWidget {
                           // A new list starts at its end.
                           key: anchorRow == null ? ValueKey(sends) : null,
                           sends: sends,
+                          below: s.latestAnswer('talk', id: conv)?.status,
                           padding: _listPadding,
                           older: rows.sublist(0, at + 1).reversed.toList(),
                           newer: rows.sublist(at + 1),

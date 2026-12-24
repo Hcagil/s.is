@@ -19,9 +19,11 @@ import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_item.dart';
 import '../domain/admin_marks.dart';
+import 'admin_chat_message.dart';
 import 'admin_copies.dart';
 import 'admin_mock_update.dart';
 import 'admin_panels_controller.dart';
+import 'admin_picture_size.dart';
 
 /// How long a download waits for the bridge uid of the snapshot before it fails (a retry starts it again when the uid shows up).
 const adminFileUidWait = Duration(seconds: 20);
@@ -153,6 +155,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     ];
     await _persist();
     if (gen != _gen) return;
+    unawaited(_noteSizes());
     unawaited(
       ref.read(mockSweepProvider)({
         for (final e in state)
@@ -229,6 +232,34 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
   }
 
+  /// Notes the width and height of own photos that have none (chosen through
+  /// File, or sent before sizes were kept), so their rows have their full
+  /// height at once.
+  Future<void> _noteSizes() async {
+    final gen = _gen;
+    final sizes = <String, ({int w, int h})>{};
+    for (final e in [...state]) {
+      final path = e.localPath ?? e.srcPath;
+      if (path == null ||
+          e.dir != AdminFileDir.up ||
+          (e.meta?.w != null && e.meta?.h != null) ||
+          !adminChatMessage(e).file!.mime.startsWith('image/')) {
+        continue;
+      }
+      final size = await adminPictureSize(path);
+      if (size != null) sizes[e.id] = size;
+    }
+    if (sizes.isEmpty || gen != _gen || !ref.mounted) return;
+    state = [
+      for (final e in state)
+        if (sizes[e.id] case final s?)
+          e.copyWith(meta: (e.meta ?? const AdminFileMeta()).withSize(s.w, s.h))
+        else
+          e,
+    ];
+    await _persist();
+  }
+
   /// The stage and percentage the chat's video card shows for the row.
   void _video(String id, VideoStage stage, [double f = 0]) {
     if (!ref.mounted) return;
@@ -290,6 +321,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
     state = [...state, entry];
     _mime[id] = mime;
+    unawaited(_noteSizes());
     final turn = _pointerTurn;
     final done = Completer<void>();
     _pointerTurn = done.future;

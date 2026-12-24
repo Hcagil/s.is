@@ -261,6 +261,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     // Read before the await: the send must not depend on this widget living on.
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
+    final presses = ref.read(adminSendPressProvider.notifier);
     final conv = widget.conv;
     final about = _about;
     final wiped = _wipeWatch(panels, files);
@@ -283,6 +284,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       return;
     }
     var tooBig = pick.tooBig;
+    if (pick.files.any((f) => f.size <= adminFileMaxBytes)) presses.press(conv);
     for (final f in pick.files) {
       if (f.size > adminFileMaxBytes) {
         tooBig++;
@@ -312,6 +314,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   Future<void> _photos() async {
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
+    final presses = ref.read(adminSendPressProvider.notifier);
     final conv = widget.conv;
     final about = _about;
     final wiped = _wipeWatch(panels, files);
@@ -349,6 +352,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       return;
     }
     if (picked.images.isEmpty) return;
+    presses.press(conv);
     final caption = picked.caption.trim();
     var allSent = true;
     // The caption goes with the first photo whose copy is written; box and draft keep the text until then.
@@ -397,6 +401,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final device = ref.read(adminDeviceVideosProvider);
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
+    final presses = ref.read(adminSendPressProvider.notifier);
     final conv = widget.conv;
     final about = _about;
     final wiped = _wipeWatch(panels, files);
@@ -469,6 +474,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       return;
     }
     var tooBig = 0;
+    if (chosen.isNotEmpty) presses.press(conv);
     files.videosWaiting(chosen.length);
     // Every row is stored at once: a killed app leaves no copy without a record.
     final ids = [
@@ -495,6 +501,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   Future<void> _send() async {
     final text = _c.text.trim();
     if (text.isEmpty) return;
+    ref.read(adminSendPressProvider.notifier).press(widget.conv);
     final sent = await ref
         .read(adminTalkSendingProvider.notifier)
         .send(text, conv: widget.conv, about: _about);

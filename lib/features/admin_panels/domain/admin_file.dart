@@ -67,6 +67,17 @@ final class AdminFileMeta {
     );
   }
 
+  /// The same fields for a picture of [w] x [h].
+  AdminFileMeta withSize(int w, int h) => AdminFileMeta(
+    media: media ?? 'image',
+    w: w,
+    h: h,
+    durationMs: durationMs,
+    caption: caption,
+    fileId: fileId,
+    about: about,
+  );
+
   /// Only the non-null fields.
   Map<String, Object?> toJson() => {
     'media': ?media,

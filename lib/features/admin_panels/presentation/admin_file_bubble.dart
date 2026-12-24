@@ -40,13 +40,15 @@ Widget? adminPhoto(AdminFileEntry entry, String? path, WidgetRef ref) {
   final w = meta?.w;
   final h = meta?.h;
   if (adminPictureTooBig(w, h)) return null;
-  // Unknown size: the header is read before anything is decoded.
-  if ((w == null || h == null) &&
-      bytes == null &&
-      ref.watch(adminPictureFitsProvider(path)).value != true) {
-    return null;
-  }
-  final image = bytes != null
+  // Unknown size: the header is read before anything is decoded; until then a
+  // calm box of the same height as the picture's.
+  final fits = w != null && h != null || bytes != null
+      ? true
+      : ref.watch(adminPictureFitsProvider(path)).value;
+  if (fits == false) return null;
+  final image = fits == null
+      ? const ColoredBox(color: Color(0x14000000))
+      : bytes != null
       ? Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true)
       : Image.file(
           File(path),

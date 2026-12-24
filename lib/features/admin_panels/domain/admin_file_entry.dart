@@ -137,6 +137,7 @@ final class AdminFileEntry {
     bool clearProgress = false,
     bool? approved,
     AdminTakeBack? takeBack,
+    AdminFileMeta? meta,
   }) {
     return AdminFileEntry(
       id: id,
@@ -151,7 +152,7 @@ final class AdminFileEntry {
       pointer: clearPointer ? null : pointer,
       localPath: localPath ?? this.localPath,
       progress: clearProgress ? null : (progress ?? this.progress),
-      meta: meta,
+      meta: meta ?? this.meta,
       preview: preview,
       mock: mock,
       mockName: mockName,

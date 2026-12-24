@@ -52,6 +52,14 @@ class CameraRig(state: Bundle? = null, intent: Intent = Intent(Intent.ACTION_MAI
         captures.mkdirs()
         writeBytes(byteArrayOf(0))
     }
+
+    init {
+        // Android killed the old process: what it knew is gone, only the saved state is left.
+        if (state != null) {
+            MainActivity::class.java.getDeclaredField("captureInUse").apply { isAccessible = true }.set(null, null)
+        }
+    }
+
     private val controller: ActivityController<MainActivity> =
         Robolectric.buildActivity(MainActivity::class.java, intent).create(state)
     val activity: MainActivity = controller.get()

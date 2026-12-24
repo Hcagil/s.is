@@ -18,7 +18,8 @@ final class RealTaps: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60))
         FileManager.default.createFile(atPath: dir + "/tapper.ready", contents: Data())
 
-        for n in 1...3 {
+        // As many as web_page_ios_check_test.dart asks for.
+        for n in 1...7 {
             let doPath = dir + "/touch-\(n).do"
             let deadline = Date().addingTimeInterval(240)
             while !FileManager.default.fileExists(atPath: doPath) {

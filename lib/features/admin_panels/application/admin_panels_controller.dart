@@ -639,6 +639,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       for (final m in snap.messages)
         if (m.from == 'owner' && m.fileId != null) m.fileId!,
     };
+    // A take-back hides the computer's "approved" until the computer drops it.
+    if (snap.dashboard case final d?) {
+      unawaited(
+        ref.read(adminFilesProvider.notifier).settleTakenBack(d.mockApproved),
+      );
+    }
     if (files.isNotEmpty || arrived.isNotEmpty) {
       unawaited(
         ref

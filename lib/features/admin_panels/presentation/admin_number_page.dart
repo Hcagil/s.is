@@ -6,6 +6,7 @@ import '../application/admin_panels_controller.dart';
 import 'admin_decided_page.dart';
 import 'admin_english.dart';
 import 'admin_questions_view.dart';
+import 'admin_undo_bar.dart';
 
 /// Pushes the page of the question number [id].
 Future<void> pushAdminNumber(BuildContext context, String id) =>
@@ -40,12 +41,19 @@ class _AdminNumberPageState extends ConsumerState<AdminNumberPage> {
     return Scaffold(
       backgroundColor: SisBrand.of(context).background,
       body: SafeArea(
-        child: _answerable
-            ? AdminQuestionsView(
-                onlyQuestionId: shown ?? widget.id,
-                onShown: (v) => _shown = v,
-              )
-            : AdminDecidedPage(id: shown ?? widget.id),
+        child: Column(
+          children: [
+            Expanded(
+              child: _answerable
+                  ? AdminQuestionsView(
+                      onlyQuestionId: shown ?? widget.id,
+                      onShown: (v) => _shown = v,
+                    )
+                  : AdminDecidedPage(id: shown ?? widget.id),
+            ),
+            const AdminUndoBar(safeBottom: false),
+          ],
+        ),
       ),
     );
   }

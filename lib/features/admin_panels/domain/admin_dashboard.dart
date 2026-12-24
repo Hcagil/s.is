@@ -206,6 +206,7 @@ final class AdminDashboard {
     this.ecoOn,
     this.bridgeUid,
     this.mockApproved = const {},
+    this.mockShipping = const {},
   });
 
   /// Builds an [AdminDashboard] from the exported fields; never throws.
@@ -249,6 +250,13 @@ final class AdminDashboard {
           if (e is Map && e['n'] is int && e['v'] is int)
             e['n'] as int: e['v'] as int,
     };
+    final shippingRaw = f['mock_shipping'];
+    final mockShipping = <int, int>{
+      if (shippingRaw is Map)
+        for (final e in shippingRaw.entries)
+          if (int.tryParse('${e.key}') case final n? when e.value is int)
+            n: e.value as int,
+    };
     final ecoWord = ecoRaw is Map ? ecoRaw['mode'] : null;
 
     return AdminDashboard(
@@ -269,6 +277,7 @@ final class AdminDashboard {
           ? f['bridge_uid'] as String
           : null,
       mockApproved: mockApproved,
+      mockShipping: mockShipping,
     );
   }
 
@@ -286,4 +295,7 @@ final class AdminDashboard {
 
   /// Mocks the computer marked approved: mock number -> newest approved version.
   final Map<int, int> mockApproved;
+
+  /// Mocks being shipped: mock number -> newest version on its way.
+  final Map<int, int> mockShipping;
 }

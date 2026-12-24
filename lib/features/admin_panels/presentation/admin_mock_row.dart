@@ -89,13 +89,18 @@ class AdminMockRow extends ConsumerWidget {
           adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockApproved),
         ) ??
         const <int, int>{};
+    final shipping =
+        ref.watch(
+          adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockShipping),
+        ) ??
+        const <int, int>{};
     // The mark is about the version this card opens (a replaced card opens the newest).
     final approved = ref.watch(
       adminFilesProvider.select((s) {
         final e = replaced
             ? adminNewestPreview(s, entry.mock!)
             : s.where((e) => e.id == entry.id).firstOrNull;
-        return e != null && adminMockIsApproved(e, listed);
+        return e != null && adminMockIsApproved(e, listed, shipping);
       }),
     );
 

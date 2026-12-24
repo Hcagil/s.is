@@ -18,6 +18,7 @@ import '../domain/admin_file_actions.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_item.dart';
+import '../domain/admin_marks.dart';
 import 'admin_copies.dart';
 import 'admin_mock_update.dart';
 import 'admin_panels_controller.dart';
@@ -696,7 +697,35 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   /// Remembers that the owner approved this mock version (kept with the entry, so it survives a restart).
   Future<void> markApproved(String id) async {
-    _set(id, (e) => e.copyWith(approved: true));
+    _set(id, (e) => e.copyWith(approved: true, takeBack: AdminTakeBack.none));
+    await _persist();
+  }
+
+  /// Marks an approved mock version as taken back: listed if it was already listed, otherwise sent. Saved with the entry.
+  Future<void> markTakenBack(String id, {required bool listed}) async {
+    _set(
+      id,
+      (e) => e.copyWith(
+        approved: false,
+        takeBack: listed ? AdminTakeBack.listed : AdminTakeBack.sent,
+      ),
+    );
+    await _persist();
+  }
+
+  /// Applies the server's listed mock versions to every entry. Saves only if an entry changed.
+  Future<void> settleTakenBack(Map<int, int> listed) async {
+    if (!ref.mounted) return;
+    final next = [for (final e in state) adminMockSettle(e, listed)];
+    var same = true;
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(next[i], state[i])) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return;
+    state = next;
     await _persist();
   }
 

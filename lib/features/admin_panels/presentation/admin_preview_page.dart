@@ -9,6 +9,7 @@ import '../../../app/loading.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
+import '../application/admin_mock_undo.dart';
 import '../application/admin_mock_update.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
@@ -18,6 +19,7 @@ import '../domain/admin_marks.dart';
 import '../domain/preview_viewer.dart';
 import 'admin_conversation_view.dart';
 import 'admin_english.dart';
+import 'admin_undo_bar.dart';
 
 /// Opens a received preview file (the real one is set in main.dart).
 final previewOpenerProvider = Provider<PreviewOpener>(
@@ -191,6 +193,33 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     );
   }
 
+  void _openTakeBack() {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (ctx) {
+          _sheet = ModalRoute.of(ctx) as Route<void>?;
+          return adminEnglish(
+            context,
+            SafeArea(
+              child: ListTile(
+                key: const ValueKey('admin-mock-take-back'),
+                leading: const Icon(Icons.undo_rounded),
+                title: Text(AppLocalizations.of(context).adminMockTakeBack),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  unawaited(
+                    ref.read(adminMockUndoProvider.notifier).takeBack(_entryId),
+                  );
+                },
+              ),
+            ),
+          );
+        },
+      ).whenComplete(() => _sheet = null),
+    );
+  }
+
   Future<void> _approve() async {
     final entry = ref
         .read(adminFilesProvider)
@@ -206,6 +235,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     final panels = ref.read(adminPanelsProvider.notifier);
     final files = ref.read(adminFilesProvider.notifier);
     final id = entry.id;
+    final undo = ref.read(adminMockUndoProvider.notifier);
     final f = await panels.sendTalk(
       adminMockApprovalText(entry.mock!, entry.version),
       conv: entry.conv,
@@ -213,8 +243,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (f == null) {
       // _approving stays true: one approval, one close.
       await files.markApproved(id);
-      if (!mounted || _closing) return;
-      await _close();
+      if (mounted && !_closing) await _close();
+      undo.approved(id);
     } else {
       _approving = false;
       _showNotice('approveFailed');
@@ -338,10 +368,21 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
           adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockApproved),
         ) ??
         const <int, int>{};
+    final shipping =
+        ref.watch(
+          adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockShipping),
+        ) ??
+        const <int, int>{};
     final approved = ref.watch(
       adminFilesProvider.select((s) {
         final e = s.where((e) => e.id == _entryId).firstOrNull;
-        return e != null && adminMockIsApproved(e, listed);
+        return e != null && adminMockIsApproved(e, listed, shipping);
+      }),
+    );
+    final shippingNow = ref.watch(
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        return e != null && adminMockIsShipping(e, shipping);
       }),
     );
     final Widget body;
@@ -378,7 +419,23 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
           title: Text(l.adminPreviewTitle),
           actions: [
             if (hasConv && _handle != null && !_closing)
-              approved
+              approved && !shippingNow
+                  ? Semantics(
+                      label: l.adminMockApprovedA11y,
+                      button: true,
+                      excludeSemantics: true,
+                      onTap: _openTakeBack,
+                      child: TextButton(
+                        key: const ValueKey('admin-preview-approved-menu'),
+                        onPressed: _openTakeBack,
+                        child: Text(
+                          l.adminMockApproved,
+                          key: const ValueKey('admin-preview-approved'),
+                          style: TextStyle(color: SisBrand.of(context).muted),
+                        ),
+                      ),
+                    )
+                  : approved
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -433,6 +490,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                 }),
               ),
             Expanded(child: body),
+            const AdminUndoBar(),
           ],
         ),
       ),

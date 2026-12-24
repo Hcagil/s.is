@@ -1054,5 +1054,12 @@
   "adminMockApproved": "Onaylandı",
   "adminMockApproveA11y": "Bu sürümü onayla",
   "adminMockApprovedA11y": "Bu sürüm onaylandı",
-  "adminMockApproveNotSent": "Onay gönderilemedi. Tekrar denemek için Onayla'ya dokunun."
+  "adminMockApproveNotSent": "Onay gönderilemedi. Tekrar denemek için Onayla'ya dokunun.",
+  "adminMockUndo": "Geri al",
+  "adminMockTakeBack": "Onayı geri al",
+  "adminMockTakenBack": "Geri alındı",
+  "adminMockShippingStarted": "Yayınlama başladı",
+  "adminMockTakeBackNotSent": "Gönderilemedi. Onay hâlâ geçerli.",
+  "adminMockTryAgain": "Tekrar dene",
+  "adminMockMoreA11y": "Diğer işlemler"
 }

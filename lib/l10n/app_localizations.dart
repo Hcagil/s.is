@@ -6235,6 +6235,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Approval not sent. Tap Approve to try again.'**
   String get adminMockApproveNotSent;
+
+  /// Mock tab: button that takes back a just-made approval
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get adminMockUndo;
+
+  /// Mock menu: take back an earlier approval
+  ///
+  /// In en, this message translates to:
+  /// **'Take back approval'**
+  String get adminMockTakeBack;
+
+  /// Bar after an approval was taken back
+  ///
+  /// In en, this message translates to:
+  /// **'Taken back'**
+  String get adminMockTakenBack;
+
+  /// Line on an approved mock that can no longer be taken back
+  ///
+  /// In en, this message translates to:
+  /// **'Shipping has started'**
+  String get adminMockShippingStarted;
+
+  /// Bar when the take-back could not be sent
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. The approval still counts.'**
+  String get adminMockTakeBackNotSent;
+
+  /// Bar button to send the take-back again
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get adminMockTryAgain;
+
+  /// Screen reader label of the row menu button of an approved mock
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get adminMockMoreA11y;
 }
 
 class _AppLocalizationsDelegate

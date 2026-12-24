@@ -11,6 +11,7 @@ import '../application/admin_mock_request.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../application/admin_files_controller.dart';
+import '../application/admin_mock_undo.dart';
 import '../domain/admin_marks.dart';
 import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
@@ -21,6 +22,7 @@ import 'admin_preview_page.dart';
 import 'admin_questions_view.dart';
 import 'admin_talk_view.dart';
 import 'admin_tasks_view.dart';
+import 'admin_undo_bar.dart';
 
 /// Opens Admin Panels. Everything inside is English whatever the app language
 /// is (owner Q-M-00509); sheets and dialogs opened from inside re-apply it.
@@ -132,6 +134,24 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       ref.read(adminMockRequestProvider.notifier).clear();
       unawaited(showAdminPreview(context, id));
     });
+    // A take-back hides the computer's "approved" until the computer drops it.
+    ref.listen(
+      adminPanelsProvider.select(
+        (s) => (
+          s.snapshot.dashboard?.mockApproved,
+          s.snapshot.dashboard?.mockTakenBack,
+        ),
+      ),
+      (_, lists) {
+        final (listed, takenBack) = lists;
+        if (listed == null) return;
+        unawaited(
+          ref
+              .read(adminFilesProvider.notifier)
+              .settleTakenBack(listed, takenBack ?? const {}),
+        );
+      },
+    );
     final gate = panels.gate;
     final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);
@@ -163,6 +183,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       ref.watch(adminFilesProvider),
       panels.seen,
       approved: panels.snapshot.dashboard?.mockApproved ?? const {},
+      shipping: panels.snapshot.dashboard?.mockShipping ?? const {},
     );
     // An open question page dies with its view (a lock, another tab).
     if (gate != AdminGate.ready || _index != 2) _questionPage = false;
@@ -217,59 +238,79 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
           },
         },
       ),
-      bottomNavigationBar: gate == AdminGate.ready && !full
-          ? AdminBottomBar(
-              order: adminBarOrder(panels.seen),
-              selected: _index,
-              onSelected: (i) => setState(() => _index = i),
-              onReorder: ref.read(adminPanelsProvider.notifier).setBarOrder,
-              destinations: {
-                0: NavigationDestination(
-                  icon: const Icon(Icons.dashboard_outlined),
-                  selectedIcon: const Icon(Icons.dashboard_rounded),
-                  label: l.adminDashboard,
-                ),
-                1: NavigationDestination(
-                  icon: _badged(
-                    const Icon(Icons.chat_bubble_outline_rounded),
-                    openTab == 'talk' ? 0 : counts['talk'] ?? 0,
+      // No empty bar on a full page: any bottom bar takes the body's bottom inset.
+      bottomNavigationBar:
+          gate == AdminGate.ready &&
+              (!full || ref.watch(adminMockUndoProvider) != null)
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The bottom bar below takes the phone's bottom edge itself.
+                // A chat lays it over its messages itself (nothing moves).
+                if (_index != 1) AdminUndoBar(safeBottom: full),
+                if (!full)
+                  AdminBottomBar(
+                    order: adminBarOrder(panels.seen),
+                    selected: _index,
+                    onSelected: (i) {
+                      ref.read(adminMockUndoProvider.notifier).clear();
+                      setState(() => _index = i);
+                    },
+                    onReorder: ref
+                        .read(adminPanelsProvider.notifier)
+                        .setBarOrder,
+                    destinations: {
+                      0: NavigationDestination(
+                        icon: const Icon(Icons.dashboard_outlined),
+                        selectedIcon: const Icon(Icons.dashboard_rounded),
+                        label: l.adminDashboard,
+                      ),
+                      1: NavigationDestination(
+                        icon: _badged(
+                          const Icon(Icons.chat_bubble_outline_rounded),
+                          openTab == 'talk' ? 0 : counts['talk'] ?? 0,
+                        ),
+                        selectedIcon: const Icon(Icons.chat_bubble_rounded),
+                        label: l.adminTalk,
+                      ),
+                      2: NavigationDestination(
+                        icon: _badged(
+                          const Icon(Icons.help_outline_rounded),
+                          panels.unansweredQuestions,
+                        ),
+                        selectedIcon: _badged(
+                          const Icon(Icons.help_rounded),
+                          panels.unansweredQuestions,
+                        ),
+                        label: l.adminQuestions,
+                      ),
+                      3: NavigationDestination(
+                        icon: _badged(
+                          const Icon(Icons.checklist_rounded),
+                          openTab == 'tasks' ? 0 : counts['tasks'] ?? 0,
+                        ),
+                        selectedIcon: const Icon(Icons.checklist_rounded),
+                        label: l.adminTasks,
+                      ),
+                      4: NavigationDestination(
+                        icon: const Icon(Icons.style_outlined),
+                        selectedIcon: const Icon(Icons.style_rounded),
+                        label: l.adminCards,
+                      ),
+                      5: NavigationDestination(
+                        icon: _badged(
+                          const Icon(Icons.science_outlined),
+                          mockCount,
+                        ),
+                        selectedIcon: _badged(
+                          const Icon(Icons.science_rounded),
+                          mockCount,
+                        ),
+                        label: l.adminMockTab,
+                      ),
+                    },
                   ),
-                  selectedIcon: const Icon(Icons.chat_bubble_rounded),
-                  label: l.adminTalk,
-                ),
-                2: NavigationDestination(
-                  icon: _badged(
-                    const Icon(Icons.help_outline_rounded),
-                    panels.unansweredQuestions,
-                  ),
-                  selectedIcon: _badged(
-                    const Icon(Icons.help_rounded),
-                    panels.unansweredQuestions,
-                  ),
-                  label: l.adminQuestions,
-                ),
-                3: NavigationDestination(
-                  icon: _badged(
-                    const Icon(Icons.checklist_rounded),
-                    openTab == 'tasks' ? 0 : counts['tasks'] ?? 0,
-                  ),
-                  selectedIcon: const Icon(Icons.checklist_rounded),
-                  label: l.adminTasks,
-                ),
-                4: NavigationDestination(
-                  icon: const Icon(Icons.style_outlined),
-                  selectedIcon: const Icon(Icons.style_rounded),
-                  label: l.adminCards,
-                ),
-                5: NavigationDestination(
-                  icon: _badged(const Icon(Icons.science_outlined), mockCount),
-                  selectedIcon: _badged(
-                    const Icon(Icons.science_rounded),
-                    mockCount,
-                  ),
-                  label: l.adminMockTab,
-                ),
-              },
+              ],
             )
           : null,
     );

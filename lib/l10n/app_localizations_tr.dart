@@ -3591,4 +3591,25 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get adminMockApproveNotSent =>
       'Onay gönderilemedi. Tekrar denemek için Onayla\'ya dokunun.';
+
+  @override
+  String get adminMockUndo => 'Geri al';
+
+  @override
+  String get adminMockTakeBack => 'Onayı geri al';
+
+  @override
+  String get adminMockTakenBack => 'Geri alındı';
+
+  @override
+  String get adminMockShippingStarted => 'Yayınlama başladı';
+
+  @override
+  String get adminMockTakeBackNotSent => 'Gönderilemedi. Onay hâlâ geçerli.';
+
+  @override
+  String get adminMockTryAgain => 'Tekrar dene';
+
+  @override
+  String get adminMockMoreA11y => 'Daha fazla seçenek';
 }

@@ -35,3 +35,17 @@ class AdminTalkSending extends Notifier<Set<String>> {
     }
   }
 }
+
+/// The owner's presses on Send: how many, and in which conversation the last
+/// one was. Only a press takes the message list to its end.
+final adminSendPressProvider =
+    NotifierProvider<AdminSendPress, ({int count, String? conv})>(
+      AdminSendPress.new,
+    );
+
+class AdminSendPress extends Notifier<({int count, String? conv})> {
+  @override
+  ({int count, String? conv}) build() => (count: 0, conv: null);
+
+  void press(String? conv) => state = (count: state.count + 1, conv: conv);
+}

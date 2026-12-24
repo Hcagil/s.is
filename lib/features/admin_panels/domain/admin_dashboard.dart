@@ -206,6 +206,8 @@ final class AdminDashboard {
     this.ecoOn,
     this.bridgeUid,
     this.mockApproved = const {},
+    this.mockShipping = const {},
+    this.mockTakenBack = const {},
   });
 
   /// Builds an [AdminDashboard] from the exported fields; never throws.
@@ -249,6 +251,15 @@ final class AdminDashboard {
           if (e is Map && e['n'] is int && e['v'] is int)
             e['n'] as int: e['v'] as int,
     };
+    // {"number": version}; anything else is skipped.
+    Map<int, int> versions(Object? raw) => {
+      if (raw is Map)
+        for (final e in raw.entries)
+          if (int.tryParse('${e.key}') case final n? when e.value is int)
+            n: e.value as int,
+    };
+    final mockShipping = versions(f['mock_shipping']);
+    final mockTakenBack = versions(f['mock_taken_back']);
     final ecoWord = ecoRaw is Map ? ecoRaw['mode'] : null;
 
     return AdminDashboard(
@@ -269,6 +280,8 @@ final class AdminDashboard {
           ? f['bridge_uid'] as String
           : null,
       mockApproved: mockApproved,
+      mockShipping: mockShipping,
+      mockTakenBack: mockTakenBack,
     );
   }
 
@@ -286,4 +299,10 @@ final class AdminDashboard {
 
   /// Mocks the computer marked approved: mock number -> newest approved version.
   final Map<int, int> mockApproved;
+
+  /// Mocks being shipped: mock number -> newest version on its way.
+  final Map<int, int> mockShipping;
+
+  /// Mocks whose approval the computer took back: mock number -> newest version.
+  final Map<int, int> mockTakenBack;
 }

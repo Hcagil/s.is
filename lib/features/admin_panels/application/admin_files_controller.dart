@@ -18,9 +18,12 @@ import '../domain/admin_file_actions.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_item.dart';
+import '../domain/admin_marks.dart';
+import 'admin_chat_message.dart';
 import 'admin_copies.dart';
 import 'admin_mock_update.dart';
 import 'admin_panels_controller.dart';
+import 'admin_picture_size.dart';
 
 /// How long a download waits for the bridge uid of the snapshot before it fails (a retry starts it again when the uid shows up).
 const adminFileUidWait = Duration(seconds: 20);
@@ -152,6 +155,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     ];
     await _persist();
     if (gen != _gen) return;
+    unawaited(_noteSizes());
     unawaited(
       ref.read(mockSweepProvider)({
         for (final e in state)
@@ -228,6 +232,34 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
   }
 
+  /// Notes the width and height of own photos that have none (chosen through
+  /// File, or sent before sizes were kept), so their rows have their full
+  /// height at once.
+  Future<void> _noteSizes() async {
+    final gen = _gen;
+    final sizes = <String, ({int w, int h})>{};
+    for (final e in [...state]) {
+      final path = e.localPath ?? e.srcPath;
+      if (path == null ||
+          e.dir != AdminFileDir.up ||
+          (e.meta?.w != null && e.meta?.h != null) ||
+          !adminChatMessage(e).file!.mime.startsWith('image/')) {
+        continue;
+      }
+      final size = await adminPictureSize(path);
+      if (size != null) sizes[e.id] = size;
+    }
+    if (sizes.isEmpty || gen != _gen || !ref.mounted) return;
+    state = [
+      for (final e in state)
+        if (sizes[e.id] case final s?)
+          e.copyWith(meta: (e.meta ?? const AdminFileMeta()).withSize(s.w, s.h))
+        else
+          e,
+    ];
+    await _persist();
+  }
+
   /// The stage and percentage the chat's video card shows for the row.
   void _video(String id, VideoStage stage, [double f = 0]) {
     if (!ref.mounted) return;
@@ -289,6 +321,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
     state = [...state, entry];
     _mime[id] = mime;
+    unawaited(_noteSizes());
     final turn = _pointerTurn;
     final done = Completer<void>();
     _pointerTurn = done.future;
@@ -696,7 +729,38 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   /// Remembers that the owner approved this mock version (kept with the entry, so it survives a restart).
   Future<void> markApproved(String id) async {
-    _set(id, (e) => e.copyWith(approved: true));
+    _set(id, (e) => e.copyWith(approved: true, takeBack: AdminTakeBack.none));
+    await _persist();
+  }
+
+  /// Marks an approved mock version as taken back: listed if it was already listed, otherwise sent. Saved with the entry.
+  Future<void> markTakenBack(String id, {required bool listed}) async {
+    _set(
+      id,
+      (e) => e.copyWith(
+        approved: false,
+        takeBack: listed ? AdminTakeBack.listed : AdminTakeBack.sent,
+      ),
+    );
+    await _persist();
+  }
+
+  /// Applies the server's listed mock versions to every entry. Saves only if an entry changed.
+  Future<void> settleTakenBack(
+    Map<int, int> listed, [
+    Map<int, int> takenBack = const {},
+  ]) async {
+    if (!ref.mounted) return;
+    final next = [for (final e in state) adminMockSettle(e, listed, takenBack)];
+    var same = true;
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(next[i], state[i])) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return;
+    state = next;
     await _persist();
   }
 

@@ -186,16 +186,44 @@ class AdminNoteStatusTest {
     }
 
     @Test
-    fun `a line with leading spaces and no prefix is unchanged`() {
-        val n = draw("  Build is done", "status")
+    fun `blanks at both ends of the line are not shown`() {
+        val n = draw("  Build is done  ", "status")
         assertEquals("Status update", text(n, "android.title"))
-        assertEquals("  Build is done", text(n, "android.text"))
+        assertEquals("Build is done", text(n, "android.text"))
     }
 
     @Test
-    fun `an unknown kind keeps a line that starts with the generic title`() {
+    fun `blanks before the prefix do not keep it`() {
+        val n = draw("  Status update: Build is done", "status")
+        assertEquals("Status update", text(n, "android.title"))
+        assertEquals("Build is done", text(n, "android.text"))
+    }
+
+    @Test
+    fun `the generic title prefix is not shown twice`() {
         val n = draw("Admin Panels: X", "weird")
         assertEquals("Admin Panels", text(n, "android.title"))
-        assertEquals("Admin Panels: X", text(n, "android.text"))
+        assertEquals("X", text(n, "android.text"))
+    }
+
+    @Test
+    fun `the title words later in the line stay`() {
+        val n = draw("Note from Admin Panels: X", "weird")
+        assertEquals("Admin Panels", text(n, "android.title"))
+        assertEquals("Note from Admin Panels: X", text(n, "android.text"))
+    }
+
+    @Test
+    fun `a line that is only the generic prefix keeps its text`() {
+        val n = draw("Admin Panels:", "weird")
+        assertEquals("Admin Panels", text(n, "android.title"))
+        assertEquals("Admin Panels:", text(n, "android.text"))
+    }
+
+    @Test
+    fun `a prefix with blanks around it keeps its text without blanks`() {
+        val n = draw("  Status update:  ", "status")
+        assertEquals("Status update", text(n, "android.title"))
+        assertEquals("Status update:", text(n, "android.text"))
     }
 }

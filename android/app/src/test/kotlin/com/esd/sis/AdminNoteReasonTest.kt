@@ -184,4 +184,46 @@ class AdminNoteReasonTest {
             assertFalse(entry.value.toString().contains("peek="))
         }
     }
+
+    @Test
+    fun `sign out during a draw that fails leaves no note`() {
+        AdminNotePeek.override = { e, n, ct ->
+            prefs.edit().apply {
+                prefs.all.keys.filter { it.startsWith("flutter.sis.push_arrival.admin:") }
+                    .forEach { remove(it) }
+                remove("flutter.sis.push_inbox_owner")
+                commit()
+            }
+            AdminNotePeek.Result(null, null, null, "no_open")
+        }
+        val intent = Intent("com.google.android.c2dm.intent.RECEIVE").apply {
+            putExtras(extras())
+        }
+        PushArrivalReceiver().onReceive(app, intent)
+        assertEquals(
+            emptyList<String>(),
+            prefs.all.keys.filter { it.startsWith("flutter.sis.push_arrival.admin:") }
+        )
+    }
+
+    @Test
+    fun `sign out during a draw that opens leaves no note`() {
+        AdminNotePeek.override = { e, n, ct ->
+            prefs.edit().apply {
+                prefs.all.keys.filter { it.startsWith("flutter.sis.push_arrival.admin:") }
+                    .forEach { remove(it) }
+                remove("flutter.sis.push_inbox_owner")
+                commit()
+            }
+            AdminNotePeek.Result("Build is done", "status", "c-12", "ok")
+        }
+        val intent = Intent("com.google.android.c2dm.intent.RECEIVE").apply {
+            putExtras(extras())
+        }
+        PushArrivalReceiver().onReceive(app, intent)
+        assertEquals(
+            emptyList<String>(),
+            prefs.all.keys.filter { it.startsWith("flutter.sis.push_arrival.admin:") }
+        )
+    }
 }

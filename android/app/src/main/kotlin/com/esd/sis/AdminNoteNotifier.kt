@@ -106,6 +106,9 @@ object AdminNoteNotifier {
                 .setPublicVersion(publicVersion)
                 .build()
 
+            // Checked again: opening takes up to 3.3 s, and a sign-out or another member meanwhile must see nothing of this note.
+            if (prefs.getString("flutter.sis.push_inbox_owner", null) != userId) return false
+
             try {
                 NotificationManagerCompat.from(context).notify(tag, id, notification)
             } catch (ex: SecurityException) {

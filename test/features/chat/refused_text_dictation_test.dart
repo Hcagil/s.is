@@ -9,7 +9,6 @@ import '../../support/held_send_chat.dart' hide me;
 
 import 'package:sis/core/failure.dart';
 
-
 String _composerFieldText(WidgetTester t) {
   final finder = find.descendant(
     of: byKey('composer-field'),

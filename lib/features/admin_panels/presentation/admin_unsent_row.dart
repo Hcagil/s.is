@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
 
-/// One sentence on the Questions page about answers picked in another group but not sent; a tap opens that group.
+/// One sentence about another group (answers not sent yet, tasks to review);
+/// a tap opens that group.
 class AdminUnsentRow extends StatelessWidget {
   const AdminUnsentRow({super.key, required this.text, required this.onTap});
 

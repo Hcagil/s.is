@@ -3043,10 +3043,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminBasis => 'Dayandığı kararlar';
 
   @override
-  String get adminGo => 'Başlat';
+  String get adminGo => 'Onayla';
 
   @override
-  String get adminDiscard => 'Vazgeç';
+  String get adminDiscard => 'Reddet';
 
   @override
   String get adminDecided => 'Karar kaydedildi';
@@ -3066,6 +3066,22 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminTasksAllEmpty => 'Şu an hiç görev yok';
+
+  @override
+  String get adminTasksGoTitle => 'Onayınız';
+
+  @override
+  String get adminTasksGoLine => 'Her görevi onaylayın ya da reddedin';
+
+  @override
+  String adminTasksFrom(String who) {
+    return 'Gönderen: $who';
+  }
+
+  @override
+  String adminTasksReviewMore(int n) {
+    return '\'İncelemenizde\' grubunda $n görev var: aç';
+  }
 
   @override
   String get adminCards => 'Kartlar';
@@ -3201,25 +3217,25 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminQuestionsUnsentUrgent(int n) {
-    return '\'Acil\' grubunda $n yanıt henüz gönderilmedi';
+    return '$n yanıt henüz gönderilmedi: \'Acil\' grubunu aç';
   }
 
   @override
   String adminQuestionsUnsentJob(int n) {
-    return '\'İş bekliyor\' grubunda $n yanıt henüz gönderilmedi';
+    return '$n yanıt henüz gönderilmedi: \'İş bekliyor\' grubunu aç';
   }
 
   @override
   String adminQuestionsUnsentNoRush(int n) {
-    return '\'Acele yok\' grubunda $n yanıt henüz gönderilmedi';
+    return '$n yanıt henüz gönderilmedi: \'Acele yok\' grubunu aç';
   }
 
   @override
-  String get adminDashTasksWaitYou => 'Sizi bekliyor';
+  String get adminDashTasksWaitYou => 'İncelemenizde';
 
   @override
   String get adminDashTasksWaitYouLine =>
-      'İnceleme, onay, yanıt ya da bir adım';
+      'Kontrol, yanıt ya da bir adım bekliyor';
 
   @override
   String get adminDashTasksTesters => 'Kullanıcı testinde';

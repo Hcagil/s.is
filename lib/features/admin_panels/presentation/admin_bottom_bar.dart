@@ -71,7 +71,20 @@ class AdminBottomBar extends StatelessWidget {
                                 color: on ? t.surfaceHigh : Colors.transparent,
                                 borderRadius: BorderRadius.circular(16),
                               ),
-                              child: on ? (d.selectedIcon ?? d.icon) : d.icon,
+                              // Dark mode's light red needs a dark number.
+                              child: BadgeTheme(
+                                data: BadgeThemeData(
+                                  backgroundColor: t.danger,
+                                  textColor:
+                                      ThemeData.estimateBrightnessForColor(
+                                            t.danger,
+                                          ) ==
+                                          Brightness.light
+                                      ? Colors.black
+                                      : Colors.white,
+                                ),
+                                child: on ? (d.selectedIcon ?? d.icon) : d.icon,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Text(

@@ -51,7 +51,7 @@ class AdminQuestionFilters extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Wrap(
-        spacing: 5,
+        spacing: 8,
         children: [
           chip(
             AdminQuestionGroup.urgent,

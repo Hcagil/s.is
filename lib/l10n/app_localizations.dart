@@ -5291,7 +5291,7 @@ abstract class AppLocalizations {
   /// Admin panels screen text
   ///
   /// In en, this message translates to:
-  /// **'Start'**
+  /// **'Go'**
   String get adminGo;
 
   /// Admin panels screen text
@@ -5329,6 +5329,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'There are no tasks right now'**
   String get adminTasksAllEmpty;
+
+  /// Admin tasks, All tasks: title of the first group, the tasks with Go or Discard
+  ///
+  /// In en, this message translates to:
+  /// **'Your go'**
+  String get adminTasksGoTitle;
+
+  /// Admin tasks: small line under the title of a group with Go or Discard
+  ///
+  /// In en, this message translates to:
+  /// **'Go or discard each task'**
+  String get adminTasksGoLine;
+
+  /// Admin tasks, Your go: group title, who proposed the tasks
+  ///
+  /// In en, this message translates to:
+  /// **'From {who}'**
+  String adminTasksFrom(String who);
+
+  /// Admin tasks, Your go: row under the tasks; a tap opens All tasks at the group Your review
+  ///
+  /// In en, this message translates to:
+  /// **'{n} more in \'Your review\': open'**
+  String adminTasksReviewMore(int n);
 
   /// Admin panels, Cards tab text
   ///
@@ -5561,19 +5585,19 @@ abstract class AppLocalizations {
   /// Admin questions: row under the group buttons; a tap opens Urgent
   ///
   /// In en, this message translates to:
-  /// **'{n, plural, =1{1 answer in \'Urgent\' isn\'t sent yet} other{{n} answers in \'Urgent\' aren\'t sent yet}}'**
+  /// **'{n, plural, =1{1 answer not sent yet: open \'Urgent\'} other{{n} answers not sent yet: open \'Urgent\'}}'**
   String adminQuestionsUnsentUrgent(int n);
 
   /// Admin questions: row under the group buttons; a tap opens Job waiting
   ///
   /// In en, this message translates to:
-  /// **'{n, plural, =1{1 answer in \'Job waiting\' isn\'t sent yet} other{{n} answers in \'Job waiting\' aren\'t sent yet}}'**
+  /// **'{n, plural, =1{1 answer not sent yet: open \'Job waiting\'} other{{n} answers not sent yet: open \'Job waiting\'}}'**
   String adminQuestionsUnsentJob(int n);
 
   /// Admin questions: row under the group buttons; a tap opens No rush
   ///
   /// In en, this message translates to:
-  /// **'{n, plural, =1{1 answer in \'No rush\' isn\'t sent yet} other{{n} answers in \'No rush\' aren\'t sent yet}}'**
+  /// **'{n, plural, =1{1 answer not sent yet: open \'No rush\'} other{{n} answers not sent yet: open \'No rush\'}}'**
   String adminQuestionsUnsentNoRush(int n);
 
   /// Admin tasks, All tasks: group title
@@ -5585,7 +5609,7 @@ abstract class AppLocalizations {
   /// Admin tasks, All tasks: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'You check, approve, answer or do a step'**
+  /// **'Needs your check, answer or next step'**
   String get adminDashTasksWaitYouLine;
 
   /// Admin tasks, All tasks: group title

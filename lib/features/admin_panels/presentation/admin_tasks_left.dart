@@ -10,9 +10,12 @@ import 'admin_question_group_header.dart';
 /// The "All tasks" list of the admin Tasks page: one short line per task,
 /// one card per group; a tap opens the details.
 class AdminTasksLeft extends StatelessWidget {
-  const AdminTasksLeft({super.key, required this.sessions});
+  const AdminTasksLeft({super.key, required this.sessions, this.reviewKey});
 
   final List<AdminSession> sessions;
+
+  /// Put on the card of the group "Your review", to scroll to it.
+  final Key? reviewKey;
 
   @override
   Widget build(BuildContext context) {
@@ -47,11 +50,14 @@ class AdminTasksLeft extends StatelessWidget {
         );
       }
       children.add(
-        _card(
-          '$title · ${inGroup.length + extra}',
-          _groupLine(l, group),
-          body,
-          headerKey: ValueKey('admin-tasks-group-${group.name}'),
+        KeyedSubtree(
+          key: group == AdminTaskGroup.waitsYou ? reviewKey : null,
+          child: adminTaskCard(
+            '$title · ${inGroup.length + extra}',
+            _groupLine(l, group),
+            body,
+            headerKey: ValueKey('admin-tasks-group-${group.name}'),
+          ),
         ),
       );
     }
@@ -61,7 +67,7 @@ class AdminTasksLeft extends StatelessWidget {
       children: [
         ...children,
         if (todo.isNotEmpty)
-          _card(l.adminDashTodo, l.adminDashTodoLine, [
+          adminTaskCard(l.adminDashTodo, l.adminDashTodoLine, [
             for (final (i, line) in todo.indexed) ...[
               if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
               Padding(
@@ -73,26 +79,6 @@ class AdminTasksLeft extends StatelessWidget {
       ],
     );
   }
-
-  Widget _card(
-    String title,
-    String line,
-    List<Widget> body, {
-    Key? headerKey,
-  }) => Card(
-    margin: const EdgeInsets.only(top: 12),
-    clipBehavior: Clip.antiAlias,
-    // Else a card with one task is read out as one big button.
-    semanticContainer: false,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AdminQuestionGroupHeader(key: headerKey, title: title, line: line),
-        const Divider(height: 1),
-        ...body,
-      ],
-    ),
-  );
 
   Widget _line(BuildContext context, AdminTaskRow row, int i) => InkWell(
     key: ValueKey('admin-task-line-$i'),
@@ -126,6 +112,27 @@ class AdminTasksLeft extends StatelessWidget {
     ),
   );
 }
+
+/// One group of tasks: title, small line, rows.
+Widget adminTaskCard(
+  String title,
+  String line,
+  List<Widget> body, {
+  Key? headerKey,
+}) => Card(
+  margin: const EdgeInsets.only(top: 12),
+  clipBehavior: Clip.antiAlias,
+  // Else a card with one task is read out as one big button.
+  semanticContainer: false,
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      AdminQuestionGroupHeader(key: headerKey, title: title, line: line),
+      const Divider(height: 1),
+      ...body,
+    ],
+  ),
+);
 
 String _groupTitle(AppLocalizations l, AdminTaskGroup group) => switch (group) {
   AdminTaskGroup.waitsYou => l.adminDashTasksWaitYou,

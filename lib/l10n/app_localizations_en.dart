@@ -3085,7 +3085,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminBasis => 'Based on';
 
   @override
-  String get adminGo => 'Start';
+  String get adminGo => 'Go';
 
   @override
   String get adminDiscard => 'Discard';
@@ -3108,6 +3108,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminTasksAllEmpty => 'There are no tasks right now';
+
+  @override
+  String get adminTasksGoTitle => 'Your go';
+
+  @override
+  String get adminTasksGoLine => 'Go or discard each task';
+
+  @override
+  String adminTasksFrom(String who) {
+    return 'From $who';
+  }
+
+  @override
+  String adminTasksReviewMore(int n) {
+    return '$n more in \'Your review\': open';
+  }
 
   @override
   String get adminCards => 'Cards';
@@ -3246,8 +3262,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       n,
       locale: localeName,
-      other: '$n answers in \'Urgent\' aren\'t sent yet',
-      one: '1 answer in \'Urgent\' isn\'t sent yet',
+      other: '$n answers not sent yet: open \'Urgent\'',
+      one: '1 answer not sent yet: open \'Urgent\'',
     );
     return '$_temp0';
   }
@@ -3257,8 +3273,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       n,
       locale: localeName,
-      other: '$n answers in \'Job waiting\' aren\'t sent yet',
-      one: '1 answer in \'Job waiting\' isn\'t sent yet',
+      other: '$n answers not sent yet: open \'Job waiting\'',
+      one: '1 answer not sent yet: open \'Job waiting\'',
     );
     return '$_temp0';
   }
@@ -3268,8 +3284,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       n,
       locale: localeName,
-      other: '$n answers in \'No rush\' aren\'t sent yet',
-      one: '1 answer in \'No rush\' isn\'t sent yet',
+      other: '$n answers not sent yet: open \'No rush\'',
+      one: '1 answer not sent yet: open \'No rush\'',
     );
     return '$_temp0';
   }
@@ -3279,7 +3295,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminDashTasksWaitYouLine =>
-      'You check, approve, answer or do a step';
+      'Needs your check, answer or next step';
 
   @override
   String get adminDashTasksTesters => 'Tester review';

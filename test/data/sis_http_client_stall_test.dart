@@ -47,6 +47,21 @@ class Wire extends http.BaseClient {
   }
 }
 
+/// Runs [body] on fake time, lets real time take turns (a stream's end waits
+/// for a future that completes in real time), then runs the returned checks.
+Future<void> fakeThenCheck(
+  void Function() Function(FakeAsync async) body,
+) async {
+  final async = FakeAsync();
+  late void Function() check;
+  async.run((a) => check = body(a));
+  for (var i = 0; i < 10; i++) {
+    await Future<void>.delayed(Duration.zero);
+    async.flushMicrotasks();
+  }
+  check();
+}
+
 void main() {
   const url = 'http://x.test';
   const storagePath = '/storage/v1/object/a/b';
@@ -140,7 +155,7 @@ void main() {
   });
 
   test('a slow upload that still moves is never cut', () {
-    fakeAsync((async) {
+    return fakeThenCheck((async) {
       final wire = Wire();
       wire.takeEvery = const Duration(seconds: 90);
       wire.respond = () => http.StreamedResponse(Stream.value([1]), 201);
@@ -180,20 +195,22 @@ void main() {
         if (done || error != null) break;
       }
 
-      expect(error, isNull);
-      expect(wire.aborted, isFalse);
-      expect(status, 201);
-      expect(
-        steps,
-        greaterThan(18),
-        reason: 'the upload has to outlast the limit to prove anything',
-      );
-      expect(bytes, [1]);
+      return () {
+        expect(error, isNull);
+        expect(wire.aborted, isFalse);
+        expect(status, 201);
+        expect(
+          steps,
+          greaterThan(18),
+          reason: 'the upload has to outlast the limit to prove anything',
+        );
+        expect(bytes, [1]);
+      };
     });
   });
 
   test('a slow answer that still arrives is never cut', () {
-    fakeAsync((async) {
+    return fakeThenCheck((async) {
       final wire = Wire();
       wire.takeEvery = const Duration(seconds: 1);
       wire.respond = () {
@@ -230,15 +247,17 @@ void main() {
       async.elapse(const Duration(minutes: 7));
       async.flushMicrotasks();
 
-      expect(error, isNull);
-      expect(wire.aborted, isFalse);
-      expect(status, 200);
-      expect(bytes, [0, 1, 2, 3]);
+      return () {
+        expect(error, isNull);
+        expect(wire.aborted, isFalse);
+        expect(status, 200);
+        expect(bytes, [0, 1, 2, 3]);
+      };
     });
   });
 
   test('an answer that stops half way ends at 2 minutes', () {
-    fakeAsync((async) {
+    return fakeThenCheck((async) {
       final wire = Wire();
       final controller = StreamController<List<int>>();
       wire.takeEvery = const Duration(seconds: 1);
@@ -279,10 +298,12 @@ void main() {
       async.elapse(const Duration(seconds: 10));
       async.flushMicrotasks();
 
-      expect(error, isA<TimeoutException>());
-      expect(wire.aborted, isTrue);
-      expect(readableFailure(error!), isA<NetworkFailure>());
-      expect((readableFailure(error!) as NetworkFailure).retryable, isTrue);
+      return () {
+        expect(error, isA<TimeoutException>());
+        expect(wire.aborted, isTrue);
+        expect(readableFailure(error!), isA<NetworkFailure>());
+        expect((readableFailure(error!) as NetworkFailure).retryable, isTrue);
+      };
     });
   });
 }

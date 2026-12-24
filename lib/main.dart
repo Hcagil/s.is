@@ -697,6 +697,9 @@ List<Override> adminCopiesOverrides() {
       PhotoManagerVideoGallery(adminFiles),
     ),
     adminCopiesClearProvider.overrideWithValue(adminFiles.clear),
+    adminCaptureClearProvider.overrideWithValue(
+      const ExternalPickerChannel().clearCaptures,
+    ),
   ];
 }
 

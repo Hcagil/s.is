@@ -24,3 +24,8 @@ final adminVideoGalleryProvider = Provider<VideoGallery>(
 final adminCopiesClearProvider = Provider<Future<void> Function()>(
   (_) => () async {},
 );
+
+/// Empties the camera's cache folder (owner wipe). Does nothing until wired.
+final adminCaptureClearProvider = Provider<Future<void> Function()>(
+  (_) => () async {},
+);

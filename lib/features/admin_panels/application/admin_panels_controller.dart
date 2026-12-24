@@ -146,6 +146,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Counts [open] calls: only the latest one's unlock answer counts.
   int _opens = 0;
 
+  /// The opening running now and the lock count it started at: a second one joins it.
+  ({int lockedAt, Future<void> done})? _opening;
+
   /// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
   bool _pickerOpen = false;
 
@@ -233,7 +236,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// Asks the phone unlock, then the server; the panels open only after both.
-  Future<void> open(String unlockReason) async {
+  Future<void> open(String unlockReason) {
+    final running = _opening;
+    if (running != null && running.lockedAt == _lockCount) return running.done;
+    late final Future<void> done;
+    done = _open(unlockReason).whenComplete(() {
+      if (identical(_opening?.done, done)) _opening = null;
+    });
+    _opening = (lockedAt: _lockCount, done: done);
+    return done;
+  }
+
+  Future<void> _open(String unlockReason) async {
     final lockedAt = _lockCount;
     final mine = ++_opens;
     _unlocked = false;
@@ -264,6 +278,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// Makes this phone's key and publishes it.
   Future<void> startLink() async {
+    if (!_unlocked) return;
     state = state.copyWith(linkBusy: true, clearFailure: true);
     final lockedAt = _lockCount;
     final r = await ref.read(adminPanelsRepositoryProvider).startLink();
@@ -278,6 +293,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// The owner tapped Matches on the code [shownCode] he saw.
   Future<void> confirmLink(String shownCode) async {
+    if (!_unlocked) return;
     state = state.copyWith(linkBusy: true, clearFailure: true);
     final lockedAt = _lockCount;
     final r = await ref
@@ -302,6 +318,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// True while the screen is on top and the app is in the foreground; the poll runs only then.
   void setForeground(bool on) {
+    // The screen was left: a later opening asks anew, it joins nothing.
+    if (!on) _opening = null;
     if (on) {
       if (_holdExpired) {
         endPickerHold();
@@ -516,8 +534,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     AdminRoad road,
     int clears,
   ) async {
+    final wipedAt = _wipeCount;
     final persisted = await road.lastDownSeq(epoch);
     if (!ref.mounted || _lockCount != lockedAt) return;
+    // A wipe ends the pass; a plain lock still lets it finish saving.
+    bool wiped() => !ref.mounted || _wipeCount != wipedAt || _clears != clears;
 
     var snap = state.snapshot;
     var has = state.hasSnapshot;
@@ -592,10 +613,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
 
     final seq = _sessionSeq;
-    if (seq != null && seq > persisted) {
-      await road.saveLastDownSeq(epoch, seq);
-    }
-    if (!ref.mounted || _lockCount != lockedAt || _clears != clears) return;
+    if (wiped()) return;
     if (has && rows.isNotEmpty) {
       await ref
           .read(adminSnapshotStoreProvider)
@@ -608,7 +626,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             ),
           );
     }
-    if (!ref.mounted || _lockCount != lockedAt || _clears != clears) return;
+    if (wiped()) return;
+    if (seq != null && seq > persisted) {
+      await road.saveLastDownSeq(epoch, seq);
+    }
+    if (wiped()) return;
     // An own line that names a file proves that file arrived.
     final arrived = {
       for (final m in snap.messages)
@@ -626,6 +648,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       );
     }
 
+    if (_lockCount != lockedAt) return;
     _applyResults(results);
     _expireAnswers();
 
@@ -1470,13 +1493,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           linkBusy: false,
         );
       case Ok(value: null):
+        // What the pages above show is wiped: they go, as on a lock.
+        if (state.gate == AdminGate.ready) onLocked?.call();
         state = state.copyWith(gate: AdminGate.notOwner, linkBusy: false);
         unawaited(_wipeFiles());
         unawaited(_clearSaved());
       case Ok(value: final s?):
         if (s.phase == AdminLinkPhase.linked) {
           // An answer from before the unlock, or a send during the prompt, opens nothing.
-          if (!_unlocked) return;
+          if (!_unlocked) {
+            state = state.copyWith(linkBusy: false);
+            return;
+          }
           state = state.copyWith(
             gate: AdminGate.ready,
             link: s,
@@ -1490,8 +1518,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           unawaited(_restoreSent());
           await refresh();
         } else {
+          if (state.gate == AdminGate.ready) onLocked?.call();
           unawaited(_wipeFiles());
           _resetSync();
+          // The link screen only while unlocked (the same rule as "ready").
+          if (!_unlocked) {
+            state = state.copyWith(linkBusy: false);
+            return;
+          }
           state = state.copyWith(
             gate: AdminGate.link,
             link: s,

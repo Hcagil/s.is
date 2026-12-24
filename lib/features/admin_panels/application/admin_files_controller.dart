@@ -1154,6 +1154,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     // Whatever the list said: the folder only Admin Panels write to goes whole.
     // Last: it needs no record, and the record clear keeps its place.
     await step(ref.read(adminCopiesClearProvider));
+    await step(ref.read(adminCaptureClearProvider));
     if (firstError != null) Error.throwWithStackTrace(firstError!, firstStack!);
   }
 

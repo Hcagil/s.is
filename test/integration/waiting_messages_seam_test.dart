@@ -291,4 +291,54 @@ void main() {
       reason: 'tried again before the server allowed it',
     );
   }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('Retry-After as an HTTP date is obeyed too', () async {
+    host.script = (n, {required files}) => n == 0
+        ? BusyAnswer(
+            429,
+            headers: {
+              'retry-after': HttpDate.format(
+                DateTime.now().add(const Duration(seconds: 20)),
+              ),
+            },
+          )
+        : null;
+    final all = await addAll([() => queue().enqueue(club, body: 'hello')]);
+    await drained();
+    expect(await stored(), all);
+    expect(
+      host.databaseWrites[1].difference(host.databaseWrites[0]),
+      greaterThanOrEqualTo(const Duration(seconds: 18)),
+      reason: 'tried again before the date the server gave',
+    );
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('a Retry-After of ten minutes is cut to one minute', () async {
+    host.script = (n, {required files}) =>
+        n == 0 ? const BusyAnswer(429, headers: {'retry-after': '600'}) : null;
+    final all = await addAll([() => queue().enqueue(club, body: 'hello')]);
+    await drained();
+    expect(await stored(), all);
+    final gap = host.databaseWrites[1].difference(host.databaseWrites[0]);
+    expect(gap, greaterThanOrEqualTo(const Duration(seconds: 55)));
+    expect(gap, lessThanOrEqualTo(const Duration(seconds: 75)));
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test(
+    'a huge Retry-After keeps the message and its photo until it is sent',
+    () async {
+      host.script = (n, {required files}) => n == 0
+          ? const BusyAnswer(503, headers: {'retry-after': '9000000000000'})
+          : null;
+      final all = await addAll([
+        () => queue().enqueuePhotos(club, [pickedPng()], body: 'caption'),
+      ]);
+      await Future<void>.delayed(const Duration(seconds: 10));
+      expect(waiting(), all, reason: 'the message was given up');
+      await drained();
+      expect(await stored(), all);
+      expect(waiting(), isEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 }

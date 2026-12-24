@@ -239,6 +239,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     // A new owner (or none: Denied, signed out) starts with nothing queued --
     // a revoked member's waiting sends are dropped, never retried.
     _queues.clear();
+    _renewedAt = null;
     ref.onDispose(() {
       for (final run in _runs.values) {
         run.endPause();
@@ -790,12 +791,12 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       if (isVideo) {
         progress.set(item.message.id, const VideoProgress(VideoStage.sending));
       }
-      final renewed = _renewals;
       final result = await _send(run, item);
       if (_over(run)) return;
       switch (result) {
         case Ok(:final value):
           run.retries = 0;
+          _renewedAt = null;
           items.remove(item);
           final kept = item.photo;
           if (kept != null) _deleteKept(kept.file.path);
@@ -816,7 +817,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
             continue;
           }
           _handBack(conversationId, refused);
-          return _retryLater(run, item, failure, renewed);
+          return _retryLater(run, item, failure);
       }
     }
     run.draining = false;
@@ -861,11 +862,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     _ChatRun run,
     _QueuedSend item,
     NetworkFailure failure,
-    int renewed,
   ) async {
     if (failure.busy == ServerBusy.fault) item.faults++;
     if (failure.busy == ServerBusy.signInExpired) {
-      await _renewSignIn(renewed);
+      await _renewSignIn();
       if (_over(run)) return;
     }
     final attempt = ++run.retries;
@@ -1099,20 +1099,29 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
 
   static final _random = Random();
 
-  /// Counts the finished sign-in renewals: a try that started before the last
-  /// one failed only because it still carried the old sign-in.
-  int _renewals = 0;
+  /// When the last sign-in renewal ended; null again once a message was sent,
+  /// which proves the sign-in works.
+  DateTime? _renewedAt;
   Future<void>? _renewing;
 
   /// Renews the expired sign-in, once for all chats. A failed renewal changes
-  /// nothing here: the message waits and is tried again.
-  Future<void> _renewSignIn(int seen) async {
+  /// nothing here: the message waits and is tried again. After a renewal, no
+  /// other one runs for SendLimits.longestPause, unless a message was sent since.
+  Future<void> _renewSignIn() async {
     final renew = ref.read(renewSignInProvider);
-    if (renew == null || seen != _renewals) return;
+    final last = _renewedAt;
+    if (renew == null) return;
+    if (last != null &&
+        DateTime.now().difference(last).abs() < SendLimits.longestPause) {
+      return;
+    }
     await (_renewing ??= renew()
         .timeout(SendLimits.longestPause)
-        .then<void>((_) => _renewals++, onError: (_) {})
-        .whenComplete(() => _renewing = null));
+        .then<void>((_) {}, onError: (_) {})
+        .whenComplete(() {
+          _renewing = null;
+          _renewedAt = DateTime.now();
+        }));
   }
 
   // shortcut: sync file IO on the UI isolate, a photo is at most a few MB; upgrade to async if a slow phone shows jank.

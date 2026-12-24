@@ -14,13 +14,18 @@ Duration? retryAfterLeft() {
   return left == null || left.isNegative ? null : left;
 }
 
-DateTime? _until(String header) {
+/// The wait the server asks for (Retry-After): never negative, at most one
+/// day. Null when the header cannot be read.
+Duration? _asked(String header) {
   final seconds = int.tryParse(header.trim());
-  if (seconds != null && seconds >= 0) {
-    return DateTime.now().add(Duration(seconds: seconds));
+  if (seconds != null) {
+    if (seconds < 0) return null;
+    return Duration(seconds: seconds.clamp(0, Duration.secondsPerDay).toInt());
   }
   try {
-    return HttpDate.parse(header);
+    final left = HttpDate.parse(header).difference(DateTime.now());
+    if (left.isNegative) return Duration.zero;
+    return left > const Duration(days: 1) ? const Duration(days: 1) : left;
   } catch (_) {
     return null;
   }
@@ -37,13 +42,35 @@ final class SisHttpClient extends http.BaseClient {
   /// send buffer, so a slow upload or answer that still moves is never cut.
   static const stall = Duration(minutes: 2);
 
+  /// The longest wait between two sign-in renewals after "too many requests",
+  /// also used when the server names none.
+  static const renewalPause = Duration(minutes: 1);
+
   final http.Client _inner;
+
+  /// When the server last refused a sign-in renewal (429), or null.
+  DateTime? _refusedAt;
+
+  /// How long to wait after that refusal before asking again.
+  Duration _renewalWait = Duration.zero;
 
   @override
   void close() => _inner.close();
 
+  /// The error a refused sign-in renewal gives the auth SDK.
+  http.ClientException _renewalRefused(Uri url) =>
+      http.ClientException('sign-in renewal: too many requests', url);
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final renewal =
+        request.url.path.endsWith('/auth/v1/token') &&
+        request.url.queryParameters['grant_type'] == 'refresh_token';
+    if (renewal &&
+        _refusedAt != null &&
+        DateTime.now().difference(_refusedAt!).abs() < _renewalWait) {
+      throw _renewalRefused(request.url);
+    }
     final abort = Completer<void>();
     final stalled = Completer<http.StreamedResponse>();
 
@@ -80,21 +107,25 @@ final class SisHttpClient extends http.BaseClient {
       timer.cancel();
     }
 
-    final asked = response.headers['retry-after'];
-    if (asked != null &&
-        (response.statusCode == 429 || response.statusCode == 503)) {
-      _notBefore = _until(asked) ?? _notBefore;
-    }
-
-    if (response.statusCode == 429 &&
-        request.url.path.endsWith('/auth/v1/token') &&
-        request.url.queryParameters['grant_type'] == 'refresh_token') {
+    if (renewal && response.statusCode == 429) {
+      // Hold back the next renewal; the auth SDK's own retries would hit the limit again.
+      final refusedFor = response.headers['retry-after'];
+      final pause = refusedFor == null ? null : _asked(refusedFor);
+      _refusedAt = DateTime.now();
+      _renewalWait = pause == null || pause > renewalPause
+          ? renewalPause
+          : pause;
       // The auth SDK signs the person out on any answer below 500; an exception it retries.
       unawaited(response.stream.drain<void>().catchError((_) {}));
-      throw http.ClientException(
-        'sign-in renewal: too many requests',
-        request.url,
-      );
+      throw _renewalRefused(request.url);
+    }
+
+    final asked = response.headers['retry-after'];
+    final wait = asked == null ? null : _asked(asked);
+    if (wait != null &&
+        !renewal &&
+        (response.statusCode == 429 || response.statusCode == 503)) {
+      _notBefore = DateTime.now().add(wait);
     }
 
     return http.StreamedResponse(

@@ -1140,11 +1140,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       await _apply(await repo.status(), lockedAt);
     }
     // A new link meanwhile: nothing of this send comes back to the screen.
-    if (ref.mounted && _clears != clears) {
-      return switch (r) {
-        Err(:final failure) => failure,
-        Ok() => null,
-      };
+    // A refusal still runs below: it only removes. "Not the owner" wipes the
+    // drafts but not this list, so the waiting entry is dropped here.
+    if (r is Ok && ref.mounted && _clears != clears) {
+      _dropPending(message['answer_id']);
+      return null;
     }
     switch (r) {
       case Err(:final failure):

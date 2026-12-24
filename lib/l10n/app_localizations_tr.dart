@@ -3158,10 +3158,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTasksLeft => 'Kalan görevler';
 
   @override
-  String get adminConnDirect => 'Doğrudan bilgisayarınıza bağlı.';
+  String get adminConnDirect => 'Bilgisayarınıza doğrudan bağlısınız';
 
   @override
-  String get adminConnCloud => 'Bulut sunucusu üzerinden bağlı.';
+  String get adminConnCloud => 'Bulut sunucusu üzerinden bağlısınız';
 
   @override
   String adminQuestionsUrgent(int n) {
@@ -3194,7 +3194,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminQuestionsUnsentElsewhere(int n) {
-    return 'Başka gruplarda henüz gönderilmedi: $n';
+    return 'Başka gruplarda $n yanıt henüz gönderilmedi';
   }
 
   @override
@@ -3213,14 +3213,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTaskDetails => 'Görev ayrıntıları';
 
   @override
-  String get adminDashTaskWhat => 'Görev ne';
+  String get adminDashTaskWhat => 'Açıklama';
 
   @override
   String get adminDashTaskWaitsFor => 'Neyi bekliyor';
 
   @override
   String adminDashTasksMore(int n) {
-    return '$n tane daha gösterilmiyor';
+    return '$n görev daha gösterilmiyor';
   }
 
   @override
@@ -3228,7 +3228,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminConnOffline =>
-      'Bilgisayarınızla bağlantı yok, yeni mesajlarınızı şu anda orada kimse okuyamaz.';
+      'Bilgisayarınızla bağlantı yok. Şu anda yeni mesajlarınızı kimse orada okuyamaz.';
 
   @override
   String get adminDashEmpty => 'Açık bir şey yok';

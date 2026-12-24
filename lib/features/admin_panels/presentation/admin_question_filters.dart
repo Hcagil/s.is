@@ -27,11 +27,15 @@ class AdminQuestionFilters extends StatelessWidget {
           key: ValueKey('admin-questions-filter-$key'),
           label: Text(label),
           selected: selected == group,
+          // Colour alone shows the choice: a tick would change the width.
+          showCheckmark: false,
+          materialTapTargetSize: MaterialTapTargetSize.padded,
           onSelected: (_) => onSelected(group),
         );
     int n(AdminQuestionGroup g) => counts[g] ?? 0;
     return Wrap(
       spacing: 8,
+      runSpacing: 8,
       children: [
         chip(
           AdminQuestionGroup.urgent,

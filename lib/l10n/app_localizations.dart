@@ -5501,13 +5501,13 @@ abstract class AppLocalizations {
   /// Admin panels: connection icon, direct
   ///
   /// In en, this message translates to:
-  /// **'Connected straight to your computer.'**
+  /// **'Connected directly to your computer'**
   String get adminConnDirect;
 
   /// Admin panels: connection icon, cloud
   ///
   /// In en, this message translates to:
-  /// **'Connected through the cloud server.'**
+  /// **'Connected through the cloud server'**
   String get adminConnCloud;
 
   /// Admin questions filter chip
@@ -5555,13 +5555,13 @@ abstract class AppLocalizations {
   /// Admin questions: sign under the chips
   ///
   /// In en, this message translates to:
-  /// **'Not sent yet in other groups: {n}'**
+  /// **'Answers not sent yet in other groups: {n}'**
   String adminQuestionsUnsentElsewhere(int n);
 
   /// Dashboard, Tasks left group title
   ///
   /// In en, this message translates to:
-  /// **'Working now'**
+  /// **'In progress'**
   String get adminDashTasksWorking;
 
   /// Dashboard, Tasks left group title
@@ -5615,7 +5615,7 @@ abstract class AppLocalizations {
   /// Admin panels: screen-reader label of the connection icon when the last check failed
   ///
   /// In en, this message translates to:
-  /// **'No connection to your computer, so nobody there can read a new message now.'**
+  /// **'No connection to your computer. Nobody there can read a new message now.'**
   String get adminConnOffline;
 
   /// Admin panels screen text

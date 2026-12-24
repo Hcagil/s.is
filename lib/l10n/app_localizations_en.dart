@@ -3200,10 +3200,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksLeft => 'Tasks left';
 
   @override
-  String get adminConnDirect => 'Connected straight to your computer.';
+  String get adminConnDirect => 'Connected directly to your computer';
 
   @override
-  String get adminConnCloud => 'Connected through the cloud server.';
+  String get adminConnCloud => 'Connected through the cloud server';
 
   @override
   String adminQuestionsUrgent(int n) {
@@ -3236,11 +3236,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminQuestionsUnsentElsewhere(int n) {
-    return 'Not sent yet in other groups: $n';
+    return 'Answers not sent yet in other groups: $n';
   }
 
   @override
-  String get adminDashTasksWorking => 'Working now';
+  String get adminDashTasksWorking => 'In progress';
 
   @override
   String get adminDashTasksWaitYou => 'Waits for you';
@@ -3270,7 +3270,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminConnOffline =>
-      'No connection to your computer, so nobody there can read a new message now.';
+      'No connection to your computer. Nobody there can read a new message now.';
 
   @override
   String get adminDashEmpty => 'Nothing open';

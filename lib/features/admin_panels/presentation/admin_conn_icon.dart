@@ -49,6 +49,13 @@ class AdminConnIcon extends StatelessWidget {
         child: Tooltip(
           message: label,
           excludeFromSemantics: true,
+          // Opaque: the default box lets the page text show through.
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.inverseSurface,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          textStyle: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: Theme.of(context).colorScheme.onInverseSurface),
           child: InkResponse(
             onTap: onTap,
             radius: 24,

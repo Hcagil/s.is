@@ -48,6 +48,7 @@ jobs:
               'PRODUCT_BUNDLE_IDENTIFIER' => 'com.esd.sis.realtaps',
               'GENERATE_INFOPLIST_FILE' => 'YES',
               'SWIFT_VERSION' => '5.0',
+              'LD_RUNPATH_SEARCH_PATHS' => ['$(inherited)', '@executable_path/Frameworks', '@loader_path/Frameworks'],
               'CODE_SIGN_IDENTITY' => '-'
             )
           end

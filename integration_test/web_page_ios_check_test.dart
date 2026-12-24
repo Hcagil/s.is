@@ -267,9 +267,10 @@ void main() {
             binding.lifecycleState == AppLifecycleState.resumed)) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
-    say(
-      'tapper ready: ${ready.existsSync()}, app: ${binding.lifecycleState?.name}',
-    );
+    final inTime =
+        ready.existsSync() &&
+        binding.lifecycleState == AppLifecycleState.resumed;
+    say('tapper ready in time: $inTime, app: ${binding.lifecycleState?.name}');
     var appHeard = 0;
     void count(PointerEvent e) {
       if (e is PointerDownEvent) appHeard++;
@@ -378,19 +379,31 @@ void main() {
     say('files deleted: $filesGone');
 
     // Judged last, so that one run answers every question.
+    expect(
+      inTime,
+      isTrue,
+      reason: 'no answer: the tapper was not ready in time',
+    );
     expect(shown, isTrue, reason: 'the page never said page-one');
     expect(firstDrawn, isTrue, reason: 'first page not drawn, colour $first');
+    expect(tapped, isTrue, reason: 'no answer: the real tap was not made');
     expect(changed, isTrue, reason: 'the real tap did not change the page');
     expect(
       secondDrawn,
       isTrue,
       reason: 'second page not drawn, colour $second',
     );
+    expect(swiped, isTrue, reason: 'no answer: the real swipe was not made');
     expect(scrolled, isTrue, reason: 'the real swipe did not scroll the page');
     expect(
       thirdDrawn,
       isTrue,
       reason: 'scrolled page not drawn, colour $third',
+    );
+    expect(
+      closeTapped,
+      isTrue,
+      reason: 'no answer: the real tap on Close was not made',
     );
     expect(
       closed,

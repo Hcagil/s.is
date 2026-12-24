@@ -9,7 +9,6 @@ import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart'
 import 'package:sis/core/failure.dart';
 
 import '../../../support/mock_in_chat.dart' show loadAppFont;
-import '../../../support/mock_leave_frames.dart';
 import '../../../support/mock_list_host.dart';
 import '../../../support/take_back_host.dart';
 

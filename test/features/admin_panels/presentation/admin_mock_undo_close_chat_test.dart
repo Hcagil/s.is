@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
@@ -15,43 +13,6 @@ void main() {
   setUpAll(loadAppFont);
   setUp(r.setUp);
   final c = MockInChat(r);
-
-  /// The computer has the phone's own line: it comes back as a message.
-  Future<void> echo(WidgetTester t, String id) => r.change(
-    t,
-    items: [
-      says(
-        'c1',
-        id,
-        'Approval taken back: Mock-M-00005 version 1',
-        from: 'owner',
-        at: testNowSeconds + 900,
-        seq: 900,
-      ),
-    ],
-  );
-
-  /// The bar lies over the lowest messages, just above the message box, and
-  /// covers no button and no box.
-  void barOverMessages(WidgetTester t) {
-    final bar = t.getRect(undoBar);
-    expect(bar.bottom, lessThanOrEqualTo(c.p.boxTop(t) + 0.5));
-    final list = t.getRect(find.byType(Scrollable).hitTestable().first);
-    expect(bar.overlaps(list), isTrue, reason: 'it lies over the messages');
-    for (final key in [
-      'admin-talk-input',
-      'admin-talk-send',
-      'admin-talk-attach',
-      'admin-talk-back',
-    ]) {
-      if (byK(key).evaluate().isEmpty) continue;
-      expect(
-        bar.deflate(0.5).overlaps(t.getRect(byK(key))),
-        isFalse,
-        reason: '$key is free',
-      );
-    }
-  }
 
   /// The chat c1 at its end: 60 older messages, the card of the mock is the newest.
   Future<void> atEnd(WidgetTester t) async {

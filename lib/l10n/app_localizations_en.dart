@@ -3113,7 +3113,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminTasksGoTitle => 'Your go';
 
   @override
-  String get adminTasksGoLine => 'Go or discard each task';
+  String get adminTasksGoLine => 'Tap a task, then Go or Discard';
 
   @override
   String adminTasksFrom(String who) {
@@ -3122,7 +3122,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminTasksReviewMore(int n) {
-    return '$n more in \'Your review\': open';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n tasks to review: open \'Your review\'',
+      one: '1 task to review: open \'Your review\'',
+    );
+    return '$_temp0';
   }
 
   @override

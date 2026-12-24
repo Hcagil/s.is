@@ -156,8 +156,8 @@ class AdminGoCard extends ConsumerWidget {
     final muted = SisBrand.of(context).muted;
     // SisMarkdown takes its size from the theme.
     final style = theme.textTheme.bodyMedium?.copyWith(
-      fontSize: 15,
-      height: 1.4,
+      fontSize: 17,
+      height: 1.5,
       color: muted,
     );
     return Theme(

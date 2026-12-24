@@ -5339,7 +5339,7 @@ abstract class AppLocalizations {
   /// Admin tasks: small line under the title of a group with Go or Discard
   ///
   /// In en, this message translates to:
-  /// **'Go or discard each task'**
+  /// **'Tap a task, then Go or Discard'**
   String get adminTasksGoLine;
 
   /// Admin tasks, Your go: group title, who proposed the tasks
@@ -5351,7 +5351,7 @@ abstract class AppLocalizations {
   /// Admin tasks, Your go: row under the tasks; a tap opens All tasks at the group Your review
   ///
   /// In en, this message translates to:
-  /// **'{n} more in \'Your review\': open'**
+  /// **'{n, plural, =1{1 task to review: open \'Your review\'} other{{n} tasks to review: open \'Your review\'}}'**
   String adminTasksReviewMore(int n);
 
   /// Admin panels, Cards tab text

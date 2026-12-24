@@ -3071,7 +3071,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminTasksGoTitle => 'Onayınız';
 
   @override
-  String get adminTasksGoLine => 'Her görevi onaylayın ya da reddedin';
+  String get adminTasksGoLine => 'Göreve dokunup karar verin';
 
   @override
   String adminTasksFrom(String who) {
@@ -3080,7 +3080,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminTasksReviewMore(int n) {
-    return '\'İncelemenizde\' grubunda $n görev var: aç';
+    return 'İncelemenizde $n görev var: aç';
   }
 
   @override

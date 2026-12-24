@@ -51,33 +51,41 @@ class AdminBottomBar extends StatelessWidget {
                   return ReorderableDelayedDragStartListener(
                     key: ValueKey('admin-bar-$id'),
                     index: i,
-                    child: InkWell(
-                      onTap: () => onSelected(id),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 56,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: on ? t.surfaceHigh : Colors.transparent,
-                              borderRadius: BorderRadius.circular(16),
+                    // Five names must fit side by side: large system text would
+                    // cut them.
+                    child: MediaQuery.withNoTextScaling(
+                      child: InkWell(
+                        // The pill alone shows the choice, no square behind it.
+                        overlayColor: const WidgetStatePropertyAll(
+                          Colors.transparent,
+                        ),
+                        onTap: () => onSelected(id),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 32,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: on ? t.surfaceHigh : Colors.transparent,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: on ? (d.selectedIcon ?? d.icon) : d.icon,
                             ),
-                            child: on ? (d.selectedIcon ?? d.icon) : d.icon,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            d.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: on ? t.text : t.muted,
+                            const SizedBox(height: 4),
+                            Text(
+                              d.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: w < 72 ? 11 : 12,
+                                fontWeight: FontWeight.w500,
+                                color: on ? t.text : t.muted,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   );

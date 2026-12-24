@@ -7,6 +7,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_dashboard.dart';
 import 'admin_english.dart';
+import 'admin_question_group_header.dart';
 
 /// The "Tasks left" list on the admin Dashboard: one short line per task,
 /// one card per group; a tap opens the details.
@@ -41,66 +42,64 @@ class AdminTasksLeft extends StatelessWidget {
         }
         body.add(_line(context, row, index++));
       }
-      children.add(
-        Card(
-          margin: const EdgeInsets.only(top: 12),
-          clipBehavior: Clip.antiAlias,
-          // Else a card with one task is read out as one big button.
-          semanticContainer: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$title · ${inGroup.length + extra}',
-                      key: ValueKey('admin-tasks-group-${group.name}'),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      _groupLine(l, group),
-                      key: ValueKey('admin-tasks-group-line-${group.name}'),
-                      style: muted.copyWith(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              ...body,
-              if (extra > 0)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    inGroup.isEmpty ? 12 : 4,
-                    16,
-                    12,
-                  ),
-                  child: Text(
-                    l.adminDashTasksMore(extra),
-                    style: muted.copyWith(fontSize: 12),
-                  ),
-                ),
-            ],
+      if (extra > 0) {
+        body.add(
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, inGroup.isEmpty ? 12 : 4, 16, 12),
+            child: Text(
+              l.adminDashTasksMore(extra),
+              style: muted.copyWith(fontSize: 15),
+            ),
           ),
+        );
+      }
+      children.add(
+        _card(
+          '$title · ${inGroup.length + extra}',
+          _groupLine(l, group),
+          body,
+          headerKey: ValueKey('admin-tasks-group-${group.name}'),
         ),
       );
     }
+    final todo = [for (final s in sessions) ...s.todo];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ...children,
-        for (final s in sessions)
-          for (final line in s.todo)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: SisMarkdown(line, color: muted.color),
-            ),
+        if (todo.isNotEmpty)
+          _card(l.adminDashTodo, l.adminDashTodoLine, [
+            for (final (i, line) in todo.indexed) ...[
+              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                child: _ReadingText(line),
+              ),
+            ],
+          ], headerKey: const ValueKey('admin-tasks-todo')),
       ],
     );
   }
+
+  Widget _card(
+    String title,
+    String line,
+    List<Widget> body, {
+    Key? headerKey,
+  }) => Card(
+    margin: const EdgeInsets.only(top: 12),
+    clipBehavior: Clip.antiAlias,
+    // Else a card with one task is read out as one big button.
+    semanticContainer: false,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AdminQuestionGroupHeader(key: headerKey, title: title, line: line),
+        const Divider(height: 1),
+        ...body,
+      ],
+    ),
+  );
 
   Widget _line(BuildContext context, AdminTaskRow row, int i) => InkWell(
     key: ValueKey('admin-task-line-$i'),
@@ -120,6 +119,7 @@ class AdminTasksLeft extends StatelessWidget {
                 row.name.isNotEmpty ? row.name : row.goal,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 17, height: 1.5),
               ),
             ),
             Icon(
@@ -163,17 +163,10 @@ class _TaskDetailsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final text = theme.textTheme;
-    final brand = SisBrand.of(context);
+    final text = Theme.of(context).textTheme;
     final group = adminTaskGroup(row);
     final what = row.about.isNotEmpty ? row.about : row.goal;
     final you = group == AdminTaskGroup.waitsYou;
-    final bodyStyle = text.bodyLarge?.copyWith(
-      fontSize: 17,
-      height: 1.5,
-      color: brand.text,
-    );
     Widget part(String id, String heading, String body) => Card(
       key: ValueKey('admin-task-part-$id'),
       margin: const EdgeInsets.only(top: 16),
@@ -182,19 +175,15 @@ class _TaskDetailsPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(heading, style: text.labelLarge?.copyWith(color: brand.muted)),
-            const SizedBox(height: 8),
-            // SisMarkdown takes its text size from the theme and its list numbers
-            // from the default text style.
-            Theme(
-              data: theme.copyWith(
-                textTheme: text.copyWith(bodyMedium: bodyStyle),
-              ),
-              child: DefaultTextStyle.merge(
-                style: bodyStyle,
-                child: SisMarkdown(body),
+            Text(
+              heading,
+              style: text.bodyLarge?.copyWith(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
               ),
             ),
+            const SizedBox(height: 8),
+            _ReadingText(body),
           ],
         ),
       ),
@@ -260,7 +249,7 @@ class _TaskDetailsPage extends StatelessWidget {
   }
 }
 
-/// The small coloured label with the task's group.
+/// The small quiet label with the task's group; not a button.
 class _GroupLabel extends StatelessWidget {
   const _GroupLabel(this.group);
 
@@ -269,19 +258,43 @@ class _GroupLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brand = SisBrand.of(context);
-    final on = group == AdminTaskGroup.waitsYou;
     return Container(
       key: const ValueKey('admin-task-details-group'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: on ? SisBrand.forWhiteText(brand.brand) : brand.surfaceHigh,
+        color: brand.surfaceHigh,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         _groupTitle(AppLocalizations.of(context), group),
         style: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(color: on ? Colors.white : brand.text),
+            ?.copyWith(color: brand.text),
       ),
+    );
+  }
+}
+
+/// Text to read: 17 with room between the lines.
+class _ReadingText extends StatelessWidget {
+  const _ReadingText(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyLarge?.copyWith(
+      fontSize: 17,
+      height: 1.5,
+      color: SisBrand.of(context).text,
+    );
+    // SisMarkdown takes its text size from the theme and its list numbers
+    // from the default text style.
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.copyWith(bodyMedium: style),
+      ),
+      child: DefaultTextStyle.merge(style: style, child: SisMarkdown(text)),
     );
   }
 }

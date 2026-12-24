@@ -347,7 +347,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
                 (q) => q.group != _filter && isOpen(q) && _answerOf(q) != null,
               )
               .length;
-    final muted = TextStyle(color: SisBrand.of(context).muted, fontSize: 12);
+    final muted = TextStyle(color: SisBrand.of(context).muted, fontSize: 15);
     final emptyText = switch (_filter) {
       AdminQuestionGroup.urgent => l.adminQuestionsUrgentEmpty,
       AdminQuestionGroup.job => l.adminQuestionsJobEmpty,

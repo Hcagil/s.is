@@ -5627,7 +5627,7 @@ abstract class AppLocalizations {
   /// Dashboard, Tasks left: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Will start when there is room'**
+  /// **'Waits for its turn to start'**
   String get adminDashTasksNotStartedLine;
 
   /// Dashboard, Tasks left group title
@@ -5666,10 +5666,22 @@ abstract class AppLocalizations {
   /// **'What it waits for'**
   String get adminDashTaskWaitsFor;
 
+  /// Dashboard, title of the card with the open to-do lists
+  ///
+  /// In en, this message translates to:
+  /// **'To-do lists'**
+  String get adminDashTodo;
+
+  /// Dashboard, small line under the to-do lists title
+  ///
+  /// In en, this message translates to:
+  /// **'Small steps being done right now'**
+  String get adminDashTodoLine;
+
   /// Dashboard, tasks the computer did not send
   ///
   /// In en, this message translates to:
-  /// **'{n} more not shown'**
+  /// **'{n} more on the computer'**
   String adminDashTasksMore(int n);
 
   /// Admin panels: screen-reader label of the connection icon while the first check runs

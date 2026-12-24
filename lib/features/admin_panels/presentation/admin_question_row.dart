@@ -44,12 +44,12 @@ class AdminQuestionRow extends StatelessWidget {
                   children: [
                     Text(
                       question.text,
-                      maxLines: 2,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 17,
                         fontWeight: FontWeight.w500,
-                        height: 1.35,
+                        height: 1.5,
                         color: waiting ? t.muted : t.text,
                       ),
                     ),
@@ -63,7 +63,7 @@ class AdminQuestionRow extends StatelessWidget {
                           Text(
                             time,
                             key: ValueKey('admin-question-time-${question.id}'),
-                            style: TextStyle(color: t.muted, fontSize: 12),
+                            style: TextStyle(color: t.muted, fontSize: 15),
                           ),
                         if (conv != null && onOpenConv != null && !waiting)
                           InkWell(
@@ -71,14 +71,14 @@ class AdminQuestionRow extends StatelessWidget {
                             onTap: onOpenConv,
                             child: Text(
                               l.adminQuestionFromLabel(conv),
-                              style: TextStyle(color: t.brand, fontSize: 12),
+                              style: TextStyle(color: t.brand, fontSize: 15),
                             ),
                           ),
                         if (conv != null && (onOpenConv == null || waiting))
                           Text(
                             l.adminQuestionFromLabel(conv),
                             key: convKey,
-                            style: TextStyle(color: t.muted, fontSize: 12),
+                            style: TextStyle(color: t.muted, fontSize: 15),
                           ),
                       ],
                     ),
@@ -86,7 +86,7 @@ class AdminQuestionRow extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         l.adminWaiting,
-                        style: TextStyle(color: t.muted, fontSize: 12),
+                        style: TextStyle(color: t.muted, fontSize: 15),
                       ),
                     ],
                     if (answer != null && !waiting) ...[
@@ -105,7 +105,7 @@ class AdminQuestionRow extends StatelessWidget {
                               answer,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: t.brand, fontSize: 14),
+                              style: TextStyle(color: t.brand, fontSize: 15),
                             ),
                           ),
                         ],

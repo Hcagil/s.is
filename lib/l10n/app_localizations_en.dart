@@ -3275,7 +3275,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksNotStarted => 'Not started';
 
   @override
-  String get adminDashTasksNotStartedLine => 'Will start when there is room';
+  String get adminDashTasksNotStartedLine => 'Waits for its turn to start';
 
   @override
   String get adminDashTasksLater => 'Later';
@@ -3296,8 +3296,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTaskWaitsFor => 'What it waits for';
 
   @override
+  String get adminDashTodo => 'To-do lists';
+
+  @override
+  String get adminDashTodoLine => 'Small steps being done right now';
+
+  @override
   String adminDashTasksMore(int n) {
-    return '$n more not shown';
+    return '$n more on the computer';
   }
 
   @override

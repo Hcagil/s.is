@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
 
-/// The header inside a section card: title, status line under it, the
-/// section's Send button on the right (none when everything is sent).
+/// The header inside a section card (Questions, Tasks left): title, a small
+/// line under it, and on the right the section's Send button, if it has one.
 class AdminQuestionGroupHeader extends StatelessWidget {
   const AdminQuestionGroupHeader({
     super.key,
@@ -23,7 +23,7 @@ class AdminQuestionGroupHeader extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 52),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -34,22 +34,19 @@ class AdminQuestionGroupHeader extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                       color: t.text,
                     ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     line,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 15,
                       fontWeight: FontWeight.w400,
-                      color: t.muted,
+                      color: Color.lerp(t.muted, t.text, 0.5),
                     ),
                   ),
                 ],

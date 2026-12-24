@@ -151,7 +151,8 @@ class AdminDashboardView extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
             child: Text(
               l.adminDashTasksLeft,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontSize: 24),
             ),
           ),
           AdminTasksLeft(sessions: d.sessions),

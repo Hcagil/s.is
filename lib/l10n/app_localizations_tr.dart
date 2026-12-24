@@ -3232,7 +3232,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTasksNotStarted => 'Başlamadı';
 
   @override
-  String get adminDashTasksNotStartedLine => 'Yer açılınca başlayacak';
+  String get adminDashTasksNotStartedLine => 'Başlamak için sırasını bekliyor';
 
   @override
   String get adminDashTasksLater => 'Sonra';
@@ -3253,8 +3253,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTaskWaitsFor => 'Neyi bekliyor';
 
   @override
+  String get adminDashTodo => 'Yapılacaklar';
+
+  @override
+  String get adminDashTodoLine => 'Şu an yapılan küçük adımlar';
+
+  @override
   String adminDashTasksMore(int n) {
-    return '$n görev daha gösterilmiyor';
+    return '$n tane daha bilgisayarda';
   }
 
   @override

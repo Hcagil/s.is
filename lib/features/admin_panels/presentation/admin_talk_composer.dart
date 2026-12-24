@@ -76,6 +76,11 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         }),
       );
     });
+    // The snapshot was dropped (new link, lock): what is typed in the box goes,
+    // also when the box itself stays.
+    ref.listen(adminPanelsProvider.select((s) => s.hasSnapshot), (was, now) {
+      if (was == true && !now) _c.clear();
+    });
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
     // An old desk (no bridge uid) cannot take files: the object would wait for the sweep.

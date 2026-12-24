@@ -449,6 +449,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             return;
           }
           if (_epoch != null && _epoch != s.epoch) {
+            // A new link: the pages above go too, what they show is wiped.
+            if (state.gate == AdminGate.ready) onLocked?.call();
             _resetSync();
             await _wipeFiles();
             if (!ref.mounted || _lockCount != lockedAt) return;

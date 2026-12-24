@@ -349,7 +349,9 @@ class MainActivity : FlutterFragmentActivity() {
             val file = cameraFile
             cameraFile = null
             if (result == null) {
-                file?.delete()
+                // Nobody takes it (Android restarted the app): the photo goes and nothing is protected.
+                (file ?: captureInUse)?.delete()
+                captureInUse = null
                 return
             }
             if (resultCode != Activity.RESULT_OK || file == null || !file.exists() || file.length() == 0L) {

@@ -3269,7 +3269,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminConnConnecting => 'Connecting';
 
   @override
-  String get adminConnOffline => 'No connection';
+  String get adminConnOffline =>
+      'No connection to your computer, so nobody there can read a new message now.';
 
   @override
   String get adminDashEmpty => 'Nothing open';

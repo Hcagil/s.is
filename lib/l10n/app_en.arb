@@ -2105,7 +2105,7 @@
   "@adminDashTasksMore": {"description": "Dashboard, tasks the computer did not send", "placeholders": {"n": {"type": "int"}}},
   "adminConnConnecting": "Connecting",
   "@adminConnConnecting": {"description": "Admin panels: screen-reader label of the connection icon while the first check runs"},
-  "adminConnOffline": "No connection",
+  "adminConnOffline": "No connection to your computer, so nobody there can read a new message now.",
   "@adminConnOffline": {"description": "Admin panels: screen-reader label of the connection icon when the last check failed"},
   "adminDashEmpty": "Nothing open",
   "@adminDashEmpty": {"description": "Admin panels screen text"},

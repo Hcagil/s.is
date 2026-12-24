@@ -951,7 +951,7 @@
   "adminDashTaskWaitsFor": "Neyi bekliyor",
   "adminDashTasksMore": "{n} tane daha gösterilmiyor",
   "adminConnConnecting": "Bağlanıyor",
-  "adminConnOffline": "Bağlantı yok",
+  "adminConnOffline": "Bilgisayarınızla bağlantı yok, yeni mesajlarınızı şu anda orada kimse okuyamaz.",
   "adminDashEmpty": "Açık bir şey yok",
   "adminDashWorkStateRunning": "çalışıyor",
   "adminDashWorkStateShell": "komut çalıştırıyor",

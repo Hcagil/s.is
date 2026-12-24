@@ -3227,7 +3227,8 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminConnConnecting => 'Bağlanıyor';
 
   @override
-  String get adminConnOffline => 'Bağlantı yok';
+  String get adminConnOffline =>
+      'Bilgisayarınızla bağlantı yok, yeni mesajlarınızı şu anda orada kimse okuyamaz.';
 
   @override
   String get adminDashEmpty => 'Açık bir şey yok';

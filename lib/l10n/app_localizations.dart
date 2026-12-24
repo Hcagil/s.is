@@ -5615,7 +5615,7 @@ abstract class AppLocalizations {
   /// Admin panels: screen-reader label of the connection icon when the last check failed
   ///
   /// In en, this message translates to:
-  /// **'No connection'**
+  /// **'No connection to your computer, so nobody there can read a new message now.'**
   String get adminConnOffline;
 
   /// Admin panels screen text

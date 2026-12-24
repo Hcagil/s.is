@@ -148,6 +148,9 @@ class AdminConversationView extends ConsumerWidget {
                   linkable,
                   m.text,
                 ),
+          onWords: f != null && (f.opensPreview || replacedIds.contains(f.id))
+              ? () => openAdminMockCard(ref, f)
+              : null,
         );
         final isAnchor =
             opensAt == null &&
@@ -253,8 +256,9 @@ class AdminConversationView extends ConsumerWidget {
                       return ProviderScope(
                         overrides: _chatOverrides,
                         child: AdminAnchoredList(
-                          // A new list starts at its end.
-                          key: ValueKey(sends),
+                          // A new list starts at its anchor: the newest row,
+                          // or the asked one.
+                          key: ValueKey((sends, atOpened ? anchored : null)),
                           sends: sends,
                           below: s.latestAnswer('talk', id: conv)?.status,
                           padding: _listPadding,
@@ -341,6 +345,7 @@ class _Bubble extends ConsumerWidget {
     required this.time,
     this.about,
     this.card,
+    this.onWords,
     required this.linkable,
   });
 
@@ -348,6 +353,10 @@ class _Bubble extends ConsumerWidget {
 
   /// The mock card of this message, under its text.
   final Widget? card;
+
+  /// A press on the text (a mock's message opens the mock); links in it keep
+  /// their own.
+  final VoidCallback? onWords;
 
   final String text;
   final bool mine;
@@ -392,7 +401,16 @@ class _Bubble extends ConsumerWidget {
               Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [words, const SizedBox(height: 8), card],
+                children: [
+                  GestureDetector(
+                    // The card's button is the one for screen readers.
+                    excludeFromSemantics: true,
+                    onTap: onWords,
+                    child: words,
+                  ),
+                  const SizedBox(height: 8),
+                  card,
+                ],
               )
             else
               words,

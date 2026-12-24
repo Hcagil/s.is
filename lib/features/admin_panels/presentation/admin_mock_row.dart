@@ -9,6 +9,18 @@ import '../application/admin_panels_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 
+/// Opens the mock of a card; a replaced card opens the newest version.
+void openAdminMockCard(WidgetRef ref, AdminFileEntry entry) {
+  if (entry.state != AdminFileState.replaced) {
+    ref.read(adminMockRequestProvider.notifier).request(entry.id);
+    return;
+  }
+  final newest = adminNewestPreview(ref.read(adminFilesProvider), entry.mock!);
+  if (newest != null) {
+    ref.read(adminMockRequestProvider.notifier).request(newest.id);
+  }
+}
+
 /// A mock sent in Talk: one pressable line "Mock 12: feature name" instead
 /// of a file bubble. Pressing it opens that mock over the chat.
 /// The word "Approved" on a mock card. It appears only once no page covers the
@@ -75,19 +87,7 @@ class AdminMockRow extends ConsumerWidget {
     // The message above already says the name.
     final titled = !(messageText?.contains(text) ?? false);
 
-    void onTap() {
-      if (!replaced) {
-        ref.read(adminMockRequestProvider.notifier).request(entry.id);
-        return;
-      }
-      final newest = adminNewestPreview(
-        ref.read(adminFilesProvider),
-        entry.mock!,
-      );
-      if (newest != null) {
-        ref.read(adminMockRequestProvider.notifier).request(newest.id);
-      }
-    }
+    void onTap() => openAdminMockCard(ref, entry);
 
     final listed =
         ref.watch(

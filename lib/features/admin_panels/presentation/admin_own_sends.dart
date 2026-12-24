@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,8 +21,8 @@ class AdminOwnSends extends ConsumerStatefulWidget {
   /// Row ids, oldest first.
   final List<String> rows;
 
-  /// The row the conversation opens at, or null (the newest). It counts only
-  /// once: what arrives later never moves the owner to another row.
+  /// The row a question names, or null. The list goes there until the owner's
+  /// first touch; what arrives after that never moves him to another row.
   final String? opensAt;
   final Widget Function(int sends, String? anchored, bool atOpened) builder;
 
@@ -32,8 +33,23 @@ class AdminOwnSends extends ConsumerStatefulWidget {
 class _AdminOwnSendsState extends ConsumerState<AdminOwnSends> {
   int _sends = 0;
   String? _anchored;
-  bool _opened = false;
+  bool _touched = false;
   bool _atOpened = false;
+
+  // Anywhere on the page: typing starts with a touch of the box.
+  void _onPointer(PointerEvent e) => _touched |= e is PointerDownEvent;
+
+  @override
+  void initState() {
+    super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+  }
+
+  @override
+  void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,11 +60,14 @@ class _AdminOwnSendsState extends ConsumerState<AdminOwnSends> {
         _anchored = null;
       });
     });
-    // Gone or not yet chosen: the newest row.
-    if (!widget.rows.contains(_anchored)) {
-      _atOpened = !_opened && widget.opensAt != null;
-      _anchored = _atOpened ? widget.opensAt : widget.rows.lastOrNull;
-      _opened = _opened || widget.rows.isNotEmpty;
+    final asked = _touched ? null : widget.opensAt;
+    if (asked != null && asked != _anchored) {
+      _atOpened = true;
+      _anchored = asked;
+    } else if (!widget.rows.contains(_anchored)) {
+      // Gone or not yet chosen: the newest row.
+      _atOpened = false;
+      _anchored = widget.rows.lastOrNull;
     }
     return widget.builder(_sends, _anchored, _atOpened);
   }

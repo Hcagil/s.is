@@ -202,6 +202,7 @@ void main() {
   testWidgets('a packed web page opens, answers a tap and closes', (
     tester,
   ) async {
+    say('started');
     expect(sampleZip, isNotEmpty);
     expect(shotsDir, isNotEmpty);
     if (!File(sampleZip).existsSync()) {

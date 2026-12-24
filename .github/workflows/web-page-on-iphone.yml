@@ -75,14 +75,15 @@ jobs:
           rm -f "$fixture/web_sample.zip"
           zip -q -r -X -D "$fixture/web_sample.zip" index.html flutter.js flutter_bootstrap.js main.dart.js version.json manifest.json favicon.png icons assets canvaskit/canvaskit.js canvaskit/canvaskit.wasm -x assets/NOTICES
           unzip -l "$fixture/web_sample.zip"
-      # The project lists this file as a resource; the check never starts Firebase,
-      # so an empty one is enough and no secret is needed.
-      - name: Write an empty Firebase config
-        run: plutil -create xml1 ios/Runner/GoogleService-Info.plist
-      # A simulator app can read and write the runner's files, so the check asks
-      # for a picture by writing NAME.want and waits for NAME.png.
-      - name: Open the sample on a simulator
-        timeout-minutes: 30
+      # The project lists this file as a resource, so it must exist. Its root is a list, not a
+      # dictionary: firebase_core starts Firebase natively for any dictionary, and one without
+      # a GOOGLE_APP_ID (an empty one too) stops the app at launch.
+      - name: Write a Firebase config that Firebase skips
+        run: |
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><array/></plist>' > ios/Runner/GoogleService-Info.plist
+          plutil -lint ios/Runner/GoogleService-Info.plist
+      - name: Boot a simulator and build the check
+        timeout-minutes: 24
         run: |
           set -e
           devices=$(xcrun simctl list devices available)
@@ -91,29 +92,92 @@ jobs:
           shots="$RUNNER_TEMP/shots"
           mkdir -p "$shots"
           echo "UDID=$udid" >> "$GITHUB_ENV"
+          echo "SHOTS=$shots" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$udid" -b
+          printf '{"SAMPLE_ZIP":"%s","SHOTS_DIR":"%s"}\n' "$GITHUB_WORKSPACE/integration_test/fixtures/web_sample/web_sample.zip" "$shots" > "$RUNNER_TEMP/check.json"
+          flutter -d "$udid" build ios --simulator --debug --target integration_test/web_page_ios_check_test.dart --dart-define-from-file="$RUNNER_TEMP/check.json"
+      # A simulator app can read and write the runner's files, so the check asks for a picture by
+      # writing NAME.want and waits for NAME.png. flutter waits without a limit for an app that dies
+      # at launch, so two clocks start at its "Xcode build done" line (the rebuild here is a short one):
+      # START_S for the test's first line, RUN_S for all of it (the test itself stops after 6 minutes).
+      - name: Open the sample on a simulator
+        timeout-minutes: 14
+        env:
+          START_S: 180
+          RUN_S: 420
+        run: |
+          set -e
+          log="$SHOTS/flutter.log"
+          : > "$log"
           trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
           (
             while true; do
-              for want in "$shots"/*.want; do
+              for want in "$SHOTS"/*.want; do
                 [ -e "$want" ] || continue
                 shot="${want%.want}"
                 if [ ! -e "$shot.png" ]; then
-                  xcrun simctl io "$udid" screenshot "$shot.part.png" && mv "$shot.part.png" "$shot.png" || true
+                  xcrun simctl io "$UDID" screenshot "$shot.part.png" && mv "$shot.part.png" "$shot.png" || true
                 fi
               done
               sleep 1
             done
           ) &
-          flutter test integration_test/web_page_ios_check_test.dart -d "$udid" --dart-define=SAMPLE_ZIP="$GITHUB_WORKSPACE/integration_test/fixtures/web_sample/web_sample.zip" --dart-define=SHOTS_DIR="$shots"
+          tail -f "$log" &
+          flutter test integration_test/web_page_ios_check_test.dart -d "$UDID" -r expanded --dart-define-from-file="$RUNNER_TEMP/check.json" > "$log" 2>&1 &
+          pid=$!
+          waited=0
+          stuck=
+          while kill -0 "$pid" 2>/dev/null; do
+            sleep 1
+            grep -q 'Xcode build done' "$log" || continue
+            waited=$((waited + 1))
+            if [ "$waited" -ge "$START_S" ] && ! grep -q 'WEB-CHECK started' "$log"; then
+              stuck="the test did not start within ${START_S}s after the build"
+            elif [ "$waited" -ge "$RUN_S" ]; then
+              stuck="the test started but did not end within ${RUN_S}s after the build"
+            fi
+            [ -z "$stuck" ] || break
+          done
+          if [ -n "$stuck" ]; then
+            # Taken while flutter still runs: stopping it also stops the app.
+            xcrun simctl io "$UDID" screenshot "$SHOTS/stuck.png" || true
+            echo "== the app on the simulator (nothing listed = not running)"
+            xcrun simctl spawn "$UDID" launchctl list | grep com.esd.sis || true
+            echo "== processes and load"
+            ps -axo pid,etime,command | grep -E 'simctl|flutter_tools|Runner\.app' | grep -v grep || true
+            sysctl -n vm.loadavg || true
+            echo "::error::$stuck"
+            kill "$pid" || true
+            exit 1
+          fi
+          rc=0
+          wait "$pid" || rc=$?
+          sleep 1
+          exit "$rc"
       - name: Say what the system logged
         if: failure() && env.UDID != ''
-        run: xcrun simctl spawn "$UDID" log show --last 10m --style compact --predicate 'process == "Runner" OR process BEGINSWITH "com.apple.WebKit"' | grep -iE 'error|fail|denied|blocked|refused|crash|terminat' | tail -200 || true
-      - name: Keep the pictures
+        timeout-minutes: 4
+        run: |
+          # A crash of a simulator app is reported on the Mac itself.
+          find "$HOME/Library/Logs/DiagnosticReports" -name 'Runner*' -exec cp {} "$SHOTS/" \; 2>/dev/null || true
+          for report in "$SHOTS"/Runner*; do
+            [ -e "$report" ] || continue
+            echo "== $report"
+            head -c 6000 "$report"
+          done
+          xcrun simctl spawn "$UDID" log show --last 25m --style compact --predicate 'process == "Runner" OR eventMessage CONTAINS "com.esd.sis"' > "$SHOTS/system.log" 2>&1 || true
+          wc -l "$SHOTS/system.log"
+          echo "== errors"
+          grep -iE 'exception|terminat|crash|fatal|fail|denied|refused|exited' "$SHOTS/system.log" | cut -c1-400 | head -100 || true
+          echo "== last lines"
+          tail -60 "$SHOTS/system.log" | cut -c1-400
+      - name: Keep the pictures and logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-page-on-iphone
-          path: ${{ runner.temp }}/shots/*.png
+          path: |
+            ${{ runner.temp }}/shots/*
+            !${{ runner.temp }}/shots/*.want
           if-no-files-found: warn
           retention-days: 7

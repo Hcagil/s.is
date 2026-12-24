@@ -21,6 +21,8 @@ import 'video_fakes.dart';
 import 'memory_send_queue_store.dart';
 import 'held_send_chat.dart';
 
+import 'package:sis/features/chat/application/send_limits.dart';
+
 /// A signed‑in session that always allows the user.
 class _SignedIn extends SessionController {
   @override
@@ -75,6 +77,9 @@ class WaitingApp {
 
   late ProviderContainer c;
 
+  /// How the app renews an expired sign-in; set before [start].
+  Future<void> Function()? renew;
+
   void session(SessionState s) =>
       (c.read(sessionControllerProvider.notifier) as _SignedIn).emit(s);
 
@@ -96,6 +101,7 @@ class WaitingApp {
         chatFileRepositoryProvider.overrideWithValue(WaitingFiles(server)),
         deviceFilesProvider.overrideWithValue(files),
         sessionControllerProvider.overrideWith(_SignedIn.new),
+        renewSignInProvider.overrideWithValue(renew),
       ],
     );
     c.listen(sessionControllerProvider, (_, _) {});

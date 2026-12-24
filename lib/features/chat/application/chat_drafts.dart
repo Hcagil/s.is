@@ -48,14 +48,9 @@ final draftsProvider = NotifierProvider<DraftsController, Map<String, Draft>>(
 );
 
 class DraftsController extends Notifier<Map<String, Draft>> {
-  /// The refused texts already put in front of each draft: the next one goes
-  /// behind them, so they keep their typed order.
-  final _restored = <String, String>{};
-
   @override
   Map<String, Draft> build() {
     ref.watch(currentUserIdProvider);
-    _restored.clear();
     return const {};
   }
 
@@ -92,34 +87,20 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// whatever is already drafted, joined with a newline; the reply target is
   /// restored only when the draft has none of its own; [failure] is stashed
   /// to show once -- at once if this conversation's composer is already
-  /// open, or the next time it opens. With [inOrder] they go behind the texts
-  /// an earlier call put there, so sends refused one after the other keep
-  /// their typed order.
+  /// open, or the next time it opens.
   void restoreFailure(
     String conversationId,
     List<String> bodies,
     Message? replyTo,
-    Failure failure, {
-    bool inOrder = false,
-  }) {
+    Failure failure,
+  ) {
     final current = draftFor(conversationId);
     final block = bodies.join('\n');
-    final before = _restored[conversationId];
-    var own = current.text;
-    var refused = block;
-    if (inOrder &&
-        before != null &&
-        block.isNotEmpty &&
-        (own == before || own.startsWith('$before\n'))) {
-      refused = '$before\n$block';
-      own = own == before ? '' : own.substring(before.length + 1);
-    }
-    if (block.isNotEmpty) _restored[conversationId] = refused;
     final text = block.isEmpty
         ? current.text
-        : own.isEmpty
-        ? refused
-        : '$refused\n$own';
+        : current.text.isEmpty
+        ? block
+        : '$block\n${current.text}';
     _apply(
       conversationId,
       Draft(text: text, replyTo: current.replyTo ?? replyTo, failure: failure),
@@ -754,7 +735,8 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       return;
     }
     _draining.add(conversationId);
-    var told = false; // a refusal of this run already has its notice
+    final refused =
+        <(_QueuedSend, Failure)>[]; // handed back together, with one notice
     while (true) {
       final items = _queues[conversationId];
       if (items == null) break;
@@ -787,8 +769,8 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
             item.video = null;
             _persist();
           case Err(:final failure):
-            _refuse(conversationId, items, item, failure, told: told);
-            told = true;
+            _refuse(conversationId, items, item);
+            refused.add((item, failure));
             continue;
         }
       }
@@ -818,10 +800,11 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           _persist();
         case Err(:final failure):
           if (failure is! NetworkFailure || !failure.retryable) {
-            _refuse(conversationId, items, item, failure, told: told);
-            told = true;
+            _refuse(conversationId, items, item);
+            refused.add((item, failure));
             continue;
           }
+          _handBack(conversationId, refused);
           if (failure.busy == ServerBusy.fault) item.faults++;
           if (failure.busy == ServerBusy.signInExpired) {
             await _renewSignIn(renewed);
@@ -856,6 +839,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       }
     }
     _draining.remove(conversationId);
+    _handBack(conversationId, refused);
   }
 
   /// The request of one try of [item], by its kind.
@@ -898,30 +882,33 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       .where((item) => item.faults < SendLimits.triesBeforeAside)
       .firstOrNull;
 
-  /// A refusal: takes only [item] out of this conversation's queue and hands its typed text back to the draft with one notice; its photo or video file that never got sent is deleted.
+  /// Takes only [item] out of this conversation's queue; its photo or video file that never got sent is deleted (its text: see [_handBack]).
   void _refuse(
     String conversationId,
     List<_QueuedSend> items,
     _QueuedSend item,
-    Failure failure, {
-    required bool told,
-  }) {
+  ) {
     items.remove(item);
     _retries.remove(conversationId);
     _forgetVideo(item);
     _publish(conversationId);
     _persist();
-    // The rest of a refused album: no words to give back, one notice is enough.
-    if (told && item.body.isEmpty) return;
+  }
+
+  /// Hands the texts refused in one run back to the draft, in typed order and with one notice (the first refusal's).
+  void _handBack(String conversationId, List<(_QueuedSend, Failure)> refused) {
+    if (refused.isEmpty) return;
+    final bodies = [
+      for (final r in refused)
+        if (r.$1.body.isNotEmpty) r.$1.body,
+    ];
+    Message? replyTo;
+    for (final r in refused) {
+      replyTo ??= r.$1.replyTo;
+    }
     ref
         .read(draftsProvider.notifier)
-        .restoreFailure(
-          conversationId,
-          [if (item.body.isNotEmpty) item.body],
-          item.replyTo,
-          failure,
-          inOrder: true,
-        );
+        .restoreFailure(conversationId, bodies, replyTo, refused.first.$2);
   }
 
   /// Stores the place through the location repository; on success the stored

@@ -5,6 +5,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+void setTitle(String label, Color color) {
+  SystemChrome.setApplicationSwitcherDescription(
+    ApplicationSwitcherDescription(
+      label: label,
+      primaryColor: color.toARGB32(),
+    ),
+  );
+}
+
 void main() {
   runApp(
     MaterialApp(
@@ -15,11 +24,7 @@ void main() {
         title: 'page-one',
         label: 'Page one',
         color: Color(0xFF0033CC),
-        next: SamplePage(
-          title: 'page-two',
-          label: 'Page two',
-          color: Color(0xFF00AA33),
-        ),
+        next: ScrollPage(),
       ),
     ),
   );
@@ -31,13 +36,13 @@ class SamplePage extends StatefulWidget {
     required this.title,
     required this.label,
     required this.color,
-    this.next,
+    required this.next,
   });
 
   final String title;
   final String label;
   final Color color;
-  final Widget? next;
+  final Widget next;
 
   @override
   State<SamplePage> createState() => _SamplePageState();
@@ -48,12 +53,7 @@ class _SamplePageState extends State<SamplePage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      SystemChrome.setApplicationSwitcherDescription(
-        ApplicationSwitcherDescription(
-          label: widget.title,
-          primaryColor: widget.color.toARGB32(),
-        ),
-      );
+      setTitle(widget.title, widget.color);
     });
   }
 
@@ -63,13 +63,10 @@ class _SamplePageState extends State<SamplePage> {
       backgroundColor: widget.color,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.next == null
-            ? null
-            : () {
-                Navigator.of(
-                  context,
-                ).push(MaterialPageRoute<void>(builder: (_) => widget.next!));
-              },
+        onTap: () {
+          Navigator.of(context)
+              .push(MaterialPageRoute<void>(builder: (_) => widget.next));
+        },
         child: SizedBox.expand(
           child: Align(
             alignment: const Alignment(0, -0.5),
@@ -84,6 +81,72 @@ class _SamplePageState extends State<SamplePage> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class ScrollPage extends StatefulWidget {
+  const ScrollPage({super.key});
+
+  @override
+  State<ScrollPage> createState() => _ScrollPageState();
+}
+
+class _ScrollPageState extends State<ScrollPage> {
+  final ScrollController _controller = ScrollController();
+  bool _scrolledTitleSet = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      setTitle('page-two', const Color(0xFF00AA33));
+    });
+  }
+
+  void _onScroll() {
+    if (_scrolledTitleSet || _controller.offset <= 100) return;
+    _scrolledTitleSet = true;
+    setTitle('page-two-scrolled', const Color(0xFF00AA33));
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onScroll);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          controller: _controller,
+          padding: EdgeInsets.zero,
+          children: [
+            Container(
+              height: constraints.maxHeight,
+              color: const Color(0xFF00AA33),
+              alignment: const Alignment(0, -0.5),
+              child: const Text(
+                'Page two',
+                style: TextStyle(color: Colors.white, fontSize: 40),
+              ),
+            ),
+            Container(
+              height: constraints.maxHeight,
+              color: const Color(0xFF8800AA),
+              alignment: Alignment.center,
+              child: const Text(
+                'Page two, further down',
+                style: TextStyle(color: Colors.white, fontSize: 24),
+              ),
+            ),
+          ],
         ),
       ),
     );

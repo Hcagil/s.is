@@ -145,6 +145,28 @@ Future<String> js(WidgetTester tester, String code) async {
   }
 }
 
+/// Asks the tapper (fixtures/real_taps) for real screen touch [n]: two numbers tap, four swipe.
+Future<bool> touch(WidgetTester tester, int n, List<Offset> points) async {
+  final part = File('$shotsDir/touch-$n.part');
+  await part.writeAsString(points.map((p) => '${p.dx} ${p.dy}').join(' '));
+  await part.rename('$shotsDir/touch-$n.do');
+  return until(
+    tester,
+    const Duration(seconds: 75),
+    () => File('$shotsDir/touch-$n.done').exists(),
+  );
+}
+
+// What the page itself hears; "made up" = sent by a script, not by a finger.
+const listenJs = '''(() => {
+  window.__e = [];
+  for (const t of ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointerup', 'pointercancel', 'click']) {
+    addEventListener(t, (e) => window.__e.push(t + (e.isTrusted ? '' : ' (made up)')), {capture: true, passive: true});
+  }
+  return 'listening';
+})()''';
+const heardJs = "window.__e.splice(0).join(', ') || 'nothing'";
+
 Future<ui.Color> shot(WidgetTester tester, String name) async {
   final want = '$shotsDir/$name.want';
   await File(want).create();
@@ -197,12 +219,15 @@ const tapJs = '''(() => {
 })()''';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // Without this the test binding drops every real touch, also the ones on their way to the web view.
+  binding.shouldPropagateDevicePointerEvents = true;
 
   testWidgets('a packed web page opens, answers a tap and closes', (
     tester,
   ) async {
     say('started');
+    say('iOS: ${Platform.operatingSystemVersion}');
     expect(sampleZip, isNotEmpty);
     expect(shotsDir, isNotEmpty);
     if (!File(sampleZip).existsSync()) {
@@ -234,6 +259,24 @@ void main() {
         ),
       ),
     );
+    // The tapper's own app comes to the front for a moment when it starts, and the preview closes in the background: wait first. No pump: no frames run in the background.
+    final ready = File('$shotsDir/tapper.ready');
+    final sw = Stopwatch()..start();
+    while (sw.elapsed < const Duration(seconds: 150) &&
+        !(ready.existsSync() &&
+            binding.lifecycleState == AppLifecycleState.resumed)) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    say(
+      'tapper ready: ${ready.existsSync()}, app: ${binding.lifecycleState?.name}',
+    );
+    var appHeard = 0;
+    void count(PointerEvent e) {
+      if (e is PointerDownEvent) appHeard++;
+    }
+
+    binding.pointerRouter.addGlobalRoute(count);
+    addTearDown(() => binding.pointerRouter.removeGlobalRoute(count));
     unawaited(showAdminPreview(tester.element(find.text('below')), 'f1'));
 
     final shown = await until(
@@ -256,38 +299,79 @@ void main() {
     final firstDrawn = first.b > first.r + 0.25 && first.b > first.g + 0.15;
     say('first page drawn: $firstDrawn');
 
-    say('tap: ${await js(tester, tapJs)}');
+    say('listen: ${await js(tester, listenJs)}');
+    final page = tester.getRect(find.byType(WebViewWidget));
+    final tapped = await touch(tester, 1, [page.center]);
     final changed = await until(
       tester,
       const Duration(seconds: 20),
       () async => await js(tester, 'document.title') == 'page-two',
     );
+    say(
+      'real tap: ${tapped ? 'done' : 'NOT made'}; app heard $appHeard; page heard ${await js(tester, heardJs)}',
+    );
     await tester.pump(const Duration(seconds: 2));
     final second = await shot(tester, 'second');
     final secondDrawn =
         second.g > second.r + 0.25 && second.g > second.b + 0.15;
-    say('tap changed the page: $changed');
+    say('real tap changed the page: $changed');
     say('second page drawn: $secondDrawn');
-
-    final port = host.handle?.entryUri.port;
-    await tester.tap(
-      find
-          .descendant(
-            of: find.byType(AppBar),
-            matching: find.byType(TextButton),
-          )
-          .first,
-    );
-    final closed = await until(
+    if (!changed) {
+      say('made-up tap: ${await js(tester, tapJs)}');
+      final madeUpChanged = await until(
+        tester,
+        const Duration(seconds: 10),
+        () async => await js(tester, 'document.title') == 'page-two',
+      );
+      say(
+        'made-up tap changed the page: $madeUpChanged; page heard ${await js(tester, heardJs)}',
+      );
+    }
+    appHeard = 0;
+    final swiped = await touch(tester, 2, [
+      Offset(page.center.dx, page.top + page.height * 0.8),
+      Offset(page.center.dx, page.top + page.height * 0.2),
+    ]);
+    final scrolled = await until(
       tester,
       const Duration(seconds: 10),
+      () async => await js(tester, 'document.title') == 'page-two-scrolled',
+    );
+    say(
+      'real swipe: ${swiped ? 'done' : 'NOT made'}; app heard $appHeard; page heard ${await js(tester, heardJs)}',
+    );
+    await tester.pump(const Duration(seconds: 2));
+    final third = await shot(tester, 'scrolled');
+    final thirdDrawn = third.r > third.g + 0.25 && third.b > third.g + 0.25;
+    say('real swipe scrolled the page: $scrolled');
+    say('scrolled page drawn: $thirdDrawn');
+
+    final port = host.handle?.entryUri.port;
+    final close = find
+        .descendant(of: find.byType(AppBar), matching: find.byType(TextButton))
+        .first;
+    Future<bool> gone(Duration limit) => until(
+      tester,
+      limit,
       () async =>
           find.byType(WebViewWidget).evaluate().isEmpty &&
           find.text('below').evaluate().isNotEmpty &&
           port != null &&
           await refused(port),
     );
-    say('closed: $closed');
+    appHeard = 0;
+    final closeTapped = await touch(tester, 3, [tester.getCenter(close)]);
+    final closed = await gone(const Duration(seconds: 10));
+    say(
+      'real tap on Close: ${closeTapped ? 'done' : 'NOT made'}; app heard $appHeard; closed: $closed',
+    );
+    await shot(tester, 'after-close');
+    if (!closed && close.evaluate().isNotEmpty) {
+      await tester.tap(close);
+      say(
+        'closed by the test\'s own tap: ${await gone(const Duration(seconds: 10))}',
+      );
+    }
 
     final view = Directory('${support.path}/admin_files/view');
     final filesGone = !view.existsSync() || view.listSync().isEmpty;
@@ -296,13 +380,23 @@ void main() {
     // Judged last, so that one run answers every question.
     expect(shown, isTrue, reason: 'the page never said page-one');
     expect(firstDrawn, isTrue, reason: 'first page not drawn, colour $first');
-    expect(changed, isTrue, reason: 'the tap did not change the page');
+    expect(changed, isTrue, reason: 'the real tap did not change the page');
     expect(
       secondDrawn,
       isTrue,
       reason: 'second page not drawn, colour $second',
     );
-    expect(closed, isTrue, reason: 'the viewer did not close');
+    expect(scrolled, isTrue, reason: 'the real swipe did not scroll the page');
+    expect(
+      thirdDrawn,
+      isTrue,
+      reason: 'scrolled page not drawn, colour $third',
+    );
+    expect(
+      closed,
+      isTrue,
+      reason: 'the real tap on Close did not close the viewer',
+    );
     expect(filesGone, isTrue, reason: 'unpacked files left behind');
-  }, timeout: const Timeout(Duration(minutes: 6)));
+  }, timeout: const Timeout(Duration(minutes: 10)));
 }

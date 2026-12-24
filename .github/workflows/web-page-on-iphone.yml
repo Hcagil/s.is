@@ -9,6 +9,7 @@ on:
       - '.github/workflows/web-page-on-iphone.yml'
       - 'integration_test/web_page_ios_check_test.dart'
       - 'integration_test/fixtures/web_sample/**'
+      - 'integration_test/fixtures/real_taps/**'
       - 'lib/features/admin_panels/data/preview_*.dart'
       - 'lib/features/admin_panels/data/webview_preview.dart'
 concurrency:
@@ -20,10 +21,43 @@ jobs:
   iphone:
     name: Web page on iPhone
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # A touch from the test itself never leaves Flutter, so an XCUITest makes them.
+      # Its own project keeps the app's project as it is; this step is first because it fails fast.
+      - name: Build the tool that makes real touches
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/taps"
+          cp integration_test/fixtures/real_taps/RealTaps.swift "$RUNNER_TEMP/taps/"
+          cd "$RUNNER_TEMP/taps"
+          # The Ruby that CocoaPods runs on has the xcodeproj library.
+          ruby=$(sed -n '1s/^#!//p' "$(command -v pod)")
+          $ruby - <<'RUBY'
+          require 'xcodeproj'
+          project = Xcodeproj::Project.new('RealTaps.xcodeproj')
+          target = project.new_target(:ui_test_bundle, 'RealTaps', :ios, '15.0', nil, :swift)
+          target.frameworks_build_phase.clear
+          target.add_file_references([project.main_group.new_file('RealTaps.swift')])
+          target.build_configurations.each do |c|
+            c.build_settings.update(
+              'PRODUCT_NAME' => 'RealTaps',
+              'PRODUCT_BUNDLE_IDENTIFIER' => 'com.esd.sis.realtaps',
+              'GENERATE_INFOPLIST_FILE' => 'YES',
+              'SWIFT_VERSION' => '5.0',
+              'CODE_SIGN_IDENTITY' => '-'
+            )
+          end
+          project.save
+          scheme = Xcodeproj::XCScheme.new
+          scheme.add_build_target(target)
+          scheme.add_test_target(target)
+          scheme.save_as(project.path, 'RealTaps')
+          RUBY
+          xcodebuild build-for-testing -quiet -project RealTaps.xcodeproj -scheme RealTaps -destination 'generic/platform=iOS Simulator' -derivedDataPath dd
       # docker/Dockerfile is the single source of the Flutter version.
       - name: Install Flutter
         run: |
@@ -99,12 +133,13 @@ jobs:
       # A simulator app can read and write the runner's files, so the check asks for a picture by
       # writing NAME.want and waits for NAME.png. flutter waits without a limit for an app that dies
       # at launch, so two clocks start at its "Xcode build done" line (the rebuild here is a short one):
-      # START_S for the test's first line, RUN_S for all of it (the test itself stops after 6 minutes).
+      # START_S for the test's first line, RUN_S for all of it (the test itself stops after 10 minutes).
+      # The tapper starts only when the test's first line is there: starting it puts its own app in front for a moment, and the preview closes when SIS goes to the background, so the test opens it after `tapper.ready`.
       - name: Open the sample on a simulator
-        timeout-minutes: 14
+        timeout-minutes: 18
         env:
           START_S: 180
-          RUN_S: 420
+          RUN_S: 660
         run: |
           set -e
           log="$SHOTS/flutter.log"
@@ -127,10 +162,15 @@ jobs:
           pid=$!
           waited=0
           stuck=
+          tapper=
           while kill -0 "$pid" 2>/dev/null; do
             sleep 1
             grep -q 'Xcode build done' "$log" || continue
             waited=$((waited + 1))
+            if [ -z "$tapper" ] && grep -q 'WEB-CHECK started' "$log"; then
+              TEST_RUNNER_SHOTS_DIR="$SHOTS" xcodebuild test-without-building -project "$RUNNER_TEMP/taps/RealTaps.xcodeproj" -scheme RealTaps -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/taps/dd" -parallel-testing-enabled NO > "$SHOTS/tapper.log" 2>&1 &
+              tapper=$!
+            fi
             if [ "$waited" -ge "$START_S" ] && ! grep -q 'WEB-CHECK started' "$log"; then
               stuck="the test did not start within ${START_S}s after the build"
             elif [ "$waited" -ge "$RUN_S" ]; then
@@ -138,6 +178,8 @@ jobs:
             fi
             [ -z "$stuck" ] || break
           done
+          echo "== the tapper"
+          tail -40 "$SHOTS/tapper.log" 2>/dev/null || true
           if [ -n "$stuck" ]; then
             # Taken while flutter still runs: stopping it also stops the app.
             xcrun simctl io "$UDID" screenshot "$SHOTS/stuck.png" || true
@@ -179,5 +221,8 @@ jobs:
           path: |
             ${{ runner.temp }}/shots/*
             !${{ runner.temp }}/shots/*.want
+            !${{ runner.temp }}/shots/*.do
+            !${{ runner.temp }}/shots/*.done
+            !${{ runner.temp }}/shots/*.ready
           if-no-files-found: warn
           retention-days: 7

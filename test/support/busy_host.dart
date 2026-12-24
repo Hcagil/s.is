@@ -35,6 +35,11 @@ class BusyHost extends http.BaseClient {
   /// When each database write left the phone.
   final databaseWrites = <DateTime>[];
 
+  /// Asked for every POST to '/auth/v1/token' with its grant_type. Null answer: the real server answers.
+  BusyAnswer? Function(String grant)? auth;
+
+  /// One entry for every POST to '/auth/v1/token', added before [auth] is asked.
+  final authRequests = <({String grant, DateTime at})>[];
   int _fileWrites = 0;
 
   /// Requests that never got an answer and that the app aborted.
@@ -43,6 +48,12 @@ class BusyHost extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final path = request.url.path;
+    if (request.method == 'POST' && path.startsWith('/auth/v1/token')) {
+      final grant = request.url.queryParameters['grant_type'] ?? '';
+      authRequests.add((grant: grant, at: DateTime.now()));
+      final a = auth?.call(grant);
+      return a == null ? _inner.send(request) : _answer(a, request);
+    }
     final files = path.startsWith('/storage/v1/');
     final write =
         request.method != 'GET' &&
@@ -66,18 +77,21 @@ class BusyHost extends http.BaseClient {
     if (busy.status == 0) {
       throw http.ClientException('connection broken (test)', request.url);
     }
-    return http.StreamedResponse(
-      Stream.value(utf8.encode(busy.body)),
-      busy.status,
-      headers: {
-        'content-type': busy.body.startsWith('{')
-            ? 'application/json'
-            : 'text/plain',
-        ...busy.headers,
-      },
-      request: request,
-    );
+    return _answer(busy, request);
   }
+
+  http.StreamedResponse _answer(BusyAnswer a, http.BaseRequest request) =>
+      http.StreamedResponse(
+        Stream.value(utf8.encode(a.body)),
+        a.status,
+        headers: {
+          'content-type': a.body.startsWith('{')
+              ? 'application/json'
+              : 'text/plain',
+          ...a.headers,
+        },
+        request: request,
+      );
 
   @override
   void close() => _inner.close();

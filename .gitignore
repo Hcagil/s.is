@@ -57,3 +57,6 @@ supabase/tests/private/
 
 # private install temp files
 .private_pack.*
+
+# Made by .github/workflows/web-page-on-iphone.yml on every run.
+/integration_test/fixtures/web_sample/web_sample.zip

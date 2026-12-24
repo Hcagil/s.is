@@ -1,0 +1,119 @@
+# Open a packed web sample in the app's viewer on an iPhone simulator.
+# Runs by hand, and on PRs when the viewer or this check changes.
+# Not a required check; no signing, no secrets.
+name: Web page on iPhone
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/web-page-on-iphone.yml'
+      - 'integration_test/web_page_ios_check_test.dart'
+      - 'integration_test/fixtures/web_sample/**'
+      - 'lib/features/admin_panels/data/preview_*.dart'
+      - 'lib/features/admin_panels/data/webview_preview.dart'
+concurrency:
+  group: web-page-on-iphone-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  iphone:
+    name: Web page on iPhone
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # docker/Dockerfile is the single source of the Flutter version.
+      - name: Install Flutter
+        run: |
+          version=$(sed -n 's/^ARG FLUTTER_VERSION=//p' docker/Dockerfile)
+          test -n "$version"
+          git clone --depth 1 --branch "$version" https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - name: Restore the sqlite3 library cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .dart_tool/hooks_runner/shared/sqlite3
+          key: sqlite3-hook-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+      - name: Install Rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --target aarch64-apple-ios --target aarch64-apple-ios-sim
+      - name: Resolve dependencies
+        run: flutter pub get
+      # The packed page is made here on every run, never kept in git.
+      - name: Build and pack the sample page
+        run: |
+          set -euo pipefail
+          fixture="$GITHUB_WORKSPACE/integration_test/fixtures/web_sample"
+          app="$RUNNER_TEMP/web_sample"
+          flutter create --empty --no-pub --platforms web --project-name web_sample "$app"
+          mkdir -p "$app/fonts"
+          cp "$fixture/main.dart" "$app/lib/main.dart"
+          cp "$GITHUB_WORKSPACE/assets/fonts/Inter-400.ttf" "$app/fonts/"
+          cat > "$app/pubspec.yaml" <<'YAML'
+          name: web_sample
+          publish_to: none
+          environment:
+            sdk: ^3.8.0
+          dependencies:
+            flutter:
+              sdk: flutter
+          flutter:
+            uses-material-design: true
+            fonts:
+              - family: Inter
+                fonts:
+                  - asset: fonts/Inter-400.ttf
+          YAML
+          cd "$app"
+          flutter build web --release --no-web-resources-cdn --base-href /__sis_preview__/
+          cd build/web
+          # The viewer refuses the whole zip for one file it does not know, so only what the page needs goes in.
+          rm -f "$fixture/web_sample.zip"
+          zip -q -r -X -D "$fixture/web_sample.zip" index.html flutter.js flutter_bootstrap.js main.dart.js version.json manifest.json favicon.png icons assets canvaskit/canvaskit.js canvaskit/canvaskit.wasm -x assets/NOTICES
+          unzip -l "$fixture/web_sample.zip"
+      # The project lists this file as a resource; the check never starts Firebase,
+      # so an empty one is enough and no secret is needed.
+      - name: Write an empty Firebase config
+        run: plutil -create xml1 ios/Runner/GoogleService-Info.plist
+      # A simulator app can read and write the runner's files, so the check asks
+      # for a picture by writing NAME.want and waits for NAME.png.
+      - name: Open the sample on a simulator
+        timeout-minutes: 30
+        run: |
+          set -e
+          devices=$(xcrun simctl list devices available)
+          udid=$(grep -m1 -E '^ +iPhone' <<<"$devices" | grep -oE '[0-9A-F-]{36}')
+          test -n "$udid"
+          shots="$RUNNER_TEMP/shots"
+          mkdir -p "$shots"
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+          trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+          (
+            while true; do
+              for want in "$shots"/*.want; do
+                [ -e "$want" ] || continue
+                shot="${want%.want}"
+                if [ ! -e "$shot.png" ]; then
+                  xcrun simctl io "$udid" screenshot "$shot.part.png" && mv "$shot.part.png" "$shot.png" || true
+                fi
+              done
+              sleep 1
+            done
+          ) &
+          flutter test integration_test/web_page_ios_check_test.dart -d "$udid" --dart-define=SAMPLE_ZIP="$GITHUB_WORKSPACE/integration_test/fixtures/web_sample/web_sample.zip" --dart-define=SHOTS_DIR="$shots"
+      - name: Say what the system logged
+        if: failure() && env.UDID != ''
+        run: xcrun simctl spawn "$UDID" log show --last 10m --style compact --predicate 'process == "Runner" OR process BEGINSWITH "com.apple.WebKit"' | grep -iE 'error|fail|denied|blocked|refused|crash|terminat' | tail -200 || true
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-page-on-iphone
+          path: ${{ runner.temp }}/shots/*.png
+          if-no-files-found: warn
+          retention-days: 7

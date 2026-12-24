@@ -41,8 +41,11 @@ class TextLocker {
       final List<Conversation> list;
       try {
         list = await _ref.read(conversationListProvider.future);
-      } catch (_) {
-        return const Err(DeniedFailure());
+      } catch (e) {
+        // A list that could not load now says nothing about this chat: the send waits.
+        return Err(
+          e is NetworkFailure && e.retryable ? e : const DeniedFailure(),
+        );
       }
       for (final c in list) {
         if (c.id != conversationId) continue;

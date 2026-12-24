@@ -8,6 +8,7 @@ import 'package:web_socket_channel/web_socket_channel.dart'
     show WebSocketChannelException;
 
 import '../core/failure.dart';
+import 'sis_http_client.dart';
 
 /// No network or the server did not answer in time.
 String get offlineMessage => failureStrings.failOffline;
@@ -17,6 +18,34 @@ String get serverMessage => failureStrings.failServer;
 
 /// Anything else.
 String get genericMessage => failureStrings.failGeneric;
+
+/// Answers with a 5xx status: the status itself, or the database and PostgREST codes that carry one (a JSON body hides the status).
+final _serverFault = RegExp(
+  r'^(5\d\d|PGRST00\d|(08|40|53|57|58|XX)[0-9A-Z]{3}|55P03)$',
+);
+
+/// Whether the server answered [e] only for now: it can take the same request later. Null for a refusal and for anything that is no server answer.
+ServerBusy? serverBusy(Object e) {
+  final (code, message) = switch (e) {
+    PostgrestException(:final code, :final message) => (code ?? '', message),
+    StorageException(:final statusCode, :final message) => (
+      statusCode ?? '',
+      message,
+    ),
+    _ => ('', ''),
+  };
+  if (code == '408' || code == '429') return ServerBusy.later;
+  if (e is PostgrestException &&
+      (code == '401' || code == 'PGRST301' || code == 'PGRST303')) {
+    return ServerBusy.signInExpired;
+  }
+  // Storage answers an expired sign-in with the status of a refusal; only the words differ.
+  if (e is StorageException &&
+      (message.contains('"exp" claim') || message.contains('jwt expired'))) {
+    return ServerBusy.signInExpired;
+  }
+  return _serverFault.hasMatch(code) ? ServerBusy.fault : null;
+}
 
 /// The one place an SDK error becomes words a member reads. The raw error goes to the device log, never to the screen. [typeOnly] logs the error type alone, for errors that can hold a private address or token.
 Failure readableFailure(Object e, {bool typeOnly = false}) {
@@ -28,7 +57,7 @@ Failure readableFailure(Object e, {bool typeOnly = false}) {
     name: 'sis.data',
   );
 
-  final retryable = switch (e) {
+  final offline = switch (e) {
     IOException() || TimeoutException() || ClientException() => true,
     AuthRetryableFetchException() => true,
     // A refused Realtime socket: the SocketException comes wrapped.
@@ -37,7 +66,8 @@ Failure readableFailure(Object e, {bool typeOnly = false}) {
     RealtimeSubscribeStatus.timedOut => true,
     _ => false,
   };
-  final message = retryable
+  final busy = serverBusy(e);
+  final message = offline
       ? offlineMessage
       : switch (e) {
           PostgrestException() ||
@@ -46,5 +76,10 @@ Failure readableFailure(Object e, {bool typeOnly = false}) {
           _ => genericMessage,
         };
 
-  return NetworkFailure(message, retryable: retryable);
+  return NetworkFailure(
+    message,
+    retryable: offline || busy != null,
+    busy: busy,
+    retryAfter: busy == null ? null : retryAfterLeft(),
+  );
 }

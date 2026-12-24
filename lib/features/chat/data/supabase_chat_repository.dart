@@ -96,6 +96,10 @@ final class SupabaseChatRepository implements ChatRepository, JoinCancellable {
     _ => readableFailure(e),
   };
 
+  /// [_asFailure] for a send: a server that is only busy now, or an expired sign-in, is told apart from a refusal first (storage answers both alike), so the send queue waits instead of giving up.
+  Failure _sendFailure(Object e) =>
+      serverBusy(e) == null ? _asFailure(e) : readableFailure(e);
+
   @override
   Future<Result<List<Member>>> members() async {
     final me = _uid;
@@ -737,12 +741,12 @@ final class SupabaseChatRepository implements ChatRepository, JoinCancellable {
           if (!isOurs) return const Err(DeniedFailure());
           return Ok((await _open([_toMessage(row)])).first);
         } catch (e2) {
-          return Err(_asFailure(e2));
+          return Err(_sendFailure(e2));
         }
       }
-      return Err(_asFailure(e));
+      return Err(_sendFailure(e));
     } catch (e) {
-      return Err(_asFailure(e));
+      return Err(_sendFailure(e));
     }
   }
 
@@ -1004,7 +1008,7 @@ final class SupabaseChatRepository implements ChatRepository, JoinCancellable {
       );
       return Ok((await _open([_toMessage(row)])).first);
     } catch (e) {
-      return Err(_asFailure(e));
+      return Err(_sendFailure(e));
     }
   }
 

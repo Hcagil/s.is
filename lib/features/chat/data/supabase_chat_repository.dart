@@ -703,6 +703,8 @@ final class SupabaseChatRepository implements ChatRepository, JoinCancellable {
       return Ok((await _open([_toMessage(row)])).first);
     } on PostgrestException catch (e) {
       if (e.code == 'LNKP1' && preview != null) {
+        // Somebody else signed in meanwhile: they must not send this text.
+        if (_uid != me) return const Err(DeniedFailure());
         // The server refused the card: send the text with the card minus its
         // picture, or with no card if it had no picture. A card never blocks
         // the text, and the second call cannot loop.

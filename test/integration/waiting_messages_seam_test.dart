@@ -335,6 +335,8 @@ void main() {
       ]);
       await Future<void>.delayed(const Duration(seconds: 10));
       expect(waiting(), all, reason: 'the message was given up');
+      // The file and the row each wait once, up to a minute each.
+      await drained();
       await drained();
       expect(await stored(), all);
       expect(waiting(), isEmpty);

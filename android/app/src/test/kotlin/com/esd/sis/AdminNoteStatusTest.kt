@@ -184,4 +184,18 @@ class AdminNoteStatusTest {
             assertFalse(v.contains("Status update"))
         }
     }
+
+    @Test
+    fun `a line with leading spaces and no prefix is unchanged`() {
+        val n = draw("  Build is done", "status")
+        assertEquals("Status update", text(n, "android.title"))
+        assertEquals("  Build is done", text(n, "android.text"))
+    }
+
+    @Test
+    fun `an unknown kind keeps a line that starts with the generic title`() {
+        val n = draw("Admin Panels: X", "weird")
+        assertEquals("Admin Panels", text(n, "android.title"))
+        assertEquals("Admin Panels: X", text(n, "android.text"))
+    }
 }

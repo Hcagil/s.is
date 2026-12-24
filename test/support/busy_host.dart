@@ -1,0 +1,95 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// One answer the test gives instead of the real server's.
+class BusyAnswer {
+  const BusyAnswer(
+    this.status, {
+    this.body = 'busy',
+    this.headers = const {},
+    this.stored = false,
+  });
+  final int status;
+  final String body;
+  final Map<String, String> headers;
+
+  /// The request reaches the real server first; only its answer is lost.
+  final bool stored;
+}
+
+/// The real local server behind a door that can answer busy, or lose an answer.
+class BusyHost extends http.BaseClient {
+  final http.Client _inner = http.Client();
+
+  /// Asked for every write (anything but GET and HEAD) to the database or the file storage;
+  /// [n] counts the writes of that service from 0. Null: the real server answers.
+  BusyAnswer? Function(int n, {required bool files})? script;
+
+  /// While set, every write waits for it before it leaves the phone.
+  Future<void>? hold;
+
+  /// When each database write left the phone.
+  final databaseWrites = <DateTime>[];
+
+  int _fileWrites = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final path = request.url.path;
+    final files = path.startsWith('/storage/v1/');
+    final write =
+        request.method != 'GET' &&
+        request.method != 'HEAD' &&
+        (files || path.startsWith('/rest/v1/'));
+    if (!write) return _inner.send(request);
+    await hold;
+    final n = files ? _fileWrites++ : databaseWrites.length;
+    if (!files) databaseWrites.add(DateTime.now());
+    final busy = script?.call(n, files: files);
+    if (busy == null) return _inner.send(request);
+    if (busy.stored) await (await _inner.send(request)).stream.drain<void>();
+    if (busy.status == 0) {
+      throw http.ClientException('connection broken (test)', request.url);
+    }
+    return http.StreamedResponse(
+      Stream.value(utf8.encode(busy.body)),
+      busy.status,
+      headers: {
+        'content-type': busy.body.startsWith('{')
+            ? 'application/json'
+            : 'text/plain',
+        ...busy.headers,
+      },
+      request: request,
+    );
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
+const _url = String.fromEnvironment(
+  'SUPABASE_TEST_URL',
+  defaultValue: 'http://host.docker.internal:54321',
+);
+
+const _key = String.fromEnvironment(
+  'SUPABASE_TEST_KEY',
+  defaultValue: 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH',
+);
+
+/// A client signed in as [live] whose requests all go through [host].
+/// If the app wraps its HTTP client in main.dart (Retry-After, time limits),
+/// wrap [host] the same way here.
+Future<SupabaseClient> busySignedIn(SupabaseClient live, BusyHost host) async {
+  final c = SupabaseClient(
+    _url,
+    _key,
+    httpClient: host,
+    authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit),
+  );
+  await c.auth.recoverSession(jsonEncode(live.auth.currentSession!.toJson()));
+  return c;
+}

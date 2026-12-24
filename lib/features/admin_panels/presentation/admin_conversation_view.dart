@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,6 +19,7 @@ import '../domain/admin_talk_feed.dart';
 import '../../chat/presentation/day_chip.dart';
 import 'admin_mock_row.dart';
 import 'admin_anchor_flash.dart';
+import 'admin_anchored_list.dart';
 import 'admin_id_link_open.dart';
 import '../domain/admin_id_links.dart';
 import '../../../core/date_label.dart';
@@ -27,6 +27,7 @@ import '../../chat/domain/message.dart';
 import 'admin_talk_time.dart';
 
 final _chatOverrides = adminChatOverrides();
+const _listPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
 
 class AdminConversationView extends ConsumerWidget {
   const AdminConversationView({
@@ -89,7 +90,7 @@ class AdminConversationView extends ConsumerWidget {
     final feed = buildTalkFeed(msgs, [...files, ...replaced]);
     final replacedIds = {for (final f in replaced) f.id};
     final rows = <Widget>[];
-    var anchored = false;
+    int? anchorRow;
     DateTime? prev;
     for (final item in feed) {
       if (prev == null || !isSameLocalDay(prev, item.at)) {
@@ -116,12 +117,12 @@ class AdminConversationView extends ConsumerWidget {
           linkable,
         );
         final isAnchor =
-            !anchored &&
+            anchorRow == null &&
             anchorId != null &&
             f.dir == AdminFileDir.down &&
             ((f.pointer?.meta ?? f.meta)?.caption?.contains(anchorId!) ??
                 false);
-        anchored = anchored || isAnchor;
+        if (isAnchor) anchorRow = rows.length;
         rows.add(
           isAnchor
               ? AdminAnchorFlash(
@@ -140,11 +141,11 @@ class AdminConversationView extends ConsumerWidget {
           linkable: linkable,
         );
         final isAnchor =
-            !anchored &&
+            anchorRow == null &&
             anchorId != null &&
             m.from != 'owner' &&
             m.text.contains(anchorId!);
-        anchored = anchored || isAnchor;
+        if (isAnchor) anchorRow = rows.length;
         rows.add(
           isAnchor
               ? AdminAnchorFlash(
@@ -206,15 +207,18 @@ class AdminConversationView extends ConsumerWidget {
           // The scope lets the chat's file widgets read the admin file store.
           child: ProviderScope(
             overrides: _chatOverrides,
-            child: ListView(
-              reverse: true,
-              // shortcut: with an anchor every row is built so it can scroll there; upgrade if a conversation gets thousands of rows.
-              scrollCacheExtent: anchorId == null
-                  ? null
-                  : const ScrollCacheExtent.pixels(double.infinity),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              children: rows.reversed.toList(),
-            ),
+            // Opened at a message: only the rows near it are built.
+            child: anchorRow == null
+                ? ListView(
+                    reverse: true,
+                    padding: _listPadding,
+                    children: rows.reversed.toList(),
+                  )
+                : AdminAnchoredList(
+                    padding: _listPadding,
+                    older: rows.sublist(0, anchorRow + 1).reversed.toList(),
+                    newer: rows.sublist(anchorRow + 1),
+                  ),
           ),
         ),
         if (room == null)

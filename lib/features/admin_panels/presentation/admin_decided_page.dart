@@ -8,23 +8,7 @@ import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_models.dart';
 import 'admin_conversation_page.dart';
-import 'admin_english.dart';
 import 'admin_question_page.dart';
-
-/// Pushes a full page that shows the decided admin question with the given [id].
-Future<void> pushAdminDecided(BuildContext context, String id) {
-  return Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => adminEnglish(
-        context,
-        Scaffold(
-          backgroundColor: SisBrand.of(context).background,
-          body: SafeArea(child: AdminDecidedPage(id: id)),
-        ),
-      ),
-    ),
-  );
-}
 
 /// Shows an answered or decided question, read only.
 class AdminDecidedPage extends ConsumerWidget {

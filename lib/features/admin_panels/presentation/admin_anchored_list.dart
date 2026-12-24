@@ -1,0 +1,122 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+
+/// Builds only the rows near the screen, so the list can open at older[0]
+/// without building the rows far away from it.
+class AdminAnchoredList extends StatefulWidget {
+  const AdminAnchoredList({
+    super.key,
+    required this.older,
+    required this.newer,
+    required this.padding,
+  });
+
+  final List<Widget> older;
+  final List<Widget> newer;
+  final EdgeInsets padding;
+
+  @override
+  State<AdminAnchoredList> createState() => _AdminAnchoredListState();
+}
+
+class _AdminAnchoredListState extends State<AdminAnchoredList> {
+  final GlobalKey _center = GlobalKey();
+
+  late final _AnchoredController _controller = _AnchoredController(
+    olderExtent: _olderExtent,
+  );
+
+  double? _olderExtent() {
+    return (_center.currentContext?.findRenderObject() as RenderSliver?)
+        ?.geometry
+        ?.scrollExtent;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final padding = widget.padding;
+    return CustomScrollView(
+      reverse: true,
+      controller: _controller,
+      center: _center,
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            padding.left,
+            0,
+            padding.right,
+            widget.newer.isEmpty ? 0 : padding.bottom,
+          ),
+          sliver: SliverList(delegate: SliverChildListDelegate(widget.newer)),
+        ),
+        SliverPadding(
+          key: _center,
+          padding: EdgeInsets.fromLTRB(
+            padding.left,
+            padding.top,
+            padding.right,
+            widget.newer.isEmpty ? padding.bottom : 0,
+          ),
+          sliver: SliverList(delegate: SliverChildListDelegate(widget.older)),
+        ),
+      ],
+    );
+  }
+}
+
+class _AnchoredController extends ScrollController {
+  _AnchoredController({required this.olderExtent})
+    : super(keepScrollOffset: false);
+
+  final double? Function() olderExtent;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) {
+    return _AnchoredPosition(
+      physics: physics,
+      context: context,
+      oldPosition: oldPosition,
+      olderExtent: olderExtent,
+    );
+  }
+}
+
+class _AnchoredPosition extends ScrollPositionWithSingleContext {
+  _AnchoredPosition({
+    required super.physics,
+    required super.context,
+    super.oldPosition,
+    required this.olderExtent,
+  }) : super(initialPixels: 0.0, keepScrollOffset: false);
+
+  final double? Function() olderExtent;
+
+  @override
+  bool applyContentDimensions(double minExtent, double maxExtent) {
+    final older = olderExtent();
+    if (older != null && older < viewportDimension) {
+      maxExtent = math.max(minExtent, older - viewportDimension);
+    }
+    if (hasContentDimensions &&
+        hasPixels &&
+        pixels <= minScrollExtent &&
+        minExtent < minScrollExtent) {
+      correctPixels(minExtent);
+      super.applyContentDimensions(minExtent, maxExtent);
+      return false;
+    }
+    return super.applyContentDimensions(minExtent, maxExtent);
+  }
+}

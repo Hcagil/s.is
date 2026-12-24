@@ -65,13 +65,17 @@ class AdminQuestionTalkLine extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              '${l.adminTalk}: ${convTitle ?? conv}',
-              style: TextStyle(
-                color: onOpenConv != null ? t.brand : t.muted,
-                decoration: onOpenConv != null
-                    ? TextDecoration.underline
-                    : null,
+            Flexible(
+              child: Text(
+                '${l.adminTalk}: ${convTitle ?? conv}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: onOpenConv != null ? t.brand : t.muted,
+                  decoration: onOpenConv != null
+                      ? TextDecoration.underline
+                      : null,
+                ),
               ),
             ),
             if (onOpenConv != null)

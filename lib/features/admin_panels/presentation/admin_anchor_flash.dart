@@ -16,7 +16,12 @@ class AdminAnchorFlash extends StatefulWidget {
   State<AdminAnchorFlash> createState() => _AdminAnchorFlashState();
 }
 
-class _AdminAnchorFlashState extends State<AdminAnchorFlash> {
+class _AdminAnchorFlashState extends State<AdminAnchorFlash>
+    with AutomaticKeepAliveClientMixin {
+  // Kept once built: scrolling back must not light it or jump to it again.
+  @override
+  bool get wantKeepAlive => true;
+
   bool _lit = true;
   Timer? _timer;
 
@@ -47,6 +52,7 @@ class _AdminAnchorFlashState extends State<AdminAnchorFlash> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 600),
       decoration: BoxDecoration(

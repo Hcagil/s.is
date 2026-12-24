@@ -30,7 +30,11 @@ class AdminQuestionsView extends ConsumerStatefulWidget {
     this.onOpenTalk,
     this.onQuestionPage,
     this.onlyQuestionId,
+    this.onShown,
   });
+
+  /// Told the number on screen in the question pages, null on the last page.
+  final ValueChanged<String?>? onShown;
 
   /// Set when this view is a pushed page for one question (an id link in Talk): it opens that question's page at once and closing the page pops the route.
   final String? onlyQuestionId;
@@ -263,6 +267,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             needAll: false,
           ),
           onBack: _closePage,
+          onShown: widget.onShown,
           endBuilder: (context) => _endList(s),
           pageBuilder: (context, q, advance) => AdminQuestionPage(
             question: q,

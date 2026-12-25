@@ -144,8 +144,8 @@ const test = (name: string, fn: () => Promise<void>) =>
   Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn });
 
 
-async function panelPair(tag: string) {
-  const p = await person(tag);
+async function panelPair(tag: string, platform: 'android' | 'ios' = 'android') {
+  const p = await person(tag, { platform });
   const c = await person(tag + 'c');
   await sql`insert into app_private.panel_people(bridge_uid, person_uid) values (${c.id}, ${p.id})`;
   await sql`insert into app_private.person_rights(user_id, right_name) values (${p.id}, 'panel')`;
@@ -250,6 +250,121 @@ test('a later note replaces the earlier one', async () => {
   await sendPanel(secondId);
   const secondKey = (attempts[0].message.android as Record<string, string>).collapse_key;
   assertEquals(firstKey, secondKey);
+});
+
+for (const [lang, words] of [['en','Something new is waiting for you'],['tr','Sizi bekleyen yeni bir şey var']] as const) {
+  test(`iPhone ${lang}: the fixed words, nothing of the content, one collapse key`, async () => {
+    const { p, c } = await panelPair('ios' + lang, 'ios');
+    await sql`update public.profiles set app_language = ${lang} where user_id = ${p.id}`;
+    assert(await notify(c));
+    const r = await sendPanel(await noteId(p));
+
+    assertEquals(attempts.length, 1);
+    const m = attempts[0].message as Record<string, any>;
+    assertEquals(m.token, p.token);
+    assertEquals([m.notification.title, m.notification.body], ['SIS', words]);
+
+    const d = data(attempts[0]);
+    assertEquals(d.kind, 'panel');
+    assertEquals(d.user_id, p.id);
+
+    const aps = m.apns?.payload?.aps ?? {};
+    assert(!('mutable-content' in aps));
+    assert(!('badge' in aps));
+
+    const collapseId = m.apns?.headers?.['apns-collapse-id'];
+    assert(typeof collapseId === 'string');
+    assert(collapseId.length > 0);
+
+    assert(!attempts[0].raw.includes(p.name));
+    assert(!attempts[0].raw.includes(p.email));
+    assert(!attempts[0].raw.includes(c.id));
+    assert(!attempts[0].raw.includes(c.name));
+
+    cleanLogs(r.lines, [p.token]);
+  });
+}
+
+async function cut(stmt: (tx: postgres.TransactionSql) => Promise<unknown>) {
+  await sql.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await stmt(tx);
+  });
+}
+
+async function standing(p: { id: number; token: string; email: string; session: string }) {
+  const [{ note, token, right, invite, session }] = await sql`
+    select
+      exists(select 1 from app_private.panel_notes where person_uid = ${p.id}) as note,
+      exists(select 1 from app_private.device_tokens where token = ${p.token}) as token,
+      exists(select 1 from app_private.person_rights where user_id = ${p.id} and right_name = 'panel') as "right",
+      exists(select 1 from app_private.allowlist where email = ${p.email}) as invite,
+      exists(select 1 from auth.sessions where id = ${p.session}) as "session"
+  `;
+  return { note, token, right, invite, session };
+}
+
+const removalCases: [string, (tx: postgres.TransactionSql, p: any) => Promise<void>][] = [
+  ['right', async (tx, p) => {
+    await tx`delete from app_private.person_rights where user_id = ${p.id}`;
+  }],
+  ['invite', async (tx, p) => {
+    await tx`delete from app_private.allowlist where email = ${p.email}`;
+  }],
+  ['session', async (tx, p) => {
+    await tx`delete from auth.sessions where id = ${p.session}`;
+  }],
+];
+
+for (const [reason, removal] of removalCases) {
+  test(`only the ${reason} gone: nothing is sent`, async () => {
+    const { p, c } = await panelPair(`only${reason}`);
+    assert(await notify(c));
+    const id = await noteId(p);
+    await cut((tx) => removal(tx, p));
+    assertEquals(await standing(p), {
+      note: true,
+      token: true,
+      right: reason !== 'right',
+      invite: reason !== 'invite',
+      session: reason !== 'session',
+    });
+    await sendPanel(id);
+    assertEquals(attempts.length, 0);
+  });
+}
+
+for (const [age, sent] of [[110, 1], [130, 0] as const]) {
+  test(`a note ${age} seconds old: ${sent} push`, async () => {
+    const { p, c } = await panelPair(`age${age}`);
+    assert(await notify(c));
+    const id = await noteId(p);
+    await sql`update app_private.panel_notes set created_at = now() - make_interval(secs => ${age}) where id = ${id}`;
+    await sendPanel(id);
+    assertEquals(attempts.length, sent);
+  });
+}
+
+test('iPhone: the next note has the same collapse id', async () => {
+  const { p, c } = await panelPair('iossame', 'ios');
+  assert(await notify(c));
+  await sendPanel(await noteId(p));
+  const idOf = () => (attempts[0].message as Record<string, any>).apns.headers['apns-collapse-id'] as string;
+  const first = idOf();
+  await sql`delete from app_private.panel_calls where person_uid = ${p.id}`;
+  assert(await notify(c));
+  await sendPanel(await noteId(p));
+  assertEquals(attempts.length, 1);
+  assertEquals(idOf(), first);
+});
+
+test('a new note only after 10 minutes', async () => {
+  const { p, c } = await panelPair('gap');
+  assert(await notify(c));
+  await sql`update app_private.panel_calls set called_at = now() - interval '590 seconds' where person_uid = ${p.id}`;
+  assertEquals(await notify(c), false);
+  await sql`update app_private.panel_calls set called_at = now() - interval '610 seconds' where person_uid = ${p.id}`;
+  assertEquals(await notify(c), true);
 });
 
 test('teardown', async () => {

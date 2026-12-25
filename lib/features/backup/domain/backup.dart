@@ -56,6 +56,7 @@ abstract interface class BackupKeyStore {
 
   /// Keeps [key] for [userId]. Never replaces a different key of the same
   /// person (throws [BackupException]); another person's entry is replaced.
+  // Open: what a key meets when another person signs in is the owner's to decide, before the first caller.
   Future<void> save(String userId, Uint8List key);
 
   /// Removes the key if it belongs to [userId] (account deletion).

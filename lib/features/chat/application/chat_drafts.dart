@@ -541,6 +541,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// Chats left or deleted before the saved line was read: their old rows stay out.
   final _gone = <String>{};
 
+  /// Video sources no longer needed: deleted after the next save that succeeds.
+  final _spent = <String>{};
+
   @override
   Map<String, List<Message>> build() {
     final userId = ref.watch(currentUserIdProvider);
@@ -549,6 +552,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     _queues.clear();
     _held.clear();
     _gone.clear();
+    _spent.clear();
     _generation++;
     _saves = Future.value();
     _saveRetry?.cancel();
@@ -1040,6 +1044,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           await i.boxWritten;
         }
         if (!ref.mounted || generation != _generation || _me != me) return;
+        final spent = [..._spent];
         final records = [
           for (final i in [..._queues.values.expand((i) => i), ..._held])
             QueuedRecord(
@@ -1062,6 +1067,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         _saveFailures = 0;
         _saveRetry?.cancel();
         _saveRetry = null;
+        for (final path in spent) {
+          _deleteKept(path);
+          _spent.remove(path);
+        }
         for (final i in fresh) {
           if (!ref.mounted || generation != _generation) return;
           i.fromBox = false;
@@ -1113,6 +1122,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     // Before any save: a save would drop these rows without a word.
     await _sayLost(userId);
     if (!ref.mounted || generation != _generation) return;
+    if (_me == userId) _sweep(records);
     if (_me != userId || records.isEmpty) {
       if (!loaded.isCompleted) loaded.complete();
       return;
@@ -1191,6 +1201,20 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         null,
         NetworkFailure.localized((s) => s.failMessageSave),
       );
+    }
+  }
+
+  /// A kill between the save of a shrunk video's row and the delete leaves its source: removed at start.
+  static void _sweep(List<QueuedRecord> records) {
+    for (final r in records) {
+      final file = r.file;
+      if (file == null || !file.attached.isVideo) continue;
+      try {
+        for (final f in File(file.path).parent.listSync(followLinks: false)) {
+          if (f is! File || f.path == file.path) continue;
+          if (f.uri.pathSegments.last.startsWith('source.')) f.deleteSync();
+        }
+      } catch (_) {}
     }
   }
 
@@ -1330,11 +1354,8 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         item.video = null;
         // Deleted only once the saved row names the new file: a kill in between loses nothing.
         final keep = video.keepSource?.call() ?? false;
-        storeWrite(
-          _persistNow().then((_) {
-            if (!keep && video.path != value.path) _deleteKept(video.path);
-          }),
-        );
+        if (!keep && video.path != value.path) _spent.add(video.path);
+        _persist();
         return null;
       case Err(:final failure):
         return failure;

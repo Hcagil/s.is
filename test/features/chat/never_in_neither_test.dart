@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sis/app/sis_app.dart';
+import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/chat/application/chat_delete_controller.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/auth/domain/member.dart';
@@ -10,6 +14,11 @@ import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/draft_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
+import 'package:sis/features/chat/domain/video.dart';
+
+import '../../support/waiting_app.dart' show ShrinksAtOnce;
+
+import 'package:sis/features/chat/application/chat_drafts.dart';
 
 import '../../support/offline_app.dart';
 import '../../support/offline_net.dart';
@@ -27,8 +36,10 @@ class FaultyStore implements SendQueueStore {
   final release = Completer<void>();
   bool holdLoad = false;
   bool failNextLoad = false;
+  bool failAllLoads = false;
   @override
   Future<List<QueuedRecord>> load(String userId) async {
+    if (failAllLoads) throw Exception('disk read failed');
     if (holdLoad) await Completer<void>().future;
     if (failNextLoad) {
       failNextLoad = false;
@@ -61,10 +72,13 @@ class HeldDrafts implements DraftStore {
   HeldDrafts(this.inner);
   final DraftStore inner;
   bool holdRemove = false;
+  bool failLoad = false;
   int held = 0;
   @override
-  Future<StoredDraft?> load(String userId, String conversationId) =>
-      inner.load(userId, conversationId);
+  Future<StoredDraft?> load(String userId, String conversationId) async {
+    if (failLoad) throw Exception('disk read failed');
+    return inner.load(userId, conversationId);
+  }
 
   @override
   Future<void> save(
@@ -248,6 +262,136 @@ void main() {
     }
     await close(t);
   }
+
+  testWidgets('V1: the unsent text is not wiped when reading it failed', (
+    t,
+  ) async {
+    await offlineChat(t);
+    await t.enterText(byKey('composer-field'), 'kept words');
+    await wait(t, 2);
+    await hop(t);
+    await close(t);
+    await offlineChat(
+      t,
+      later: true,
+      drafts: (s) => HeldDrafts(s)..failLoad = true,
+    );
+    // Sending from a box whose saved text was never read.
+    await send(t, 'sent now');
+    await close(t);
+    await offlineChat(t, later: true);
+    await hop(t);
+    expect(
+      t.widget<TextField>(byKey('composer-field')).controller!.text,
+      contains('kept words'),
+    );
+    await close(t);
+  });
+
+  Future<List<String>> deleteWhileLoadFails(
+    WidgetTester t, {
+    required bool delete,
+  }) async {
+    await offlineChat(t);
+    await send(t, 'old waiting');
+    await close(t);
+    FaultyStore? store;
+    final net = dead();
+    await start(
+      t,
+      net,
+      wrapQueue: (s) => store = FaultyStore(s)..failAllLoads = true,
+    );
+    for (
+      var i = 0;
+      i < 50 && byKey('conversation-c1').evaluate().isEmpty;
+      i++
+    ) {
+      await hop(t);
+    }
+    if (delete) {
+      final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
+      final list = c.read(conversationListProvider).value!;
+      c.read(chatDeleteProvider.notifier).start([
+        list.firstWhere((x) => x.id == 'c1'),
+      ]);
+      await wait(t, 8);
+    }
+    store!.failAllLoads = false;
+    net.restore();
+    await wait(t, 90);
+    await hop(t);
+    final sent = [for (final m in net.rows) m.body];
+    await close(t);
+    return sent;
+  }
+
+  testWidgets(
+    'V2 control: without a delete the waiting message is sent once the line can be read',
+    (t) async {
+      expect(await deleteWhileLoadFails(t, delete: false), ['old waiting']);
+    },
+  );
+
+  testWidgets(
+    'V2: a chat deleted while the line cannot be read does not send its old message',
+    (t) async {
+      expect(await deleteWhileLoadFails(t, delete: true), isEmpty);
+    },
+  );
+
+  Future<bool> sourceLeft(WidgetTester t, {required int failedSaves}) async {
+    FaultyStore? store;
+    await offlineChat(t, fault: (f) => store = f);
+    final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
+    final source = File('${dir.path}/v1.mov')..writeAsStringSync('x');
+    File('${dir.path}/v1.jpg').writeAsStringSync('x');
+    // Hold the shrink, so that the save that fails is the one of the shrunk row.
+    final videos = c.read(deviceVideosProvider) as ShrinksAtOnce;
+    videos.gate = Completer<void>();
+    c
+        .read(sendQueueProvider.notifier)
+        .enqueueVideo(
+          'c1',
+          VideoSource(
+            id: 'v1',
+            path: source.path,
+            name: 'Beach day.mov',
+            size: 3,
+            durationMs: 41000,
+            width: 1920,
+            height: 1080,
+            thumbPath: '${dir.path}/v1.jpg',
+          ),
+        );
+    await wait(t, 3);
+    await hop(t);
+    expect(videos.shrinks, 1, reason: 'setup: the shrink runs');
+    store!.failSaves = failedSaves;
+    videos.gate!.complete();
+    await wait(t, 30);
+    await hop(t);
+    expect(
+      store!.failSaves,
+      0,
+      reason: 'setup: the saves that had to fail did',
+    );
+    final left = source.existsSync();
+    await close(t);
+    return left;
+  }
+
+  testWidgets('V3 control: the video source is deleted once its row is saved', (
+    t,
+  ) async {
+    expect(await sourceLeft(t, failedSaves: 0), isFalse);
+  });
+
+  testWidgets('V3: the video source is deleted when a later save succeeds', (
+    t,
+  ) async {
+    expect(await sourceLeft(t, failedSaves: 1), isFalse);
+  });
 
   testWidgets('control: two runs without a fault keep both messages', (
     t,

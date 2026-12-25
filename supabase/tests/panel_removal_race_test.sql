@@ -81,6 +81,12 @@ BEGIN
 EXCEPTION WHEN others THEN
   PERFORM extensions.dblink_exec('a','rollback',false);
   PERFORM extensions.dblink_exec('b','rollback',false);
+  -- a refused call leaves a result undrained on the connection: connect both again
+  PERFORM extensions.dblink_disconnect('a');
+  PERFORM extensions.dblink_disconnect('b');
+  PERFORM extensions.dblink_connect('a', cs());
+  PERFORM extensions.dblink_connect('b', cs());
+  PERFORM rx('a','set lock_timeout = ''5s''');
   RETURN 'err:'||sqlstate||' '||sqlerrm;
 END; $$;
 

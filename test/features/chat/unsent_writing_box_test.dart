@@ -181,10 +181,18 @@ void main() {
         await start(t, Net());
         final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
         final store = c.read(draftStoreProvider);
-        await t.runAsync(
-          () =>
-              store.save('u1', 'c1', 'kept words', gone ? 'no-such-id' : 'h2'),
-        );
+        var done = false;
+        final work = store
+            .save('u1', 'c1', 'kept words', gone ? 'no-such-id' : 'h2')
+            .whenComplete(() => done = true);
+        for (var i = 0; i < 300 && !done; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+          await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+        }
+        expect(done, isTrue);
+        await work;
         await open(t);
         await wait(t, 3);
         await hop(t);

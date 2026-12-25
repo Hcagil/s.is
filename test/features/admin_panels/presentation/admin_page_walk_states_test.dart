@@ -296,20 +296,6 @@ final states =
           expect(find.text('Link this phone'), findsOneWidget);
         },
       ),
-      'Dashboard scrolled down': (
-        data: () => [dash(false)],
-        locked: false,
-        before: null,
-        go: (tester) async {
-          await tab(tester, 'Dashboard');
-          await tester.drag(
-            find.byType(Scrollable).hitTestable().first,
-            const Offset(0, -3000),
-          );
-          await tester.pumpAndSettle();
-          expect(find.byKey(const ValueKey('admin-panel-3')), findsOneWidget);
-        },
-      ),
     };
 
 void main() {

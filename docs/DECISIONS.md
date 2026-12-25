@@ -773,4 +773,5 @@ font is never fetched at run time.
 **Consequences.**
 - The row goes when the text is sent or cleared, the chat is deleted or left, and with the whole store at sign-out, account change, replacement by another phone or refusal of access.
 - A crash before the pause ends loses the last keys.
+- A kill in the few milliseconds after Send, or between a refused text being saved and leaving the send queue, can leave a sent text in the box or show a refused one twice.
 - Chosen photos, a running voice recording and a message being edited are still not kept.

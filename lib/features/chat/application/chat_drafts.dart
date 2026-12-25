@@ -106,9 +106,25 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     final row = await _store!.load(owner, id);
     // A change made meanwhile wins.
     if (!ref.mounted || _owner != owner || !_known.add(id)) return;
-    if (row != null) {
-      state = {...state, id: Draft(text: row.text, replyTo: row.replyTo)};
+    // What was typed or chosen while the row was being read goes behind it.
+    final typed = state[id];
+    if (row == null) {
+      if (typed != null) _schedule(id);
+      return;
     }
+    final text = [
+      row.text,
+      typed?.text ?? '',
+    ].where((part) => part.isNotEmpty).join('\n');
+    state = {
+      ...state,
+      id: Draft(
+        text: text,
+        replyTo: typed?.replyTo ?? row.replyTo,
+        failure: typed?.failure,
+      ),
+    };
+    if (typed != null) _write(id);
   }
 
   bool _unread(String id) => _store != null && !_known.contains(id);
@@ -150,6 +166,11 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   Future<void>? written(String id) => _store == null
       ? null
       : (_reading[id] ?? Future<void>.value()).then((_) => _writes);
+
+  /// Writes [id]'s draft back after its stored rows were erased.
+  void resave(String id) {
+    if (_known.contains(id) && state.containsKey(id)) _write(id);
+  }
 
   /// Writes every waiting draft at once; called when the app goes to the
   /// background.
@@ -267,6 +288,14 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   }
 
   void _apply(String conversationId, Draft draft, {bool now = false}) {
+    // Before the saved row is read only memory changes: [_read] joins the two.
+    if (_unread(conversationId)) {
+      state = draft.isEmpty
+          ? ({...state}..remove(conversationId))
+          : {...state, conversationId: draft};
+      unawaited(open(conversationId));
+      return;
+    }
     if (draft.isEmpty) {
       clear(conversationId);
       return;
@@ -640,6 +669,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     String conversationId,
     VideoSource video, {
     Message? replyTo,
+    bool keepComposer = false, // true: leave the chat's reply target alone
   }) {
     final message = Message(
       id: video.id,
@@ -663,8 +693,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         );
     _publish(conversationId);
     _persist();
-    ref.read(replyingToProvider.notifier).clear();
-    ref.read(draftsProvider.notifier).setReply(conversationId, null);
+    if (!keepComposer) {
+      ref.read(replyingToProvider.notifier).clear();
+      ref.read(draftsProvider.notifier).setReply(conversationId, null);
+    }
     unawaited(_drain(conversationId));
     return message;
   }

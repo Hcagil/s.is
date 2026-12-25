@@ -136,12 +136,14 @@ class PendingShare extends Notifier<SharedContent?> {
     Failure? failure;
     final tooLong = <SharedItem>{};
     for (final id in ids) {
-      if (body.isNotEmpty) queue.enqueue(id, body: body, preview: draft);
+      if (body.isNotEmpty) {
+        queue.enqueue(id, body: body, preview: draft, keepComposer: true);
+      }
       var captionLeft = content.items.isEmpty ? '' : cap;
       // The caption rides the first readable photo; with none (all unreadable, or a video first) it is its own message.
       if (captionLeft.isNotEmpty &&
           (photos.isEmpty || content.items.first.isVideo)) {
-        queue.enqueue(id, body: captionLeft);
+        queue.enqueue(id, body: captionLeft, keepComposer: true);
         captionLeft = '';
       }
       for (var i = 0; i < photos.length; i++) {
@@ -165,7 +167,7 @@ class PendingShare extends Notifier<SharedContent?> {
             .importVideo(item);
         final source = imported.source;
         if (source != null) {
-          queue.enqueueVideo(id, source);
+          queue.enqueueVideo(id, source, keepComposer: true);
         } else if (imported.tooLong) {
           tooLong.add(item);
         } else {

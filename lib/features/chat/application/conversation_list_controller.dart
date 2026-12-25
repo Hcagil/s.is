@@ -297,6 +297,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       store.conversationIds().then((stored) {
         for (final id in {...before, ...stored}.difference(now)) {
           storeWrite(store.deleteConversation(id));
+          // A chat reopened after a delete keeps what is in its box.
+          if (ref.mounted) ref.read(draftsProvider.notifier).resave(id);
         }
       }),
     );

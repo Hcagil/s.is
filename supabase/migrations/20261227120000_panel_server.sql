@@ -9,7 +9,7 @@ create table app_private.person_rights (
 revoke all on app_private.person_rights from public, anon, authenticated;
 alter table app_private.person_rights enable row level security;
 
--- no foreign key on purpose: the log outlives the account
+-- no foreign key on purpose: the log outlives the account. It has no end date yet: waits for legal.
 create table app_private.person_rights_log (
   id bigint generated always as identity primary key,
   at timestamptz not null default now(),
@@ -52,6 +52,7 @@ create table app_private.panel_old_keys (
 revoke all on app_private.panel_old_keys from public, anon, authenticated;
 alter table app_private.panel_old_keys enable row level security;
 
+-- one id counter for all people (it shows how busy others are): accepted
 create table app_private.panel_items (
   id bigint generated always as identity primary key,
   person_uid uuid not null references auth.users(id) on delete cascade,
@@ -70,7 +71,7 @@ alter table app_private.panel_items enable row level security;
 
 create table app_private.panel_calls (
   person_uid uuid not null references auth.users(id) on delete cascade,
-  kind text not null check (kind in ('send','put','link','note','read')),
+  kind text not null check (kind in ('send','put','link','note','read','key')),
   called_at timestamptz not null default now()
 );
 create index panel_calls_idx on app_private.panel_calls (person_uid, kind, called_at);
@@ -98,11 +99,22 @@ insert into app_private.panel_settings (name, value) values
   ('put_per_hour', 720),
   ('waiting_max', 50),
   ('link_per_day', 3),
+  ('computer_key_per_day', 10),
   ('push_gap_seconds', 600),
   ('push_ttl_seconds', 21600),
-  ('person_bytes', 209715200),
+  ('picture_bytes', 20971520),
+  ('person_bytes', 83886080),
   ('all_bytes', 209715200),
   ('keep_days', 7);
+
+-- one lock per person, the account row first so that deleting the account cannot deadlock with a send
+create function app_private.panel_lock(p_person uuid) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform 1 from auth.users u where u.id = p_person for key share;
+  perform pg_advisory_xact_lock(hashtextextended('panel:' || p_person::text, 0));
+end $$;
+revoke all on function app_private.panel_lock(uuid) from public, anon, authenticated;
 
 create function app_private.panel_setting(p_name text) returns bigint
 language plpgsql stable security definer set search_path = '' as $$
@@ -184,7 +196,10 @@ begin
   if p_pub is null or octet_length(p_pub) <> 32 then
     raise exception 'invalid request' using errcode = '22023';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('panel:' || v_me::text, 0));
+  perform app_private.panel_lock(v_me);
+  if app_private.panel_me() is null then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
   select k.phone_pub, k.epoch into v_old_phone, v_epoch from app_private.panel_keys k where k.person_uid = v_me;
   if v_old_phone = p_pub then
     return v_epoch;
@@ -278,7 +293,10 @@ begin
   if p_kind is null or p_kind not in ('send', 'read') or p_body is null or octet_length(p_body) < 1073 or octet_length(p_body) > 16433 or (octet_length(p_body) - 49) % 1024 <> 0 or p_seq is null or p_seq <= 0 or p_epoch is null then
     raise exception 'invalid request' using errcode = '22023';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('panel:' || v_me::text, 0));
+  perform app_private.panel_lock(v_me);
+  if app_private.panel_me() is null then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
   delete from app_private.panel_calls c where c.person_uid = v_me and c.kind = p_kind and c.called_at < now() - interval '1 hour';
   if (select count(*) from app_private.panel_calls c where c.person_uid = v_me and c.kind = p_kind)
      >= app_private.panel_setting(case p_kind when 'read' then 'read_per_hour' else 'send_per_hour' end) then
@@ -338,7 +356,10 @@ begin
   if p_pub is null or octet_length(p_pub) <> 32 then
     raise exception 'invalid request' using errcode = '22023';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('panel:' || v_me::text, 0));
+  perform app_private.panel_lock(v_me);
+  if app_private.panel_bridge_person() is null then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
   select k.computer_pub, k.epoch into v_old, v_epoch from app_private.panel_keys k where k.person_uid = v_me;
   if v_old = p_pub then
     return v_epoch;
@@ -346,6 +367,11 @@ begin
   if exists (select 1 from app_private.panel_old_keys o where o.person_uid = v_me and o.pub = p_pub) then
     raise exception 'invalid request' using errcode = '22023';
   end if;
+  delete from app_private.panel_calls c where c.person_uid = v_me and c.kind = 'key' and c.called_at < now() - interval '24 hours';
+  if (select count(*) from app_private.panel_calls c where c.person_uid = v_me and c.kind = 'key') >= app_private.panel_setting('computer_key_per_day') then
+    raise exception 'too many requests' using errcode = 'RLMT1';
+  end if;
+  insert into app_private.panel_calls (person_uid, kind) values (v_me, 'key');
   if v_old is not null then
     insert into app_private.panel_old_keys (person_uid, pub) values (v_me, v_old) on conflict do nothing;
   end if;
@@ -379,7 +405,10 @@ begin
   if p_body is null or octet_length(p_body) < 1073 or octet_length(p_body) > 65585 or (octet_length(p_body) - 49) % 1024 <> 0 or p_seq is null or p_seq <= 0 or p_epoch is null then
     raise exception 'invalid request' using errcode = '22023';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('panel:' || v_me::text, 0));
+  perform app_private.panel_lock(v_me);
+  if app_private.panel_bridge_person() is null then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
   delete from app_private.panel_calls c where c.person_uid = v_me and c.kind = 'put' and c.called_at < now() - interval '1 hour';
   if (select count(*) from app_private.panel_calls c where c.person_uid = v_me and c.kind = 'put') >= app_private.panel_setting('put_per_hour') then
     raise exception 'too many requests' using errcode = 'RLMT1';
@@ -435,7 +464,10 @@ begin
   if v_p is null then
     raise exception 'not permitted' using errcode = '42501';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('panel:' || v_p::text, 0));
+  perform app_private.panel_lock(v_p);
+  if app_private.panel_bridge_person() is null then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
   delete from app_private.panel_calls c where c.person_uid = v_p and c.kind = 'note' and c.called_at < now() - interval '1 day';
   if exists (select 1 from app_private.panel_calls c where c.person_uid = v_p and c.kind = 'note' and c.called_at > now() - make_interval(secs => app_private.panel_setting('push_gap_seconds'))) then
     return false;
@@ -487,6 +519,10 @@ begin
     insert into app_private.person_rights_log (action, user_id, right_name, by_uid) values ('grant', new.user_id, new.right_name, auth.uid());
     return null;
   end if;
+  -- same lock first, so a send or key change running beside the removal is over or waits
+  if old.right_name = 'panel' then
+    perform app_private.panel_lock(old.user_id);
+  end if;
   insert into app_private.person_rights_log (action, user_id, right_name, by_uid) values ('revoke', old.user_id, old.right_name, auth.uid());
   if old.right_name = 'panel' then
     insert into app_private.panel_old_keys (person_uid, pub)
@@ -516,6 +552,13 @@ create trigger person_rights_changed after insert or delete on app_private.perso
 create function app_private.panel_people_check() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- a set person_uid never changes; only the foreign key clears it, when the account is already gone
+  if tg_op = 'UPDATE' and old.person_uid is not null and new.person_uid is distinct from old.person_uid then
+    if new.person_uid is null and not exists (select 1 from auth.users u where u.id = old.person_uid) then
+      return new;
+    end if;
+    raise exception 'invalid bridge account' using errcode = '22023';
+  end if;
   if tg_op = 'UPDATE' and new.person_uid is null then
     return new;
   end if;
@@ -546,6 +589,19 @@ begin
   insert into app_private.storage_removal_queue (bucket, path)
     select o.bucket_id, o.name from storage.objects o
      where o.bucket_id in ('panel-files', 'panel-pictures') and o.created_at < now() - v_keep
+    on conflict (bucket, path) do nothing;
+  -- above a person's caps (uploads started together can pass them): the oldest stay, the newest go
+  with f as (
+    select o.bucket_id, o.name, split_part(o.name, '/', 1) as who, o.created_at, coalesce((o.metadata->>'size')::bigint, 0) as size
+      from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures') and o.created_at >= now() - v_keep),
+  p as (
+    select f.*, (f.bucket_id = 'panel-pictures' and sum(f.size) over (partition by f.who, f.bucket_id order by f.created_at, f.name) > app_private.panel_setting('picture_bytes')) as over_pic
+      from f),
+  t as (
+    select p.*, sum(case when p.over_pic then 0 else p.size end) over (partition by p.who order by p.created_at, p.name) as total
+      from p)
+  insert into app_private.storage_removal_queue (bucket, path)
+    select t.bucket_id, t.name from t where t.over_pic or t.total > app_private.panel_setting('person_bytes')
     on conflict (bucket, path) do nothing;
   return v_n;
 end $$;
@@ -667,6 +723,7 @@ begin
   select coalesce(sum((o.metadata->>'size')::bigint), 0) into bytes_person
     from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures') and split_part(o.name, '/', 1) = v_person::text;
   if bytes_person >= app_private.panel_setting('person_bytes') then return false; end if;
+  if p_bucket = 'panel-pictures' and (select coalesce(sum((o.metadata->>'size')::bigint), 0) from storage.objects o where o.bucket_id = 'panel-pictures' and split_part(o.name, '/', 1) = v_person::text) >= app_private.panel_setting('picture_bytes') then return false; end if;
   select coalesce(sum((o.metadata->>'size')::bigint), 0) into bytes_all
     from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures');
   return bytes_all < app_private.panel_setting('all_bytes');

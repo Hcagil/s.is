@@ -83,6 +83,10 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   Timer? _retry;
   Duration _retryPause = const Duration(seconds: 2);
 
+  /// Set by the app widget: a failed write is then tried again by itself while
+  /// the app is in front.
+  bool retriesByItself = false;
+
   /// One chain, so an older write never lands after a newer removal.
   Future<void> _writes = Future.value();
 
@@ -219,9 +223,7 @@ class DraftsController extends Notifier<Map<String, Draft>> {
       onError: (Object _) {
         if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
         _failed.add(id);
-        // A few tries by itself (2, 4, 8, 16 s); after that the next write
-        // or going to the background tries again.
-        if (_retryPause <= const Duration(seconds: 16)) {
+        if (retriesByItself && ref.read(appVisibleProvider)) {
           _retry ??= Timer(_retryPause, _retryFailed);
         }
       },
@@ -257,6 +259,9 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// Writes every waiting draft at once; called when the app goes to the
   /// background.
   void flush() {
+    _retry?.cancel();
+    _retry = null;
+    _retryPause = const Duration(seconds: 2);
     for (final id in {..._timers.keys, ..._failed}) {
       _write(id);
     }
@@ -265,6 +270,8 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   void _retryFailed() {
     _retry = null;
     _retryPause *= 2;
+    const longest = Duration(seconds: 60);
+    if (_retryPause > longest) _retryPause = longest;
     for (final id in _failed.toList()) {
       _write(id);
     }

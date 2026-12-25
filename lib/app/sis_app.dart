@@ -206,6 +206,7 @@ class _SessionGateState extends ConsumerState<SessionGate> {
       // the open chat and the list fetch what they missed.
       onShow: () {
         ref.read(appVisibleProvider.notifier).set(true);
+        ref.read(draftsProvider.notifier).flush();
         ref.read(resumeCatchUpProvider)();
         // The icon number is re-read on every return, never left stale.
         ref.read(badgeSyncProvider)();
@@ -239,6 +240,8 @@ class _SessionGateState extends ConsumerState<SessionGate> {
     final session = ref.watch(sessionControllerProvider);
     // Publishes this phone's encryption keys once the session is confirmed.
     ref.watch(keyDirectoryControllerProvider);
+    // Unsent text that could not be saved is tried again while the app is open.
+    ref.read(draftsProvider.notifier).retriesByItself = true;
     // Held from the start, signed in or not: what another app shared waits
     // here until the member has signed in and picks chats (ShareHost).
     ref.listen(pendingShareProvider, (_, _) {});

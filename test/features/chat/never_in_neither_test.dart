@@ -295,6 +295,7 @@ void main() {
   Future<List<String>> deleteWhileLoadFails(
     WidgetTester t, {
     required bool delete,
+    bool left = false,
   }) async {
     await offlineChat(t);
     await send(t, 'old waiting');
@@ -321,6 +322,13 @@ void main() {
       ]);
       await wait(t, 8);
     }
+    if (left) {
+      // What leaving a group (or being removed) calls, while the line is unread.
+      ProviderScope.containerOf(t.element(find.byType(SisApp)))
+          .read(sendQueueProvider.notifier)
+          .dropForLeft('c1');
+      await wait(t, 8);
+    }
     store!.failAllLoads = false;
     net.restore();
     await wait(t, 90);
@@ -338,9 +346,28 @@ void main() {
   );
 
   testWidgets(
-    'V2: a chat deleted while the line cannot be read does not send its old message',
+    'V2: a message waiting in a deleted chat is still sent once, also when the line is read later',
     (t) async {
-      expect(await deleteWhileLoadFails(t, delete: true), isEmpty);
+      expect(await deleteWhileLoadFails(t, delete: true), ['old waiting']);
+    },
+  );
+
+  testWidgets(
+    'a group he left while the line cannot be read: its old message is not sent and does not come back',
+    (t) async {
+      expect(await deleteWhileLoadFails(t, delete: false, left: true), isEmpty);
+      final net = Net();
+      await start(t, net);
+      await open(t);
+      await wait(t, 90);
+      await hop(t);
+      expect(net.rows, isEmpty, reason: 'sent at the next start');
+      expect(
+        t.widget<TextField>(byKey('composer-field')).controller!.text,
+        isEmpty,
+        reason: 'came back into the box',
+      );
+      await close(t);
     },
   );
 

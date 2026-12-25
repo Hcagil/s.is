@@ -61,6 +61,20 @@ class _Unreadable extends MemorySendQueueStore {
       throw Exception('disk read failed');
 }
 
+class _Held extends _Faulty {
+  Completer<void>? gate;
+
+  @override
+  Future<void> save(String userId, List<QueuedRecord> records) async {
+    if (gate != null) {
+      final gate = this.gate;
+      this.gate = null;
+      await gate!.future;
+    }
+    return super.save(userId, records);
+  }
+}
+
 class _Faulty extends MemorySendQueueStore {
   bool failSave = false;
   bool failLoad = false;
@@ -479,6 +493,41 @@ void main() {
       await t.pump(const Duration(seconds: 30));
     });
 
+    testWidgets(
+      'W1: session loading during a planned save: a new message is saved',
+      (WidgetTester t) async {
+        final queue = _Held();
+        final a = App(queue);
+        a.enc.sendAnswers.addAll([
+          for (var i = 0; i < 20; i++) const Err(offline),
+        ]);
+        await hop(t);
+        final gate = Completer<void>();
+        queue.gate = gate;
+        a.q.enqueue('c1', body: 'held');
+        await hop(t);
+        a.q.enqueue('c1', body: 'planned');
+        await hop(t);
+        final s = a.c.read(sessionControllerProvider.notifier) as _SignedIn;
+        s.emit(const SessionLoading());
+        await hop(t);
+        gate.complete();
+        await hop(t);
+        s.emit(const Allowed(me));
+        await hop(t);
+        a.q.enqueue('c1', body: 'after');
+        await hop(t);
+        await t.pump(const Duration(seconds: 90));
+        await hop(t);
+        expect(
+          [for (final w in queue.written) w.$2],
+          contains('after'),
+          reason: 'saving stopped for good',
+        );
+        a.c.dispose();
+      },
+    );
+
     testWidgets('W2: line unreadable, answer lost: the retry sends the same '
         'bytes, one message, nothing back in the box', (t) async {
       final a = App(_Unreadable());
@@ -502,6 +551,7 @@ void main() {
       expect(a.queued('c1'), isEmpty);
       expect(a.c.read(draftsProvider.notifier).draftFor('c1').text, isEmpty);
       await t.pump(const Duration(seconds: 90));
+      a.c.dispose();
     });
 
     for (final load in [false, true]) {

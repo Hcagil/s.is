@@ -139,6 +139,7 @@ Deno.serve(async (req: Request) => {
   const rm = payload?.reaction?.message_id;
   const ru = payload?.reaction?.user_id;
   const an = payload?.admin_note?.id;
+  const pn = payload?.panel_note?.id;
   // Only ids are taken from the request; everything shown comes from the
   // database. A reaction call is claimed in SQL (once per reaction change), so a forged one sends at most the push that was due.
   if (typeof rm === 'string' && typeof ru === 'string' && UUID_RE.test(rm) && UUID_RE.test(ru)) {
@@ -146,6 +147,9 @@ Deno.serve(async (req: Request) => {
   } else if (typeof an === 'number' && Number.isSafeInteger(an) && an > 0) {
     // Admin note: only the row id comes from the request; SQL claims it once (admin_note_targets).
     EdgeRuntime.waitUntil(sendAdminNote(an).catch(() => console.error('admin note failed')));
+  } else if (typeof pn === 'number' && Number.isSafeInteger(pn) && pn > 0) {
+    // Panel note: only the row id comes from the request; SQL claims it once (panel_note_targets).
+    EdgeRuntime.waitUntil(sendPanelNote(pn).catch(() => console.error('panel note failed')));
   } else if (typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)) {
     EdgeRuntime.waitUntil(send(id).catch((e) => console.error('notify failed', e)));
   }
@@ -459,6 +463,86 @@ async function sendReaction(messageId: string, reactorId: string): Promise<void>
   );
   const sent = results.filter((r) => r.status === 'fulfilled').length;
   console.log(`reaction sent ${sent} of ${targets.length}`);
+}
+
+// Panel for another person: fixed words only, no name, count or content. Change them here only.
+const PANEL_NOTE_TITLE = 'SIS';
+const PANEL_NOTE_BODY = { en: 'Something new is waiting for you', tr: 'Sizi bekleyen yeni bir şey var' };
+
+type PanelNoteTarget = {
+  user_id: string;
+  token: string;
+  platform: string;
+  lang: 'en' | 'tr';
+  ttl_seconds: number;
+};
+
+async function sendPanelNote(noteId: number): Promise<void> {
+  const raw = Deno.env.get('FCM_SERVICE_ACCOUNT');
+  if (!raw) {
+    console.error('FCM_SERVICE_ACCOUNT is not set');
+    return;
+  }
+  const serviceAccount = JSON.parse(raw);
+  const db = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  );
+  const { data, error } = await db.rpc('panel_note_targets', { p_note_id: noteId });
+  if (error) {
+    console.error('panel_note_targets failed', error.code);
+    return;
+  }
+  const targets = (data ?? []) as PanelNoteTarget[];
+  if (!targets.length) return;
+
+  const token = await accessToken(serviceAccount);
+  const projectId = serviceAccount.project_id;
+
+  const results = await Promise.allSettled(
+    targets.map(async (t) => {
+      const body = JSON.stringify({
+        message: {
+          token: t.token,
+          notification: { title: PANEL_NOTE_TITLE, body: PANEL_NOTE_BODY[t.lang] },
+          data: { kind: 'panel', user_id: t.user_id },
+          ...(t.platform === 'ios'
+            ? {
+                apns: {
+                  headers: {
+                    'apns-collapse-id': 'sis-panel',
+                    'apns-expiration': String(Math.floor(Date.now() / 1000) + t.ttl_seconds),
+                  },
+                  payload: { aps: { sound: 'default' } },
+                },
+              }
+            : {
+                android: {
+                  priority: 'high',
+                  collapse_key: 'sis-panel',
+                  ttl: `${t.ttl_seconds}s`,
+                  notification: { tag: 'sis-panel' },
+                },
+              }),
+        },
+      });
+      const post = (bearer: string) => fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+        body,
+      });
+      let r = await post(token);
+      if (r.status === 401) {
+        const next = cached && cached.token !== token
+          ? cached.token
+          : await accessToken(serviceAccount, true);
+        r = await post(next);
+      }
+      if (!r.ok) throw new Error(`fcm ${r.status}`);
+    }),
+  );
+  const sent = results.filter((r) => r.status === 'fulfilled').length;
+  console.log(`panel note sent ${sent} of ${targets.length}`);
 }
 
 // Wording comes from copy-lead. Change it here only.

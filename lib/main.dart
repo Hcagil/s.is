@@ -115,6 +115,8 @@ import 'features/chat/data/supabase_reaction_repository.dart';
 import 'features/chat/data/supabase_sticker_repository.dart';
 import 'features/chat/data/supabase_contacts_repository.dart';
 import 'features/device/application/device_report_controller.dart';
+import 'features/device_check/application/device_check_controller.dart';
+import 'features/device_check/data/phone_device_tries.dart';
 import 'features/device/data/supabase_device_reporter.dart';
 import 'features/crypto/application/key_directory_controller.dart';
 import 'features/crypto/data/drift_olm_pickle_store.dart';
@@ -652,6 +654,15 @@ Future<void> main() async {
           ),
           deviceReporterProvider.overrideWithValue(
             SupabaseDeviceReporter(client),
+          ),
+          // Device check (temporary). Google is initialised by sign-in's own code.
+          deviceTriesProvider.overrideWith(
+            (ref) => PhoneDeviceTries(
+              client,
+              ensureGoogle: () =>
+                  (ref.read(authRepositoryProvider) as SupabaseAuthRepository)
+                      .ensureGoogleReady(),
+            ),
           ),
         ],
         child: const SisApp(),

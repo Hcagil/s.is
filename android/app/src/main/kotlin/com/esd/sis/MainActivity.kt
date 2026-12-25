@@ -148,8 +148,23 @@ class MainActivity : FlutterFragmentActivity() {
         // Support help: two phone facts for the "what phone is this" report; nothing else is read.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_FACTS_CHANNEL)
             .setMethodCallHandler { call, result ->
-                if (call.method == "facts") result.success(mapOf("model" to Build.MODEL, "os" to Build.VERSION.RELEASE)) else result.notImplemented()
+                when (call.method) {
+                    "facts" -> result.success(mapOf("model" to Build.MODEL, "os" to Build.VERSION.RELEASE))
+                    // Device check: the phone's own heat level, Android 10+.
+                    "heat" -> result.success(
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            val level = (getSystemService(POWER_SERVICE) as android.os.PowerManager).currentThermalStatus
+                            listOf("normal", "a little warm", "warm", "hot", "very hot", "too hot", "shutting down").getOrNull(level)
+                        } else {
+                            null
+                        },
+                    )
+                    else -> result.notImplemented()
+                }
             }
+        // Device check (temporary).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sis/block_store")
+            .setMethodCallHandler(DeviceCheckBlockStore(applicationContext)::handle)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method == "onDeviceAvailable") result.success(onDeviceSpeechAvailable()) else result.notImplemented()

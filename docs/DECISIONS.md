@@ -803,3 +803,16 @@ font is never fetched at run time.
 - On a docs-only change the two checks run for a few seconds and are green, instead of being skipped.
 - The VM-service step runs only the files in `tool/vmservice_tests.txt`; `tool/check_vmservice_list.sh` fails when the list and the tags differ.
 - No check was removed. Each test machine builds its own development image and Rust library. `tool/ci_local.sh` runs the same checks one after another.
+
+## 2026-12-26 — A panel for another person has its own server objects
+
+**Context.** A panel for another person (two pages) needs a server part.
+
+**Decision.** It gets its own rights list (person + right) and its own tables beside the owner's. Each person has one bridge account tied to that person only. The cloud is only a gate: payloads are sealed end to end, a file is deleted on receipt, else after 7 days. Size caps per person and one shared cap for all people's files, so users' storage can't be used up.
+
+**Consequences.**
+- The owner's objects stay unchanged.
+- Some logic exists twice, so a fix may be needed in both.
+- Turning a person on is a database step.
+
+**Rejected.** Reusing the owner's tables, functions and bucket, because they assume exactly one owner, a new phone key there deletes all waiting rows, and whoever is let in can read and delete every file.

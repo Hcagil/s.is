@@ -133,7 +133,6 @@ language sql stable security definer set search_path = '' as $$
      and exists (select 1 from app_private.person_rights r where r.user_id = auth.uid() and r.right_name = p_right);
 $$;
 revoke all on function app_private.has_right(text) from public, anon, authenticated;
-grant execute on function app_private.has_right(text) to authenticated;
 
 -- the caller's id when the caller is a person with the panel right, else null
 create function app_private.panel_me() returns uuid
@@ -180,6 +179,18 @@ $$;
 revoke all on function public.panel_state() from public, anon;
 grant execute on function public.panel_state() to authenticated;
 
+-- what waits under an old key can't be read any more: rows go at once, files and pictures are queued for removal
+create function app_private.panel_drop_waiting(p_person uuid) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  delete from app_private.panel_items i where i.person_uid = p_person;
+  insert into app_private.storage_removal_queue (bucket, path)
+    select o.bucket_id, o.name from storage.objects o
+     where o.bucket_id in ('panel-files', 'panel-pictures') and split_part(o.name, '/', 1) = p_person::text
+    on conflict (bucket, path) do nothing;
+end $$;
+revoke all on function app_private.panel_drop_waiting(uuid) from public, anon, authenticated;
+
 create function public.panel_set_phone_key(p_pub bytea)
 returns integer
 language plpgsql volatile security definer set search_path = ''
@@ -223,7 +234,9 @@ begin
       last_down_seq = 0,
       updated_at = now()
     returning k.epoch into v_epoch;
-  delete from app_private.panel_items i where i.person_uid = v_me;
+  if v_old_phone is not null then
+    perform app_private.panel_drop_waiting(v_me);
+  end if;
   return v_epoch;
 end;
 $$;
@@ -383,7 +396,9 @@ begin
       last_down_seq = 0,
       updated_at = now()
     returning k.epoch into v_epoch;
-  delete from app_private.panel_items i where i.person_uid = v_me;
+  if v_old is not null then
+    perform app_private.panel_drop_waiting(v_me);
+  end if;
   return v_epoch;
 end;
 $$;
@@ -535,12 +550,8 @@ begin
     -- the keys row stays: the key counter never restarts
     update app_private.panel_keys set phone_pub = null, computer_pub = null, epoch = epoch + 1, last_up_seq = 0, last_down_seq = 0, updated_at = now()
      where person_uid = old.user_id;
-    delete from app_private.panel_items where person_uid = old.user_id;
+    perform app_private.panel_drop_waiting(old.user_id);
     delete from app_private.panel_notes where person_uid = old.user_id;
-    insert into app_private.storage_removal_queue (bucket, path)
-      select o.bucket_id, o.name from storage.objects o
-       where o.bucket_id in ('panel-files', 'panel-pictures') and split_part(o.name, '/', 1) = old.user_id::text
-      on conflict (bucket, path) do nothing;
   end if;
   return null;
 end $$;
@@ -718,19 +729,20 @@ begin
      or split_part(object_name, '/', 1) <> v_person::text then return false; end if;
   -- one lock for all uploads, because of the shared cap
   perform pg_advisory_xact_lock(hashtextextended('panel_upload', 0));
-  select count(*) filter (where o.created_at >= now() - interval '10 minutes'), count(*) into n10, nlive
+  -- files queued for removal no longer count against the caps; the 10-minute rate still counts them
+  select count(*) filter (where o.created_at >= now() - interval '10 minutes'), count(*) filter (where not exists (select 1 from app_private.storage_removal_queue r where r.bucket = o.bucket_id and r.path = o.name)) into n10, nlive
     from storage.objects o where o.bucket_id = p_bucket and split_part(o.name, '/', 1) = v_person::text;
   if n10 >= 10 or nlive >= app_private.panel_setting('waiting_max') then return false; end if;
   select coalesce(sum((o.metadata->>'size')::bigint), 0) into bytes_person
-    from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures') and split_part(o.name, '/', 1) = v_person::text;
+    from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures') and split_part(o.name, '/', 1) = v_person::text and not exists (select 1 from app_private.storage_removal_queue r where r.bucket = o.bucket_id and r.path = o.name);
   if bytes_person >= app_private.panel_setting('person_bytes') then return false; end if;
-  if p_bucket = 'panel-pictures' and (select coalesce(sum((o.metadata->>'size')::bigint), 0) from storage.objects o where o.bucket_id = 'panel-pictures' and split_part(o.name, '/', 1) = v_person::text) >= app_private.panel_setting('picture_bytes') then return false; end if;
+  if p_bucket = 'panel-pictures' and (select coalesce(sum((o.metadata->>'size')::bigint), 0) from storage.objects o where o.bucket_id = 'panel-pictures' and split_part(o.name, '/', 1) = v_person::text and not exists (select 1 from app_private.storage_removal_queue r where r.bucket = o.bucket_id and r.path = o.name)) >= app_private.panel_setting('picture_bytes') then return false; end if;
   -- in the shared sum each person counts at most with their own cap
   select coalesce(sum(person_bytes), 0) into bytes_all
     from (
       select least(coalesce(sum((o.metadata->>'size')::bigint), 0), app_private.panel_setting('person_bytes')) as person_bytes
       from storage.objects o
-      where o.bucket_id in ('panel-files', 'panel-pictures')
+      where o.bucket_id in ('panel-files', 'panel-pictures') and not exists (select 1 from app_private.storage_removal_queue r where r.bucket = o.bucket_id and r.path = o.name)
       group by split_part(o.name, '/', 1)
     ) sub;
   return bytes_all < app_private.panel_setting('all_bytes');

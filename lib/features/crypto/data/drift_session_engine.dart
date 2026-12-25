@@ -11,6 +11,10 @@ import '../domain/key_engine.dart';
 import '../domain/session_engine.dart';
 import 'drift_security_code_store.dart';
 
+final class _ProbeFailed implements Exception {
+  const _ProbeFailed();
+}
+
 /// Olm sessions in the encrypted on-phone store: every call that changes state writes its session pickle, the account pickle when it changed, and the plaintext in ONE database transaction.
 final class DriftSessionEngine implements SessionEngine, WriteProbe {
   DriftSessionEngine({
@@ -38,8 +42,8 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
         gone.where((m) => m.key.equals('write_probe'));
         await gone.go();
       } catch (_) {
-        // An answer, not a fault: no retries for a probe.
-        return const Err(SessionStoreFailure());
+        // Thrown so the transaction rolls back; not a database exception, so the store does not retry.
+        throw const _ProbeFailed();
       }
       return const Ok(true);
     });

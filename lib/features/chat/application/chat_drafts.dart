@@ -1676,16 +1676,20 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     switch (lock) {
       case Err(:final failure):
         // Sent from memory but the key state cannot be saved: nothing goes, the text waits.
+        if (!blind ||
+            (failure is! SessionStoreFailure &&
+                failure is! SearchLimitFailure)) {
+          return Err(failure);
+        }
+        // The server's limit on key claims: it waits, never refused, and is asked once a minute (busy makes the pause honour retryAfter).
+        final limited = failure is SearchLimitFailure;
         return Err(
-          // ... or the server's limit on key claims is reached: it waits, never refused.
-          blind &&
-                  (failure is SessionStoreFailure ||
-                      failure is SearchLimitFailure)
-              ? NetworkFailure.localized(
-                  (s) => s.failMessageSave,
-                  retryable: true,
-                )
-              : failure,
+          NetworkFailure(
+            failureStrings.failMessageSave,
+            retryable: true,
+            busy: limited ? ServerBusy.later : null,
+            retryAfter: limited ? SendLimits.longestPause : null,
+          ),
         );
       case Ok(value: null):
         return ref

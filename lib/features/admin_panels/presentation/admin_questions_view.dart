@@ -305,8 +305,14 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             convTitle: _convTitle(s, q.conv),
             onOpenConv: _convTitle(s, q.conv) == null
                 ? null
+                // The navigator's context: this page can be removed while the
+                // chat stays open.
                 : () => unawaited(
-                    pushAdminConversation(context, q.conv!, anchorId: q.id),
+                    pushAdminConversation(
+                      Navigator.of(context).context,
+                      q.conv!,
+                      anchorId: q.id,
+                    ),
                   ),
           ),
         ),
@@ -598,7 +604,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
 
   void _closePage() {
     if (widget.onlyQuestionId != null) {
-      Navigator.of(context).pop();
+      // This page's own route: another page may lie over it by now.
+      final route = ModalRoute.of(context);
+      if (route == null || route.isCurrent) {
+        Navigator.of(context).pop();
+      } else if (route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
       return;
     }
     setState(() => _page = null);

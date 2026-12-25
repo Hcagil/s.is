@@ -144,7 +144,8 @@ class DraftsController extends Notifier<Map<String, Draft>> {
         failure: typed?.failure,
       ),
     };
-    if (typed != null) _write(id);
+    // Not at once: a refused text waiting for this read goes into the same write.
+    if (typed != null) _schedule(id);
   }
 
   bool _unread(String id) => _store != null && !_known.contains(id);

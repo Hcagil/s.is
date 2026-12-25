@@ -276,7 +276,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // A catch-up that cannot reach the server (resume while offline) keeps
     // the list on screen and tries again a little later; only a first open,
     // with nothing to show, is an error. A refusal is never retried.
+    // A refusal from either side wins.
     final failed = switch ((joined, read)) {
+      (Err(failure: final DeniedFailure denied), _) => denied,
+      (_, Err(failure: final DeniedFailure denied)) => denied,
       (Err(:final failure), _) => failure,
       (_, Err(:final failure)) => failure,
       _ => null,

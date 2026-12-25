@@ -466,17 +466,22 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
 
   Future<List<Conversation>> _load() async {
     final asked = ++_asked;
-    final list = switch (await ref
-        .read(chatRepositoryProvider)
-        .conversations()) {
+    final result = await ref.read(chatRepositoryProvider).conversations();
+    // Out of date: a load asked later has already answered. It changes nothing.
+    if (asked < _answered) {
+      final current = state;
+      if (current is AsyncData<List<Conversation>> && !current.isLoading) {
+        return current.value;
+      }
+      return _load(); // nothing to show yet: ask again
+    }
+    // The newest counts, also when it fails.
+    _answered = asked;
+    final list = switch (result) {
       Ok(:final value) => value,
       Err(:final failure) => throw failure,
     };
-    // An answer asked before one already in is out of date.
-    if (asked > _answered) {
-      _answered = asked;
-      _purgeGone(list);
-    }
+    _purgeGone(list);
     // A chat the member just deleted (undo still possible, or the delete is
     // on its way to the server) stays off the list until [forget].
     return _unlock([

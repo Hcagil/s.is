@@ -305,6 +305,41 @@ void main() {
     },
   );
 
+  // 7b
+  scene('a tapped-over read that ends late does not move the next read', (
+    tester,
+  ) async {
+    repo.fetchQueue = [
+      [
+        dashRow({'at': at(0)}),
+      ],
+    ];
+    await _pump(tester, container);
+    expectConn('cloud');
+    final held = Completer<Result<List<AdminRow>>>();
+    repo.fetchHold = held;
+    await advance(tester, 5);
+    repo.fetchHold = null;
+    await tester.tap(find.byKey(const ValueKey('admin-conn-cloud')));
+    await tester.pump();
+    await tester.pump();
+    var n = repo.fetchCalls.length;
+    // wait for the next poll read, so the rhythm is known
+    for (var i = 0; i < 10 && repo.fetchCalls.length == n; i++) {
+      await advance(tester, 1);
+    }
+    expect(repo.fetchCalls.length, n + 1, reason: 'setup: a poll read');
+    n = repo.fetchCalls.length;
+    await advance(tester, 3);
+    held.complete(Err(NetworkFailure('x')));
+    await tester.pump();
+    await tester.pump();
+    await advance(tester, 1);
+    expect(repo.fetchCalls.length, n, reason: '4 s after the read');
+    await advance(tester, 1);
+    expect(repo.fetchCalls.length, n + 1, reason: '5 s after the read');
+  });
+
   // 7
   scene('ten taps with every read hanging leave at most 3 open', (
     tester,

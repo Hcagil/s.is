@@ -242,6 +242,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       final i = _pageable.indexWhere((x) => x.id == only);
       if (i >= 0) {
         _pageList = List.of(_pageable);
+        _round = [for (final q in _pageList) q.id];
         _page = i;
       } else {
         // The question is gone (answered meanwhile): nothing to show.

@@ -46,6 +46,13 @@ void main() {
     expect(adminPlainTitle('code `a_b **c**` end'), 'code a_b **c** end');
   });
 
+  test(
+    'a title with NUL characters is stripped of them, then of the marks',
+    () {
+      expect(adminPlainTitle('a\x00 **bo\x00ld** `c\x00`\x00'), 'a bold c');
+    },
+  );
+
   test('returns plain text unchanged', () {
     expect(adminPlainTitle('plain text'), 'plain text');
   });

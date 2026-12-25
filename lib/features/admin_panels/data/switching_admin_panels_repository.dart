@@ -31,13 +31,18 @@ final class SwitchingAdminPanelsRepository
   /// Counts sign-outs: a status that started before one remembers nothing.
   int _forgets = 0;
 
+  /// Numbers the status calls; [_refused] is the newest one that was refused.
+  int _asked = 0;
+  int _refused = 0;
+
   /// An answer that came after the wait: it may only take the link away, never give one.
-  Future<void> _late(Result<AdminStatus?> r) async {
+  Future<void> _late(Result<AdminStatus?> r, int asked) async {
     final ends = switch (r) {
       Err(:final failure) => !_silent(failure),
       Ok(:final value) => value == null || value.phase != AdminLinkPhase.linked,
     };
     if (!ends) return;
+    if (asked > _refused) _refused = asked;
     _lastLinked = null;
     await _tunnel.reset();
   }
@@ -55,6 +60,7 @@ final class SwitchingAdminPanelsRepository
   @override
   Future<Result<AdminStatus?>> status() async {
     final forgets = _forgets;
+    final asked = ++_asked;
     final known = _lastLinked;
     final call = _cloud.status();
     final r = known == null
@@ -62,12 +68,17 @@ final class SwitchingAdminPanelsRepository
         : await call.timeout(
             adminCloudStatusWait,
             onTimeout: () {
-              unawaited(call.then(_late));
+              unawaited(call.then((late) => _late(late, asked)));
               return Err(readableFailure(TimeoutException('cloud status')));
             },
           );
     if (r is Ok<AdminStatus?> && r.value != null) {
       final s = r.value!;
+      // Asked before a refusal that has come since: it gives nothing.
+      if (asked < _refused) {
+        return Err(readableFailure(TimeoutException('cloud status')));
+      }
+      if (s.phase != AdminLinkPhase.linked) _refused = asked;
       _lastLinked = forgets == _forgets && s.phase == AdminLinkPhase.linked
           ? s
           : null;
@@ -94,6 +105,7 @@ final class SwitchingAdminPanelsRepository
       return _tunnel.repo == null ? r : _built(last);
     }
     // A refusal ends the direct road at once and the remembered link with it. "Denied" and "not the owner" (null) end the link itself.
+    if (asked > _refused) _refused = asked;
     _lastLinked = null;
     if (r case Err(:final failure) when failure is! DeniedFailure) {
       await _tunnel.drop();

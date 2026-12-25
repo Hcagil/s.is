@@ -3804,8 +3804,8 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String adminPcA11yMemory(String used, String total) {
-    return 'Bellek, dolu $used gigabayt, toplam $total gigabayt';
+  String adminPcA11yMemory(String n) {
+    return 'Bellek, %$n dolu';
   }
 
   @override
@@ -3849,5 +3849,15 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String adminPcAmount(String used, String total) {
     return '$used/$total GB';
+  }
+
+  @override
+  String adminPcA11yAmount(String used, String total) {
+    return 'Dolu $used gigabayt, toplam $total gigabayt';
+  }
+
+  @override
+  String adminPcA11yHeatOnly(String part, String n) {
+    return '$part, sıcaklık $n derece';
   }
 }

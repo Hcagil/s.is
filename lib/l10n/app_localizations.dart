@@ -6593,8 +6593,8 @@ abstract class AppLocalizations {
   /// This PC box on the Admin dashboard
   ///
   /// In en, this message translates to:
-  /// **'Memory, {used} of {total} gigabytes used'**
-  String adminPcA11yMemory(String used, String total);
+  /// **'Memory, {n}% used'**
+  String adminPcA11yMemory(String n);
 
   /// This PC box on the Admin dashboard
   ///
@@ -6617,7 +6617,7 @@ abstract class AppLocalizations {
   /// This PC box on the Admin dashboard
   ///
   /// In en, this message translates to:
-  /// **'{part}, load: no reading'**
+  /// **'{part}, use: no reading'**
   String adminPcA11yNoBusy(String part);
 
   /// This PC box on the Admin dashboard
@@ -6649,6 +6649,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{used} of {total} GB'**
   String adminPcAmount(String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {total} gigabytes used'**
+  String adminPcA11yAmount(String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, {n} degrees'**
+  String adminPcA11yHeatOnly(String part, String n);
 }
 
 class _AppLocalizationsDelegate

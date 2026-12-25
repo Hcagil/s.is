@@ -3864,8 +3864,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String adminPcA11yMemory(String used, String total) {
-    return 'Memory, $used of $total gigabytes used';
+  String adminPcA11yMemory(String n) {
+    return 'Memory, $n% used';
   }
 
   @override
@@ -3885,7 +3885,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminPcA11yNoBusy(String part) {
-    return '$part, load: no reading';
+    return '$part, use: no reading';
   }
 
   @override
@@ -3909,5 +3909,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String adminPcAmount(String used, String total) {
     return '$used of $total GB';
+  }
+
+  @override
+  String adminPcA11yAmount(String used, String total) {
+    return '$used of $total gigabytes used';
+  }
+
+  @override
+  String adminPcA11yHeatOnly(String part, String n) {
+    return '$part, $n degrees';
   }
 }

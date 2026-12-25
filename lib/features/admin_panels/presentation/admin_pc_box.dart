@@ -130,11 +130,10 @@ class AdminPcBox extends StatelessWidget {
         label: label,
         value: word == null ? '$value °C' : '$value °C $word',
         level: level,
-        semantics: l.adminPcA11yHeat(
-          part,
-          '$value',
-          word ?? l.adminPcLevelNormal,
-        ),
+        // A part without a limit of its own is not called normal.
+        semantics: level == null
+            ? l.adminPcA11yHeatOnly(part, '$value')
+            : l.adminPcA11yHeat(part, '$value', word ?? l.adminPcLevelNormal),
       );
     }
 
@@ -157,11 +156,11 @@ class AdminPcBox extends StatelessWidget {
           label: l.adminPcUsed,
           value: NumberFormat.percentPattern(l.localeName).format(used / total),
           fraction: used / total,
-          semantics: l.adminPcA11yMemory(num1(used), num1(total)),
+          semantics: l.adminPcA11yMemory('${(100 * used / total).round()}'),
         ),
         small(
           l.adminPcAmount(num1(used), num1(total)),
-          l.adminPcA11yMemory(num1(used), num1(total)),
+          l.adminPcA11yAmount(num1(used), num1(total)),
         ),
       ];
     }
@@ -247,7 +246,10 @@ class AdminPcBox extends StatelessWidget {
           semantics: l.adminPcNoNetwork,
         )
       else
-        for (final net in p.nets) ...network(net),
+        for (final (i, net) in p.nets.indexed) ...[
+          if (i > 0) const SizedBox(height: 12),
+          ...network(net),
+        ],
     ];
   }
 }

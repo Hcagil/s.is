@@ -98,6 +98,7 @@ Future<NetChat> startApp(
   SendQueueStore Function(SendQueueStore)? wrapQueue,
   DraftStore Function(DraftStore)? wrapDrafts,
   ShareIntake? share,
+  SharedVideoImporter? importer,
   Gallery? gallery,
 }) async {
   // locale lines from pumpList
@@ -165,6 +166,8 @@ Future<NetChat> startApp(
           return wrapQueue?.call(store) ?? store;
         }),
         if (share != null) shareIntakeProvider.overrideWithValue(share),
+        if (importer != null)
+          sharedVideoImporterProvider.overrideWithValue(importer),
         if (gallery != null) ...[
           galleryProvider.overrideWithValue(gallery),
           externalPickerProvider.overrideWithValue(ExternalPickerFake()),

@@ -7,6 +7,7 @@ import 'package:sis/features/admin_panels/domain/admin_item.dart';
 
 import '../../../support/question_links_rig.dart';
 import '../../../support/question_links_scene.dart';
+import '../../../support/shown_ids.dart';
 import '../application/admin_file_fakes.dart';
 
 final r = LinksRig();
@@ -34,7 +35,7 @@ void main() {
       ]);
       expect(linksOnScreen(t), ['Q-M-00001']);
       final spans = spansOnScreen(t);
-      final linkSpan = spans.firstWhere((s) => s.text == 'Q-M-00001');
+      final linkSpan = spans.firstWhere((s) => s.text == shownId('Q-M-00001'));
       final otherSpan = spans.firstWhere((s) => s.text.contains('Look at'));
       expect(linkSpan.style.decoration, TextDecoration.underline);
       expect(linkSpan.style.color, isNotNull);
@@ -53,7 +54,10 @@ void main() {
     linksScene(r, 'point 1: a number $place is a link', (t) async {
       await show(t, [says('c1', 'm1', text), r.q.q('Q-M-00001')]);
       expect(linksOnScreen(t), ['Q-M-00001']);
-      expect(find.textContaining(text, findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining(shownId(text), findRichText: true),
+        findsOneWidget,
+      );
     });
   }
 
@@ -78,7 +82,7 @@ void main() {
     expect(linksOnScreen(t), contains('Mock-M-00005'));
     final spans = spansOnScreen(t);
     final mockSpan = spans.firstWhere(
-      (s) => s.text == 'Mock-M-00005' && s.recognizer != null,
+      (s) => s.text == shownId('Mock-M-00005') && s.recognizer != null,
     );
     expect(mockSpan.style.decoration, TextDecoration.underline);
     expect(mockSpan.recognizer, isNotNull);
@@ -99,7 +103,7 @@ void main() {
       expect(linksOnScreen(t), ['Q-M-00001']);
       expect(
         find.textContaining(
-          'Q-M-00001 and Q-M-99999 and Mock-M-00077 and Q-X-00001',
+          shownId('Q-M-00001 and Q-M-99999 and Mock-M-00077 and Q-X-00001'),
           findRichText: true,
         ),
         findsOneWidget,
@@ -136,7 +140,10 @@ void main() {
     expect(
       find.descendant(
         of: byK('admin-msg-m2'),
-        matching: find.textContaining('I read Q-M-00001', findRichText: true),
+        matching: find.textContaining(
+          shownId('I read Q-M-00001'),
+          findRichText: true,
+        ),
       ),
       findsOneWidget,
     );
@@ -176,7 +183,7 @@ void main() {
     ]);
     await show(t, [says('c1', 'm1', 'Decide Q-M-00001'), r.q.q('Q-M-00001')]);
     expect(
-      find.textContaining('Mine for Q-M-00001', findRichText: true),
+      find.textContaining(shownId('Mine for Q-M-00001'), findRichText: true),
       findsOneWidget,
     );
     expect(linksOnScreen(t), ['Q-M-00001']);

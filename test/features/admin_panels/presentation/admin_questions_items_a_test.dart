@@ -37,7 +37,7 @@ void main() {
     expect(find.text('No open questions'), findsOneWidget);
   });
 
-  rig.scene('item 3: newest first note and order', (tester) async {
+  rig.scene('item 3: newest first order, no note', (tester) async {
     rig.load([
       rig.q('Q-1', at: 100),
       rig.q('Q-2', at: 300),
@@ -45,7 +45,7 @@ void main() {
     ]);
     await rig.open(tester, size: const Size(412, 2000));
 
-    expect(find.text('Newest first'), findsOneWidget);
+    expect(find.text('Newest first'), findsNothing);
 
     final q1 = find.text('text Q-1');
     final q2 = find.text('text Q-2');

@@ -366,7 +366,7 @@ void main() {
       '/tmp/in/a.zip',
     );
     await tapTab(tester, l.adminMockTab);
-    expect(find.text(shownId('Mock-M-00012')), findsOneWidget);
+    expect(find.textContaining('Mock-M-00012'), findsOneWidget);
   });
 
   testWidgets(

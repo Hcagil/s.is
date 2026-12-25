@@ -69,7 +69,7 @@ void main() {
 
   /// Helper to expect the connection icon state.
   void expectConn(String s) {
-    for (final k in ['connected', 'connecting', 'offline']) {
+    for (final k in ['direct', 'cloud', 'connecting', 'offline']) {
       expect(
         find.byKey(ValueKey('admin-conn-$k')),
         k == s ? findsOneWidget : findsNothing,
@@ -95,7 +95,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(repo.fetchCalls.length, before + 1);
-    expectConn('connected');
+    expectConn('cloud');
   });
 
   // Scene 2: the icon turns orange at once while the fetch runs
@@ -112,7 +112,7 @@ void main() {
     repo.fetchHold = null;
     await tester.pump();
     await tester.pump();
-    expectConn('connected');
+    expectConn('cloud');
   });
 }
 

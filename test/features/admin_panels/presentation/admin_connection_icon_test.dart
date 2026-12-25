@@ -70,7 +70,7 @@ void main() {
 
   /// Helper to expect the connection icon state.
   void expectConn(String s) {
-    for (final k in ['connected', 'connecting', 'offline']) {
+    for (final k in ['direct', 'cloud', 'connecting', 'offline']) {
       expect(
         find.byKey(ValueKey('admin-conn-$k')),
         k == s ? findsOneWidget : findsNothing,
@@ -101,7 +101,7 @@ void main() {
     fields: {'working': [], 'sessions': [], 'stale': true},
   );
 
-  scene('orange while the first round runs, green when it works', (
+  scene('orange while the first round runs, blue when it works', (
     tester,
   ) async {
     repo.fetchHold = Completer();
@@ -113,16 +113,16 @@ void main() {
     repo.fetchHold = null;
     await tester.pump();
     await tester.pump();
-    expectConn('connected');
+    expectConn('cloud');
   });
 
-  scene('green on all four tabs', (tester) async {
+  scene('blue on all four tabs', (tester) async {
     repo.fetchQueue = [
       [snapRow1()],
     ];
     await _pump(tester, container);
     expect(hasSnap(), isTrue);
-    expectConn('connected');
+    expectConn('cloud');
     for (final label in ['Talk', 'Questions', 'Tasks', 'Dashboard']) {
       await tester.tap(
         find.descendant(
@@ -132,43 +132,43 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      expectConn('connected');
+      expectConn('cloud');
     }
   });
 
-  scene('gray when a fetch fails', (tester) async {
+  scene('red when a fetch fails', (tester) async {
     repo.fetchQueue = [
       [snapRow1()],
     ];
     await _pump(tester, container);
     expect(hasSnap(), isTrue);
-    expectConn('connected');
+    expectConn('cloud');
     repo.fetchFail = Err(NetworkFailure('x'));
     await nextRound(tester);
     expect(failed(), isTrue);
     expectConn('offline');
   });
 
-  scene('gray when the status call fails', (tester) async {
+  scene('red when the status call fails', (tester) async {
     repo.fetchQueue = [
       [snapRow1()],
     ];
     await _pump(tester, container);
     expect(hasSnap(), isTrue);
-    expectConn('connected');
+    expectConn('cloud');
     repo.statusFail = Err(NetworkFailure('x'));
     await nextRound(tester);
     expect(failed(), isTrue);
     expectConn('offline');
   });
 
-  scene('stays gray while the next round runs after a failure', (tester) async {
+  scene('stays red while the next round runs after a failure', (tester) async {
     repo.fetchQueue = [
       [snapRow1()],
     ];
     await _pump(tester, container);
     expect(hasSnap(), isTrue);
-    expectConn('connected');
+    expectConn('cloud');
     repo.fetchFail = Err(NetworkFailure('x'));
     await nextRound(tester);
     expect(failed(), isTrue);
@@ -183,10 +183,10 @@ void main() {
     repo.fetchHold = null;
     await tester.pump();
     await tester.pump();
-    expectConn('connected');
+    expectConn('cloud');
   });
 
-  scene('gray when the very first round fails', (tester) async {
+  scene('red when the very first round fails', (tester) async {
     repo.fetchFail = Err(NetworkFailure('x'));
     await _pump(tester, container);
     expect(failed(), isTrue);
@@ -201,7 +201,7 @@ void main() {
     ];
     await _pump(tester, container);
     expect(hasSnap(), isTrue);
-    expectConn('connected');
+    expectConn('cloud');
   });
 
   // Scene A: after lock and open the icon starts as connecting again
@@ -212,7 +212,7 @@ void main() {
       [snapRow1()],
     ];
     await _pump(tester, container);
-    expectConn('connected');
+    expectConn('cloud');
     final n = container.read(adminPanelsProvider.notifier);
     n.lock();
     await tester.pump();
@@ -226,11 +226,11 @@ void main() {
     repo.fetchHold = null;
     await tester.pump();
     await tester.pump();
-    expectConn('connected');
+    expectConn('cloud');
   });
 
-  // Scene B: each state has its colour: green, orange, gray
-  scene('each state has its colour: green, orange, gray', (tester) async {
+  // Scene B: each state has its colour: blue, orange, red
+  scene('each state has its colour: blue, orange, red', (tester) async {
     Color? colorOf(String k) =>
         tester.widget<Icon>(find.byKey(ValueKey('admin-conn-$k'))).color;
     repo.fetchHold = Completer();
@@ -240,12 +240,13 @@ void main() {
     repo.fetchHold = null;
     await tester.pump();
     await tester.pump();
-    expect(colorOf('connected'), Colors.green);
+    final hsvCloud = HSVColor.fromColor(colorOf('cloud')!);
+    expect(hsvCloud.hue, inInclusiveRange(190, 250));
     repo.fetchFail = Err(NetworkFailure('x'));
     await nextRound(tester);
     final off = colorOf('offline');
-    expect(off, isNot(Colors.green));
-    expect(off, isNot(Colors.orange));
+    final hue = HSVColor.fromColor(off!).hue;
+    expect(hue < 20 || hue > 340, isTrue, reason: 'offline is red');
   });
 }
 

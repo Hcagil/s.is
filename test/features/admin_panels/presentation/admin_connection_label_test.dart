@@ -84,7 +84,8 @@ void main() {
   void expectLabel(WidgetTester t, String shown) {
     final l = l10n(t);
     for (final s in [
-      l.adminConnConnected,
+      l.adminConnDirect,
+      l.adminConnCloud,
       l.adminConnConnecting,
       l.adminConnOffline,
     ]) {
@@ -107,7 +108,7 @@ void main() {
     repo.fetchHold = null;
     await tester.pump();
     await tester.pump();
-    expectLabel(tester, l10n(tester).adminConnConnected);
+    expectLabel(tester, l10n(tester).adminConnCloud);
     repo.fetchFail = Err(NetworkFailure('x'));
     await nextRound(tester);
     expectLabel(tester, l10n(tester).adminConnOffline);

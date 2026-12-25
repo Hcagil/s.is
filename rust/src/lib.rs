@@ -15,3 +15,11 @@ mod admin_file_crypto_tests;
 mod admin_file_crypto_tamper_tests;
 #[cfg(test)]
 mod admin_file_crypto_path_tests;
+#[cfg(test)]
+mod backup_vectors_tests;
+#[cfg(test)]
+mod backup_row_tamper_tests;
+#[cfg(test)]
+mod backup_row_size_tests;
+#[cfg(test)]
+mod backup_keys_tests;

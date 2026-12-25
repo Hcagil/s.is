@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/sis_app.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
+import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/data/store/store_key.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
@@ -88,7 +89,12 @@ void main() {
     final net = Net();
     await start(t, net, history: history);
     await open(t);
-    if (history == null) expect(text('old two'), findsWidgets);
+    if (history == null) {
+      for (var i = 0; i < 60 && text('old two').evaluate().isEmpty; i++) {
+        await hop(t);
+      }
+      expect(text('old two'), findsWidgets);
+    }
     net.up = false;
     final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
     final q = c.read(sendQueueProvider.notifier);
@@ -127,6 +133,14 @@ void main() {
     await hop(t);
     final ids = [for (final m in c.read(sendQueueProvider)['c1']!) m.id];
     expect(ids, hasLength(6));
+    // A waiting message survives the close only once it is on disk.
+    final store = c.read(sendQueueStoreProvider);
+    var written = 0;
+    for (var i = 0; i < 60 && written < ids.length; i++) {
+      store.load('u1').then((rows) => written = rows.length);
+      await hop(t);
+    }
+    expect(written, ids.length, reason: 'not all waiting messages on disk');
     await close(t);
     return ids;
   }
@@ -200,7 +214,14 @@ void main() {
     await open(t);
     await wait(t, 3);
     net.restore();
-    await wait(t, 90);
+    // Each send is an event, not a time: under load the disk and the queue
+    // take longer than any fixed number of pumps. The cap is real time.
+    final sw = Stopwatch()..start();
+    while (net.sent.length < ids.length &&
+        sw.elapsed < const Duration(seconds: 90)) {
+      await wait(t, 1);
+    }
+    await wait(t, 10);
     expect(net.sent, ids, reason: 'the server got them out of order');
     expectInOrder(t, ids);
     await close(t);

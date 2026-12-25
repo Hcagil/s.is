@@ -7,6 +7,11 @@ import '../domain/admin_answer.dart';
 import 'admin_queue.dart';
 import 'admin_tunnel.dart';
 
+/// The cloud did not answer, failed (5xx) or asked to come back (429). Everything else is a refusal.
+bool _silent(Failure f) =>
+    f is NetworkFailure &&
+    (f.offline || f.busy == ServerBusy.fault || f.busy == ServerBusy.later);
+
 /// A cloud status with no answer for this long counts as failed; the call itself runs on.
 const adminCloudStatusWait = Duration(seconds: 10);
 
@@ -23,6 +28,20 @@ final class SwitchingAdminPanelsRepository
   /// The cloud's last linked answer in this run: what the direct door is checked against while the cloud is silent.
   AdminStatus? _lastLinked;
 
+  /// Counts sign-outs: a status that started before one remembers nothing.
+  int _forgets = 0;
+
+  /// An answer that came after the wait: it may only take the link away, never give one.
+  Future<void> _late(Result<AdminStatus?> r) async {
+    final ends = switch (r) {
+      Err(:final failure) => !_silent(failure),
+      Ok(:final value) => value == null || value.phase != AdminLinkPhase.linked,
+    };
+    if (!ends) return;
+    _lastLinked = null;
+    await _tunnel.reset();
+  }
+
   AdminPanelsRepository get _active => _tunnel.repo ?? _cloud;
 
   /// Orders a send and a forget against each other. The key record itself is guarded by the key store's own queue (inside each repository), so saveLastDownSeq does not use this one.
@@ -35,25 +54,31 @@ final class SwitchingAdminPanelsRepository
 
   @override
   Future<Result<AdminStatus?>> status() async {
+    final forgets = _forgets;
     final known = _lastLinked;
+    final call = _cloud.status();
     final r = known == null
-        ? await _cloud.status()
-        : await _cloud.status().timeout(
+        ? await call
+        : await call.timeout(
             adminCloudStatusWait,
-            onTimeout: () =>
-                Err(readableFailure(TimeoutException('cloud status'))),
+            onTimeout: () {
+              unawaited(call.then(_late));
+              return Err(readableFailure(TimeoutException('cloud status')));
+            },
           );
     if (r is Ok<AdminStatus?> && r.value != null) {
       final s = r.value!;
-      _lastLinked = s.phase == AdminLinkPhase.linked ? s : null;
+      _lastLinked = forgets == _forgets && s.phase == AdminLinkPhase.linked
+          ? s
+          : null;
       await _tunnel.choose(
         s,
         rereadEndpoint: () => _cloud.refreshEndpoint(force: true),
       );
       return _built(s);
     }
-    // A passing server error leaves the direct road but keeps the wait after a stalled fetch. "Denied" and "not the owner" (null) end the link.
-    if (r case Err(:final failure) when failure is! DeniedFailure) {
+    // A silent cloud leaves the wait after a stalled fetch as it is.
+    if (r case Err(:final failure) when _silent(failure)) {
       final last = _lastLinked;
       if (last == null) {
         await _tunnel.drop();
@@ -61,10 +86,20 @@ final class SwitchingAdminPanelsRepository
       }
       // The cloud is silent: the direct door, with the same proof as ever.
       await _tunnel.choose(last, rereadEndpoint: () async {});
+      // Refused or signed out while the door was checked.
+      if (!identical(_lastLinked, last)) {
+        await _tunnel.drop();
+        return r;
+      }
       return _tunnel.repo == null ? r : _built(last);
     }
+    // A refusal ends the direct road at once and the remembered link with it. "Denied" and "not the owner" (null) end the link itself.
     _lastLinked = null;
-    await _tunnel.reset();
+    if (r case Err(:final failure) when failure is! DeniedFailure) {
+      await _tunnel.drop();
+    } else {
+      await _tunnel.reset();
+    }
     return r;
   }
 
@@ -122,13 +157,17 @@ final class SwitchingAdminPanelsRepository
       _active.saveLastDownSeq(epoch, seq);
 
   @override
-  Future<void> forget() => _queue.run(() async {
+  Future<void> forget() {
+    // Before the queue: a hanging send must not keep the old link alive.
     _lastLinked = null;
-    // Key first: a choice made after this reset finds no key, one still probing sees the reset.
-    try {
-      await _cloud.forget();
-    } finally {
-      await _tunnel.reset();
-    }
-  });
+    _forgets++;
+    return _queue.run(() async {
+      // Key first: a choice made after this reset finds no key, one still probing sees the reset.
+      try {
+        await _cloud.forget();
+      } finally {
+        await _tunnel.reset();
+      }
+    });
+  }
 }

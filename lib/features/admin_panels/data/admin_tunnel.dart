@@ -206,10 +206,10 @@ final class AdminTunnel
       if (probe2.$1 == AdminProbe.unauthorized && generation == _generation) {
         _stall(ep2);
       }
-      return _finish(probe2.$1, ep2, probe2.$2, generation, again);
+      return _finish(probe2.$1, ep2, probe2.$2, generation, again, probe2.$3);
     }
 
-    return _finish(r, ep, client, generation, started);
+    return _finish(r, ep, client, generation, started, probe.$3);
   }
 
   /// Ends one probe: the direct road on success, else the cloud. A reset or drop meanwhile wins.
@@ -219,13 +219,18 @@ final class AdminTunnel
     SupabaseClient client,
     int generation,
     int started,
+    int? age,
   ) async {
     if (generation != _generation) {
       _discard(client);
       return AdminRail.cloud;
     }
     if (r == AdminProbe.ok) {
-      if (started > _lastGood) _lastGood = started;
+      // An overtaken check writes nothing, also not the age.
+      if (started > _lastGood) {
+        _lastGood = started;
+        _computerAgeSec = age;
+      }
       _adopt(ep, client);
       return AdminRail.direct;
     }
@@ -356,7 +361,7 @@ final class AdminTunnel
     }
   }
 
-  Future<(AdminProbe, SupabaseClient)> _probe(
+  Future<(AdminProbe, SupabaseClient, int?)> _probe(
     AdminEndpoint ep,
     AdminKeys keys,
     int epoch, [
@@ -369,7 +374,7 @@ final class AdminTunnel
       final result = await f().timeout(_timeout);
 
       if (result.isEmpty) {
-        return (AdminProbe.down, client);
+        return (AdminProbe.down, client, null);
       }
 
       final row = result.first as Map<String, dynamic>;
@@ -378,29 +383,29 @@ final class AdminTunnel
       final computerPub = byteaBytes(row['computer_pub']);
 
       if (rowEpoch != epoch) {
-        return (AdminProbe.wrong, client);
+        return (AdminProbe.wrong, client, null);
       }
       if (!sameBytes(phonePub, keys.public)) {
-        return (AdminProbe.wrong, client);
+        return (AdminProbe.wrong, client, null);
       }
       if (!sameBytes(computerPub, keys.pinned)) {
-        return (AdminProbe.wrong, client);
+        return (AdminProbe.wrong, client, null);
       }
 
-      _computerAgeSec = switch (row['computer_age_s']) {
+      final age = switch (row['computer_age_s']) {
         final int s => s,
         _ => null,
       };
 
-      return (AdminProbe.ok, client);
+      return (AdminProbe.ok, client, age);
     } on PostgrestException catch (e) {
       final code = e.code;
       if (code == '42501' || (code != null && code.startsWith('PGRST30'))) {
-        return (AdminProbe.unauthorized, client);
+        return (AdminProbe.unauthorized, client, null);
       }
-      return (AdminProbe.down, client);
+      return (AdminProbe.down, client, null);
     } catch (_) {
-      return (AdminProbe.down, client);
+      return (AdminProbe.down, client, null);
     }
   }
 

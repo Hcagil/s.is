@@ -2,10 +2,14 @@
 String adminPlainTitle(String text) {
   // Code spans step aside first: their content stays as it is.
   final code = <String>[];
-  var out = text.replaceAllMapped(RegExp(r'`([^`\n]+)`'), (m) {
-    code.add(m[1]!);
-    return '\x00${code.length - 1}\x00';
-  });
+  // NUL marks the code spans below: one in the text itself would break the page.
+  var out = text.replaceAll('\x00', '').replaceAllMapped(
+    RegExp(r'`([^`\n]+)`'),
+    (m) {
+      code.add(m[1]!);
+      return '\x00${code.length - 1}\x00';
+    },
+  );
   for (final pair in _pairs) {
     out = out.replaceAllMapped(pair, (m) => m[1]!);
   }

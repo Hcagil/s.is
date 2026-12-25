@@ -80,7 +80,19 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     void Function(Object)? onFailed,
   ]) async {
     try {
-      final res = await _rpc('admin_view_state') as List<dynamic>;
+      dynamic raw;
+      try {
+        raw = await _rpc('admin_view_state');
+      } on PostgrestException catch (e) {
+        if (_rail != AdminRail.cloud ||
+            serverBusy(e) != ServerBusy.signInExpired) {
+          rethrow;
+        }
+        // Only an expired sign-in: renewed once, then the next answer decides.
+        await _client.auth.refreshSession().timeout(_netLimit);
+        raw = await _rpc('admin_view_state');
+      }
+      final res = raw as List<dynamic>;
       if (res.isEmpty) return const Ok(null);
       final r = res[0] as Map<String, dynamic>;
       return Ok(

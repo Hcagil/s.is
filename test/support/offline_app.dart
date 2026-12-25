@@ -21,6 +21,12 @@ import 'package:sis/features/presence/application/presence_controllers.dart';
 import 'package:sis/features/profile/application/profile_controller.dart';
 import 'package:sis/features/profile/domain/own_profile.dart';
 import 'package:sis/features/update/application/update_controller.dart';
+import 'package:sis/features/chat/domain/send_queue_store.dart';
+import 'package:sis/features/chat/application/chat_drafts.dart';
+import 'package:sis/features/chat/data/store/drift_draft_store.dart';
+import 'package:sis/features/chat/domain/draft_store.dart';
+import 'package:sis/features/chat/application/share_controller.dart';
+import 'package:sis/features/chat/domain/shared_content.dart';
 
 import 'archive_fakes.dart';
 import 'chat_delete_fakes.dart';
@@ -86,6 +92,9 @@ Future<NetChat> startApp(
   required String key,
   required List<Conversation> rows,
   required List<Message> history,
+  SendQueueStore Function(SendQueueStore)? wrapQueue,
+  DraftStore Function(DraftStore)? wrapDrafts,
+  ShareIntake? share,
 }) async {
   // locale lines from pumpList
   t.platformDispatcher.localesTestValue = [const Locale('tr')];
@@ -141,11 +150,21 @@ Future<NetChat> startApp(
         videoSharerProvider.overrideWithValue(VideoSharerFake()),
         videoSurfaceProvider.overrideWithValue((_) => const SizedBox()),
         ...driftStoreOverrides(dir, key),
-        sendQueueStoreProvider.overrideWith(
-          (ref) => DriftSendQueueStore(
+        sendQueueStoreProvider.overrideWith((ref) {
+          final store = DriftSendQueueStore(
             ref.watch(messageStoreProvider) as DriftMessageStore,
+          );
+          return wrapQueue?.call(store) ?? store;
+        }),
+        if (share != null) shareIntakeProvider.overrideWithValue(share),
+        if (wrapDrafts != null)
+          draftStoreProvider.overrideWith(
+            (ref) => wrapDrafts(
+              DriftDraftStore(
+                ref.watch(messageStoreProvider) as DriftMessageStore,
+              ),
+            ),
           ),
-        ),
         deviceFilesProvider.overrideWithValue(
           DeviceFilesFake(onDisk: true, root: '${dir.path}/kept'),
         ),

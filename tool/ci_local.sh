@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replays .github/workflows/ci.yml locally, in Docker: the `android` and
 # `database` jobs, same steps, same order, same commands.
-# mirrors ci.yml jobs android + database; update both together.
+# mirrors ci.yml jobs android-tests + android-build and database-tests + old-app (CI runs them side by side, here one after another); update both together.
 # The "Migration versions are unique" step runs in both jobs here (in CI it is a step of the Classify changes job).
 #
 # Not replayed: the iOS jobs (build, signed build; need macOS and Apple secrets,
@@ -76,7 +76,7 @@ service_key() {
   "${CI[@]}" run --rm supabase status -o env | sed -n 's/^SECRET_KEY="\(.*\)"/\1/p'
 }
 
-layer_rules() { tool/check_pattern.sh && tool/check_release_clean.sh && test/tool/check_pattern_test.sh && test/tool/whats_new_note_test.sh && test/tool/ios_release_test.sh && test/tool/workflow_pipes_test.sh && test/tool/asc_signing_test.py && test/tool/ios_signing_bootstrap_test.py && test/tool/asc_tester_test.py && test/tool/vault_names_test.py && test/tool/admin_apple_workflow_test.sh && test/tool/sis_bot_watch_test.sh && test/tool/sis_bot_length_test.sh && test/tool/check_pr_body_test.py && test/tool/release_scope_test.sh && test/tool/release_kind_test.sh && test/tool/release_kind_l10n_test.sh && test/tool/workflow_quiet_test.sh && test/tool/check_release_clean_test.sh && test/tool/sis_test_send_test.sh && test/tool/private_install_db_test.sh && test/tool/ci_local_cache_test.sh && test/tool/ci_local_isolation_test.sh && test/tool/ci_local_gradle_test.sh && test/tool/check_migration_versions_test.sh && test/tool/old_app_check_test.sh && test/tool/old_app_break_test.sh && test/tool/old_app_raise_test.sh && test/tool/old_app_workflow_test.sh && test/tool/old_app_force_test.sh && test/tool/old_app_release_gates_test.sh && test/tool/ci_test_lists_test.sh; }
+layer_rules() { tool/check_pattern.sh && tool/check_release_clean.sh && tool/check_vmservice_list.sh && test/tool/check_pattern_test.sh && test/tool/whats_new_note_test.sh && test/tool/ios_release_test.sh && test/tool/workflow_pipes_test.sh && test/tool/asc_signing_test.py && test/tool/ios_signing_bootstrap_test.py && test/tool/asc_tester_test.py && test/tool/vault_names_test.py && test/tool/admin_apple_workflow_test.sh && test/tool/sis_bot_watch_test.sh && test/tool/sis_bot_length_test.sh && test/tool/check_pr_body_test.py && test/tool/release_scope_test.sh && test/tool/release_kind_test.sh && test/tool/release_kind_l10n_test.sh && test/tool/workflow_quiet_test.sh && test/tool/check_release_clean_test.sh && test/tool/sis_test_send_test.sh && test/tool/private_install_db_test.sh && test/tool/ci_local_cache_test.sh && test/tool/ci_local_isolation_test.sh && test/tool/ci_local_gradle_test.sh && test/tool/check_migration_versions_test.sh && test/tool/old_app_check_test.sh && test/tool/old_app_break_test.sh && test/tool/old_app_raise_test.sh && test/tool/old_app_workflow_test.sh && test/tool/old_app_force_test.sh && test/tool/old_app_release_gates_test.sh && test/tool/ci_test_lists_test.sh; }
 
 bundle() {
   test -f android/app/google-services.json \
@@ -171,7 +171,7 @@ job_android() {
   step "Rust licences" "${CI[@]}" run --rm flutter cargo deny --manifest-path rust/Cargo.toml check licenses || return 1
   step "Cargokit build tool tests" "${CI[@]}" run --rm flutter sh -c 'cd rust_builder/cargokit/build_tool && dart pub get && for t in test/*_test.dart; do dart run "$t" || exit 1; done' || return 1
   step "Test" "${CI[@]}" run --rm -e TZ=JST-9 flutter flutter test || return 1
-  step "Test (VM service)" "${CI[@]}" run --rm -e TZ=JST-9 flutter flutter test --enable-vmservice --run-skipped --tags vmservice || return 1
+  step "Test (VM service)" "${CI[@]}" run --rm -e TZ=JST-9 flutter flutter test --enable-vmservice --run-skipped --tags vmservice $(cat tool/vmservice_tests.txt) || return 1
   step "Firebase config present" test -f android/app/google-services.json || return 1
   step "Android unit tests" "${CI[@]}" run --rm flutter sh -c 'flutter build apk --config-only && cd android && ./gradlew --no-daemon :app:testDebugUnitTest' || return 1
   step "Build release bundle" bundle

@@ -262,6 +262,8 @@ the Xcode build.
 
 ### Before pushing
 
+The required checks "Android checks" and "Database checks" are final jobs that always run; they are red if any part failed, was cancelled, or was skipped although the change filter asked for it.
+
 `tool/ci_local.sh` replays `ci.yml`'s Android checks and Database checks jobs
 in Docker: same compose files, `TZ=JST-9`, the release bundle (throwaway key),
 db lint, pgTAP, the Edge function tests, the Realtime warmup and the

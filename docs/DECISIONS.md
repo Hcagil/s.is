@@ -5,6 +5,7 @@ Entries before 2026-10-03 are in [DECISIONS-archive.md](DECISIONS-archive.md); s
 
 ## Current decisions
 
+- 2026-12-25 — [CI checks run side by side](#2026-12-25--ci-checks-run-side-by-side): Android and database checks are split into parallel jobs; "Android checks" and "Database checks" stay the required checks, as final jobs that always run
 - 2026-12-25 — [Mac jobs retry when GitHub has no Mac](#2026-12-25--mac-jobs-retry-when-github-has-no-mac): a new workflow re-runs Mac jobs that ended cancelled for lack of a GitHub Mac, at most 3 times.
 - 2026-12-24 — [A waiting message leaves only when sent, removed or refused](#2026-12-24--a-waiting-message-leaves-only-when-sent-removed-or-refused): A busy server or an expired sign-in never empties a chat's waiting messages; they are tried again
 - 2026-11-17 — [App text uses the bundled Inter font](#2026-11-17--app-text-uses-the-bundled-inter-font): App text uses the bundled Inter font (supersedes the system-font part of the 2026-10-05 entry)
@@ -778,3 +779,15 @@ font is never fetched at run time.
 - In `release.yml`, a manual run with reason "daily" now also waits for the end of the hour when the change is quiet.
 - If the retry workflow fails or reaches its 6 hour limit, the two daily scheduled Release runs still catch up.
 - Manual retry is still possible with "Re-run failed jobs".
+
+## 2026-12-25 — CI checks run side by side
+
+**Context.** Pull request checks took about 50 minutes; the Android job alone 49.7 and the Database job 24.9 (median).
+
+**Decision.** In `ci.yml` the Android work is `android-tests` (the Dart test files in 2 halves on 2 machines; `--total-shards` is not used, it cuts inside a file and breaks tests that build on earlier ones) and `android-build` (all other steps); the database work is `database-tests` and `old-app` ("Old app builds still work", only when `supabase/` changed). "Android checks" and "Database checks" keep their names, as final jobs that always run.
+
+**Consequences.**
+- A final job is red when a part failed, was cancelled, or was skipped although the change filter asked for it.
+- On a docs-only change the two checks run for a few seconds and are green, instead of being skipped.
+- The VM-service step runs only the files in `tool/vmservice_tests.txt`; `tool/check_vmservice_list.sh` fails when the list and the tags differ.
+- No check was removed. Each test machine builds its own development image and Rust library. `tool/ci_local.sh` runs the same checks one after another.

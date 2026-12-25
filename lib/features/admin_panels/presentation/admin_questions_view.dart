@@ -668,10 +668,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   }
 
   Future<void> _send(List<AdminQuestion> ready, {bool fromEnd = false}) async {
+    // The answers as they are at the tap: nothing picked or typed afterwards, on
+    // any page, goes out with this Send.
+    final tapped = [for (final q in ready) (q, _answerOf(q))];
     setState(() => _sending = true);
     var failed = false;
     final done = <String>{};
-    for (final q in ready) {
+    for (final (q, a) in tapped) {
       // Only for the exact question and option the owner saw.
       final now = ref
           .read(adminPanelsProvider)
@@ -683,18 +686,8 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           adminQuestionFingerprint(now) != adminQuestionFingerprint(q)) {
         continue;
       }
-      // A page above may have sent it already, or changed the answer while this
-      // one waited: then take the newest draft.
+      // A page above may have sent it already.
       if (ref.read(adminPanelsProvider).sentQuestions.contains(q.id)) continue;
-      if (_covered) {
-        _for.remove(q.id);
-        _sel.remove(q.id);
-        _saved.remove(q.id);
-        _ctl[q.id]?.clear();
-        await _load(now);
-        if (!mounted) return;
-      }
-      final a = _answerOf(q);
       if (a == null) continue;
       final f = await ref
           .read(adminPanelsProvider.notifier)

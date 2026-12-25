@@ -153,7 +153,7 @@ test('no right: not even into the own folder', async () => {
 });
 
 test('only the own side deletes a file', async () => {
-  const del = (who: P) => call('/storage/v1/object/panel-files/' + file, who.token, undefined, 'DELETE');
+  const del = (who: P) => call('/storage/v1/object/panel-files', who.token, { prefixes: [file] }, 'DELETE');
   for (const who of [b, bc, none]) await del(who);
   assertEquals((await download(a, 'panel-files', file)).status, 200, 'others cannot delete it');
   assertEquals((await del(a)).status, 200, 'the phone deletes after receipt');

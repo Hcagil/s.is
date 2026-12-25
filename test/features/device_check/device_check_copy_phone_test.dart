@@ -3,6 +3,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+// ignore: depend_on_referenced_packages
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -12,7 +13,6 @@ import 'package:sis/features/device_check/application/device_check_controller.da
 import 'package:sis/features/device_check/data/phone_device_tries.dart';
 import 'package:sis/features/device_check/domain/device_tries.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
-import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
 import '../../support/device_check_fakes.dart';
 
@@ -57,7 +57,6 @@ Future<String> everyButton(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late DriveGooglePlatform google;
-  late DevicePhone phone;
   late FakeDrive drive;
   late SupabaseClient client;
   late PhoneDeviceTries tries;
@@ -66,7 +65,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     google = DriveGooglePlatform();
     GoogleSignInPlatform.instance = google;
-    phone = DevicePhone()..install();
+    DevicePhone().install();
     drive = FakeDrive();
     client = SupabaseClient(
       'http://supabase.test',

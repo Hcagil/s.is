@@ -65,7 +65,6 @@ class Loud extends DriveGooglePlatform {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late DriveGooglePlatform google;
-  late DevicePhone phone;
   late FakeDrive drive;
   late SupabaseClient client;
   late PhoneDeviceTries tries;
@@ -75,7 +74,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     google = DriveGooglePlatform();
     GoogleSignInPlatform.instance = google;
-    phone = DevicePhone()..install();
+    DevicePhone().install();
     drive = FakeDrive();
     client = SupabaseClient(
       'http://supabase.test',

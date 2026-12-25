@@ -552,6 +552,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   Timer? _blindTimer;
   static const _blindAfter = Duration(seconds: 10);
 
+  /// Started by the first failed save; after [_blindAfter] without a success [_stuck] is set.
+  Timer? _stuckTimer;
+  bool _stuck = false;
+
   /// Chats left or deleted before the saved line was read: their old rows stay out.
   final _gone = <String>{};
 
@@ -581,10 +585,14 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     _open = Completer<void>();
     _blindTimer?.cancel();
     _blindTimer = null;
+    _stuckTimer?.cancel();
+    _stuckTimer = null;
+    _stuck = false;
     ref.onDispose(() {
       _saveRetry?.cancel();
       _loadRetry?.cancel();
       _blindTimer?.cancel();
+      _stuckTimer?.cancel();
       for (final run in _runs.values) {
         run.endPause();
       }
@@ -1101,6 +1109,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         _saveFailures = 0;
         _saveRetry?.cancel();
         _saveRetry = null;
+        _stuckTimer?.cancel();
+        _stuckTimer = null;
+        _stuck = false;
         for (final path in spent) {
           _deleteKept(path);
           _spent.remove(path);
@@ -1114,6 +1125,8 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               .landed(i.message.conversationId, i.message.id);
         }
       } catch (e) {
+        // A phone that cannot save must not stop him from sending.
+        _stuckTimer ??= Timer(_blindAfter, () => _unstick(generation));
         _retrySave(generation);
         throw e is StoreWriteException ? e : StoreWriteException(e);
       }
@@ -1121,6 +1134,19 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     _saves = next.catchError((Object _) {});
     _waiting = next;
     return next;
+  }
+
+  /// Saves have failed for long: what waits is sent from memory now.
+  void _unstick(int generation) {
+    if (!ref.mounted || generation != _generation) return;
+    _stuck = true;
+    if (_paused) return;
+    for (final run in _runs.values) {
+      run.endPause();
+    }
+    for (final id in _queues.keys.toList()) {
+      unawaited(_drain(id));
+    }
   }
 
   /// A failed save is tried again by itself: after 1, 2, 4 ... then every 60 s.
@@ -1619,15 +1645,18 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     // The queue row must exist before the ciphertext is stored on it; when it cannot be saved the text is not sent now (a retryable failure: the queue keeps it and tries again).
     await _open.future;
     if (_over(run)) return const Err(DeniedFailure());
-    // Unreadable line: sent from memory; the text stays in the unsent text until the server has it.
-    final unread = !_loaded.isCompleted;
-    if (!unread) {
+    // Line unreadable, or unwritable for long: sent from memory; the text stays in the unsent text until the server has it.
+    var blind = !_loaded.isCompleted;
+    if (!blind) {
       try {
         await _persistNow();
       } on StoreWriteException {
-        return Err(
-          NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
-        );
+        if (!_stuck) {
+          return Err(
+            NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
+          );
+        }
+        blind = true;
       }
       if (_over(run)) return const Err(DeniedFailure());
     }
@@ -1641,12 +1670,20 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
                 messageId: item.message.id,
                 text: text,
                 card: item.preview?.preview,
-                queued: !unread,
+                queued: _loaded.isCompleted,
               );
     if (_over(run)) return const Err(DeniedFailure());
     switch (lock) {
       case Err(:final failure):
-        return Err(failure);
+        // Sent from memory but the key state cannot be saved: nothing goes, the text waits.
+        return Err(
+          blind && failure is SessionStoreFailure
+              ? NetworkFailure.localized(
+                  (s) => s.failMessageSave,
+                  retryable: true,
+                )
+              : failure,
+        );
       case Ok(value: null):
         return ref
             .read(chatRepositoryProvider)
@@ -1658,7 +1695,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               preview: item.preview,
             );
       case Ok(:final value?):
-        if (unread) item.locked = value;
+        if (blind) item.locked = value;
         final repository = ref.read(encryptedMessageRepositoryProvider);
         if (repository == null) return const Err(DeniedFailure());
         final sent = await repository.send(

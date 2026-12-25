@@ -40,8 +40,6 @@ final class SupabaseAuthRepository implements AuthRepository {
   bool _googleReady = false;
   String? _rawNonce;
 
-  static const _scopes = ['https://www.googleapis.com/auth/userinfo.email'];
-
   @override
   bool get hasSession => _client.auth.currentSession != null;
 
@@ -97,7 +95,7 @@ final class SupabaseAuthRepository implements AuthRepository {
         );
         _googleReady = true;
       }
-      user = await _google.authenticate(scopeHint: _scopes);
+      user = await _google.authenticate();
     } on GoogleSignInException catch (e) {
       return _googleFailure(e);
     } catch (e) {
@@ -110,19 +108,13 @@ final class SupabaseAuthRepository implements AuthRepository {
       return Err(ProviderFailure(signInFailedMessage));
     }
     try {
-      final auth =
-          await user.authorizationClient.authorizationForScopes(_scopes) ??
-          await user.authorizationClient.authorizeScopes(_scopes);
+      // The ID token alone: our server never gets a Google access token.
       await _client.auth.signInWithIdToken(
         provider: OAuthProvider.google,
         idToken: idToken,
-        accessToken: auth.accessToken,
         nonce: _rawNonce,
       );
       return const Ok(null);
-    } on GoogleSignInException catch (e) {
-      // The scope grant failed after the account was chosen.
-      return _googleFailure(e);
     } on AuthRetryableFetchException catch (e) {
       // Offline, not a rejection: say so rather than blame the token.
       return Err(readableFailure(e));

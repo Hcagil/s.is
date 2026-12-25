@@ -118,9 +118,9 @@ class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
       style: _buttonStyle,
       onPressed: busy
           ? null
-          : () {
+          : () async {
+              await notifier.run(row, action);
               _actions[row] = label;
-              notifier.run(row, action);
             },
       child: Text(label),
     );

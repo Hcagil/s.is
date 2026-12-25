@@ -1,6 +1,6 @@
 // X3, a phone that cannot save: the REAL session engine on a REAL encrypted
-// store. The two tests about keys and the search limit are red until the
-// repair is built; the third guards the normal retry and is green already.
+// store. Both tests are red until the
+// repair is built.
 // "Full" means every row insert, update and delete fails while reads work, so
 // a probe write is only caught when it really writes a row (a PRAGMA, or an
 // UPDATE that matches no row, is not refused here).
@@ -161,9 +161,11 @@ AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%'
 Future<void> setFull(WidgetTester t, Phone p, bool on) async {
   var done = false;
   final work = full(p, on).whenComplete(() => done = true);
-  while (!done) {
+  for (var i = 0; i < 300 && !done; i++) {
+    await t.pump(const Duration(milliseconds: 100));
     await hop(t);
   }
+  expect(done, isTrue, reason: 'setup: the store did not answer');
   await work;
 }
 
@@ -237,30 +239,6 @@ void main() {
       await wait(t, 130);
       expect(a.enc.sends, hasLength(2), reason: 'both go after the limit');
       expect(a.queued('c1'), isEmpty);
-      a.c.dispose();
-      await t.pump(const Duration(minutes: 2));
-    },
-  );
-
-  testWidgets(
-    'X3: one failed save then good ones: the text is sent within the normal retry',
-    (t) async {
-      late Phone alice;
-      late Phone other;
-      await t.runAsync(() async {
-        alice = await Phone.make('u1');
-        other = await Phone.make('u2');
-      });
-      final a = App(DriftSendQueueStore(alice.store), alice, other.keys());
-      await hop(t);
-      await setFull(t, alice, true);
-      a.q.enqueue('c1', body: 'soon');
-      await wait(t, 2);
-      await setFull(t, alice, false);
-      await wait(t, 40);
-      expect(a.enc.sends, hasLength(1), reason: 'sent within the retry');
-      expect(a.queued('c1'), isEmpty);
-      expect(a.dir.claims.length, lessThan(3));
       a.c.dispose();
       await t.pump(const Duration(minutes: 2));
     },

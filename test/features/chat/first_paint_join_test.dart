@@ -117,7 +117,7 @@ void main() {
     expect(shown().where((id) => id == 'gap').length, 1);
   });
 
-  testWidgets('a join that fails later: retried up to 5 times, 5 s apart', (
+  testWidgets('a join that fails later: 5 retries 5 s apart, then 30 s', (
     t,
   ) async {
     chat.holdSubscription();
@@ -138,16 +138,23 @@ void main() {
         times.add(ms);
       }
     }
-    expect(times, hasLength(5), reason: 'up to 5 retries: $times');
+    expect(times, hasLength(6), reason: '5 quick and one slow: $times');
     expect(times.first, greaterThanOrEqualTo(4500), reason: 'first after 5 s');
-    for (var i = 1; i < times.length; i++) {
+    for (var i = 1; i < 5; i++) {
       expect(
         times[i] - times[i - 1],
         inInclusiveRange(4500, 5600),
         reason: '5 s apart: $times',
       );
     }
+    expect(
+      times[5] - times[4],
+      inInclusiveRange(29500, 31500),
+      reason: 'then 30 s: $times',
+    );
     expect(shown(), contains('c1-59'), reason: 'the painted list is kept');
+    c.read(openConversationProvider.notifier).close();
+    await elapse(t, const Duration(seconds: 1));
   });
 
   testWidgets('Realtime down, reads fine: every join times out (15 s) after '

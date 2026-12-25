@@ -70,6 +70,14 @@ void main() {
   }
 
   Future<void> open(WidgetTester t) async {
+    // The stored rows open over real time: wait for the row, not a time.
+    for (
+      var i = 0;
+      i < 50 && byKey('conversation-c1').evaluate().isEmpty;
+      i++
+    ) {
+      await hop(t);
+    }
     await t.tap(byKey('conversation-c1'));
     await hop(t);
   }
@@ -167,6 +175,20 @@ void main() {
     await wait(t, 40);
     expectInOrder(t, ids);
     expect(text('Bağlantı yok'), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('nothing stored and nothing waiting: the error page comes', (
+    t,
+  ) async {
+    // The history is never read, so nothing of the chat gets onto the phone.
+    final net = Net()..noHistory = true;
+    await start(t, net, history: const []);
+    await close(t);
+    await start(t, dead(), history: const []);
+    await open(t);
+    await wait(t, 120);
+    expect(text('Bağlantı yok'), findsWidgets);
     await close(t);
   });
 

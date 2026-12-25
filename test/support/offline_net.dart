@@ -12,6 +12,9 @@ import 'package:sis/features/chat/domain/message.dart';
 import 'fakes.dart';
 import 'file_fakes.dart';
 
+/// What the real repository says when there is no network (Turkish app).
+const offlineText = 'Bağlantı yok. İnternetinizi kontrol edip tekrar deneyin.';
+
 /// Fake network that can be toggled offline/online.
 class Net {
   bool up = true;
@@ -32,7 +35,7 @@ class Net {
     } else {
       await Future<void>.delayed(after);
     }
-    return const NetworkFailure('offline', retryable: true);
+    return const NetworkFailure(offlineText, retryable: true);
   }
 
   void restore() {
@@ -59,7 +62,7 @@ class NetChat extends ChatFake {
   @override
   Future<Result<List<Message>>> messages(String conversationId) async {
     if (net.noHistory) {
-      return const Err(NetworkFailure('offline', retryable: true));
+      return const Err(NetworkFailure(offlineText, retryable: true));
     }
     final f = await net.gate();
     if (f != null) return Err(f);

@@ -13,7 +13,16 @@ class AdminNumber extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onLongPressStart: (d) => _menu(context, d.globalPosition),
-      child: Text(number, style: Theme.of(context).textTheme.bodySmall),
+      // A long press needs a full-size target.
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(number, style: Theme.of(context).textTheme.bodySmall),
+        ),
+      ),
     );
   }
 

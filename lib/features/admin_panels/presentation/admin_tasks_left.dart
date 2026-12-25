@@ -116,6 +116,7 @@ Widget adminTaskCard(
   String line,
   List<Widget> body, {
   Key? headerKey,
+  String? headerLabel,
 }) => Card(
   margin: const EdgeInsets.only(top: 12),
   clipBehavior: Clip.antiAlias,
@@ -124,7 +125,15 @@ Widget adminTaskCard(
   child: Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      AdminQuestionGroupHeader(key: headerKey, title: title, line: line),
+      Semantics(
+        label: headerLabel,
+        excludeSemantics: headerLabel != null,
+        child: AdminQuestionGroupHeader(
+          key: headerKey,
+          title: title,
+          line: line,
+        ),
+      ),
       const Divider(height: 1),
       ...body,
     ],

@@ -1,17 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/presentation/conversation_tile.dart' show FadeDivider;
 import '../application/admin_files_controller.dart';
 import '../application/admin_mock_undo.dart';
 import '../application/admin_panels_controller.dart';
+import '../application/admin_panels_state.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_groups.dart';
 import '../domain/admin_plain_title.dart';
 import 'admin_english.dart';
+import 'admin_file_flow.dart';
 import 'admin_kept_pages.dart';
 import 'admin_preview_page.dart';
 import 'admin_question_filters.dart';
@@ -96,14 +101,27 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
           adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockTopics),
         ) ??
         const <int, String>{};
-    final mocks =
+    // A mock whose file is not on the phone yet stands here too.
+    final all =
         ref
             .watch(adminFilesProvider)
             .where(
-              (e) => e.mock != null && e.mockName != null && e.opensPreview,
+              (e) =>
+                  e.isMock &&
+                  (e.opensPreview ||
+                      e.state == AdminFileState.receiving ||
+                      e.state == AdminFileState.failed),
             )
             .toList()
           ..sort((a, b) => b.at.compareTo(a.at));
+    final numbers = <int>{}; // the newest version of each mock
+    final mocks = [
+      for (final e in all)
+        if (numbers.add(e.mock!)) e,
+    ];
+    final direct = ref.watch(
+      adminPanelsProvider.select((s) => s.conn == AdminConn.direct),
+    );
 
     AdminMockState stateOf(AdminFileEntry m) => adminMockState(
       m,
@@ -169,19 +187,29 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
       final state = stateOf(m);
       final id = l.adminMockLabel(adminMockNumber(m.mock!));
       final date = adminQuestionTime(l, m.at ~/ 1000, DateTime.now()) ?? '';
-      final note = Text(
-        _filter == null
-            ? l.adminMockRowState(
-                switch (state) {
-                  AdminMockState.toCheck => l.adminMockStateToCheck,
-                  AdminMockState.changing => l.adminMockStateChanging,
-                  AdminMockState.approved => l.adminMockApproved,
-                },
-                date,
-                id,
-              )
-            : [date, id].where((s) => s.isNotEmpty).join(' · '),
-        style: Theme.of(context).textTheme.bodySmall,
+      final stateName = switch (state) {
+        AdminMockState.toCheck => l.adminMockStateToCheck,
+        AdminMockState.changing => l.adminMockStateChanging,
+        AdminMockState.approved => l.adminMockApproved,
+      };
+      // Null once the file is on the phone.
+      final String? file = m.opensPreview
+          ? null
+          : m.gone
+          ? l.adminMockFileGone
+          : m.state == AdminFileState.receiving
+          ? l.adminTalkFileDownloading
+          : direct
+          ? l.adminTalkFileDownloadFailed
+          : l.adminMockFileWaits;
+      // The row's title reads all of this out.
+      final note = ExcludeSemantics(
+        child: Text(
+          _filter == null
+              ? l.adminMockRowState(stateName, date, id)
+              : [date, id].where((s) => s.isNotEmpty).join(' · '),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       );
       final chevron = Icon(Icons.chevron_right, color: t.muted);
       return Column(
@@ -189,7 +217,8 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
           ListTile(
             key: ValueKey('admin-mock-${m.id}'),
             leading:
-                seen != null &&
+                m.opensPreview &&
+                    seen != null &&
                     !(seen['mock'] ?? const <String>{}).contains(
                       adminMockMark(m),
                     )
@@ -201,23 +230,44 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                     semanticLabel: l.adminMockNewA11y,
                   )
                 : const SizedBox(width: 10),
-            title: Text(adminPlainTitle(m.mockName!)),
-            subtitle: ships && state == AdminMockState.approved
+            title: Semantics(
+              label: l.adminMockRowA11y(
+                adminPlainTitle(m.mockName!),
+                stateName,
+                date,
+                id,
+              ),
+              child: ExcludeSemantics(
+                child: Text(adminPlainTitle(m.mockName!)),
+              ),
+            ),
+            subtitle:
+                (ships && state == AdminMockState.approved) || file != null
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       note,
-                      Text(
-                        l.adminMockShippingStarted,
-                        key: ValueKey('admin-mock-shipping-${m.id}'),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                      if (ships && state == AdminMockState.approved)
+                        Text(
+                          l.adminMockShippingStarted,
+                          key: ValueKey('admin-mock-shipping-${m.id}'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      if (file != null)
+                        Text(
+                          file,
+                          key: ValueKey('admin-mock-file-${m.id}'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                     ],
                   )
                 : note,
             trailing:
-                state == AdminMockState.approved && !ships && m.conv != null
+                m.opensPreview &&
+                    state == AdminMockState.approved &&
+                    !ships &&
+                    m.conv != null
                 ? Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -237,7 +287,23 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
               ref
                   .read(adminPanelsProvider.notifier)
                   .markMockSeen(adminMockMark(m));
-              showAdminPreview(context, m.id);
+              if (m.opensPreview) {
+                showAdminPreview(context, m.id);
+                return;
+              }
+              // A tap says why it is not here; a failed one is tried again.
+              final why = m.gone
+                  ? l.adminTalkFileGone
+                  : m.state == AdminFileState.receiving
+                  ? l.adminTalkFileDownloading
+                  : !direct
+                  ? l.adminTalkFileWaitsTap
+                  : null;
+              if (why == null) {
+                unawaited(retryAdminFile(context, ref, m.id));
+              } else {
+                showSisNoticeOn(Overlay.of(context, rootOverlay: true), why);
+              }
             },
             onLongPress: () => askDeleteAdminMock(context, ref, m),
           ),
@@ -253,7 +319,14 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
           label: label(
             f == null
                 ? mocks.length
-                : mocks.where((m) => stateOf(m) == f).length,
+                // A row still moving away counts where it is drawn.
+                : mocks
+                      .where(
+                        (m) =>
+                            f ==
+                            (leaving.contains(m.id) ? _filter : stateOf(m)),
+                      )
+                      .length,
           ),
           selected: _filter == f,
           onTap: () => setState(() {
@@ -284,6 +357,10 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                   row(m, last: i == entries.length - 1),
             ],
             headerKey: ValueKey('admin-mock-group-$topic'),
+            headerLabel: l.adminMockGroupA11y(
+              '${topic[0].toUpperCase()}${topic.substring(1)}',
+              entries.length,
+            ),
           ),
       ],
     );

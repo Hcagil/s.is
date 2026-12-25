@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
+import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/file_attachment.dart';
+import '../application/admin_panels_controller.dart';
+import '../application/admin_panels_state.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import 'admin_file_bubble.dart' show adminPhoto, AdminFileBubble;
@@ -30,6 +33,15 @@ class AdminFileRow extends ConsumerWidget {
     final fg = mine ? t.onMine : t.onTheirs;
     final l = AppLocalizations.of(context);
 
+    // A received file that is not here yet: waiting for the direct way, or gone.
+    final waits =
+        !mine &&
+        entry.state == AdminFileState.failed &&
+        !entry.gone &&
+        ref.watch(
+          adminPanelsProvider.select((s) => s.conn != AdminConn.direct),
+        );
+
     final type = fileTypeLabel(entry.name);
     final size = fileSizeLabel(entry.size);
     final showText = entry.name.isNotEmpty;
@@ -38,7 +50,13 @@ class AdminFileRow extends ConsumerWidget {
       AdminFileState.sending => l.adminAnswerSending,
       AdminFileState.sent => l.deliverySent,
       AdminFileState.failed =>
-        mine ? l.adminTalkFileNotSent : l.adminTalkFileDownloadFailed,
+        mine
+            ? l.adminTalkFileNotSent
+            : entry.gone
+            ? l.adminTalkFileGone
+            : waits
+            ? l.adminTalkFileWaits
+            : l.adminTalkFileDownloadFailed,
       AdminFileState.receiving => l.adminTalkFileDownloading,
       AdminFileState.ready => l.adminTalkFileTapToOpen,
       AdminFileState.expired => l.adminTalkFileExpired,
@@ -65,7 +83,12 @@ class AdminFileRow extends ConsumerWidget {
         leading = SizedBox(
           width: 44,
           height: 44,
-          child: Icon(Icons.refresh_rounded, color: fg),
+          child: Icon(
+            entry.gone
+                ? Icons.hourglass_disabled_rounded
+                : Icons.refresh_rounded,
+            color: fg,
+          ),
         );
       case AdminFileState.expired:
       case AdminFileState.replaced:
@@ -102,6 +125,11 @@ class AdminFileRow extends ConsumerWidget {
     Future<void> onTap() async {
       if (entry.state == AdminFileState.ready && entry.localPath != null) {
         await openAdminFile(context, ref, entry, entry.localPath!);
+      } else if (entry.gone || waits) {
+        showSisNoticeOn(
+          Overlay.of(context, rootOverlay: true),
+          entry.gone ? l.adminTalkFileGone : l.adminTalkFileWaitsTap,
+        );
       } else if (entry.state == AdminFileState.failed) {
         await retryAdminFile(context, ref, entry.id);
       }

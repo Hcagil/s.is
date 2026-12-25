@@ -16,6 +16,7 @@ import '../domain/admin_marks.dart';
 import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
 import 'admin_conn_icon.dart';
+import 'admin_conn_sheet.dart';
 import 'admin_dashboard_view.dart';
 import 'admin_english.dart';
 import 'admin_kept_pages.dart';
@@ -219,12 +220,14 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
               ),
               actions: [
                 if (gate == AdminGate.ready)
-                  AdminConnIcon(
-                    panels.conn,
-                    () => unawaited(
-                      ref.read(adminPanelsProvider.notifier).reconnect(),
-                    ),
-                  ),
+                  AdminConnIcon(panels.conn, () async {
+                    final n = ref.read(adminPanelsProvider.notifier);
+                    await n.reconnect();
+                    final miss = n.directMiss;
+                    if (miss != null && context.mounted) {
+                      await showAdminConnSheet(context, miss);
+                    }
+                  }),
               ],
             ),
       body: SafeArea(

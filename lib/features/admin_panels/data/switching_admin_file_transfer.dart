@@ -6,7 +6,7 @@ import '../domain/admin_file_entry.dart';
 import 'admin_tunnel.dart';
 import 'supabase_admin_file_transfer.dart';
 
-/// Tunnel first, cloud fallback; file path rule and uid unchanged.
+/// Tunnel first; upload falls back to the cloud, a download never does.
 final class SwitchingAdminFileTransfer
     implements AdminFileTransfer, AdminWipeAware {
   SwitchingAdminFileTransfer(this._cloud, this._tunnel, this._main);
@@ -74,16 +74,15 @@ final class SwitchingAdminFileTransfer
     void Function(double fraction)? onProgress,
   }) async {
     final d = _direct;
-    if (d != null) {
-      final wipes = _wipes;
-      final r = await d.receive(
-        p,
-        bridgeUid: bridgeUid,
-        onProgress: onProgress,
+    if (d == null) {
+      return Err(
+        NetworkFailure.localized(
+          (s) => s.failFileUnavailable,
+          reason: 'no_direct',
+        ),
       );
-      if (r is Ok<String> || wipes != _wipes) return r;
     }
-    return _cloud.receive(p, bridgeUid: bridgeUid, onProgress: onProgress);
+    return d.receive(p, bridgeUid: bridgeUid, onProgress: onProgress);
   }
 
   @override

@@ -1701,6 +1701,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     await _sendRead(e.key, e.value);
   }
 
+  /// Why the last direct try did not work; null while the direct way is in use.
+  AdminDirectMiss? get directMiss {
+    final repo = ref.read(adminPanelsRepositoryProvider);
+    return repo is AdminMissRail ? (repo as AdminMissRail).directMiss : null;
+  }
+
   /// The owner tapped the connection icon: the running try ends, the direct road's rest too, and one round starts.
   Future<void> reconnect() async {
     final repo = ref.read(adminPanelsRepositoryProvider);

@@ -19,7 +19,9 @@ lib/
                           only presentation/ and app/ use it
   core/                   RuntimeConfig, Failure types, Result — no widgets, no SDKs
   data/                   SDK helpers shared by more than one feature's data/
-                          layer (realtime_channels.dart); same rules as data/
+                          layer (realtime_channels.dart) and the HTTP client of
+                          all Supabase traffic (sis_http_client.dart); same rules
+                          as data/
   features/<feature>/
     domain/               immutable models + repository interfaces (pure Dart)
     data/                 repository implementations — the ONLY layer importing

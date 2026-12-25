@@ -5,6 +5,7 @@ Entries before 2026-10-03 are in [DECISIONS-archive.md](DECISIONS-archive.md); s
 
 ## Current decisions
 
+- 2026-12-24 — [A waiting message leaves only when sent, removed or refused](#2026-12-24--a-waiting-message-leaves-only-when-sent-removed-or-refused): A busy server or an expired sign-in never empties a chat's waiting messages; they are tried again
 - 2026-11-17 — [App text uses the bundled Inter font](#2026-11-17--app-text-uses-the-bundled-inter-font): App text uses the bundled Inter font (supersedes the system-font part of the 2026-10-05 entry)
 - 2026-10-25 — [One release per day at noon, Turkey time](#2026-10-25--one-release-per-day-at-noon-turkey-time): Merges land on `main` all day; one release at 12:00 Istanbul ships them together; an urgent fix may release at once
 - 2026-10-20 — [iPhone encryption is exempt; Info.plist stays NO](#2026-10-20--iphone-encryption-is-exempt-infoplist-stays-no): App Store Connect's own encryption questionnaire found SIS exempt, so `ITSAppUsesNonExemptEncryption` stays `false` and builds carry no per-build answer.
@@ -711,6 +712,14 @@ Nothing contacts the site before that tap.
 ## 2026-11-17 — Private chat notifications offer Mark as read
 
 Owner Q-M-00277: encrypted chat notifications get the same Mark as read button as every other chat, on Android and iPhone. The server token of a private chat already signs `mark_read` only, and Mark as read sends no message text, so nothing is weakened. Reply stays the locked Reply handed to the app.
+
+## 2026-12-24 — A waiting message leaves only when sent, removed or refused
+
+**Context.** One 503, 429 or expired sign-in counted as a refusal and emptied a chat's whole waiting list, with its kept photos and videos.
+
+**Decision.** Only a refusal of this very message takes it out, alone. No connection, 408, 429, 5xx, an expired sign-in (renewed once for all chats) or no sign of life means: wait and try again under the same message id. The numbers of the pauses are in `send_limits.dart`; the HTTP client (`lib/data/sis_http_client.dart`) ends any request in which nothing moves for 2 minutes. Without a connection the pauses stay 1, 2, 4, 5 s; a busy server gets exponential pauses with jitter, and Retry-After is respected up to the longest pause. A message that keeps failing with 5xx lets the ones behind it go first, stays waiting and is tried again when the person comes back to the app.
+
+**Consequences.** The number of failed tries is not saved, so after an app restart a message that keeps failing holds its chat again until it steps aside.
 
 ## 2026-11-17 — App text uses the bundled Inter font
 

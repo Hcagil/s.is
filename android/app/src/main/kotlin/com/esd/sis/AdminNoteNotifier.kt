@@ -20,6 +20,15 @@ object AdminNoteNotifier {
 
     private val KIND_RE = Regex("^[a-z_]{1,24}$")
 
+    // Title per note kind: a new kind adds one row; any other kind keeps admin_note_title.
+    private val TITLES = mapOf("status" to R.string.admin_note_title_status)
+
+    // Why the last note could not be opened: a fixed code, never the line, a key or ct. Set and read on the one draw thread.
+    @Volatile private var failReason: String? = null
+
+    /** The reason code of the last [handle] whose line did not open, read once by PushArrivalReceiver; null when it opened. */
+    fun takeFailReason(): String? = failReason.also { failReason = null }
+
     /** Draws the notification for [extras] (keys kind, user_id, e, n, ct). True when something was drawn. Never throws; never logs line, ct, e, n or ids. */
     fun handle(context: Context, extras: Bundle): Boolean {
         return try {
@@ -55,6 +64,11 @@ object AdminNoteNotifier {
             val conv = result?.conv
             val kind = result?.kind
 
+            failReason = if (result == null) "no_ct" else result.reason.takeIf { it != "ok" }
+            val title = context.getString(TITLES[kind] ?: R.string.admin_note_title)
+            // The title already says it: "Status update: ..." is shown without its prefix. Blanks at the ends are not shown.
+            val body = line?.trim()?.let { l -> l.removePrefix("$title:").trim().ifEmpty { l } }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     CHANNEL,
@@ -81,8 +95,8 @@ object AdminNoteNotifier {
             val notification = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setColor(ContextCompat.getColor(context, R.color.notification_accent))
-                .setContentTitle(context.getString(R.string.admin_note_title))
-                .setContentText(line ?: context.getString(R.string.admin_note_generic_body))
+                .setContentTitle(title)
+                .setContentText(body ?: context.getString(R.string.admin_note_generic_body))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -91,6 +105,9 @@ object AdminNoteNotifier {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicVersion)
                 .build()
+
+            // Checked again: opening takes up to 3.3 s, and a sign-out or another member meanwhile must see nothing of this note.
+            if (prefs.getString("flutter.sis.push_inbox_owner", null) != userId) return false
 
             try {
                 NotificationManagerCompat.from(context).notify(tag, id, notification)

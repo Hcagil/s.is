@@ -68,7 +68,7 @@ class _InviteJoinPageState extends ConsumerState<InviteJoinPage> {
             builder: (_) => InviteRefusedPage(problem: f.problem),
           ),
         );
-      case Err(failure: final NetworkFailure f) when f.retryable:
+      case Err(failure: final NetworkFailure f) when f.offline:
         setState(() {
           _joining = false;
           _offline = true;

@@ -7,6 +7,9 @@ import '../../../data/failures.dart';
 import '../../../data/realtime_channels.dart';
 import '../domain/admin_push.dart';
 
+// Android starts a second Flutter engine at this entry point by name (AdminNotePeek.kt); this export keeps its library in the release build, where only code reachable from main survives.
+export 'admin_note_peek_entry.dart' show adminNotePeekMain;
+
 /// [AdminPush] over the private Realtime topic 'admin_view' (sent by the database, owner only).
 final class SupabaseAdminPush implements AdminPush {
   SupabaseAdminPush(this._client);

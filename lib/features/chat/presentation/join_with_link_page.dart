@@ -69,7 +69,7 @@ class _JoinWithLinkPageState extends ConsumerState<JoinWithLinkPage> {
         );
       case Err(failure: final SearchLimitFailure _):
         setState(() => _error = l.joinLinkTooManyTries);
-      case Err(failure: final NetworkFailure n) when n.retryable:
+      case Err(failure: final NetworkFailure n) when n.offline:
         setState(() => _error = l.joinLinkOffline);
       case Err(:final failure):
         setState(() => _error = failure.message);

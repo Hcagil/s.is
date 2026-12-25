@@ -18,8 +18,17 @@ sealed class Failure {
   String get message;
 }
 
+/// Why the server could not take a request now although it can later: [fault] it failed (5xx), [later] it asked to come back (408, 429), [signInExpired] the sign-in must be renewed first.
+enum ServerBusy { fault, later, signInExpired }
+
 final class NetworkFailure extends Failure {
-  const NetworkFailure(this.message, {this.retryable = false, this.reason});
+  const NetworkFailure(
+    this.message, {
+    this.retryable = false,
+    this.reason,
+    this.busy,
+    this.retryAfter,
+  });
 
   /// A fixed text from the app texts in the current language (the data layer passes a picker like `(s) => s.failCanceled`, never error text).
   factory NetworkFailure.localized(
@@ -43,6 +52,15 @@ final class NetworkFailure extends Failure {
 
   /// A short fixed code for the log only (for example http_404); never shown.
   final String? reason;
+
+  /// Set when the server itself answered that it cannot take the request now; null when nothing answered (no connection) or the answer is final.
+  final ServerBusy? busy;
+
+  /// How long the server asked to wait (Retry-After), or null.
+  final Duration? retryAfter;
+
+  /// Nothing answered: the phone has no connection.
+  bool get offline => retryable && busy == null;
 }
 
 final class DeniedFailure extends Failure {

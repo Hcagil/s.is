@@ -41,7 +41,14 @@ class TextLocker {
       final List<Conversation> list;
       try {
         list = await _ref.read(conversationListProvider.future);
-      } catch (_) {
+      } catch (e) {
+        // A list that could not load now says nothing about this chat: the send waits.
+        // The list never loads again by itself, so the first pass may hold an
+        // old error.
+        if (e is NetworkFailure && e.retryable) {
+          if (attempt == 0) continue;
+          return Err(e);
+        }
         return const Err(DeniedFailure());
       }
       for (final c in list) {
@@ -82,7 +89,10 @@ class TextLocker {
     if (engine == null) return const Ok(null);
     final me = _ref.read(currentUserIdProvider);
     if (me == null) return const Err(DeniedFailure());
+    // somebody else signed in during one of the waits below: their keys must not be touched.
+    bool gone() => !_ref.mounted || _ref.read(currentUserIdProvider) != me;
     final peerResult = await _peerOf(conversationId);
+    if (gone()) return const Err(DeniedFailure());
     final String peer;
     switch (peerResult) {
       case Err(:final failure):
@@ -96,10 +106,12 @@ class TextLocker {
       final saved = await _ref
           .read(queuedCiphertextsProvider)
           ?.ciphertextOf(me, messageId);
+      if (gone()) return const Err(DeniedFailure());
       if (saved != null) return Ok(saved);
     }
     final keys = _ref.read(keyDirectoryControllerProvider.notifier);
     final identity = await keys.identityVerified(peer);
+    if (gone()) return const Err(DeniedFailure());
     final ClaimedKeys known;
     switch (identity) {
       case Err(:final failure):
@@ -117,9 +129,11 @@ class TextLocker {
       peerIdentityKey: known.identityKey,
       queue: target,
     );
+    if (gone()) return const Err(DeniedFailure());
     if (locked case Err(failure: SessionPendingFailure())) {
       // No session for this key yet: claim a one-time key once and open one.
       final claimed = await keys.claimVerified(peer);
+      if (gone()) return const Err(DeniedFailure());
       final ClaimedKeys fresh;
       switch (claimed) {
         case Err(:final failure):
@@ -136,7 +150,9 @@ class TextLocker {
       try {
         await _ref.read(messageOpenerProvider).openWaiting(peer);
       } catch (_) {}
+      if (gone()) return const Err(DeniedFailure());
       final opened = await engine.createOutbound(peer, fresh);
+      if (gone()) return const Err(DeniedFailure());
       if (opened case Err(:final failure)) return Err(failure);
       locked = await engine.encrypt(
         peer,

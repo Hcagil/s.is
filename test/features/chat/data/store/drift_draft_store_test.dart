@@ -100,7 +100,7 @@ void main() {
     final waiting = put(s1, 'owner-1').catchError((_) {});
     await s1.clear();
     await waiting;
-    final s2 = open('owner-2');
-    expect(await draftRows(s2), 0);
+    final s2 = open();
+    expect(await draftRows(s2), 0, reason: 'the waiting write landed');
   });
 }

@@ -135,24 +135,28 @@ class PendingShare extends Notifier<SharedContent?> {
 
     Failure? failure;
     final tooLong = <SharedItem>{};
+    // The caption rides the first readable photo; with none (all unreadable, or a video first) it is its own message.
+    final alone =
+        content.items.isNotEmpty &&
+        (photos.isEmpty || content.items.first.isVideo);
+    final captionOnPhoto = content.items.isEmpty || alone ? '' : cap;
+    // Every chat's text is queued (and so saved) before any upload or copy.
     for (final id in ids) {
       if (body.isNotEmpty) {
         queue.enqueue(id, body: body, preview: draft, keepComposer: true);
       }
-      var captionLeft = content.items.isEmpty ? '' : cap;
-      // The caption rides the first readable photo; with none (all unreadable, or a video first) it is its own message.
-      if (captionLeft.isNotEmpty &&
-          (photos.isEmpty || content.items.first.isVideo)) {
-        queue.enqueue(id, body: captionLeft, keepComposer: true);
-        captionLeft = '';
+      if (alone && cap.isNotEmpty) {
+        queue.enqueue(id, body: cap, keepComposer: true);
       }
+    }
+    for (final id in ids) {
       for (var i = 0; i < photos.length; i++) {
         final r = await ref
             .read(chatRepositoryProvider)
             .sendImage(
               conversationId: id,
               image: photos[i],
-              body: i == 0 ? captionLeft : '',
+              body: i == 0 ? captionOnPhoto : '',
             );
         if (r case Err(failure: final f)) {
           failure ??= f;

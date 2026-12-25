@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/sis_app.dart';
 import 'package:sis/features/auth/domain/member.dart';
+import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
 import 'package:sis/features/chat/application/share_controller.dart';
 import 'package:sis/features/chat/data/store/store_key.dart';
@@ -389,4 +390,41 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'text deleted, chat reopened, new text, list reload, kill: only the new text is there',
+    (WidgetTester t) async {
+      String box() =>
+          t.widget<TextField>(byKey('composer-field')).controller!.text;
+      Future<void> type(String s) async {
+        await t.enterText(byKey('composer-field'), s);
+        await wait(t, 2);
+        await hop(t);
+      }
+
+      await start(t, Net());
+      final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
+      await open(t);
+      await type('first words');
+      await type('');
+      await t.binding.handlePopRoute();
+      await wait(t, 2);
+      await hop(t);
+      await open(t);
+      await wait(t, 2);
+      await hop(t);
+      expect(box(), isEmpty, reason: 'the deleted text is back');
+      await type('last words');
+      unawaited(c.read(conversationListProvider.notifier).refresh());
+      await wait(t, 3);
+      await hop(t);
+      expect(box(), 'last words', reason: 'after the reload');
+      await close(t);
+      await start(t, Net());
+      await open(t);
+      await wait(t, 3);
+      await hop(t);
+      expect(box(), 'last words', reason: 'after the restart');
+      await close(t);
+    },
+  );
 }

@@ -9,7 +9,7 @@ final class StoredDraft {
 
 /// Where unsent text is kept on the phone, one row per account and chat.
 abstract interface class DraftStore {
-  /// What is kept for [conversationId] of [userId], or null. A replied-to message that is deleted or no longer stored is left out. Never throws.
+  /// What is kept for [conversationId] of [userId], or null. A replied-to message that is deleted or no longer stored is left out. Throws when the read fails.
   Future<StoredDraft?> load(String userId, String conversationId);
 
   /// Replaces the chat's row; empty [text] with no [replyTo] (a message id) removes it. Throws StoreWriteException when the write fails.

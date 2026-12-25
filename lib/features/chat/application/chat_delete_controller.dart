@@ -127,14 +127,18 @@ class ChatDelete extends Notifier<ChatDeleteState> {
 
   Future<Result<void>> _run(Conversation c) async {
     final repo = ref.read(chatDeleteRepositoryProvider);
+    final owner = ref.read(currentUserIdProvider);
     if (c.isGroup && !c.hasLeft) {
       final left = await ref.read(groupControllerProvider).leave(c.id);
       if (left case Err(:final failure)) return Err(failure);
     }
     final hidden = await repo.hideChat(c.id);
     // A deleted chat's unsent text goes with it.
-    if (hidden is Ok && ref.mounted) {
-      ref.read(draftsProvider.notifier).clear(c.id);
+    // An account change during the call clears nothing of the new account.
+    if (hidden is Ok &&
+        ref.mounted &&
+        ref.read(currentUserIdProvider) == owner) {
+      ref.read(draftsProvider.notifier).forget(c.id);
     }
     return hidden;
   }

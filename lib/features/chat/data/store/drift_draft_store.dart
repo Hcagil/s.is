@@ -37,7 +37,8 @@ final class DriftDraftStore implements DraftStore {
         text: row.body,
         replyTo: replyRow == null ? null : messageFromRow(replyRow),
       );
-    });
+      // write: a failed read throws instead of looking like "nothing saved".
+    }, write: true);
   }
 
   @override

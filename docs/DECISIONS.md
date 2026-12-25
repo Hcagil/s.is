@@ -768,7 +768,7 @@ font is never fetched at run time.
 
 **Context.** Text typed but not sent, and text the server refused, was lost when the app was closed or the phone restarted.
 
-**Decision.** The encrypted on-phone store keeps it: one row per account and chat (schema 6, table `drafts`) with the text and the replied-to message's id, never a copy of that message. Written half a second after the last key and at once when the app goes to the background; read once when the chat opens (or before a refused text is put back). Nothing goes to the server or a log.
+**Decision.** The encrypted on-phone store keeps it: one row per account and chat (schema 6, table `drafts`) with the text and the replied-to message's id, never a copy of that message. Written half a second after the last key and at once when the app goes to the background; read once when the chat opens (or before a refused text is put back). Nothing goes to the server or a log. This replaces the line of 2026-09-28 ("Unsent text stays in each chat") that drafts are not kept after the phone closes the app.
 
 **Consequences.**
 - The row goes when the text is sent or cleared, the chat is deleted or left, and with the whole store at sign-out, account change, replacement by another phone or refusal of access.

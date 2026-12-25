@@ -281,6 +281,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     );
   }
 
+  /// Chats the server dropped: their draft goes, also when typed again.
+  final _gone = <String>{};
+
   /// Chats that were on the list (or taken off it for a delete) but are not in
   /// the server's [list] any more: their stored messages are erased from the
   /// phone. A group the member left is still in the server list, so it stays.
@@ -292,13 +295,23 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       for (final c in state.value ?? const <Conversation>[]) c.id,
       ..._hidden,
     };
+    // On the last list, not taken off by us, and no longer there.
+    _gone
+      ..addAll(
+        {for (final c in state.value ?? const <Conversation>[]) c.id}
+            .difference(_hidden)
+            .difference(now),
+      )
+      ..removeAll(now);
     // Stored chats too: one deleted on the server while the app was closed was never in memory.
     unawaited(
       store.conversationIds().then((stored) {
         for (final id in {...before, ...stored}.difference(now)) {
           storeWrite(store.deleteConversation(id));
+          if (!ref.mounted) continue;
+          final drafts = ref.read(draftsProvider.notifier);
           // A chat reopened after a delete keeps what is in its box.
-          if (ref.mounted) ref.read(draftsProvider.notifier).resave(id);
+          _gone.contains(id) ? drafts.forget(id) : drafts.resave(id);
         }
       }),
     );

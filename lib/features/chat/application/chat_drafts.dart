@@ -66,6 +66,15 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   final _known = <String>{};
   final _reading = <String, Future<void>>{};
 
+  /// Raised by [forget]: work waiting for a removed chat's row is dropped.
+  final _forgotten = <String, int>{};
+
+  /// Unread chats whose memory holds refused text, which stays in front.
+  final _front = <String>{};
+
+  /// Whether the last write of each chat succeeded.
+  final _result = <String, Future<bool>>{};
+
   /// One chain, so an older write never lands after a newer removal.
   Future<void> _writes = Future.value();
 
@@ -83,6 +92,9 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     _owner = ref.watch(currentUserIdProvider);
     _known.clear();
     _reading.clear();
+    _forgotten.clear();
+    _front.clear();
+    _result.clear();
     // A write still waiting when the account changes or signs out never lands.
     ref.onDispose(() {
       for (final timer in _timers.values) {
@@ -103,19 +115,27 @@ class DraftsController extends Notifier<Map<String, Draft>> {
 
   Future<void> _read(String id) async {
     final owner = _owner!;
-    final row = await _store!.load(owner, id);
+    final StoredDraft? row;
+    try {
+      row = await _store!.load(owner, id);
+    } catch (_) {
+      // A failed read is not "nothing saved": unread, tried again.
+      _reading.remove(id);
+      return;
+    }
     // A change made meanwhile wins.
     if (!ref.mounted || _owner != owner || !_known.add(id)) return;
     // What was typed or chosen while the row was being read goes behind it.
     final typed = state[id];
+    final front = _front.remove(id);
     if (row == null) {
       if (typed != null) _schedule(id);
       return;
     }
-    final text = [
-      row.text,
-      typed?.text ?? '',
-    ].where((part) => part.isNotEmpty).join('\n');
+    final kept = typed?.text ?? '';
+    final text = (front ? [kept, row.text] : [row.text, kept])
+        .where((part) => part.isNotEmpty)
+        .join('\n');
     state = {
       ...state,
       id: Draft(
@@ -133,9 +153,12 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// gone or the account changed meanwhile.
   void _afterRead(String id, void Function() action) {
     final owner = _owner;
+    final forgotten = _forgotten[id];
     unawaited(
       open(id).then((_) {
-        if (ref.mounted && _owner == owner) action();
+        if (ref.mounted && _owner == owner && _forgotten[id] == forgotten) {
+          action();
+        }
       }),
     );
   }
@@ -157,15 +180,31 @@ class DraftsController extends Notifier<Map<String, Draft>> {
       if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
       await store.save(owner, id, draft?.text ?? '', draft?.replyTo?.id);
     });
+    _result[id] = next.then<bool>((_) => true, onError: (Object _) => false);
     storeWrite(next);
     _writes = next.catchError((Object _) {});
   }
 
-  /// Completes when [id]'s writes asked for so far are done (a failed one
-  /// too); null when nothing is kept on the phone.
-  Future<void>? written(String id) => _store == null
+  /// Completes with true when [id]'s text is on the phone; null when nothing
+  /// is kept on the phone.
+  Future<bool>? written(String id) => _store == null
       ? null
-      : (_reading[id] ?? Future<void>.value()).then((_) => _writes);
+      : (_reading[id] ?? Future<void>.value()).then(
+          (_) => _unread(id)
+              ? Future<bool>.value(false)
+              : (_result[id] ?? Future<bool>.value(true)),
+        );
+
+  /// For a chat that was removed: its text and row go, and work still waiting
+  /// for its row is dropped.
+  void forget(String id) {
+    _forgotten[id] = (_forgotten[id] ?? 0) + 1;
+    _front.remove(id);
+    final gone = _known.contains(id) && !state.containsKey(id);
+    _known.add(id);
+    if (state.containsKey(id)) state = {...state}..remove(id);
+    if (!gone) _write(id);
+  }
 
   /// Writes [id]'s draft back after its stored rows were erased.
   void resave(String id) {
@@ -197,7 +236,9 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   void setReply(String conversationId, Message? replyTo) {
     // A send into a chat never opened must not remove its saved text.
     if (replyTo == null && _unread(conversationId)) {
-      _afterRead(conversationId, () => setReply(conversationId, replyTo));
+      _afterRead(conversationId, () {
+        if (!_unread(conversationId)) setReply(conversationId, replyTo);
+      });
       return;
     }
     final current = draftFor(conversationId);
@@ -210,6 +251,16 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// Ends the draft outright: sending, or the box emptied with nothing left
   /// to reply to.
   void clear(String conversationId) {
+    // Sent before the saved row was read: the sent text goes, the saved one
+    // still arrives.
+    if (_unread(conversationId)) {
+      _front.remove(conversationId);
+      if (state.containsKey(conversationId)) {
+        state = {...state}..remove(conversationId);
+      }
+      unawaited(open(conversationId));
+      return;
+    }
     final gone =
         _known.contains(conversationId) && !state.containsKey(conversationId);
     _known.add(conversationId);
@@ -240,16 +291,20 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     if (_unread(conversationId)) {
       _afterRead(
         conversationId,
-        () => restoreFailure(
-          conversationId,
-          bodies,
-          replyTo,
-          failure,
-          after: after,
-        ),
+        () => _putBack(conversationId, bodies, replyTo, failure, after: after),
       );
       return;
     }
+    _putBack(conversationId, bodies, replyTo, failure, after: after);
+  }
+
+  void _putBack(
+    String conversationId,
+    List<String> bodies,
+    Message? replyTo,
+    Failure? failure, {
+    String after = '',
+  }) {
     final current = draftFor(conversationId);
     final own = current.text;
     final behind =
@@ -273,6 +328,11 @@ class DraftsController extends Notifier<Map<String, Draft>> {
       ),
       now: true,
     );
+    // The row could not be read: this stays in front when it can be.
+    if (_unread(conversationId)) {
+      _front.add(conversationId);
+      _result.remove(conversationId);
+    }
   }
 
   /// Removes and returns [conversationId]'s pending failure, if any -- so
@@ -402,6 +462,9 @@ final sendQueueProvider =
 class SendQueueController extends Notifier<Map<String, List<Message>>> {
   final _queues = <String, List<_QueuedSend>>{};
 
+  /// Refused texts not yet safe in the draft: still saved with the queue.
+  final _held = <_QueuedSend>[];
+
   /// The sending state of each chat; a new run replaces the old one.
   final _runs = <String, _ChatRun>{};
 
@@ -417,6 +480,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     // A new owner (or none: Denied, signed out) starts with nothing queued --
     // a revoked member's waiting sends are dropped, never retried.
     _queues.clear();
+    _held.clear();
     _renewedAt = null;
     ref.onDispose(() {
       for (final run in _runs.values) {
@@ -517,7 +581,12 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   bool dropForLeft(String conversationId) {
     final items = _queues.remove(conversationId);
     _runs.remove(conversationId)?.endPause();
-    if (items == null || items.isEmpty) return false;
+    final held = _held.length;
+    _held.removeWhere((i) => i.message.conversationId == conversationId);
+    if (items == null || items.isEmpty) {
+      if (_held.length != held) _persist();
+      return false;
+    }
     for (final i in items) {
       _forgetVideo(i);
     }
@@ -829,22 +898,21 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final me = _me;
     if (me == null) return;
     final records = [
-      for (final items in _queues.values)
-        for (final i in items)
-          QueuedRecord(
-            id: i.message.id,
-            conversationId: i.message.conversationId,
-            createdAt: i.message.createdAt,
-            body: i.body,
-            replyTo: i.message.replyTo,
-            file: i.file,
-            video: i.video,
-            location: i.location,
-            stickerId: i.stickerId,
-            albumId: i.albumId,
-            albumName: i.albumId == null ? null : i.message.body,
-            photo: i.photo,
-          ),
+      for (final i in [..._queues.values.expand((items) => items), ..._held])
+        QueuedRecord(
+          id: i.message.id,
+          conversationId: i.message.conversationId,
+          createdAt: i.message.createdAt,
+          body: i.body,
+          replyTo: i.message.replyTo,
+          file: i.file,
+          video: i.video,
+          location: i.location,
+          stickerId: i.stickerId,
+          albumId: i.albumId,
+          albumName: i.albumId == null ? null : i.message.body,
+          photo: i.photo,
+        ),
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     await ref.read(sendQueueStoreProvider).save(me, records);
   }
@@ -1131,15 +1199,26 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           if (r.body.isNotEmpty) r.body,
       ].join('\n'),
     );
-    // The queue forgets it only once the text is on the phone, so a kill in
-    // between keeps it.
+    // The saved queue forgets a refused text only once the draft write has
+    // succeeded; until then every save of the queue still holds it.
     final saved = drafts.written(run.conversationId);
     if (saved == null) {
       _persist();
     } else {
+      if (item.file == null &&
+          item.video == null &&
+          item.photo == null &&
+          item.location == null &&
+          item.stickerId == null &&
+          item.albumId == null &&
+          item.body.isNotEmpty) {
+        _held.add(item);
+      }
       unawaited(
-        saved.then((_) {
-          if (!_over(run)) _persist();
+        saved.then((ok) {
+          if (!ref.mounted || _me != run.owner) return;
+          if (ok) _held.remove(item);
+          _persist();
         }),
       );
     }

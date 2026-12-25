@@ -277,6 +277,10 @@ edit run.json '.event="push"'
 edit after.json '.event="push"'
 started 0 s13
 
+setup ci_no_mac_run ci_no_mac_jobs
+edit run.json '.conclusion="success"'
+started 0 s14
+
 reds=""
 check() { go; [ "$(posts)" = "$1" ] || reds="$reds"$'\n'"  $2: expected $1 new tries, got $(posts)"; }
 new() { setup ci_no_mac_run ci_no_mac_jobs; }

@@ -417,7 +417,20 @@ void main() {
           .widget<TextField>(byKey('composer-field'))
           .controller!
           .text;
-      expect(kept, contains('broken phone'), reason: 'gone after the restart');
+      // Until the server has it the text survives; after that it has left the box.
+      if (sent) {
+        expect(
+          kept,
+          isNot(contains('broken phone')),
+          reason: 'sent, yet back in the box',
+        );
+      } else {
+        expect(
+          kept,
+          contains('broken phone'),
+          reason: 'gone after the restart',
+        );
+      }
       await close(t);
       expect(
         sent || added.isNotEmpty,

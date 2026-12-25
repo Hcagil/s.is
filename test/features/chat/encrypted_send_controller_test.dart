@@ -11,6 +11,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';
@@ -51,6 +52,13 @@ class _SignedIn extends SessionController {
   @override
   Future<SessionState> build() async => const Allowed(me);
   void emit(SessionState s) => state = AsyncData(s);
+}
+
+/// A waiting line that can never be read, so messages leave from memory.
+class _Unreadable extends MemorySendQueueStore {
+  @override
+  Future<List<QueuedRecord>> load(String userId) async =>
+      throw Exception('disk read failed');
 }
 
 class HeldListChat extends ChatFake {
@@ -451,6 +459,31 @@ void main() {
       expect(drafts.draftFor('c1').text, contains('secret plan'));
       expect(drafts.consumeFailure('c1'), isNotNull);
       await t.pump(const Duration(seconds: 30));
+    });
+
+    testWidgets('W2: line unreadable, answer lost: the retry sends the same '
+        'bytes, one message, nothing back in the box', (t) async {
+      final a = App(_Unreadable());
+      a.enc.sendAnswers.add(const Err(offline));
+      await hop(t);
+      a.q.enqueue('c1', body: 'once');
+      await hop(t);
+      // The queue waits about 10 s for the line before it sends from memory.
+      for (var i = 0; i < 40 && a.enc.sends.length < 2; i++) {
+        await t.pump(const Duration(seconds: 1));
+        await hop(t);
+      }
+      expect(
+        a.enc.sends.length,
+        greaterThanOrEqualTo(2),
+        reason: 'setup: retried',
+      );
+      expect(a.enc.sends[1].ciphertext, a.enc.sends[0].ciphertext);
+      expect(a.enc.sends[1].olmType, a.enc.sends[0].olmType);
+      expect(a.engine!.encrypts, hasLength(1));
+      expect(a.queued('c1'), isEmpty);
+      expect(a.c.read(draftsProvider.notifier).draftFor('c1').text, isEmpty);
+      await t.pump(const Duration(seconds: 90));
     });
 
     testWidgets('the locked insert offline: the retry sends the SAME '

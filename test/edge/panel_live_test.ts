@@ -145,6 +145,22 @@ test('no overwrite, and the owner side cannot be reached', async () => {
   }
 });
 
+test('no right: not even into the own folder', async () => {
+  for (const who of [none, gone]) {
+    assert((await upload(who, 'panel-files', who.id + '/' + hex32())).status >= 400, 'own panel-files');
+    assert((await upload(who, 'panel-pictures', who.id + '/' + hex32())).status >= 400, 'own panel-pictures');
+  }
+});
+
+test('only the own side deletes a file', async () => {
+  const del = (who: P) => call('/storage/v1/object/panel-files/' + file, who.token, undefined, 'DELETE');
+  for (const who of [b, bc, none]) await del(who);
+  assertEquals((await download(a, 'panel-files', file)).status, 200, 'others cannot delete it');
+  assertEquals((await del(a)).status, 200, 'the phone deletes after receipt');
+  assert((await download(a, 'panel-files', file)).status >= 400, 'the file is gone');
+  await sql`delete from app_private.storage_removal_queue where bucket like 'panel-%'`;
+});
+
 test('teardown', async () => {
   await sql`delete from app_private.allowlist where email like ${'pl-%-' + run + '@mail.test'}`;
   await sql`delete from auth.users where email like ${'pl-%-' + run + '@mail.test'}`;

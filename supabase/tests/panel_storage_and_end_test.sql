@@ -1,5 +1,5 @@
 begin;
-select plan(31);
+select plan(36);
 create or replace function test_as(uid uuid, sid text) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'email', (select email from auth.users where id = uid), 'session_id', sid)::text, true);
@@ -56,15 +56,21 @@ update app_private.panel_items set created_at = now();
 select as_x('b11'); select public.panel_set_phone_key(k('01')); reset role;
 select as_x('b12'); select public.panel_bridge_set_key(k('02')); reset role;
 select as_x('b11'); select public.panel_send((select epoch from public.panel_state()),1,bytes(1073),'send'); select public.panel_send((select epoch from public.panel_state()),2,bytes(1073),'send'); reset role;
+select as_x('b31'); select is(up('panel-pictures','b31',repeat('f',32),'application/octet-stream'), 'err:42501', 'no right: not even into the own folder (pictures)'); select is(up('panel-files','b31',repeat('f',32),'application/octet-stream'), 'err:42501', 'no right: not even into the own folder (files)'); reset role;
+select as_x('b31'); reset role; select is(app_private.has_app_access(), true, 'control: a normal person has app access');
+delete from realtime.messages where topic = 'panel:' || u('b11');
+select as_x('b12'); select public.panel_bridge_put((select epoch from public.panel_bridge_state()),1,bytes(1073)); reset role;
+select is((select count(*)::int from realtime.messages where topic = 'panel:' || u('b11')), 1, 'a computer line signals the person once');
+select is((select payload - 'id' from realtime.messages where topic = 'panel:' || u('b11')), '{}'::jsonb, 'the signal carries no content');
 update app_private.panel_items set created_at = now() - interval '8 days' where seq = 1;
 update storage.objects set created_at = now() - interval '8 days' where bucket_id = 'panel-files';
 select app_private.cleanup_panel();
 select is((select string_agg(seq::text, ',') from app_private.panel_items where person_uid = u('b11')), '2', 'the eight day old row goes, the new one stays');
-select is((select count(*)::int from app_private.storage_removal_queue where bucket = 'panel-files'), 1, 'the old file is queued');
-select is((select count(*)::int from app_private.storage_removal_queue where bucket = 'panel-pictures'), 0, 'the new picture stays');
+select is((select count(*)::int from app_private.storage_removal_queue where bucket = 'panel-files' and path like u('b11')::text || '/%'), 1, 'the old file is queued');
+select is((select count(*)::int from app_private.storage_removal_queue where bucket = 'panel-pictures' and path like u('b11')::text || '/%'), 0, 'the new picture stays');
 select as_x('b12'); reset role; select is(app_private.has_app_access(), false, 'a computer account has no app access'); delete from auth.users where id = u('b11');
 select is((select count(*)::int from app_private.panel_items where person_uid = u('b11')) + (select count(*)::int from app_private.panel_keys where person_uid = u('b11')) + (select count(*)::int from app_private.panel_people where person_uid = u('b11')) + (select count(*)::int from app_private.person_rights where user_id = u('b11')), 0, 'a deleted account leaves no rows, keys or rights');
-select is((select count(*)::int from app_private.storage_removal_queue where bucket = 'panel-pictures'), 1, 'its picture is queued');
+select is((select count(*)::int from app_private.storage_removal_queue where bucket = 'panel-pictures' and path like u('b11')::text || '/%'), 1, 'its picture is queued');
 select as_x('b12'); select is(try_exec('select * from public.panel_bridge_take(0)'), 'err:42501', 'its computer is refused'); reset role;
 delete from auth.users where id = u('b22');
 select is((select count(*)::int from app_private.panel_people where bridge_uid = u('b22')), 0, 'a deleted computer account is unlinked');

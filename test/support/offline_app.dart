@@ -29,7 +29,6 @@ import 'package:sis/features/chat/domain/draft_store.dart';
 import 'package:sis/features/chat/application/share_controller.dart';
 import 'package:sis/features/chat/domain/shared_content.dart';
 import 'package:sis/features/chat/domain/gallery.dart';
-import 'package:sis/features/chat/domain/external_picker.dart';
 
 import 'archive_fakes.dart';
 import 'chat_delete_fakes.dart';

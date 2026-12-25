@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
 
 import '../../../support/admin_questions_rig.dart';

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/l10n.dart';
-import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_list_host.dart';
 
 Finder label(Finder chip, String text) =>

@@ -105,7 +105,7 @@ void main() {
   test('5: 429 XX000 refusal', () async {
     await fast(() async {
       final rig = await direct();
-      rig.cloudHttp.refusing[state] = (429, 'XX000');
+      rig.cloudHttp.refusing[state] = (429, '429');
       await rig.repo.status();
       expect(rig.tunnel.rail, AdminRail.direct);
       final atDoor = rig.doorHttp.count(fetch);

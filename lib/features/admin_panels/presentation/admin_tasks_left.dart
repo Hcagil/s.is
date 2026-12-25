@@ -4,6 +4,7 @@ import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_dashboard.dart';
+import '../domain/admin_plain_title.dart';
 import 'admin_english.dart';
 import 'admin_block.dart';
 import 'admin_question_group_header.dart';
@@ -95,7 +96,7 @@ class AdminTasksLeft extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                row.name.isNotEmpty ? row.name : row.goal,
+                adminPlainTitle(row.name.isNotEmpty ? row.name : row.goal),
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyLarge,
@@ -202,7 +203,10 @@ class _TaskDetailsPage extends StatelessWidget {
                     if (row.name.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
-                        child: Text(row.name, style: text.titleLarge),
+                        child: Text(
+                          adminPlainTitle(row.name),
+                          style: text.titleLarge,
+                        ),
                       ),
                     if (you && row.waitsFor.isNotEmpty)
                       part('todo', l.adminDashTaskToDo, row.waitsFor),

@@ -6,6 +6,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_plain_title.dart';
 import 'admin_answer_status.dart';
 import 'admin_tasks_left.dart';
 
@@ -78,7 +79,7 @@ class AdminGoCard extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            t.name,
+                            adminPlainTitle(t.name),
                             style: Theme.of(context).textTheme.bodyLarge,
                           ),
                           if (t.change.isNotEmpty)
@@ -86,7 +87,7 @@ class AdminGoCard extends ConsumerWidget {
                                 ? SisMarkdown(t.change, color: muted)
                                 // Markdown marks are left out: the two lines are plain text.
                                 : Text(
-                                    t.change.replaceAll(RegExp(r'[*`]'), ''),
+                                    adminPlainTitle(t.change),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(color: muted),

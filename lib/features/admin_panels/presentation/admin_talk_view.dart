@@ -14,6 +14,7 @@ import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../domain/admin_answer.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_plain_title.dart';
 import '../domain/admin_talk_feed.dart';
 import 'admin_conversation_view.dart';
 import 'admin_kept_pages.dart';
@@ -161,7 +162,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                 ? Icons.mark_chat_unread_outlined
                 : Icons.chat_bubble_outline_rounded,
             iconColor: unread ? t.brand : null,
-            title: c.topic,
+            title: adminPlainTitle(c.topic),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 8,

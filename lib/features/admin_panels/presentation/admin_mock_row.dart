@@ -8,6 +8,7 @@ import '../application/admin_mock_request.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
+import '../domain/admin_plain_title.dart';
 
 /// Opens the mock of a card; a replaced card opens the newest version.
 void openAdminMockCard(WidgetRef ref, AdminFileEntry entry) {
@@ -117,7 +118,9 @@ class AdminMockRow extends ConsumerWidget {
         if (titled) ...[
           Semantics(
             button: true,
-            label: replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
+            label: adminPlainTitle(
+              replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
+            ),
             excludeSemantics: true,
             onTap: onTap,
             child: InkWell(
@@ -129,7 +132,7 @@ class AdminMockRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    text,
+                    adminPlainTitle(text),
                     style: Theme.of(context).textTheme.bodyLarge
                         ?.copyWith(color: t.onTheirs),
                   ),
@@ -155,7 +158,7 @@ class AdminMockRow extends ConsumerWidget {
               excluding: replaced && titled,
               child: Semantics(
                 label: replaced
-                    ? l.adminFileReplacedA11y(entry.mockName!)
+                    ? l.adminFileReplacedA11y(adminPlainTitle(entry.mockName!))
                     : l.adminMockOpenA11y(
                         l.adminMockLabel(adminMockNumber(entry.mock!)),
                       ),

@@ -4,6 +4,7 @@ import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_plain_title.dart';
 import 'admin_talk_time.dart';
 import 'admin_answer_area.dart';
 import 'admin_block.dart';
@@ -80,7 +81,7 @@ class AdminQuestionTalkLine extends StatelessWidget {
               child: Text(
                 convTitle == null
                     ? l.adminQuestionTalkDeleted
-                    : '${l.adminTalk}: $convTitle',
+                    : '${l.adminTalk}: ${adminPlainTitle(convTitle!)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

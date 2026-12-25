@@ -17,6 +17,7 @@ import '../domain/admin_file_rules.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_mock_approval.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_plain_title.dart';
 import '../domain/admin_talk_feed.dart';
 import '../../chat/presentation/day_chip.dart';
 import 'admin_mock_row.dart';
@@ -194,7 +195,7 @@ class AdminConversationView extends ConsumerWidget {
                   ),
                   Expanded(
                     child: Text(
-                      topic,
+                      adminPlainTitle(topic),
                       style: Theme.of(context).textTheme.titleLarge,
                       overflow: TextOverflow.ellipsis,
                     ),

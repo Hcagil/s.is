@@ -8,6 +8,7 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_mock_undo.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_marks.dart';
+import '../domain/admin_plain_title.dart';
 import '../domain/admin_file_entry.dart';
 import 'admin_english.dart';
 import 'admin_kept_pages.dart';
@@ -169,7 +170,7 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                     color: t.brand,
                   )
                 : const SizedBox(width: 10),
-            title: Text(m.mockName!),
+            title: Text(adminPlainTitle(m.mockName!)),
             subtitle: ships && _showApproved
                 ? Column(
                     mainAxisSize: MainAxisSize.min,

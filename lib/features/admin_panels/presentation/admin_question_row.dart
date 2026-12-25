@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_plain_title.dart';
 import 'admin_talk_time.dart';
 
 class AdminQuestionRow extends StatelessWidget {
@@ -43,7 +44,7 @@ class AdminQuestionRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      question.text,
+                      adminPlainTitle(question.text),
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyLarge

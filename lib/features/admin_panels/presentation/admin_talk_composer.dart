@@ -24,6 +24,7 @@ import '../application/admin_talk_sending.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
+import '../domain/admin_plain_title.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({
@@ -203,11 +204,11 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                     a.version == null
                         ? l.adminTalkAboutChipNoVersion(
                             l.adminMockLabel(adminMockNumber(a.mock)),
-                            a.name,
+                            adminPlainTitle(a.name),
                           )
                         : l.adminTalkAboutChip(
                             l.adminMockLabel(adminMockNumber(a.mock)),
-                            a.name,
+                            adminPlainTitle(a.name),
                             a.version!,
                           ),
                     overflow: TextOverflow.ellipsis,

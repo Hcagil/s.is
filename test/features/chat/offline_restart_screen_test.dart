@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/sis_app.dart';
+import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
 import 'package:sis/features/chat/data/store/store_key.dart';
@@ -42,24 +43,25 @@ void main() {
     createdAt: DateTime.now().toUtc().subtract(Duration(minutes: min)),
   );
 
-  Future<void> start(WidgetTester t, Net net) => startApp(
-    t,
-    net: net,
-    dir: dir,
-    key: key,
-    rows: [
-      Conversation(
-        id: 'c1',
-        other: bob,
-        lastMessage: 'old two',
-        lastMessageAt: DateTime.now().toUtc().subtract(
-          const Duration(minutes: 5),
-        ),
-        lastSenderId: 'ub',
-      ),
-    ],
-    history: [old('h1', 'old one', 10), old('h2', 'old two', 5)],
-  );
+  Future<NetChat> start(WidgetTester t, Net net, {List<Message>? history}) =>
+      startApp(
+        t,
+        net: net,
+        dir: dir,
+        key: key,
+        rows: [
+          Conversation(
+            id: 'c1',
+            other: bob,
+            lastMessage: 'old two',
+            lastMessageAt: DateTime.now().toUtc().subtract(
+              const Duration(minutes: 5),
+            ),
+            lastSenderId: 'ub',
+          ),
+        ],
+        history: history ?? [old('h1', 'old one', 10), old('h2', 'old two', 5)],
+      );
 
   Future<void> close(WidgetTester t) async {
     await t.pumpWidget(const SizedBox());
@@ -72,11 +74,14 @@ void main() {
     await hop(t);
   }
 
-  Future<List<String>> closeWithWaiting(WidgetTester t) async {
+  Future<List<String>> closeWithWaiting(
+    WidgetTester t, {
+    List<Message>? history,
+  }) async {
     final net = Net();
-    await start(t, net);
+    await start(t, net, history: history);
     await open(t);
-    expect(text('old two'), findsWidgets);
+    if (history == null) expect(text('old two'), findsWidgets);
     net.up = false;
     final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
     final q = c.read(sendQueueProvider.notifier);
@@ -119,7 +124,80 @@ void main() {
     return ids;
   }
 
-  for (final failAfter in <Duration?>[null, const Duration(seconds: 20)]) {
+  Future<void> wait(WidgetTester t, int seconds) async {
+    for (var i = 0; i < seconds; i++) {
+      await t.pump(const Duration(seconds: 1));
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await t.pump();
+    }
+  }
+
+  Net dead() => Net()
+    ..up = false
+    ..failAfter = const Duration(seconds: 1);
+
+  void expectInOrder(WidgetTester t, List<String> ids) {
+    for (final id in ids) {
+      expect(byKey('message-$id'), findsOneWidget, reason: id);
+    }
+    final ys = [for (final id in ids) t.getTopLeft(byKey('message-$id')).dy];
+    expect(ys, [...ys]..sort());
+  }
+
+  testWidgets(
+    'two minutes offline: stored and waiting messages stay, no error page',
+    (t) async {
+      final ids = await closeWithWaiting(t);
+      await start(t, dead());
+      await open(t);
+      await wait(t, 120);
+      expect(text('old two'), findsWidgets);
+      expectInOrder(t, ids);
+      expect(text('Bağlantı yok'), findsNothing);
+      await close(t);
+    },
+  );
+
+  testWidgets('only waiting messages: the bubbles, no error page', (t) async {
+    final ids = await closeWithWaiting(t, history: const []);
+    await start(t, dead(), history: const []);
+    await open(t);
+    await wait(t, 40);
+    expectInOrder(t, ids);
+    expect(text('Bağlantı yok'), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('back online: every message once', (t) async {
+    final ids = await closeWithWaiting(t);
+    final net = dead();
+    final chat = await start(t, net);
+    await open(t);
+    await wait(t, 3);
+    final now = DateTime.now().toUtc();
+    chat.messagesResult = Ok([
+      old('h1', 'old one', 10),
+      old('h2', 'old two', 5),
+      for (var i = 0; i < ids.length; i++)
+        Message(
+          id: ids[i],
+          conversationId: 'c1',
+          senderId: 'u1',
+          body: 'sent $i',
+          createdAt: now.add(Duration(milliseconds: i)),
+        ),
+    ]);
+    net.restore();
+    await wait(t, 90);
+    for (final id in ids) {
+      expect(byKey('message-$id'), findsOneWidget, reason: id);
+    }
+    await close(t);
+  });
+
+  for (final failAfter in <Duration?>[null, const Duration(seconds: 1)]) {
     group(
       failAfter == null
           ? 'network never answers'
@@ -134,6 +212,7 @@ void main() {
             ..failAfter = failAfter;
           await start(t, net);
           await open(t);
+          await wait(t, 3);
           for (final id in ids) {
             expect(byKey('message-$id'), findsOneWidget, reason: id);
           }

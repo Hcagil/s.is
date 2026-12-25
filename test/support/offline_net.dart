@@ -15,6 +15,9 @@ import 'file_fakes.dart';
 /// Fake network that can be toggled offline/online.
 class Net {
   bool up = true;
+
+  /// The history read fails while the rest of the network works.
+  bool noHistory = false;
   Duration? failAfter;
   final waiting = <Completer<void>>[];
   final sent = <String>[];
@@ -55,6 +58,9 @@ class NetChat extends ChatFake {
 
   @override
   Future<Result<List<Message>>> messages(String conversationId) async {
+    if (net.noHistory) {
+      return const Err(NetworkFailure('offline', retryable: true));
+    }
     final f = await net.gate();
     if (f != null) return Err(f);
     return super.messages(conversationId);
@@ -62,8 +68,11 @@ class NetChat extends ChatFake {
 
   @override
   Future<Result<Stream<Message>>> incoming(String conversationId) async {
-    final f = await net.gate();
-    if (f != null) return Err(f);
+    if (!net.up) {
+      final c = Completer<void>();
+      net.waiting.add(c);
+      await c.future;
+    }
     return super.incoming(conversationId);
   }
 

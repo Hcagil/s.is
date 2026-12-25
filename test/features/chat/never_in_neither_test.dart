@@ -37,6 +37,7 @@ class FaultyStore implements SendQueueStore {
   bool holdLoad = false;
   bool failNextLoad = false;
   bool failAllLoads = false;
+  int saveCalls = 0;
   @override
   Future<List<QueuedRecord>> load(String userId) async {
     if (failAllLoads) throw Exception('disk read failed');
@@ -50,6 +51,7 @@ class FaultyStore implements SendQueueStore {
 
   @override
   Future<void> save(String userId, List<QueuedRecord> records) async {
+    saveCalls++;
     if (failSaves > 0) {
       failSaves--;
       throw Exception('disk full');
@@ -380,6 +382,70 @@ void main() {
     await close(t);
     return left;
   }
+
+  testWidgets(
+    'a waiting line that can never be read: he can still send, or is told',
+    (t) async {
+      final net = Net();
+      await start(
+        t,
+        net,
+        wrapQueue: (s) => FaultyStore(s)..failAllLoads = true,
+      );
+      await open(t);
+      await wait(t, 3);
+      Set<String> shown() => {
+        for (final w in t.widgetList<Text>(find.byType(Text)))
+          w.data ?? w.textSpan?.toPlainText() ?? '',
+      };
+      final before = shown();
+      await send(t, 'broken phone');
+      await wait(t, 120);
+      await hop(t);
+      final sent = net.rows.any((m) => m.body == 'broken phone');
+      // The bubble's clock time is not a notice.
+      final added = shown().difference(before)
+        ..remove('broken phone')
+        ..removeWhere((s) => RegExp(r'^\d\d:\d\d$').hasMatch(s));
+      final box = t.widget<TextField>(byKey('composer-field')).controller!.text;
+      debugPrint('setup sent=$sent box="$box" new on screen=$added');
+      await close(t);
+      // Whatever is said, the text must survive the next start.
+      await offlineChat(t, later: true);
+      await hop(t);
+      final kept = t
+          .widget<TextField>(byKey('composer-field'))
+          .controller!
+          .text;
+      expect(kept, contains('broken phone'), reason: 'gone after the restart');
+      await close(t);
+      expect(
+        sent || added.isNotEmpty,
+        isTrue,
+        reason: 'not sent and nothing said; box: "$box"',
+      );
+    },
+  );
+
+  testWidgets(
+    'typed while the line cannot be saved: the sent text and the typed one are both still there',
+    (t) async {
+      FaultyStore? store;
+      await offlineChat(t, fault: (f) => store = f);
+      store!.failSaves = 100000;
+      await send(t, 'sent unsaved');
+      await t.enterText(byKey('composer-field'), 'typed after');
+      await wait(t, 2);
+      await hop(t);
+      await close(t);
+      await offlineChat(t, later: true);
+      await hop(t);
+      final box = t.widget<TextField>(byKey('composer-field')).controller!.text;
+      expect(box, contains('sent unsaved'), reason: 'box: "$box"');
+      expect(box, contains('typed after'), reason: 'box: "$box"');
+      await close(t);
+    },
+  );
 
   testWidgets('V3 control: the video source is deleted once its row is saved', (
     t,

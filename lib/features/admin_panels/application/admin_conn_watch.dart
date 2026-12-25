@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../domain/admin_dashboard.dart';
 import 'admin_panels_state.dart';
 
 /// Without one good read for this long the icon turns red.
@@ -14,6 +15,9 @@ final class AdminConnWatch {
 
   final DateTime Function() _now;
   final void Function(AdminConn) _show;
+
+  /// Set while the computer is known to be dead: the time of the Dashboard the phone had then (0 = none). [reset] keeps it.
+  int? _deadAt;
 
   DateTime? _failingSince;
   DateTime? _lastGood;
@@ -78,5 +82,21 @@ final class AdminConnWatch {
     pause();
     _lastGood = null;
     _directReads = 0;
+  }
+
+  /// Whether nobody at the computer reads messages. On the direct road its own [oldAge] says so. Over the cloud the Dashboard's time says so, and a known old age stays until a newer Dashboard comes.
+  bool gone({
+    required bool direct,
+    required bool oldAge,
+    required AdminDashboard? dashboard,
+  }) {
+    if (direct) {
+      _deadAt = oldAge ? (dashboard?.at ?? 0) : null;
+      return oldAge;
+    }
+    final dead = _deadAt;
+    if (dead != null && (dashboard?.at ?? 0) > dead) _deadAt = null;
+    return _deadAt != null ||
+        (dashboard?.isStale(_now().millisecondsSinceEpoch ~/ 1000) ?? false);
   }
 }

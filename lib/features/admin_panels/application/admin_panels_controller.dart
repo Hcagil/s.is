@@ -551,12 +551,23 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               _conn.failed(started);
               return;
             case Ok(value: final rows):
-              _conn.read(
-                state.conn,
-                direct: s.rail == AdminRail.direct,
-                gone: s.computerGone,
-              );
               await _applyRows(rows, s.epoch, lockedAt, road, clears);
+              if (dead()) return;
+              final direct = s.rail == AdminRail.direct;
+              final gone = _conn.gone(
+                direct: direct,
+                oldAge: s.computerGone,
+                dashboard: state.snapshot.dashboard,
+              );
+              // Old data while a fresh copy is on its way says nothing yet: orange, red after 20 s.
+              if (!direct &&
+                  gone &&
+                  (_awaiting || state.syncing) &&
+                  state.conn == AdminConn.connecting) {
+                _conn.failed(started);
+              } else {
+                _conn.read(state.conn, direct: direct, gone: gone);
+              }
           }
       }
     } finally {

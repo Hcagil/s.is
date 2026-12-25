@@ -58,6 +58,18 @@ void only(String s, WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('a tap ends the direct door rest', (tester) async {
+    final rig = TwoRoadRig();
+    await start(tester, rig, road: AdminRail.direct, age: 91);
+    final before = rig.rail.endRests;
+    await tester.tap(find.byKey(const ValueKey('admin-conn-offline')));
+    await tester.pump();
+    await tester.pump();
+    expect(rig.rail.endRests, before + 1);
+    await tester.pumpWidget(const SizedBox());
+    rig.dispose();
+  });
+
   testWidgets('direct age 90 is green', (tester) async {
     final rig = TwoRoadRig();
     await start(tester, rig, road: AdminRail.direct, age: 90);

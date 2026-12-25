@@ -118,7 +118,7 @@ void main() {
 
   test('F: refused direct proofs', () async {
     await fast(() async {
-      for (var caseNum = 1; caseNum <= 4; caseNum++) {
+      for (var caseNum = 1; caseNum <= 5; caseNum++) {
         final rig = await direct();
         rig.cloudHttp.silent.add(state);
         switch (caseNum) {
@@ -134,9 +134,20 @@ void main() {
           case 4:
             rig.nowSec += 1000000;
             break;
+          case 5:
+            await rig.saveKeys(pinned: false);
+            break;
         }
         final doorFetch = rig.doorHttp.count(fetch);
+        final asked = rig.doorHttp.calls.length;
         await rig.repo.status();
+        await rig.repo.fetch(0);
+        await rig.repo.send({'kind': 'x'});
+        expect(
+          rig.doorHttp.calls.skip(asked).where((c) => c != state),
+          isEmpty,
+          reason: 'case $caseNum: nothing read or sent on the computer',
+        );
         expect(rig.tunnel.rail, AdminRail.cloud);
         expect(rig.tunnel.client, isNull);
         expect(rig.doorHttp.count(fetch), doorFetch);

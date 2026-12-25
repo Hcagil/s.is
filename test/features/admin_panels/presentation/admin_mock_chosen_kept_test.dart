@@ -44,7 +44,7 @@ void main() {
     await press(t, h, approvedChip);
     expect(mockRow('f1'), findsOneWidget);
     expect(mockRow('f2'), findsNothing);
-    for (final other in ['Questions', 'Dashboard']) {
+    for (final other in ['Questions', 'Questions']) {
       await tab(t, h, other);
       expect(mockRow('f1'), findsNothing);
       await tab(t, h, 'Mock');

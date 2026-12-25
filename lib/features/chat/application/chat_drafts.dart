@@ -176,12 +176,20 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     final owner = _owner;
     if (store == null || owner == null) return;
     final draft = state[id];
+    // Refused texts still held for this chat: this write replaces them.
+    final queue = ref.exists(sendQueueProvider)
+        ? ref.read(sendQueueProvider.notifier)
+        : null;
+    final held = queue?.heldIds(id) ?? const <String>{};
     final next = _writes.then((_) async {
       if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
       await store.save(owner, id, draft?.text ?? '', draft?.replyTo?.id);
     });
     _result[id] = next.then<bool>((_) => true, onError: (Object _) => false);
     storeWrite(next);
+    if (held.isNotEmpty) {
+      next.then((_) => queue!.release(held), onError: (Object _) {});
+    }
     _writes = next.catchError((Object _) {});
   }
 
@@ -568,6 +576,21 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       }
     }
     return null;
+  }
+
+  /// The refused texts of [conversationId] still saved with the queue.
+  Set<String> heldIds(String conversationId) => {
+    for (final i in _held)
+      if (i.message.conversationId == conversationId) i.message.id,
+  };
+
+  /// A later draft write landed: the saved queue forgets [ids], so an edited
+  /// or deleted refused text is never sent again.
+  void release(Set<String> ids) {
+    if (!ref.mounted) return;
+    final before = _held.length;
+    _held.removeWhere((i) => ids.contains(i.message.id));
+    if (_held.length != before) _persist();
   }
 
   /// Drops everything queued for [conversationId] outright, and cancels any

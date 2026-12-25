@@ -282,16 +282,21 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       _ => null,
     };
     if (failed != null) {
-      // Offline: what is stored counts as something to show.
-      final offline = shownBefore.isNotEmpty ? shownBefore : stored;
-      if (failed is DeniedFailure ||
-          offline.isEmpty ||
-          _catchUpRetries >= _maxCatchUpRetries) {
-        throw failed;
-      }
-      _catchUpRetries++;
+      // Offline: what is stored and what waits to be sent count as something
+      // to show.
+      final shown = shownBefore.isNotEmpty ? shownBefore : stored;
+      final offline = [
+        ...shown,
+        for (final p
+            in ref.read(sendQueueProvider)[conversationId] ?? const <Message>[])
+          if (!shown.any((m) => m.id == p.id)) p,
+      ];
+      if (failed is DeniedFailure || offline.isEmpty) throw failed;
+      // A few quick tries, then a slow one; never the error page over messages.
+      final quick = _catchUpRetries < _maxCatchUpRetries;
+      if (quick) _catchUpRetries++;
       // Cancelled with the build: no timer outlives the chat.
-      final retry = Timer(const Duration(seconds: 5), () {
+      final retry = Timer(Duration(seconds: quick ? 5 : 30), () {
         if (alive && ref.mounted) ref.invalidateSelf();
       });
       ref.onDispose(retry.cancel);

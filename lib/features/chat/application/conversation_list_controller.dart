@@ -460,14 +460,23 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     _scheduleSnapshotSave();
   }
 
+  /// Loads are numbered, so a late older answer deletes nothing.
+  int _asked = 0;
+  int _answered = 0;
+
   Future<List<Conversation>> _load() async {
+    final asked = ++_asked;
     final list = switch (await ref
         .read(chatRepositoryProvider)
         .conversations()) {
       Ok(:final value) => value,
       Err(:final failure) => throw failure,
     };
-    _purgeGone(list);
+    // An answer asked before one already in is out of date.
+    if (asked > _answered) {
+      _answered = asked;
+      _purgeGone(list);
+    }
     // A chat the member just deleted (undo still possible, or the delete is
     // on its way to the server) stays off the list until [forget].
     return _unlock([

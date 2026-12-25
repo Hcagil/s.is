@@ -2498,5 +2498,11 @@
   "adminPcA11yAmount": "{used} of {total} gigabytes used",
   "@adminPcA11yAmount": {"description": "This PC box on the Admin dashboard", "placeholders": {"used": {"type": "String"}, "total": {"type": "String"}}},
   "adminPcA11yHeatOnly": "{part}, {n} degrees",
-  "@adminPcA11yHeatOnly": {"description": "This PC box on the Admin dashboard", "placeholders": {"part": {"type": "String"}, "n": {"type": "String"}}}
+  "@adminPcA11yHeatOnly": {"description": "This PC box on the Admin dashboard", "placeholders": {"part": {"type": "String"}, "n": {"type": "String"}}},
+  "adminMockNewer": "Version {n} is newer.",
+  "@adminMockNewer": {"description": "Mock preview", "placeholders": {"n": {"type": "String"}}},
+  "adminMockNewerReady": "Version {n} is newer. You can approve that one.",
+  "@adminMockNewerReady": {"description": "Mock preview", "placeholders": {"n": {"type": "String"}}},
+  "adminMockNewerWaits": "Version {n} is newer. Waiting for the direct connection.",
+  "@adminMockNewerWaits": {"description": "Mock preview", "placeholders": {"n": {"type": "String"}}}
 }

@@ -4030,4 +4030,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String adminPcA11yHeatOnly(String part, String n) {
     return '$part, $n degrees';
   }
+
+  @override
+  String adminMockNewer(String n) {
+    return 'Version $n is newer.';
+  }
+
+  @override
+  String adminMockNewerReady(String n) {
+    return 'Version $n is newer. You can approve that one.';
+  }
+
+  @override
+  String adminMockNewerWaits(String n) {
+    return 'Version $n is newer. Waiting for the direct connection.';
+  }
 }

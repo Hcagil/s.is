@@ -116,7 +116,12 @@ class AdminGoCard extends ConsumerWidget {
           ),
         if (isOpen)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              t.id.startsWith('T-') ? 0 : 12,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -153,7 +158,12 @@ class AdminGoCard extends ConsumerWidget {
                   ],
                 ),
                 // The task's own number, small at the end.
-                if (t.id.startsWith('T-')) AdminNumber(t.id),
+                if (t.id.startsWith('T-')) ...[
+                  // The gap keeps a tap meant for Go or Discard off the number.
+                  const SizedBox(height: 8),
+                  AdminNumber(t.id, below: 32),
+                  const SizedBox(height: 32),
+                ],
               ],
             ),
           ),

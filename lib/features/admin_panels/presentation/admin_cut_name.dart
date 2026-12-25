@@ -21,10 +21,7 @@ class AdminCutName extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final at = whole.indexOf(name);
-    // shortcut: above 1.5x letters one cut line as before (two lines there push
-    // the chat off the screen with the keyboard open); the number can be lost.
-    final huge = MediaQuery.textScalerOf(context).scale(10) > 15;
-    if (at < 0 || name.isEmpty || huge) {
+    if (at < 0 || name.isEmpty) {
       return Text(
         whole,
         style: style,
@@ -32,22 +29,57 @@ class AdminCutName extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       );
     }
-    final start = whole.substring(0, at + name.length);
+    // From 1.4x letters the number has its own line, so it is never lost.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13.9;
     final tail = whole.substring(at + name.length).replaceAll(' ', '\u00a0');
+    final number = tail.replaceFirst(RegExp(r'^[\s\u00a0]*·[\s\u00a0]*'), '');
+    // Over an open keyboard there is no room for two lines: the number alone.
+    if (large && View.of(context).viewInsets.bottom > 0) {
+      return Semantics(
+        label: whole,
+        excludeSemantics: true,
+        child: Text(
+          number,
+          style: style,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
+    final start = whole.substring(0, at + name.length);
     return Semantics(
       label: whole,
       excludeSemantics: true,
-      child: _CutRow(
-        children: [
-          Text(
-            start,
-            style: style,
-            maxLines: maxLines,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(tail, style: style),
-        ],
-      ),
+      child: large
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  start,
+                  style: style,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                // Shrinks rather than losing its end.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(number, style: style),
+                ),
+              ],
+            )
+          : _CutRow(
+              children: [
+                Text(
+                  start,
+                  style: style,
+                  maxLines: maxLines,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(tail, style: style),
+              ],
+            ),
     );
   }
 }

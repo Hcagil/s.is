@@ -15,6 +15,7 @@ import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_mock_approval.dart';
+import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_plain_title.dart';
 import '../domain/preview_viewer.dart';
@@ -404,6 +405,26 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         return e != null && adminMockSuperseded(s, e);
       }),
     );
+    final newer = ref.watch(
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        if (e == null) return null;
+        AdminFileEntry? best;
+        for (final o in s) {
+          if (o.isMock &&
+              o.mock == e.mock &&
+              adminSentAfter(o, e) &&
+              (best == null || adminSentAfter(o, best))) {
+            best = o;
+          }
+        }
+        return best;
+      }),
+    );
+    final direct = ref.watch(
+      adminPanelsProvider.select((s) => s.conn == AdminConn.direct),
+    );
+    final version = '${newer?.version ?? ''}';
     final Widget body;
     if (_closing || (_handle == null && !_error)) {
       body = const Align(
@@ -499,6 +520,30 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         ),
         body: Column(
           children: [
+            // Why there is no Approve button: a newer version is known.
+            if (newer != null && !approved && hasConv)
+              Container(
+                key: const ValueKey('admin-preview-newer'),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                child: Text(
+                  newer.opensPreview
+                      ? l.adminMockNewerReady(version)
+                      : !newer.gone &&
+                            newer.state != AdminFileState.receiving &&
+                            !direct
+                      ? l.adminMockNewerWaits(version)
+                      : '${l.adminMockNewer(version)} ${newer.gone
+                            ? l.adminMockFileGone
+                            : newer.state == AdminFileState.receiving
+                            ? l.adminTalkFileDownloading
+                            : l.adminTalkFileDownloadFailed}',
+                ),
+              ),
             if (_notice != null)
               Container(
                 key: const ValueKey('admin-preview-notice'),

@@ -6,14 +6,17 @@ import 'package:flutter/services.dart';
 import '../../../l10n/app_localizations.dart';
 
 /// The number of a question, mock or task, small; a long press offers Copy.
+/// With [below] set, the press area reaches down instead of up.
 class AdminNumber extends StatelessWidget {
-  const AdminNumber(this.number, {super.key});
+  const AdminNumber(this.number, {super.key, this.below = 0});
   final String number;
+  final double below;
 
   @override
   Widget build(BuildContext context) {
     return _ReachUp(
       label: number,
+      below: below,
       onLongPress: (at) => _menu(context, at),
       child: Text(number, style: Theme.of(context).textTheme.bodySmall),
     );
@@ -42,27 +45,36 @@ class _ReachUp extends SingleChildRenderObjectWidget {
     required this.label,
     required this.onLongPress,
     required super.child,
+    this.below = 0,
   });
 
   final String label;
+  final double below;
   final ValueChanged<Offset> onLongPress;
 
   @override
   _RenderReachUp createRenderObject(BuildContext context) =>
-      _RenderReachUp(label, onLongPress);
+      _RenderReachUp(label, onLongPress, below);
 
   @override
   void updateRenderObject(BuildContext context, _RenderReachUp renderObject) {
     renderObject
       ..label = label
+      ..below = below
       ..onLongPress = onLongPress;
   }
 }
 
 class _RenderReachUp extends RenderProxyBox {
-  _RenderReachUp(this._label, this.onLongPress);
+  _RenderReachUp(this._label, this.onLongPress, this._below);
 
   ValueChanged<Offset> onLongPress;
+  double _below;
+  set below(double value) {
+    if (_below == value) return;
+    _below = value;
+    markNeedsSemanticsUpdate();
+  }
 
   String _label;
   set label(String value) {
@@ -83,9 +95,9 @@ class _RenderReachUp extends RenderProxyBox {
   // Parents test hits against their own box: the reach counts only inside them.
   Rect get _reach => Rect.fromLTRB(
     0,
-    size.height - 48,
+    _below > 0 ? 0 : size.height - 48,
     size.width < 48 ? 48 : size.width,
-    size.height,
+    size.height + _below,
   );
 
   @override

@@ -197,7 +197,10 @@ class AdminConversationView extends ConsumerWidget {
                   Expanded(
                     child: AdminCutName(
                       adminPlainTitle(topic),
-                      name: about == null ? '' : adminPlainTitle(about!.name),
+                      // The title is "name · number"; about.name may be shortened.
+                      name: about == null
+                          ? ''
+                          : adminPlainTitle(topic).split(' · ').first,
                       style: Theme.of(context).textTheme.titleLarge,
                       // The name is cut; inside a mock its number may take a
                       // second line.

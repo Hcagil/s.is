@@ -1148,5 +1148,8 @@
   "adminPcLevelNormal": "normal",
   "adminPcAmount": "{used}/{total} GB",
   "adminPcA11yAmount": "Dolu {used} gigabayt, toplam {total} gigabayt",
-  "adminPcA11yHeatOnly": "{part}, sıcaklık {n} derece"
+  "adminPcA11yHeatOnly": "{part}, sıcaklık {n} derece",
+  "adminMockNewer": "Daha yeni bir sürüm var: {n}.",
+  "adminMockNewerReady": "Daha yeni bir sürüm var: {n}. Onu onaylayabilirsiniz.",
+  "adminMockNewerWaits": "Daha yeni bir sürüm var: {n}. Doğrudan bağlantı bekleniyor."
 }

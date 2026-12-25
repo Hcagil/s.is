@@ -6804,6 +6804,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{part}, {n} degrees'**
   String adminPcA11yHeatOnly(String part, String n);
+
+  /// Mock preview
+  ///
+  /// In en, this message translates to:
+  /// **'Version {n} is newer.'**
+  String adminMockNewer(String n);
+
+  /// Mock preview
+  ///
+  /// In en, this message translates to:
+  /// **'Version {n} is newer. You can approve that one.'**
+  String adminMockNewerReady(String n);
+
+  /// Mock preview
+  ///
+  /// In en, this message translates to:
+  /// **'Version {n} is newer. Waiting for the direct connection.'**
+  String adminMockNewerWaits(String n);
 }
 
 class _AppLocalizationsDelegate

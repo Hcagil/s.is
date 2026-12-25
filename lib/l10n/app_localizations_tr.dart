@@ -3970,4 +3970,19 @@ class AppLocalizationsTr extends AppLocalizations {
   String adminPcA11yHeatOnly(String part, String n) {
     return '$part, sıcaklık $n derece';
   }
+
+  @override
+  String adminMockNewer(String n) {
+    return 'Daha yeni bir sürüm var: $n.';
+  }
+
+  @override
+  String adminMockNewerReady(String n) {
+    return 'Daha yeni bir sürüm var: $n. Onu onaylayabilirsiniz.';
+  }
+
+  @override
+  String adminMockNewerWaits(String n) {
+    return 'Daha yeni bir sürüm var: $n. Doğrudan bağlantı bekleniyor.';
+  }
 }

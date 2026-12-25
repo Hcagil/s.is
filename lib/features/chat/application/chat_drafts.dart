@@ -529,6 +529,12 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// One chain, so an older save never lands after a newer one.
   Future<void> _saves = Future.value();
   Timer? _saveRetry;
+
+  /// The one write not yet started; later changes ride on it.
+  Future<void>? _waiting;
+
+  /// The waiting sends of the last attempted write.
+  Set<String> _tried = {};
   int _saveFailures = 0;
 
   /// Raised by each rebuild: saves planned for an earlier account are dropped.
@@ -537,6 +543,11 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// Done once the saved queue is merged in: no save may replace it before.
   Completer<void> _loaded = Completer<void>();
   Timer? _loadRetry;
+
+  /// Done once a text may be sent: the saved queue is read, or cannot be read for [_blindAfter].
+  Completer<void> _open = Completer<void>();
+  Timer? _blindTimer;
+  static const _blindAfter = Duration(seconds: 10);
 
   /// Chats left or deleted before the saved line was read: their old rows stay out.
   final _gone = <String>{};
@@ -558,13 +569,19 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     _saveRetry?.cancel();
     _saveRetry = null;
     _saveFailures = 0;
+    _waiting = null;
+    _tried = {};
     _renewedAt = null;
     _loaded = Completer<void>();
     _loadRetry?.cancel();
     _loadRetry = null;
+    _open = Completer<void>();
+    _blindTimer?.cancel();
+    _blindTimer = null;
     ref.onDispose(() {
       _saveRetry?.cancel();
       _loadRetry?.cancel();
+      _blindTimer?.cancel();
       for (final run in _runs.values) {
         run.endPause();
       }
@@ -574,6 +591,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       unawaited(_restore(userId));
     } else {
       _loaded.complete();
+      _open.complete();
     }
     return const {};
   }
@@ -1029,11 +1047,23 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   Future<void> _persistNow() {
     final me = _me;
     if (me == null) return Future.value();
+    final pending = _waiting;
+    if (pending != null) return pending;
     final generation = _generation;
     final loaded = _loaded.future;
     final next = _saves.then((_) async {
       await loaded;
       if (!ref.mounted || generation != _generation || _me != me) return;
+      _waiting = null; // a change from here on needs its own write
+      // While writes fail, only the retry timer and a new message try one.
+      final ids = {
+        for (final q in _queues.values)
+          for (final i in q) i.message.id,
+      };
+      if ((_saveRetry?.isActive ?? false) && _tried.containsAll(ids)) {
+        throw const StoreWriteException();
+      }
+      _tried = ids;
       try {
         final fresh = [
           for (final i in _queues.values.expand((q) => q))
@@ -1085,6 +1115,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       }
     });
     _saves = next.catchError((Object _) {});
+    _waiting = next;
     return next;
   }
 
@@ -1109,6 +1140,12 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     } catch (_) {
       // Not "nothing saved": tried again, and nothing is written meanwhile.
       if (!ref.mounted || generation != _generation) return;
+      // A line that stays unreadable must not stop him from sending.
+      _blindTimer ??= Timer(_blindAfter, () {
+        if (ref.mounted && generation == _generation && !_open.isCompleted) {
+          _open.complete();
+        }
+      });
       final gap = Duration(seconds: min(1 << min(attempt, 6), 60));
       _loadRetry = Timer(gap, () {
         if (ref.mounted && generation == _generation) {
@@ -1119,12 +1156,15 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     }
     if (!ref.mounted || generation != _generation) return;
     final loaded = _loaded;
+    final open = _open;
+    _blindTimer?.cancel();
     // Before any save: a save would drop these rows without a word.
     await _sayLost(userId);
     if (!ref.mounted || generation != _generation) return;
     if (_me == userId) _sweep(records);
     if (_me != userId || records.isEmpty) {
       if (!loaded.isCompleted) loaded.complete();
+      if (!open.isCompleted) open.complete();
       return;
     }
     final known = {
@@ -1175,6 +1215,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       _publish(e.key);
     }
     if (!loaded.isCompleted) loaded.complete();
+    if (!open.isCompleted) open.complete();
     // Rows of a chat that is gone leave the disk too.
     if (records.any((r) => _gone.contains(r.conversationId))) _persist();
     for (final id in restored.keys) {
@@ -1572,14 +1613,20 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final text = item.body.trim();
     if (!isSendableBody(text)) return const Err(DeniedFailure());
     // The queue row must exist before the ciphertext is stored on it; when it cannot be saved the text is not sent now (a retryable failure: the queue keeps it and tries again).
-    try {
-      await _persistNow();
-    } on StoreWriteException {
-      return Err(
-        NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
-      );
-    }
+    await _open.future;
     if (_over(run)) return const Err(DeniedFailure());
+    // Unreadable line: sent from memory; the text stays in the unsent text until the server has it.
+    final unread = !_loaded.isCompleted;
+    if (!unread) {
+      try {
+        await _persistNow();
+      } on StoreWriteException {
+        return Err(
+          NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
+        );
+      }
+      if (_over(run)) return const Err(DeniedFailure());
+    }
     final lock = await ref
         .read(textLockerProvider)
         .lock(
@@ -1587,7 +1634,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           messageId: item.message.id,
           text: text,
           card: item.preview?.preview,
-          queued: true,
+          queued: !unread,
         );
     if (_over(run)) return const Err(DeniedFailure());
     switch (lock) {

@@ -5,8 +5,8 @@ set -euo pipefail
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
 cd "$root"
 
-# Find tagged files under test/
-tagged=$(grep -rlE --include='*_test.dart' "'vmservice'|\"vmservice\"" test/ 2>/dev/null | LC_ALL=C sort || true)
+# Find tagged files under test/, including files that call vmServiceConnectUri
+tagged=$(grep -rlE --include='*_test.dart' "'vmservice'|\"vmservice\"|vmServiceConnectUri" test/ 2>/dev/null | LC_ALL=C sort || true)
 
 # Read listed files, strip empty lines
 listed=$(grep -v '^$' tool/vmservice_tests.txt 2>/dev/null | LC_ALL=C sort || true)

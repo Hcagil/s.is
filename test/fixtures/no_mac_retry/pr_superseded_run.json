@@ -6,5 +6,9 @@
  "head_branch": "feat/talk-question-links",
  "status": "completed",
  "conclusion": "cancelled",
- "run_attempt": 1
+ "run_attempt": 1,
+ "run_number": 1277,
+ "head_repository": {
+  "full_name": "Hcagil/s.is"
+ }
 }

@@ -20,7 +20,7 @@ jobs:
   retry:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4 && github.event.workflow_run.head_repository.full_name == github.repository
     steps:
       - name: Ask for a new try when only Macs were missing
         env:
@@ -53,6 +53,17 @@ jobs:
           release_active() {
             jq -e 'any(.workflow_runs[]; .status != "completed")' <<<"$1"
           }
+          # A pull request can add its own trigger to release.yml; such runs never release.
+          release_runs() {
+            ask "actions/workflows/release.yml/runs?per_page=100" | jq '{workflow_runs: [.workflow_runs[] | select(.event == "workflow_run" or .event == "schedule" or .event == "workflow_dispatch")]}'
+          }
+          # Re-running an old run would cancel or overtake the newer one.
+          newer_ci() {
+            local query list
+            query=$(jq -r '"branch=\(.head_branch | @uri)&event=\(.event)"' <<<"$run")
+            list=$(ask "actions/workflows/ci.yml/runs?$query&per_page=100") || exit 1
+            jq -e --argjson n "$(jq .run_number <<<"$run")" 'any(.workflow_runs[]; .run_number > $n)' <<<"$list" >/dev/null
+          }
 
           reran=false
           while true; do
@@ -71,10 +82,14 @@ jobs:
             fi
             if [[ $(jq -r .path <<<"$run") == *release.yml ]]; then
               while true; do
-                releases=$(ask "actions/workflows/release.yml/runs?per_page=30")
+                releases=$(release_runs)
                 release_active "$releases" >/dev/null || break
                 sleep "$poll"
               done
+            fi
+            if [[ $(jq -r .path <<<"$run") == *ci.yml ]] && newer_ci; then
+              echo "A newer CI run exists: no new try."
+              break
             fi
             echo "Asking a new try of run $RUN_ID, attempt $attempt."
             send "actions/runs/$RUN_ID/rerun-failed-jobs"
@@ -96,7 +111,7 @@ jobs:
           since=$(ask "actions/runs/$RUN_ID/attempts/$final/jobs?per_page=100" | jq -r '[.jobs[].completed_at] | max')
           sleep "$settle"
           while true; do
-            releases=$(ask "actions/workflows/release.yml/runs?per_page=30")
+            releases=$(release_runs)
             if jq -e --arg t "$since" 'any(.workflow_runs[]; .created_at >= $t and .conclusion != "skipped" and .conclusion != "cancelled")' <<<"$releases" >/dev/null; then
               echo "Release already started."
               exit 0

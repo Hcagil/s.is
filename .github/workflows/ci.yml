@@ -297,7 +297,7 @@ jobs:
             if [ "$result" = "success" ]; then
               return 0
             fi
-            if [ "$result" = "skipped" ] && [ "$wanted" != "true" ]; then
+            if [ "$result" = "skipped" ] && [ "$wanted" = "false" ]; then
               return 0
             fi
             echo "$name: $result"
@@ -321,7 +321,6 @@ jobs:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          # Full history and every tag: the old app check extracts old builds (tags v<name>+<build>).
           fetch-depth: 0
       # Right after checkout: the sooner the ports are reserved, the fewer outgoing connections can already hold one.
       - name: Reserve the database ports
@@ -503,6 +502,15 @@ jobs:
         run: docker compose run --rm -e SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io/${{ github.repository_owner }} -e DOCKER_CONFIG=/docker-config -v "$HOME/.docker:/docker-config:ro" supabase start -x imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       - name: Prepare cache directories
         run: mkdir -p .ci-cache/pub .ci-cache/gradle
+      - name: Restore dependency caches
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            .ci-cache/pub
+            .ci-cache/m2
+            .dart_tool/hooks_runner/shared/sqlite3
+          key: pubm2-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'docker/Dockerfile') }}
+          restore-keys: pubm2-${{ runner.os }}-
       - name: Restore the Rust codegen tools
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
@@ -550,7 +558,7 @@ jobs:
             if [ "$result" = "success" ]; then
               return 0
             fi
-            if [ "$result" = "skipped" ] && [ "$wanted" != "true" ]; then
+            if [ "$result" = "skipped" ] && [ "$wanted" = "false" ]; then
               return 0
             fi
             echo "$name: $result"

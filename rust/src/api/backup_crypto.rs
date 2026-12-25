@@ -107,7 +107,8 @@ fn kind_byte(kind: BackupRowKind) -> u8 {
 
 /// What a saved row is bound to.
 /// `actor` is who reacted; it is the all-zeros id for the message itself.
-/// `hash` is the SHA-256 of the locked message text.
+/// `sender` is the message's sender, also for a reaction. `hash` is the SHA-256
+/// of the locked text saved: the message's, or the reaction's own.
 #[frb(non_opaque)]
 pub struct BackupRowBinding {
     pub owner: String,
@@ -254,7 +255,8 @@ pub fn backup_lock_row(
 }
 
 fn open_inner(key: &[u8], binding: &BackupRowBinding, row: &[u8]) -> Option<Vec<u8>> {
-    if row.len() < 1 + NONCE_LEN + 16 + 4 || row[0] != FORMAT_1 {
+    let too_long = row.len() > 1 + NONCE_LEN + MAX_PADDED + 16;
+    if too_long || row.len() < 1 + NONCE_LEN + 16 + 4 || row[0] != FORMAT_1 {
         return None;
     }
     let ad = aad(binding)?;

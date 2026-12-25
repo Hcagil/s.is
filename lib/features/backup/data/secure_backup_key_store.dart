@@ -22,10 +22,26 @@ final class SecureBackupKeyStore implements BackupKeyStore {
           );
 
   static const _name = 'sis.backup.key';
+  static Future<void> _tail = Future<void>.value();
   final FlutterSecureStorage _storage;
 
+  // The platform's error text can hold entry names; it never leaves here.
+  Future<T> _keyStore<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } catch (_) {
+      throw const BackupException(BackupFailureKind.keyStore);
+    }
+  }
+
+  Future<T> _queued<T>(Future<T> Function() body) {
+    final run = _tail.then((_) => body());
+    _tail = run.then<void>((_) {}, onError: (_) {});
+    return run;
+  }
+
   Future<({String owner, Uint8List key})?> _load() async {
-    final raw = await _storage.read(key: _name);
+    final raw = await _keyStore(() => _storage.read(key: _name));
     if (raw == null) return null;
     // A FormatException quotes its input (the key): it never leaves here.
     try {
@@ -51,26 +67,32 @@ final class SecureBackupKeyStore implements BackupKeyStore {
   @override
   Future<void> save(String userId, Uint8List key) async {
     if (userId.isEmpty || key.length != 32) throw const BackupException();
-    final e = await _load();
-    if (e != null && e.owner == userId) {
-      if (base64Encode(e.key) == base64Encode(key)) return;
-      throw const BackupException();
-    }
-    await _storage.write(
-      key: _name,
-      value: jsonEncode({'v': 1, 'u': userId, 'k': base64Encode(key)}),
-    );
+    return _queued(() async {
+      final e = await _load();
+      if (e != null && e.owner == userId) {
+        if (base64Encode(e.key) == base64Encode(key)) return;
+        throw const BackupException();
+      }
+      await _keyStore(
+        () => _storage.write(
+          key: _name,
+          value: jsonEncode({'v': 1, 'u': userId, 'k': base64Encode(key)}),
+        ),
+      );
+    });
   }
 
   @override
   Future<void> delete(String userId) async {
     if (userId.isEmpty) return;
-    try {
+    return _queued(() async {
       final e = await _load();
       if (e == null || e.owner != userId) return;
-    } on BackupException {
-      // An unreadable entry is nobody's: remove it.
-    }
-    await _storage.delete(key: _name);
+      await _keyStore(() => _storage.delete(key: _name));
+    });
   }
+
+  @override
+  Future<void> eraseAnyPersonsKey() =>
+      _queued(() => _keyStore(() => _storage.delete(key: _name)));
 }

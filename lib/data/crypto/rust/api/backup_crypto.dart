@@ -72,7 +72,8 @@ class BackupKeyHalves {
 
 /// What a saved row is bound to.
 /// `actor` is who reacted; it is the all-zeros id for the message itself.
-/// `hash` is the SHA-256 of the locked message text.
+/// `sender` is the message's sender, also for a reaction. `hash` is the SHA-256
+/// of the locked text saved: the message's, or the reaction's own.
 class BackupRowBinding {
   final String owner;
   final PlatformInt64 version;

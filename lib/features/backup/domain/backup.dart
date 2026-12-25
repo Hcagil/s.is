@@ -8,7 +8,9 @@ enum BackupRowKind { message, reaction }
 
 /// What a saved row is bound to; a row opens only with the same values.
 /// actor = who reacted, else backupNoActor.
-/// hash = SHA-256 of the locked message text as the server stores it.
+/// sender = the message's sender, also for a reaction.
+/// hash = SHA-256 of the locked text as the server stores it: the message's, or
+/// for a reaction the reaction's own.
 final class BackupRowBinding {
   const BackupRowBinding({
     required this.owner,
@@ -40,9 +42,14 @@ final class BackupKeyHalves {
   final Uint8List s;
 }
 
+/// keyStore = the phone's key store failed to read, write or delete.
+enum BackupFailureKind { other, keyStore }
+
 /// No detail on purpose: never a key or message content.
 final class BackupException implements Exception {
-  const BackupException();
+  const BackupException([this.kind = BackupFailureKind.other]);
+
+  final BackupFailureKind kind;
 
   @override
   String toString() => 'BackupException';
@@ -59,8 +66,12 @@ abstract interface class BackupKeyStore {
   // Open: what a key meets when another person signs in is the owner's to decide, before the first caller.
   Future<void> save(String userId, Uint8List key);
 
-  /// Removes the key if it belongs to [userId] (account deletion).
+  /// Removes the entry only if it is known to be [userId]'s (account deletion);
+  /// an unreadable or newer entry stays and throws.
   Future<void> delete(String userId);
+
+  /// Removes the stored entry, whoever it belongs to, readable or not.
+  Future<void> eraseAnyPersonsKey();
 }
 
 /// Every failure is a [BackupException]; [open] returns the whole content or

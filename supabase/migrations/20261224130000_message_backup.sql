@@ -283,21 +283,15 @@ begin
     raise exception 'too many rows' using errcode = 'RLMT1';
   end if;
 
-  -- a delete either finished before (seen below) or waits and then deletes our row;
-  -- id order, so two people saving the same messages never block each other
-  perform 1
-     from public.messages m
-    where m.id in (select x.message from jsonb_to_recordset(p_rows) as x(message uuid))
-    order by m.id
-      for share of m;
-
+  -- each message is locked by the read that decides about it: a delete finished before (seen) or waits and then removes our row;
+  -- the loop runs in id order, so two people saving the same messages never block each other
   for r in
     select x.message, x.kind, x.actor, decode(x.hash, 'base64') as hash, decode(x.data, 'base64') as data
       from jsonb_to_recordset(p_rows) as x(message uuid, kind text, actor uuid, hash text, data text)
      order by x.message, x.actor
   loop
     locked := null;
-    select msg.* into m from public.messages msg where msg.id = r.message;
+    select msg.* into m from public.messages msg where msg.id = r.message for share;
     if found and m.deleted is null and app_private.message_readable(m) then
       if r.kind = 'message' then
         locked := m.ciphertext;

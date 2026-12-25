@@ -418,5 +418,16 @@ $$;
 select ok(put(ver('ann','r2'), (select jsonb_agg(urow(n)) from generate_series(1,100) n)) like 'refused,%', 'a new clock hour has the full allowance again');
 reset role;
 
+reset role;
+-- a locked reaction on a deleted message: no client can make one, so plant it as superuser
+select as_('ann');
+select public.delete_message(mid('M1'));
+reset role;
+insert into public.message_reactions(message_id, conversation_id, user_id, ciphertext, olm_type)
+  values (mid('M1'), g('AB'), u('bob'), ct(10,'D'), 0);
+select as_('bob');
+select is(put(ver('bob','bob1'), jsonb_build_array(rrow(mid('M1'),'bob'))), 'refused',
+  'a reaction on a deleted message is not saved');
+reset role;
 select * from finish();
 rollback;

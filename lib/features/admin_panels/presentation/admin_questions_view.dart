@@ -636,7 +636,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
 
   Future<void> _talk(String id) async {
     if (!_talking.add(id)) return;
-    final title = _pageList.where((q) => q.id == id).firstOrNull?.text;
     final ok = await ref
         .read(adminPanelsProvider.notifier)
         .talkAboutQuestion(id);
@@ -660,7 +659,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           pushAdminConversation(
             Navigator.of(context).context,
             conv,
-            title: title,
+            anchorId: id,
           ),
         );
       }

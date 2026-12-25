@@ -14,29 +14,20 @@ Future<void> pushAdminConversation(
   BuildContext context,
   String conv, {
   String? anchorId,
-  String? title,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (_) => adminEnglish(
       context,
-      AdminConversationPage(conv: conv, anchorId: anchorId, title: title),
+      AdminConversationPage(conv: conv, anchorId: anchorId),
     ),
   ),
 );
 
 class AdminConversationPage extends ConsumerStatefulWidget {
-  const AdminConversationPage({
-    super.key,
-    required this.conv,
-    this.anchorId,
-    this.title,
-  });
+  const AdminConversationPage({super.key, required this.conv, this.anchorId});
 
   final String conv;
   final String? anchorId;
-
-  /// Shown until the chat is on the phone and has its own topic.
-  final String? title;
 
   @override
   ConsumerState<AdminConversationPage> createState() =>
@@ -75,12 +66,17 @@ class _AdminConversationPageState extends ConsumerState<AdminConversationPage> {
     final c = s.snapshot.conversations
         .where((c) => c.id == widget.conv)
         .firstOrNull;
+    // Until the chat is on the phone: the question it was opened for.
+    final asked = s.snapshot.questions
+        .where((q) => q.id == widget.anchorId)
+        .firstOrNull
+        ?.text;
     return Scaffold(
       backgroundColor: SisBrand.of(context).background,
       body: SafeArea(
         child: AdminConversationView(
           conv: widget.conv,
-          topic: c?.topic ?? widget.title ?? '',
+          topic: c?.topic ?? asked ?? '',
           anchorId: widget.anchorId,
           onBack: () => Navigator.of(context).maybePop(),
         ),

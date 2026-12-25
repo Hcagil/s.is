@@ -21,7 +21,6 @@ import 'package:sis/l10n/app_localizations.dart';
 import '../application/admin_fakes.dart';
 import '../application/admin_file_fakes.dart';
 import '../../../support/file_fakes.dart';
-import '../../../support/shown_ids.dart';
 
 const bridge = '11111111-2222-4333-8444-555555555555';
 

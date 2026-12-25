@@ -8,7 +8,6 @@ import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart'
 import 'package:sis/features/admin_panels/presentation/admin_questions_view.dart';
 import 'package:sis/features/admin_panels/presentation/admin_tasks_view.dart';
 import 'package:sis/features/admin_panels/presentation/admin_cards_view.dart';
-import 'package:sis/features/admin_panels/presentation/admin_dashboard_view.dart';
 import 'package:sis/l10n/app_localizations.dart';
 
 import '../application/admin_fakes.dart';

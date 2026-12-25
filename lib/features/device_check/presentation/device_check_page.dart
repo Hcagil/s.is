@@ -22,7 +22,9 @@ const _text = TextStyle(
   fontWeight: FontWeight.w400,
   height: 20 / 14,
 );
+// A button style replaces the theme's text style, so the font is named here.
 const _button = TextStyle(
+  fontFamily: 'Inter',
   fontSize: 14,
   fontWeight: FontWeight.w500,
   height: 20 / 14,

@@ -483,6 +483,14 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// it later on its own; [resumeForeground] retries everything at once.
   bool _paused = false;
 
+  /// One chain, so an older save never lands after a newer one.
+  Future<void> _saves = Future.value();
+  Timer? _saveRetry;
+  int _saveFailures = 0;
+
+  /// Raised by each rebuild: saves planned for an earlier account are dropped.
+  int _generation = 0;
+
   @override
   Map<String, List<Message>> build() {
     final userId = ref.watch(currentUserIdProvider);
@@ -490,8 +498,14 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     // a revoked member's waiting sends are dropped, never retried.
     _queues.clear();
     _held.clear();
+    _generation++;
+    _saves = Future.value();
+    _saveRetry?.cancel();
+    _saveRetry = null;
+    _saveFailures = 0;
     _renewedAt = null;
     ref.onDispose(() {
+      _saveRetry?.cancel();
       for (final run in _runs.values) {
         run.endPause();
       }
@@ -918,27 +932,52 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   void _persist() => storeWrite(_persistNow());
 
   /// Like [_persist] but completes when the queue is saved (a locked text needs its queue row to exist before its ciphertext is stored on it).
-  Future<void> _persistNow() async {
+  Future<void> _persistNow() {
     final me = _me;
-    if (me == null) return;
-    final records = [
-      for (final i in [..._queues.values.expand((items) => items), ..._held])
-        QueuedRecord(
-          id: i.message.id,
-          conversationId: i.message.conversationId,
-          createdAt: i.message.createdAt,
-          body: i.body,
-          replyTo: i.message.replyTo,
-          file: i.file,
-          video: i.video,
-          location: i.location,
-          stickerId: i.stickerId,
-          albumId: i.albumId,
-          albumName: i.albumId == null ? null : i.message.body,
-          photo: i.photo,
-        ),
-    ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    await ref.read(sendQueueStoreProvider).save(me, records);
+    if (me == null) return Future.value();
+    final generation = _generation;
+    final next = _saves.then((_) async {
+      if (!ref.mounted || generation != _generation || _me != me) return;
+      try {
+        final records = [
+          for (final i in [..._queues.values.expand((i) => i), ..._held])
+            QueuedRecord(
+              id: i.message.id,
+              conversationId: i.message.conversationId,
+              createdAt: i.message.createdAt,
+              body: i.body,
+              replyTo: i.message.replyTo,
+              file: i.file,
+              video: i.video,
+              location: i.location,
+              stickerId: i.stickerId,
+              albumId: i.albumId,
+              albumName: i.albumId == null ? null : i.message.body,
+              photo: i.photo,
+            ),
+        ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        await ref.read(sendQueueStoreProvider).save(me, records);
+        _saveFailures = 0;
+        _saveRetry?.cancel();
+        _saveRetry = null;
+      } catch (e) {
+        _retrySave(generation);
+        throw e is StoreWriteException ? e : StoreWriteException(e);
+      }
+    });
+    _saves = next.catchError((Object _) {});
+    return next;
+  }
+
+  /// A failed save is tried again by itself: after 1, 2, 4 ... then every 60 s.
+  void _retrySave(int generation) {
+    if (!ref.mounted || generation != _generation) return;
+    if (_saveRetry?.isActive ?? false) return;
+    final gap = Duration(seconds: min(1 << min(_saveFailures, 6), 60));
+    _saveFailures++;
+    _saveRetry = Timer(gap, () {
+      if (ref.mounted && generation == _generation) _persist();
+    });
   }
 
   /// Brings back the sends saved before the app was killed, ahead of anything

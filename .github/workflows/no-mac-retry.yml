@@ -62,7 +62,10 @@ jobs:
             local query list
             query=$(jq -r '"branch=\(.head_branch | @uri)&event=\(.event)"' <<<"$run")
             list=$(ask "actions/workflows/ci.yml/runs?$query&per_page=100") || exit 1
-            jq -e --argjson n "$(jq .run_number <<<"$run")" 'any(.workflow_runs[]; .run_number > $n)' <<<"$list" >/dev/null
+            # stop unless the answer really holds a list of runs (empty, {} or an error stops the script)
+            [ "$(jq -r '.workflow_runs | type' <<<"$list" 2>/dev/null)" = array ] || { echo "newer_ci: no run list from the API"; exit 1; }
+            # count only runs from this repository (a same-named branch in another repository does not count)
+            jq -e --argjson n "$(jq .run_number <<<"$run")" 'any(.workflow_runs[]; .run_number > $n and .head_repository.full_name == env.REPO)' <<<"$list" >/dev/null
           }
 
           reran=false

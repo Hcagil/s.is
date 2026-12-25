@@ -121,7 +121,9 @@ void main() {
     noMarks('details');
   });
 
-  rig.scene('list, question page link, chat head show plain words', (tester) async {
+  rig.scene('list, question page link, chat head show plain words', (
+    tester,
+  ) async {
     const raw = 'name **bold** `code` 3 * 4 snake_case *';
     const plain = 'name bold code 3 * 4 snake_case *';
     final item = AdminItem(
@@ -141,12 +143,22 @@ void main() {
     );
     rig.load([
       item,
-      rig.q('Q-1', question: 'ask one', conv: 'c1', topic: 'chat', sub: 's1', at: 1),
+      rig.q(
+        'Q-1',
+        question: 'ask one',
+        conv: 'c1',
+        topic: 'chat',
+        sub: 's1',
+        at: 1,
+      ),
     ]);
     await rig.open(tester, size: size);
     await tester.tap(find.textContaining('ask one', findRichText: true));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('admin-question-conv-Q-1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('admin-question-conv-Q-1')),
+      findsOneWidget,
+    );
     expect(find.textContaining(plain, findRichText: true), findsWidgets);
     noMarks('question page');
     await tapKey(tester, 'admin-question-conv-Q-1');
@@ -162,14 +174,20 @@ void main() {
 
   rig.scene('what only looks like a mark stays as typed', (tester) async {
     const s = 'is 3 * 4 in snake_case or a * star';
-    rig.load([
-      rig.q('Q-1', question: s, topic: 'chat', sub: 's1', at: 1),
-    ]);
+    rig.load([rig.q('Q-1', question: s, topic: 'chat', sub: 's1', at: 1)]);
     await rig.open(tester, size: size);
-    expect(find.textContaining(s, findRichText: true), findsWidgets, reason: 'list');
+    expect(
+      find.textContaining(s, findRichText: true),
+      findsWidgets,
+      reason: 'list',
+    );
     await tester.tap(find.textContaining(s, findRichText: true).first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('admin-questions-back')), findsOneWidget);
-    expect(find.textContaining(s, findRichText: true), findsWidgets, reason: 'page');
+    expect(
+      find.textContaining(s, findRichText: true),
+      findsWidgets,
+      reason: 'page',
+    );
   });
 }

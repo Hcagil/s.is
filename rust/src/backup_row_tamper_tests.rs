@@ -1,5 +1,5 @@
 use crate::api::backup_crypto::*;
-use crate::backup_vectors_tests::{binding, unhex, vectors, unseal, pad, seal};
+use crate::backup_vectors_tests::{binding, pad, seal, unhex, unseal, vectors};
 
 fn k() -> Vec<u8> {
     unhex(vectors()["k_hex"].as_str().unwrap())
@@ -26,27 +26,48 @@ fn unchanged_row_opens() {
 
 #[test]
 fn each_message_field_alone() {
-    let tests = vec![
-        ("owner", with(|b| b.owner = B.into())),
-        ("chat", with(|b| b.chat = B.into())),
-        ("message", with(|b| b.message = B.into())),
-        ("sender", with(|b| b.sender = B.into())),
-        ("version 8", with(|b| b.version = 8)),
-        ("version 7-1", with(|b| b.version = 7 - 1)),
-        ("hash[0]^=1", with(|b| {
-            b.hash[0] ^= 1;
-        })),
-        ("hash[31]^=1", with(|b| {
-            b.hash[31] ^= 1;
-        })),
-    ];
-    for (name, b) in tests {
-        assert!(
-            backup_open_row(k(), b, row()).is_err(),
-            "field {} should fail",
-            name
-        );
-    }
+    let row = backup_lock_row(k(), binding(), b"x".to_vec()).unwrap();
+    assert!(backup_open_row(k(), binding(), row.clone()).is_ok());
+
+    // owner
+    let mut b = binding();
+    b.owner = B.into();
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "owner");
+
+    // chat
+    let mut b = binding();
+    b.chat = B.into();
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "chat");
+
+    // message
+    let mut b = binding();
+    b.message = B.into();
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "message");
+
+    // sender
+    let mut b = binding();
+    b.sender = B.into();
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "sender");
+
+    // version 8
+    let mut b = binding();
+    b.version = 8;
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "version 8");
+
+    // version 6
+    let mut b = binding();
+    b.version = 6;
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "version 6");
+
+    // hash[0]
+    let mut b = binding();
+    b.hash[0] ^= 1;
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "hash[0]");
+
+    // hash[31]
+    let mut b = binding();
+    b.hash[31] ^= 1;
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "hash[31]");
 }
 
 #[test]
@@ -58,29 +79,43 @@ fn reaction_actor_alone() {
         })
     }
 
-    let row = seal(&k(), &base(), b"x", &[7u8; 24]);
-
+    let row = backup_lock_row(k(), base(), b"x".to_vec()).unwrap();
     assert!(backup_open_row(k(), base(), row.clone()).is_ok());
 
-    let mut x = base();
-    x.actor = B.into();
-    assert!(backup_open_row(k(), x, row.clone()).is_err(), "actor");
+    // actor
+    let mut b = base();
+    b.actor = B.into();
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "actor");
 
-    let mut x = base();
-    x.owner = B.into();
-    assert!(backup_open_row(k(), x, row.clone()).is_err(), "owner");
+    // owner
+    let mut b = base();
+    b.owner = B.into();
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "owner");
 
-    let mut x = base();
-    x.chat = B.into();
-    assert!(backup_open_row(k(), x, row.clone()).is_err(), "chat");
+    // chat
+    let mut b = base();
+    b.chat = B.into();
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "chat");
 
-    let mut x = base();
-    x.message = B.into();
-    assert!(backup_open_row(k(), x, row.clone()).is_err(), "message");
+    // message
+    let mut b = base();
+    b.message = B.into();
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "message");
 
-    let mut x = base();
-    x.sender = B.into();
-    assert!(backup_open_row(k(), x, row.clone()).is_err(), "sender");
+    // sender
+    let mut b = base();
+    b.sender = B.into();
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "sender");
+
+    // version 8
+    let mut b = base();
+    b.version = 8;
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "version 8");
+
+    // hash[0]
+    let mut b = base();
+    b.hash[0] ^= 1;
+    assert!(backup_open_row(k(), b, row.clone()).is_err(), "hash[0]");
 }
 
 #[test]
@@ -143,10 +178,7 @@ fn one_plain_error() {
     let mut errors = Vec::new();
 
     // wrong key
-    errors.push(
-        backup_open_row(vec![9u8; 32], binding(), row())
-            .unwrap_err(),
-    );
+    errors.push(backup_open_row(vec![9u8; 32], binding(), row()).unwrap_err());
     // flipped last byte
     let mut r = row();
     *r.last_mut().unwrap() ^= 1;

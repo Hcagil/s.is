@@ -100,6 +100,7 @@ Future<NetChat> startApp(
   ShareIntake? share,
   SharedVideoImporter? importer,
   Gallery? gallery,
+  NetChat Function(Net net)? chatOf,
 }) async {
   // locale lines from pumpList
   t.platformDispatcher.localesTestValue = [const Locale('tr')];
@@ -108,7 +109,7 @@ Future<NetChat> startApp(
   t.view.physicalSize = const Size(800, 4000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  final chat = NetChat(net)
+  final chat = (chatOf?.call(net) ?? NetChat(net))
     ..conversationsResult = Ok(rows)
     ..messagesResult = Ok(history);
   await t.pumpWidget(

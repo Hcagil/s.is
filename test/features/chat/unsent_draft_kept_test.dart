@@ -189,7 +189,7 @@ void main() {
       await open(t);
       f.full = true;
       await t.enterText(byKey('composer-field'), 'typed');
-      await wait(t, 3);
+      await wait(t, 45);
       f.full = false;
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -199,6 +199,7 @@ void main() {
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump(const Duration(seconds: 1));
     },
   );
 
@@ -213,6 +214,21 @@ void main() {
       await wait(t, 3);
       f.full = false;
       await wait(t, 120);
+      expect(await stored(t, 'c1'), 'typed');
+    },
+  );
+
+  testWidgets(
+    'nothing touched: text is saved even when space returns after a long time',
+    (WidgetTester t) async {
+      late Full f;
+      await start(t, Net(), wrapDrafts: (s) => f = Full(s));
+      await open(t);
+      f.full = true;
+      await t.enterText(byKey('composer-field'), 'typed');
+      await wait(t, 45);
+      f.full = false;
+      await wait(t, 600);
       expect(await stored(t, 'c1'), 'typed');
     },
   );

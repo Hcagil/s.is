@@ -142,6 +142,42 @@ Future<void> run({
 }
 
 void main() {
+  for (final newerFails in [true, false]) {
+    test(
+      newerFails
+          ? 'a newer load fails, then an older one succeeds: its list shows'
+          : 'control: a newer load that succeeded still wins',
+      () async {
+        final chat = _Chat();
+        final c = scope(chat, _Drafts());
+        c.listen(sessionControllerProvider, (_, _) {});
+        c.listen(conversationListProvider, (_, _) {});
+        await settle();
+        chat.hold = true;
+        final list = c.read(conversationListProvider.notifier);
+        unawaited(list.refresh()); // older
+        await settle();
+        unawaited(list.reloadQuietly()); // newer
+        await settle();
+        expect(chat.asks, hasLength(2));
+        chat.asks[1].complete(
+          newerFails
+              ? const Err(NetworkFailure('offline', retryable: true))
+              : const Ok(<Conversation>[]),
+        );
+        await settle();
+        chat.asks[0].complete(Ok([c1]));
+        await settle();
+        expect(
+          c.read(conversationListProvider).value?.map((x) => x.id).toList(),
+          newerFails ? ['c1'] : <String>[],
+          reason: newerFails
+              ? 'the only good answer was thrown away'
+              : 'the outdated answer is shown',
+        );
+      },
+    );
+  }
   for (final lateFirst in [false, true]) {
     test(
       lateFirst

@@ -43,7 +43,7 @@ List<String> kindFaults(
         );
         if (!matches && (allow == null || !allow(text, style))) {
           faults.add(
-            'kind: "$text" is ${fontSize.toInt()}/${fontWeight}/${lineHeight.toInt()}',
+            'kind: "$text" is ${fontSize.toInt()}/$fontWeight/${lineHeight.toInt()}',
           );
         }
       }
@@ -62,7 +62,7 @@ List<String> kindFaults(
 
   for (final e in find.byType(EditableText).evaluate()) {
     final widget = e.widget as EditableText;
-    final style = widget.style ?? const TextStyle();
+    final style = widget.style;
     if (style.fontFamily != null && style.fontFamily!.contains('Icons')) {
       continue;
     }
@@ -89,7 +89,7 @@ List<String> kindFaults(
       );
       if (!matches && (allow == null || !allow(text, style))) {
         faults.add(
-          'kind: "$text" is ${fontSize.toInt()}/${fontWeight}/${lineHeight.toInt()}',
+          'kind: "$text" is ${fontSize.toInt()}/$fontWeight/${lineHeight.toInt()}',
         );
       }
     }

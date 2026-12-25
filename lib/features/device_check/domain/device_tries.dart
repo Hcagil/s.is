@@ -12,8 +12,8 @@ class TryResult {
   TryResult timed(Duration d) => TryResult(state, reason, d);
 }
 
-/// The two places a test item can be kept.
-enum TestItem { synced, kept }
+/// The places a test item can be kept.
+enum TestItem { synced, kept, blockStore, drive }
 
 /// Temporary phone tries with random test bytes only.
 abstract interface class DeviceTries {
@@ -29,4 +29,10 @@ abstract interface class DeviceTries {
   Future<TryResult> read(TestItem item);
   Future<TryResult> delete(TestItem item);
   Future<TryResult> speed(int megabytes, bool Function() stopped);
+
+  /// Asks Google for the hidden app folder right. Only on a tap.
+  Future<TryResult> askDrive();
+
+  Future<TryResult> listDrive();
+  Future<TryResult> blockStoreStatus();
 }

@@ -70,31 +70,36 @@ final class SupabaseAuthRepository implements AuthRepository {
   Stream<bool> get signedInChanges =>
       _client.auth.onAuthStateChange.map((s) => s.session != null).distinct();
 
+  /// Initialises Google once per process. Shared with the temporary device check so it never runs twice.
+  Future<void> ensureGoogleReady() async {
+    if (!_googleReady) {
+      // google_sign_in takes the nonce at initialize, which must run once,
+      // so the nonce lives for the app process, not for each sign-in.
+      // ponytail: one nonce per process; per-sign-in needs re-initialize,
+      // which the plugin forbids.
+      if (useNonce) {
+        final random = Random.secure();
+        _rawNonce = base64UrlEncode(
+          List<int>.generate(32, (_) => random.nextInt(256)),
+        ).replaceAll('=', '');
+      }
+      await _google.initialize(
+        serverClientId: googleWebClientId,
+        nonce: _rawNonce == null
+            ? null
+            : sha256.convert(utf8.encode(_rawNonce!)).toString(),
+      );
+      _googleReady = true;
+    }
+  }
+
   @override
   Future<Result<void>> signInWithGoogle() async {
     final GoogleSignInAccount user;
     try {
       // Initialised lazily so a missing Play Services only breaks sign-in,
       // never the whole app for an already signed-in member.
-      if (!_googleReady) {
-        // google_sign_in takes the nonce at initialize, which must run once,
-        // so the nonce lives for the app process, not for each sign-in.
-        // ponytail: one nonce per process; per-sign-in needs re-initialize,
-        // which the plugin forbids.
-        if (useNonce) {
-          final random = Random.secure();
-          _rawNonce = base64UrlEncode(
-            List<int>.generate(32, (_) => random.nextInt(256)),
-          ).replaceAll('=', '');
-        }
-        await _google.initialize(
-          serverClientId: googleWebClientId,
-          nonce: _rawNonce == null
-              ? null
-              : sha256.convert(utf8.encode(_rawNonce!)).toString(),
-        );
-        _googleReady = true;
-      }
+      await ensureGoogleReady();
       user = await _google.authenticate();
     } on GoogleSignInException catch (e) {
       return _googleFailure(e);

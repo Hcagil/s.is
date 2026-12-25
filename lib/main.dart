@@ -646,7 +646,15 @@ Future<void> main() async {
           deviceReporterProvider.overrideWithValue(
             SupabaseDeviceReporter(client),
           ),
-          deviceTriesProvider.overrideWithValue(PhoneDeviceTries(client)),
+          // Device check (temporary). Google is initialised by sign-in's own code.
+          deviceTriesProvider.overrideWith(
+            (ref) => PhoneDeviceTries(
+              client,
+              ensureGoogle: () =>
+                  (ref.read(authRepositoryProvider) as SupabaseAuthRepository)
+                      .ensureGoogleReady(),
+            ),
+          ),
         ],
         child: const SisApp(),
       ),

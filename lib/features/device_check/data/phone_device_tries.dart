@@ -4,20 +4,27 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../data/crypto/rust/api/admin_file_crypto.dart';
 import '../domain/device_tries.dart';
+import 'drive_app_folder.dart';
 
 /// Temporary phone tries. Only random test bytes are stored.
 final class PhoneDeviceTries implements DeviceTries {
-  PhoneDeviceTries(this._client);
+  PhoneDeviceTries(
+    this._client, {
+    required Future<void> Function() ensureGoogle,
+  }) : _drive = DriveAppFolder(ensureGoogle);
 
   final SupabaseClient _client;
+  final DriveAppFolder _drive;
 
   static const _channel = MethodChannel('sis/device_facts');
+  static const _blockStore = MethodChannel('sis/block_store');
 
   static const _syncedStore = FlutterSecureStorage(
     iOptions: IOSOptions(
@@ -33,26 +40,88 @@ final class PhoneDeviceTries implements DeviceTries {
     ),
   );
 
+  Future<String?> _get(TestItem item) async {
+    switch (item) {
+      case TestItem.synced:
+      case TestItem.kept:
+        return _store(item).read(key: _name(item));
+      case TestItem.blockStore:
+        return _blockStore.invokeMethod<String>('read');
+      case TestItem.drive:
+        return _drive.read();
+    }
+  }
+
+  Future<void> _put(TestItem item, String value) async {
+    switch (item) {
+      case TestItem.synced:
+      case TestItem.kept:
+        await _store(item).write(key: _name(item), value: value);
+      case TestItem.blockStore:
+        await _blockStore.invokeMethod<void>('write', value);
+      case TestItem.drive:
+        await _drive.write(value);
+    }
+  }
+
+  Future<void> _remove(TestItem item) async {
+    switch (item) {
+      case TestItem.synced:
+      case TestItem.kept:
+        await _store(item).delete(key: _name(item));
+      case TestItem.blockStore:
+        await _blockStore.invokeMethod<void>('delete');
+      case TestItem.drive:
+        await _drive.remove();
+    }
+  }
+
   FlutterSecureStorage _store(TestItem item) =>
       item == TestItem.synced ? _syncedStore : _keptStore;
 
   String _name(TestItem item) => 'sis.devicecheck.${item.name}';
 
-  bool _isNotHere(TestItem item) => item == TestItem.synced && !Platform.isIOS;
+  bool _isNotHere(TestItem item) {
+    if (item == TestItem.synced && !Platform.isIOS) return true;
+    if (item == TestItem.blockStore && !Platform.isAndroid) return true;
+    return false;
+  }
 
-  static const _notHere = TryResult(
+  TryResult _notHere(TestItem item) => TryResult(
     TryState.notHere,
-    'Only an iPhone has the synced key safe.',
+    item == TestItem.blockStore
+        ? 'Only Android has this key store.'
+        : 'Only an iPhone has the synced key safe.',
   );
 
   TryResult _failed(Object e) {
-    final text = e is PlatformException ? '${e.code} ${e.message}' : '$e';
-    final reason = 'Error: $text';
-    return TryResult(
-      TryState.doesNot,
-      reason.length > 200 ? reason.substring(0, 200) : reason,
-    );
+    if (e is PlatformException && e.code == 'unavailable') {
+      return TryResult(
+        TryState.notHere,
+        _cut('This phone has no working Block Store.\n${e.message}'),
+      );
+    }
+    final reason = switch (e) {
+      DriveNotAllowed() => 'Not allowed yet. Tap Ask Google first.',
+      DriveError(:final status, :final body) =>
+        body.contains('accessNotConfigured') ||
+                body.contains('SERVICE_DISABLED')
+            ? 'Google is not set up for this yet.\n$status $body'
+            : 'Google Drive said no.\n$status $body',
+      GoogleSignInException(:final code, :final description)
+          when code == GoogleSignInExceptionCode.canceled =>
+        'You said no, or closed the question. Nothing was allowed.\n'
+            '${code.name} ${description ?? ''}',
+      GoogleSignInException(:final code, :final description) =>
+        'Google did not give the right. Google may not be set up for this yet.\n'
+            '${code.name} ${description ?? ''}',
+      PlatformException(:final code, :final message) => 'Error: $code $message',
+      _ => 'Error: $e',
+    };
+    return TryResult(TryState.doesNot, _cut(reason));
   }
+
+  String _cut(String text) => text.length > 400 ? text.substring(0, 400) : text;
 
   /// The parts of a test item, or null when the value is not one.
   (DateTime, String)? _parse(String value) {
@@ -136,11 +205,11 @@ final class PhoneDeviceTries implements DeviceTries {
     for (final item in TestItem.values) {
       if (_isNotHere(item)) continue;
       try {
-        final value = await _store(item).read(key: _name(item));
+        final value = await _get(item);
         final parsed = value == null ? null : _parse(value);
         if (parsed == null) continue;
         if (DateTime.now().difference(parsed.$1) > const Duration(days: 7)) {
-          await _store(item).delete(key: _name(item));
+          await _remove(item);
         }
       } catch (_) {}
     }
@@ -157,16 +226,19 @@ final class PhoneDeviceTries implements DeviceTries {
 
   @override
   Future<TryResult> write(TestItem item) async {
-    if (_isNotHere(item)) return _notHere;
+    if (_isNotHere(item)) return _notHere(item);
     try {
       final mark = base64Encode(_random(32));
       final value = 'TEST|${DateTime.now().toUtc().toIso8601String()}|$mark';
-      await _store(item).write(key: _name(item), value: value);
-      final back = await _store(item).read(key: _name(item));
+      await _put(item, value);
+      final back = await _get(item);
+      final cloud = item == TestItem.blockStore
+          ? ' Cloud copy setting: on.'
+          : '';
       return back == value
           ? TryResult(
               TryState.works,
-              'Written and read back. Mark ${mark.substring(0, 6)}.',
+              'Written and read back. Mark ${mark.substring(0, 6)}.$cloud',
             )
           : const TryResult(
               TryState.doesNot,
@@ -179,9 +251,9 @@ final class PhoneDeviceTries implements DeviceTries {
 
   @override
   Future<TryResult> read(TestItem item) async {
-    if (_isNotHere(item)) return _notHere;
+    if (_isNotHere(item)) return _notHere(item);
     try {
-      final value = await _store(item).read(key: _name(item));
+      final value = await _get(item);
       if (value == null) {
         return const TryResult(TryState.doesNot, 'No test item found.');
       }
@@ -203,13 +275,52 @@ final class PhoneDeviceTries implements DeviceTries {
 
   @override
   Future<TryResult> delete(TestItem item) async {
-    if (_isNotHere(item)) return _notHere;
+    if (_isNotHere(item)) return _notHere(item);
     try {
-      await _store(item).delete(key: _name(item));
-      final after = await _store(item).read(key: _name(item));
+      await _remove(item);
+      final after = await _get(item);
       return after == null
           ? const TryResult(TryState.works, 'Deleted.')
           : const TryResult(TryState.doesNot, 'Still there after delete.');
+    } catch (e) {
+      return _failed(e);
+    }
+  }
+
+  @override
+  Future<TryResult> askDrive() async {
+    try {
+      final scopes = await _drive.ask();
+      return TryResult(TryState.works, 'Allowed. Rights Google names: $scopes');
+    } catch (e) {
+      return _failed(e);
+    }
+  }
+
+  @override
+  Future<TryResult> listDrive() async {
+    try {
+      final count = await _drive.count();
+      return TryResult(
+        TryState.works,
+        '$count test file(s) in the hidden folder.',
+      );
+    } catch (e) {
+      return _failed(e);
+    }
+  }
+
+  @override
+  Future<TryResult> blockStoreStatus() async {
+    if (!Platform.isAndroid) return _notHere(TestItem.blockStore);
+    try {
+      final e2e = await _blockStore.invokeMethod<bool>('e2e') == true;
+      final locked = await LocalAuthentication().isDeviceSupported();
+      return TryResult(
+        TryState.works,
+        'End-to-end cloud copy: ${e2e ? 'available' : 'not available'}. '
+        'Screen lock: ${locked ? 'yes' : 'no'}. Cloud copy setting: on.',
+      );
     } catch (e) {
       return _failed(e);
     }

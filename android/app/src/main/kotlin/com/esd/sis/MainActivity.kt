@@ -136,6 +136,9 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // Device check (temporary).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sis/block_store")
+            .setMethodCallHandler(DeviceCheckBlockStore(applicationContext)::handle)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method == "onDeviceAvailable") result.success(onDeviceSpeechAvailable()) else result.notImplemented()

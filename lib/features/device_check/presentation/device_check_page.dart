@@ -38,20 +38,9 @@ const _note = TextStyle(
 const _tried = <(String, String)>[
   ('synced', 'iPhone key safe (iCloud)'),
   ('kept', 'Kept on this phone'),
+  ('drive', 'Google Drive'),
+  ('block', 'Google key store (Block Store)'),
   ('speed', 'Speed'),
-];
-
-const _notBuilt = <(String, String)>[
-  ('Google Drive', 'Not in this version: Google must first be set up for it.'),
-  (
-    'Google key store (Block Store)',
-    'Not in this version: an extra part must be added to SIS.',
-  ),
-  ('Huawei: key store', 'Not in this version: the same extra part is needed.'),
-  (
-    'Huawei: camera scan',
-    'Not in this version: an extra scanner part is needed.',
-  ),
 ];
 
 String _stateWords(TryState state) => switch (state) {
@@ -60,8 +49,10 @@ String _stateWords(TryState state) => switch (state) {
   TryState.notHere => 'Not possible here',
 };
 
-String _seconds(Duration time) =>
-    (time.inMilliseconds / 1000).toStringAsFixed(1);
+String _seconds(Duration time) {
+  if (time.inMilliseconds < 100) return 'under 0.1 s';
+  return '${(time.inMilliseconds / 1000).toStringAsFixed(1)} s';
+}
 
 String _report(String facts, Map<String, TryResult> results) {
   final lines = <String>['Device check', if (facts.isNotEmpty) facts];
@@ -71,14 +62,11 @@ String _report(String facts, Map<String, TryResult> results) {
       lines.add('$heading: not tried');
     } else {
       final time = result.time;
-      final took = time == null ? '' : ' (${_seconds(time)} s)';
+      final took = time == null ? '' : ' (${_seconds(time)})';
       lines.add(
         '$heading: ${_stateWords(result.state)}. ${result.reason}$took',
       );
     }
-  }
-  for (final (heading, line) in _notBuilt) {
-    lines.add('$heading: $line');
   }
   return lines.join('\n');
 }
@@ -129,11 +117,11 @@ class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
     ];
 
     Widget block(
-      String? row,
+      String row,
       String heading,
-      String line, [
-      List<Widget> buttons = const [],
-    ]) {
+      String line,
+      List<Widget> buttons,
+    ) {
       final result = state.results[row];
       return Padding(
         padding: const EdgeInsets.only(top: 24),
@@ -142,18 +130,18 @@ class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
           children: [
             Text(heading, style: _heading),
             Text(line, style: _text),
-            if (buttons.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 8, children: buttons),
-            ],
-            if (row != null && state.running == row)
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: buttons),
+            if (state.running == row)
               const Text('Working...', style: _text)
             else if (result != null) ...[
               const SizedBox(height: 8),
-              Text(_stateWords(result.state), style: _heading),
-              Text(result.reason, style: _text),
+              Text(
+                '${_stateWords(result.state)}. ${result.reason}',
+                style: _text,
+              ),
               if (result.time case final time?)
-                Text('${_seconds(time)} s', style: note),
+                Text(_seconds(time), style: note),
             ],
           ],
         ),
@@ -197,6 +185,27 @@ class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
               itemButtons('kept', TestItem.kept),
             ),
             block(
+              'drive',
+              'Google Drive',
+              'Can SIS keep a key in its own hidden folder there? '
+                  'Google asks only when you tap Ask Google.',
+              [
+                tryButton('Ask Google', 'drive', (t, _) => t.askDrive()),
+                ...itemButtons('drive', TestItem.drive),
+                tryButton('List', 'drive', (t, _) => t.listDrive()),
+              ],
+            ),
+            block(
+              'block',
+              'Google key store (Block Store)',
+              'Does a key stay, and can Google copy it locked to a new phone? '
+                  'Also the try for the Huawei.',
+              [
+                ...itemButtons('block', TestItem.blockStore),
+                tryButton('Check', 'block', (t, _) => t.blockStoreStatus()),
+              ],
+            ),
+            block(
               'speed',
               'Speed',
               'How fast this phone locks and unlocks files.',
@@ -218,16 +227,19 @@ class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
             block(
               'cleanup',
               'Clean up',
-              'Removes the test items from this phone.',
+              'Removes the test items from this phone and from Drive.',
               [
                 tryButton('Clean up', 'cleanup', (t, _) async {
-                  final synced = await t.delete(TestItem.synced);
-                  final kept = await t.delete(TestItem.kept);
-                  return synced.state == TryState.doesNot ? synced : kept;
+                  // Every place is tried; the first failure is the answer.
+                  TryResult? failed;
+                  for (final item in TestItem.values) {
+                    final result = await t.delete(item);
+                    if (result.state == TryState.doesNot) failed ??= result;
+                  }
+                  return failed ?? const TryResult(TryState.works, 'Deleted.');
                 }),
               ],
             ),
-            for (final (heading, line) in _notBuilt) block(null, heading, line),
           ],
         ),
       ),

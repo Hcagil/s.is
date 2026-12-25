@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -33,6 +34,7 @@ import 'chat_delete_fakes.dart';
 import 'drift_stores.dart';
 import 'fakes.dart';
 import 'file_fakes.dart';
+import 'location_fakes.dart';
 import 'group_settings_fakes.dart';
 import 'offline_net.dart';
 import 'last_session_fakes.dart';
@@ -150,6 +152,10 @@ Future<NetChat> startApp(
         videoSharerProvider.overrideWithValue(VideoSharerFake()),
         videoSurfaceProvider.overrideWithValue((_) => const SizedBox()),
         ...driftStoreOverrides(dir, key),
+        // A place never gets through, so it stays waiting.
+        ...locationOverrides(
+          share: FakeLocationShare()..gate = Completer<void>(),
+        ),
         sendQueueStoreProvider.overrideWith((ref) {
           final store = DriftSendQueueStore(
             ref.watch(messageStoreProvider) as DriftMessageStore,

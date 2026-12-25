@@ -15,6 +15,8 @@ import 'package:sis/features/chat/domain/draft_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sis/features/chat/domain/video.dart';
+import 'package:sis/features/chat/domain/shared_location.dart';
+import 'package:sis/l10n/app_localizations.dart';
 
 import '../../support/waiting_app.dart' show ShrinksAtOnce;
 
@@ -460,94 +462,261 @@ void main() {
     },
   );
 
-  testWidgets('V3 kill: a source left beside a saved shrunk video is deleted at the next start, others stay', (t) async {
-  await offlineChat(t);
-  final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
-  final source = File('${dir.path}/source.mov')..writeAsStringSync('x');
-  File('${dir.path}/v1.jpg').writeAsStringSync('x');
-  c.read(sendQueueProvider.notifier).enqueueVideo('c1', VideoSource(id: 'v1', path: source.path, name: 'Beach day.mov', size: 3, durationMs: 41000, width: 1920, height: 1080, thumbPath: '${dir.path}/v1.jpg'));
-  await wait(t, 30);
-  await hop(t);
-  expect(File('${dir.path}/v1.mp4').existsSync(), isTrue, reason: 'setup: shrunk');
-  await close(t);
-  // The app died after the row was saved and before the source was deleted.
-  source.writeAsStringSync('x');
-  // Another feature's unsent video in its own folder, which no chat row names.
-  final other = File('${dir.path}/panel/source.mov')..createSync(recursive: true);
-  await offlineChat(t, later: true);
-  await wait(t, 10);
-  await hop(t);
-  expect(source.existsSync(), isFalse, reason: 'left-over source');
-  expect(other.existsSync(), isTrue, reason: 'a file no chat row names was deleted');
-  expect(File('${dir.path}/v1.mp4').existsSync(), isTrue, reason: 'the waiting video itself');
-  await close(t);
-});
+  testWidgets(
+    'V3 kill: a source left beside a saved shrunk video is deleted at the next start, others stay',
+    (t) async {
+      await offlineChat(t);
+      final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
+      final source = File('${dir.path}/source.mov')..writeAsStringSync('x');
+      File('${dir.path}/v1.jpg').writeAsStringSync('x');
+      c
+          .read(sendQueueProvider.notifier)
+          .enqueueVideo(
+            'c1',
+            VideoSource(
+              id: 'v1',
+              path: source.path,
+              name: 'Beach day.mov',
+              size: 3,
+              durationMs: 41000,
+              width: 1920,
+              height: 1080,
+              thumbPath: '${dir.path}/v1.jpg',
+            ),
+          );
+      await wait(t, 30);
+      await hop(t);
+      expect(
+        File('${dir.path}/v1.mp4').existsSync(),
+        isTrue,
+        reason: 'setup: shrunk',
+      );
+      await close(t);
+      // The app died after the row was saved and before the source was deleted.
+      source.writeAsStringSync('x');
+      // Another feature's unsent video in its own folder, which no chat row names.
+      final other = File('${dir.path}/panel/source.mov')
+        ..createSync(recursive: true);
+      await offlineChat(t, later: true);
+      await wait(t, 10);
+      await hop(t);
+      expect(source.existsSync(), isFalse, reason: 'left-over source');
+      expect(
+        other.existsSync(),
+        isTrue,
+        reason: 'a file no chat row names was deleted',
+      );
+      expect(
+        File('${dir.path}/v1.mp4').existsSync(),
+        isTrue,
+        reason: 'the waiting video itself',
+      );
+      await close(t);
+    },
+  );
 
-testWidgets('V5: line unreadable, texts still leave in order; the old rows follow once', (t) async {
-  await offlineChat(t);
-  await send(t, 'old waiting');
-  await close(t);
-  FaultyStore? store;
-  final net = Net();
-  await start(t, net, wrapQueue: (s) => store = FaultyStore(s)..failAllLoads = true);
-  await open(t);
-  await wait(t, 3);
-  await send(t, 'new a');
-  await send(t, 'new b');
-  await wait(t, 40);
-  await hop(t);
-  expect([for (final m in net.rows) m.body], ['new a', 'new b']);
-  store!.failAllLoads = false;
-  await wait(t, 90);
-  await hop(t);
-  expect([for (final m in net.rows) m.body], ['new a', 'new b', 'old waiting']);
-  await close(t);
-});
+  testWidgets(
+    'V5: line unreadable, texts still leave in order; the old rows follow once',
+    (t) async {
+      await offlineChat(t);
+      await send(t, 'old waiting');
+      await close(t);
+      FaultyStore? store;
+      final net = Net();
+      await start(
+        t,
+        net,
+        wrapQueue: (s) => store = FaultyStore(s)..failAllLoads = true,
+      );
+      await open(t);
+      await wait(t, 3);
+      await send(t, 'new a');
+      await send(t, 'new b');
+      await wait(t, 40);
+      await hop(t);
+      expect([for (final m in net.rows) m.body], ['new a', 'new b']);
+      store!.failAllLoads = false;
+      await wait(t, 90);
+      await hop(t);
+      expect(
+        [for (final m in net.rows) m.body],
+        ['new a', 'new b', 'old waiting'],
+      );
+      await close(t);
+    },
+  );
 
-testWidgets('V5: line unreadable and the network goes away: sent once when it is back', (t) async {
-  final net = Net();
-  await start(t, net, wrapQueue: (s) => FaultyStore(s)..failAllLoads = true);
-  await open(t);
-  await wait(t, 15);
-  net.up = false;
-  net.failAfter = const Duration(seconds: 1);
-  await send(t, 'gone away');
-  await wait(t, 30);
-  expect(net.rows, isEmpty);
-  net.restore();
-  await wait(t, 60);
-  await hop(t);
-  expect([for (final m in net.rows) m.body], ['gone away']);
-  await close(t);
-});
+  testWidgets(
+    'V5: line unreadable and the network goes away: sent once when it is back',
+    (t) async {
+      final net = Net();
+      await start(
+        t,
+        net,
+        wrapQueue: (s) => FaultyStore(s)..failAllLoads = true,
+      );
+      await open(t);
+      await wait(t, 15);
+      net.up = false;
+      net.failAfter = const Duration(seconds: 1);
+      await send(t, 'gone away');
+      await wait(t, 30);
+      expect(net.rows, isEmpty);
+      net.restore();
+      await wait(t, 60);
+      await hop(t);
+      expect([for (final m in net.rows) m.body], ['gone away']);
+      await close(t);
+    },
+  );
 
-testWidgets('V5: a restart while the line is unreadable keeps the unsent text', (t) async {
-  final online = Net();
-  await start(t, online, wrapQueue: (s) => FaultyStore(s)..failAllLoads = true);
-  online.up = false;
-  online.failAfter = const Duration(seconds: 1);
-  await open(t);
-  await wait(t, 15);
-  await send(t, 'across a restart');
-  await wait(t, 3);
-  await close(t);
-  await restartAndCheck(t, ['across a restart']);
-});
+  testWidgets(
+    'V5: a restart while the line is unreadable keeps the unsent text',
+    (t) async {
+      final online = Net();
+      await start(
+        t,
+        online,
+        wrapQueue: (s) => FaultyStore(s)..failAllLoads = true,
+      );
+      online.up = false;
+      online.failAfter = const Duration(seconds: 1);
+      await open(t);
+      await wait(t, 15);
+      await send(t, 'across a restart');
+      await wait(t, 3);
+      await close(t);
+      await restartAndCheck(t, ['across a restart']);
+    },
+  );
 
-testWidgets('V6: every save failing, ten minutes hold 15 tries', (t) async {
-  FaultyStore? store;
-  await offlineChat(t, fault: (f) => store = f);
-  store!.failSaves = 100000;
-  final before = store!.saveCalls;
-  await send(t, 'never saved');
-  await wait(t, 600);
-  final tries = store!.saveCalls - before;
-  debugPrint('setup tries in 600 s: $tries');
-  expect(tries, inInclusiveRange(13, 17));
-  await close(t);
-});
+  testWidgets('V6: every save failing, ten minutes hold 15 tries', (t) async {
+    FaultyStore? store;
+    await offlineChat(t, fault: (f) => store = f);
+    store!.failSaves = 100000;
+    final before = store!.saveCalls;
+    await send(t, 'never saved');
+    await wait(t, 600);
+    final tries = store!.saveCalls - before;
+    debugPrint('setup tries in 600 s: $tries');
+    expect(tries, inInclusiveRange(13, 17));
+    await close(t);
+  });
 
-testWidgets('V3 control: the video source is deleted once its row is saved', (
+  testWidgets('two texts sent before the first save lands are both kept', (
+    t,
+  ) async {
+    FaultyStore? store;
+    await offlineChat(t, fault: (f) => store = f);
+    store!.holdNextSave = true;
+    await send(t, 'held one');
+    await send(t, 'held two');
+    await close(t);
+    await restartAndCheck(t, ['held one', 'held two']);
+  });
+
+  testWidgets(
+    'sent then refused: the text is back in the box, also after a restart',
+    (t) async {
+      final net = Net()..refuseText = true;
+      await start(t, net);
+      await open(t);
+      await wait(t, 3);
+      await send(t, 'refused words');
+      await wait(t, 5);
+      await hop(t);
+      String box() =>
+          t.widget<TextField>(byKey('composer-field')).controller!.text;
+      expect(net.rows, isEmpty);
+      expect(box(), 'refused words');
+      await close(t);
+      await offlineChat(t, later: true);
+      await hop(t);
+      expect(box(), 'refused words');
+      await close(t);
+    },
+  );
+
+  /// Opens the chat of a new run and tells whether [f] shows within a few seconds.
+  Future<bool> showsOnOpen(WidgetTester t, Finder f) async {
+    await start(t, dead());
+    for (
+      var i = 0;
+      i < 50 && byKey('conversation-c1').evaluate().isEmpty;
+      i++
+    ) {
+      await hop(t);
+    }
+    await t.tap(byKey('conversation-c1'));
+    var seen = false;
+    for (var i = 0; i < 80 && !seen; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      seen = f.evaluate().isNotEmpty;
+    }
+    return seen;
+  }
+
+  testWidgets('a waiting video whose file is gone is said once', (t) async {
+    await offlineChat(t);
+    final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
+    File('${dir.path}/v1.mov').writeAsStringSync('x');
+    File('${dir.path}/v1.jpg').writeAsStringSync('x');
+    c
+        .read(sendQueueProvider.notifier)
+        .enqueueVideo(
+          'c1',
+          VideoSource(
+            id: 'v1',
+            path: '${dir.path}/v1.mov',
+            name: 'Beach day.mov',
+            size: 3,
+            durationMs: 41000,
+            width: 1920,
+            height: 1080,
+            thumbPath: '${dir.path}/v1.jpg',
+          ),
+        );
+    await wait(t, 30);
+    await hop(t);
+    await close(t);
+    File('${dir.path}/v1.mp4').deleteSync();
+    final notice = find.text(
+      lookupAppLocalizations(const Locale('tr')).failMessageSave,
+    );
+    expect(await showsOnOpen(t, notice), isTrue, reason: 'not said');
+    await wait(t, 10);
+    await close(t);
+    expect(await showsOnOpen(t, notice), isFalse, reason: 'said again');
+    await close(t);
+  });
+
+  testWidgets('a waiting place survives a restart', (t) async {
+    await offlineChat(t);
+    final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
+    c
+        .read(sendQueueProvider.notifier)
+        .enqueueLocation(
+          'c1',
+          const SharedLocation(lat: 41.0, lng: 29.0, name: 'Cafe Ada'),
+        );
+    await wait(t, 3);
+    await hop(t);
+    await close(t);
+    FaultyStore? store;
+    await offlineChat(t, later: true, fault: (f) => store = f);
+    await hop(t);
+    expect(text('Cafe Ada'), findsWidgets);
+    var rows = <QueuedRecord>[];
+    store!.inner.load('u1').then((r) => rows = r);
+    await hop(t);
+    expect(rows, hasLength(1));
+    await close(t);
+  });
+
+  testWidgets('V3 control: the video source is deleted once its row is saved', (
     t,
   ) async {
     expect(await sourceLeft(t, failedSaves: 0), isFalse);

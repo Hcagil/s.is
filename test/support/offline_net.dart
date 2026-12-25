@@ -21,6 +21,9 @@ class Net {
 
   /// The history read fails while the rest of the network works.
   bool noHistory = false;
+
+  /// The server refuses the next texts for good.
+  bool refuseText = false;
   Duration? failAfter;
   final waiting = <Completer<void>>[];
   final sent = <String>[];
@@ -126,6 +129,9 @@ class NetChat extends ChatFake {
   }) async {
     final f = await net.gate();
     if (f != null) return Err(f);
+    if (net.refuseText) {
+      return const Err(NetworkFailure('refused', retryable: false));
+    }
     return Ok(
       net.keep(
         Message(

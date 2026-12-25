@@ -61,6 +61,24 @@ class _Unreadable extends MemorySendQueueStore {
       throw Exception('disk read failed');
 }
 
+class _Faulty extends MemorySendQueueStore {
+  bool failSave = false;
+  bool failLoad = false;
+  final written = <(String, String?)>[];
+  @override
+  Future<List<QueuedRecord>> load(String userId) async {
+    if (failLoad) throw Exception('disk read failed');
+    return super.load(userId);
+  }
+
+  @override
+  Future<void> save(String userId, List<QueuedRecord> records) async {
+    if (failSave) throw Exception('disk full');
+    written.addAll([for (final r in records) (userId, r.body)]);
+    return super.save(userId, records);
+  }
+}
+
 class HeldListChat extends ChatFake {
   HeldListChat() : super(self: 'u1');
   Completer<void>? listGate;
@@ -485,6 +503,39 @@ void main() {
       expect(a.c.read(draftsProvider.notifier).draftFor('c1').text, isEmpty);
       await t.pump(const Duration(seconds: 90));
     });
+
+    for (final load in [false, true]) {
+      testWidgets('account change while the line ${load ? "read" : "write"} is '
+          'retried: nothing of the old person is written or sent', (t) async {
+        final queue = _Faulty()
+          ..failSave = !load
+          ..failLoad = load;
+        final a = App(queue);
+        a.enc.sendAnswers.addAll([
+          for (var i = 0; i < 20; i++) const Err(offline),
+        ]);
+        await hop(t);
+        a.q.enqueue('c1', body: 'old person');
+        await hop(t);
+        await t.pump(const Duration(seconds: 3));
+        final s = a.c.read(sessionControllerProvider.notifier) as _SignedIn;
+        s.emit(const SignedOut());
+        await hop(t);
+        s.emit(const Allowed(bob));
+        await hop(t);
+        final sends = a.enc.sends.length;
+        queue.written.clear();
+        queue.failSave = false;
+        queue.failLoad = false;
+        for (var i = 0; i < 130; i++) {
+          await t.pump(const Duration(seconds: 1));
+          await hop(t);
+        }
+        expect(queue.written.where((w) => w.$2 == 'old person'), isEmpty);
+        expect(a.enc.sends.length, sends);
+        expect(a.chat.sent, isEmpty);
+      });
+    }
 
     testWidgets('the locked insert offline: the retry sends the SAME '
         'ciphertext, locked only once', (t) async {

@@ -6299,8 +6299,151 @@ abstract class AppLocalizations {
   /// Admin Panels bottom bar: the tab that lists live mocks (copy-lead final)
   ///
   /// In en, this message translates to:
-  /// **'Mock'**
+  /// **'Mocks'**
   String get adminMockTab;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Being changed {n}'**
+  String adminMockChangingCount(int n);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Approved {n}'**
+  String adminMockApprovedCount(int n);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'{group}, {n, plural, =1{1 mock} other{{n} mocks}}'**
+  String adminMockGroupA11y(String group, int n);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 mock} other{{n} mocks}}'**
+  String adminMockCount(int n);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'{state} · {date} · {mockId}'**
+  String adminMockRowState(String state, String date, String mockId);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'To check'**
+  String get adminMockStateToCheck;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Being changed'**
+  String get adminMockStateChanging;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {state}, {date}, {mockId}'**
+  String adminMockRowA11y(
+    String name,
+    String state,
+    String date,
+    String mockId,
+  );
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Not opened yet'**
+  String get adminMockNewA11y;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is being changed'**
+  String get adminMockChangingEmpty;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the direct connection'**
+  String get adminMockFileWaits;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'No longer on your computer'**
+  String get adminMockFileGone;
+
+  /// Talk page
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the direct connection. Downloads by itself.'**
+  String get adminTalkFileWaits;
+
+  /// Talk page
+  ///
+  /// In en, this message translates to:
+  /// **'No direct connection to your computer yet. The file downloads by itself when it is back.'**
+  String get adminTalkFileWaitsTap;
+
+  /// Talk page
+  ///
+  /// In en, this message translates to:
+  /// **'No longer on your computer. Ask for it again in Talk.'**
+  String get adminTalkFileGone;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'No direct connection'**
+  String get adminConnNoDirect;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'This phone has no key for it yet. It gets one by itself.'**
+  String get adminConnWhyNoKey;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'The last tries failed. The next one starts within 5 minutes.'**
+  String get adminConnWhyResting;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'The phone cannot find your computer. Check that Tailscale is on.'**
+  String get adminConnWhyName;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer did not answer in time. Check that Tailscale is on.'**
+  String get adminConnWhyNoAnswer;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer did not accept the key. The phone gets a new one by itself.'**
+  String get adminConnWhyRefused;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Last try: {time}'**
+  String adminConnLastTry(String time);
+
+  /// Chat sheet title over a mock
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · {mockId}'**
+  String adminMockSheetTitle(String name, String mockId);
 
   /// Name of one live mock, n is its number as 5 digits, e.g. 00001 (owner Q-M-00518)
   ///
@@ -6347,25 +6490,25 @@ abstract class AppLocalizations {
   /// Admin panels, Talk text
   ///
   /// In en, this message translates to:
-  /// **'About {mockId} {name} v{version}'**
+  /// **'About {name} v{version} · {mockId}'**
   String adminTalkAboutChip(String mockId, String name, int version);
 
   /// Admin panels, Talk text
   ///
   /// In en, this message translates to:
-  /// **'About {mockId} {name}'**
+  /// **'About {name} · {mockId}'**
   String adminTalkAboutChipNoVersion(String mockId, String name);
 
   /// Admin panels, Talk text
   ///
   /// In en, this message translates to:
-  /// **'Send without {mockId}'**
-  String adminTalkAboutRemove(String mockId);
+  /// **'Send without {name}'**
+  String adminTalkAboutRemove(String name);
 
   /// Admin panels, Talk text
   ///
   /// In en, this message translates to:
-  /// **'About {mockId} {name}'**
+  /// **'About {name} · {mockId}'**
   String adminTalkAboutLine(String mockId, String name);
 
   /// Open mock: short line when a newer version replaced it

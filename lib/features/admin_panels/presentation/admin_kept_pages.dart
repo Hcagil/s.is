@@ -1,3 +1,4 @@
+import '../domain/admin_mock_groups.dart';
 import '../domain/admin_models.dart';
 
 /// What the owner left open in each admin panel while looking at another
@@ -22,8 +23,11 @@ final class AdminKeptPages {
   /// The open card id, or null for the list.
   String? card;
 
-  /// The Mocks page shows Approved (true) or To check (false).
-  bool approvedMocks = false;
+  /// The Mocks button chosen: a state, or null = All.
+  AdminMockState? mockFilter;
+
+  /// True once the opening button of Mocks was picked: it is picked only once.
+  bool mockFilterChosen = false;
 
   /// The question group shown; null = All.
   AdminQuestionGroup? group;

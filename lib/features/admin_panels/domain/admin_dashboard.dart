@@ -226,6 +226,9 @@ final class AdminDashboard {
     this.mockApproved = const {},
     this.mockShipping = const {},
     this.mockTakenBack = const {},
+    this.mockTopics = const {},
+    this.mockChanging = const {},
+    this.mockTakenBackIds = const {},
   });
 
   /// Builds an [AdminDashboard] from the exported fields; never throws.
@@ -278,6 +281,19 @@ final class AdminDashboard {
     };
     final mockShipping = versions(f['mock_shipping']);
     final mockTakenBack = versions(f['mock_taken_back']);
+    final topicsRaw = f['mock_topics'];
+    final mockTopics = <int, String>{
+      if (topicsRaw is Map)
+        for (final e in topicsRaw.entries)
+          if (int.tryParse('${e.key}') case final n? when e.value is String)
+            n: e.value as String,
+    };
+    final idsRaw = f['mock_taken_back_ids'];
+    final mockTakenBackIds = <String>{
+      if (idsRaw is List)
+        for (final e in idsRaw)
+          if (e is String) e,
+    };
     final ecoWord = ecoRaw is Map ? ecoRaw['mode'] : null;
 
     return AdminDashboard(
@@ -300,6 +316,9 @@ final class AdminDashboard {
       mockApproved: mockApproved,
       mockShipping: mockShipping,
       mockTakenBack: mockTakenBack,
+      mockTopics: mockTopics,
+      mockChanging: versions(f['mock_changing']),
+      mockTakenBackIds: mockTakenBackIds,
     );
   }
 
@@ -323,6 +342,15 @@ final class AdminDashboard {
 
   /// Mocks whose approval the computer took back: mock number -> newest version.
   final Map<int, int> mockTakenBack;
+
+  /// Mock number -> the topic of its card on the Mocks page.
+  final Map<int, String> mockTopics;
+
+  /// Mocks being changed: mock number -> the version being changed.
+  final Map<int, int> mockChanging;
+
+  /// Ids of approvals that no longer count.
+  final Set<String> mockTakenBackIds;
 
   /// True when this status is too old to show; [nowSec] is seconds since
   /// epoch, 300 s is the computer's own limit.

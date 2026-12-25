@@ -48,6 +48,7 @@ final class AdminFileEntry {
     this.version,
     this.approved = false,
     this.takeBack = AdminTakeBack.none,
+    this.approvalId,
     this.seq,
   });
 
@@ -102,6 +103,9 @@ final class AdminFileEntry {
   /// Set by a take-back; approving again clears it.
   final AdminTakeBack takeBack;
 
+  /// The answer id of the message that approved this version (only with [approved]); the computer names it when that approval is taken back.
+  final String? approvalId;
+
   /// The send order of the push (the item's `seq`), when known; a higher number was sent later.
   final int? seq;
 
@@ -137,6 +141,7 @@ final class AdminFileEntry {
     bool clearProgress = false,
     bool? approved,
     AdminTakeBack? takeBack,
+    String? approvalId,
     AdminFileMeta? meta,
   }) {
     return AdminFileEntry(
@@ -159,6 +164,7 @@ final class AdminFileEntry {
       version: version,
       approved: approved ?? this.approved,
       takeBack: takeBack ?? this.takeBack,
+      approvalId: approvalId ?? this.approvalId,
       seq: seq,
     );
   }
@@ -186,6 +192,7 @@ final class AdminFileEntry {
     if (mockName != null) map['mockName'] = mockName;
     if (version != null) map['version'] = version;
     if (approved) map['approved'] = true;
+    if (approvalId != null) map['approvalId'] = approvalId;
     if (takeBack != AdminTakeBack.none) map['takeBack'] = takeBack.name;
     if (seq != null) map['seq'] = seq;
     return map;
@@ -277,6 +284,9 @@ final class AdminFileEntry {
       mockName: isMock ? mockName : null,
       version: version,
       approved: isMock && j['approved'] == true,
+      approvalId: isMock && j['approvalId'] is String
+          ? j['approvalId'] as String
+          : null,
       takeBack: isMock
           ? (AdminTakeBack.values.asNameMap()[j['takeBack']] ??
                 AdminTakeBack.none)

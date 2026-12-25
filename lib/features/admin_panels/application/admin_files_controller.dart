@@ -728,8 +728,15 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   /// Remembers that the owner approved this mock version (kept with the entry, so it survives a restart).
-  Future<void> markApproved(String id) async {
-    _set(id, (e) => e.copyWith(approved: true, takeBack: AdminTakeBack.none));
+  Future<void> markApproved(String id, {String? approvalId}) async {
+    _set(
+      id,
+      (e) => e.copyWith(
+        approved: true,
+        takeBack: AdminTakeBack.none,
+        approvalId: approvalId,
+      ),
+    );
     await _persist();
   }
 
@@ -749,9 +756,13 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   Future<void> settleTakenBack(
     Map<int, int> listed, [
     Map<int, int> takenBack = const {},
+    Set<String> takenBackIds = const {},
   ]) async {
     if (!ref.mounted) return;
-    final next = [for (final e in state) adminMockSettle(e, listed, takenBack)];
+    final next = [
+      for (final e in state)
+        adminMockSettle(e, listed, takenBack, takenBackIds),
+    ];
     var same = true;
     for (var i = 0; i < next.length; i++) {
       if (!identical(next[i], state[i])) {

@@ -3627,7 +3627,117 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminPreviewError => 'Bu önizleme açılamadı.';
 
   @override
-  String get adminMockTab => 'Mock';
+  String get adminMockTab => 'Mock\'lar';
+
+  @override
+  String adminMockChangingCount(int n) {
+    return 'Değiştiriliyor $n';
+  }
+
+  @override
+  String adminMockApprovedCount(int n) {
+    return 'Onaylandı $n';
+  }
+
+  @override
+  String adminMockGroupA11y(String group, int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mock',
+      one: '1 mock',
+    );
+    return '$group, $_temp0';
+  }
+
+  @override
+  String adminMockCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mock',
+      one: '1 mock',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminMockRowState(String state, String date, String mockId) {
+    return '$state · $date · $mockId';
+  }
+
+  @override
+  String get adminMockStateToCheck => 'Kontrol edilecek';
+
+  @override
+  String get adminMockStateChanging => 'Değiştiriliyor';
+
+  @override
+  String adminMockRowA11y(
+    String name,
+    String state,
+    String date,
+    String mockId,
+  ) {
+    return '$name, $state, $date, $mockId';
+  }
+
+  @override
+  String get adminMockNewA11y => 'Henüz açılmadı';
+
+  @override
+  String get adminMockChangingEmpty => 'Değiştirilen mock yok';
+
+  @override
+  String get adminMockFileWaits => 'Doğrudan bağlantı bekleniyor';
+
+  @override
+  String get adminMockFileGone => 'Artık bilgisayarınızda değil';
+
+  @override
+  String get adminTalkFileWaits =>
+      'Doğrudan bağlantı bekleniyor. Dosya kendiliğinden indirilir.';
+
+  @override
+  String get adminTalkFileWaitsTap =>
+      'Bilgisayarınızla henüz doğrudan bağlantı yok. Bağlantı kurulduğunda dosya kendiliğinden indirilir.';
+
+  @override
+  String get adminTalkFileGone =>
+      'Artık bilgisayarınızda değil. Talk\'tan tekrar isteyin.';
+
+  @override
+  String get adminConnNoDirect => 'Doğrudan bağlantı yok';
+
+  @override
+  String get adminConnWhyNoKey =>
+      'Bu telefonda henüz anahtar yok. Kendiliğinden alınır.';
+
+  @override
+  String get adminConnWhyResting =>
+      'Son denemeler başarısız oldu. Sonraki deneme 5 dakika içinde başlar.';
+
+  @override
+  String get adminConnWhyName =>
+      'Telefon bilgisayarınızı bulamıyor. Tailscale\'in açık olduğunu kontrol edin.';
+
+  @override
+  String get adminConnWhyNoAnswer =>
+      'Bilgisayarınız zamanında yanıt vermedi. Tailscale\'in açık olduğunu kontrol edin.';
+
+  @override
+  String get adminConnWhyRefused =>
+      'Bilgisayarınız anahtarı kabul etmedi. Telefon kendiliğinden yeni bir anahtar alır.';
+
+  @override
+  String adminConnLastTry(String time) {
+    return 'Son deneme: $time';
+  }
+
+  @override
+  String adminMockSheetTitle(String name, String mockId) {
+    return '$name · $mockId';
+  }
 
   @override
   String adminMockLabel(String n) {
@@ -3658,22 +3768,22 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminTalkAboutChip(String mockId, String name, int version) {
-    return '$mockId $name v$version hakkında';
+    return '$name v$version · $mockId hakkında';
   }
 
   @override
   String adminTalkAboutChipNoVersion(String mockId, String name) {
-    return '$mockId $name hakkında';
+    return '$name · $mockId hakkında';
   }
 
   @override
-  String adminTalkAboutRemove(String mockId) {
-    return '$mockId olmadan gönder';
+  String adminTalkAboutRemove(String name) {
+    return '$name olmadan gönder';
   }
 
   @override
   String adminTalkAboutLine(String mockId, String name) {
-    return '$mockId $name hakkında';
+    return '$name · $mockId hakkında';
   }
 
   @override

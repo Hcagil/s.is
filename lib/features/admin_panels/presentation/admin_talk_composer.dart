@@ -245,14 +245,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                       height: 48,
                       child: Tooltip(
                         message: l.adminTalkAboutRemove(
-                          l.adminMockLabel(adminMockNumber(a.mock)),
+                          adminPlainTitle(a.name),
                         ),
                         excludeFromSemantics: true,
                         child: Semantics(
                           container: true,
                           button: true,
                           label: l.adminTalkAboutRemove(
-                            l.adminMockLabel(adminMockNumber(a.mock)),
+                            adminPlainTitle(a.name),
                           ),
                           onTap: () => setState(() => _aboutRemoved = true),
                           child: GestureDetector(

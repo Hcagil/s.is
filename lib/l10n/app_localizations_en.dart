@@ -3687,7 +3687,117 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminPreviewError => 'This preview could not be opened.';
 
   @override
-  String get adminMockTab => 'Mock';
+  String get adminMockTab => 'Mocks';
+
+  @override
+  String adminMockChangingCount(int n) {
+    return 'Being changed $n';
+  }
+
+  @override
+  String adminMockApprovedCount(int n) {
+    return 'Approved $n';
+  }
+
+  @override
+  String adminMockGroupA11y(String group, int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mocks',
+      one: '1 mock',
+    );
+    return '$group, $_temp0';
+  }
+
+  @override
+  String adminMockCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mocks',
+      one: '1 mock',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminMockRowState(String state, String date, String mockId) {
+    return '$state · $date · $mockId';
+  }
+
+  @override
+  String get adminMockStateToCheck => 'To check';
+
+  @override
+  String get adminMockStateChanging => 'Being changed';
+
+  @override
+  String adminMockRowA11y(
+    String name,
+    String state,
+    String date,
+    String mockId,
+  ) {
+    return '$name, $state, $date, $mockId';
+  }
+
+  @override
+  String get adminMockNewA11y => 'Not opened yet';
+
+  @override
+  String get adminMockChangingEmpty => 'Nothing is being changed';
+
+  @override
+  String get adminMockFileWaits => 'Waiting for the direct connection';
+
+  @override
+  String get adminMockFileGone => 'No longer on your computer';
+
+  @override
+  String get adminTalkFileWaits =>
+      'Waiting for the direct connection. Downloads by itself.';
+
+  @override
+  String get adminTalkFileWaitsTap =>
+      'No direct connection to your computer yet. The file downloads by itself when it is back.';
+
+  @override
+  String get adminTalkFileGone =>
+      'No longer on your computer. Ask for it again in Talk.';
+
+  @override
+  String get adminConnNoDirect => 'No direct connection';
+
+  @override
+  String get adminConnWhyNoKey =>
+      'This phone has no key for it yet. It gets one by itself.';
+
+  @override
+  String get adminConnWhyResting =>
+      'The last tries failed. The next one starts within 5 minutes.';
+
+  @override
+  String get adminConnWhyName =>
+      'The phone cannot find your computer. Check that Tailscale is on.';
+
+  @override
+  String get adminConnWhyNoAnswer =>
+      'Your computer did not answer in time. Check that Tailscale is on.';
+
+  @override
+  String get adminConnWhyRefused =>
+      'Your computer did not accept the key. The phone gets a new one by itself.';
+
+  @override
+  String adminConnLastTry(String time) {
+    return 'Last try: $time';
+  }
+
+  @override
+  String adminMockSheetTitle(String name, String mockId) {
+    return '$name · $mockId';
+  }
 
   @override
   String adminMockLabel(String n) {
@@ -3718,22 +3828,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminTalkAboutChip(String mockId, String name, int version) {
-    return 'About $mockId $name v$version';
+    return 'About $name v$version · $mockId';
   }
 
   @override
   String adminTalkAboutChipNoVersion(String mockId, String name) {
-    return 'About $mockId $name';
+    return 'About $name · $mockId';
   }
 
   @override
-  String adminTalkAboutRemove(String mockId) {
-    return 'Send without $mockId';
+  String adminTalkAboutRemove(String name) {
+    return 'Send without $name';
   }
 
   @override
   String adminTalkAboutLine(String mockId, String name) {
-    return 'About $mockId $name';
+    return 'About $name · $mockId';
   }
 
   @override

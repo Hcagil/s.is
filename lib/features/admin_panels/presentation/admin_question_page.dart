@@ -5,6 +5,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_number.dart';
 import 'admin_talk_time.dart';
 import 'admin_answer_area.dart';
 import 'admin_block.dart';
@@ -29,7 +30,6 @@ class AdminQuestionHead extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(id, style: Theme.of(context).textTheme.bodySmall),
         if (adminQuestionTime(AppLocalizations.of(context), at, DateTime.now())
             case final time?)
           Text(
@@ -45,6 +45,8 @@ class AdminQuestionHead extends StatelessWidget {
           ),
           child: SisMarkdown(text),
         ),
+        const SizedBox(height: 4),
+        AdminNumber(id),
       ],
     );
   }

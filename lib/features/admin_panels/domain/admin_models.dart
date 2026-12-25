@@ -12,6 +12,7 @@ const adminQuestionTopics = <String>[
   'admin panels',
   'rules and cards',
   'tools',
+  'new design',
   'other',
 ];
 

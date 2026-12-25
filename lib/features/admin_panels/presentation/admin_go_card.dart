@@ -8,6 +8,7 @@ import '../application/admin_panels_controller.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
 import 'admin_answer_status.dart';
+import 'admin_number.dart';
 import 'admin_tasks_left.dart';
 
 /// One card of tasks that wait for the owner's Go or Discard; a tap on a row
@@ -124,6 +125,8 @@ class AdminGoCard extends ConsumerWidget {
                     '${l.adminBasis}: ${t.basis.join(', ')}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                // The task's own number, small at the end.
+                if (t.id.startsWith('T-')) AdminNumber(t.id),
                 const SizedBox(height: 8),
                 Row(
                   children: [

@@ -271,6 +271,7 @@ class AdminFileBubble extends ConsumerWidget {
               SisMarkdown(
                 linked,
                 color: fg,
+                keepBreaks: true,
                 onOtherLink: (id) => openAdminIdLink(context, ref, id),
               ),
             ],

@@ -402,6 +402,7 @@ class _Bubble extends ConsumerWidget {
         : SisMarkdown(
             linkifyAdminIds(text, linkable),
             color: fg,
+            keepBreaks: true,
             onOtherLink: (id) => openAdminIdLink(context, ref, id),
           );
     final small = Theme.of(context).textTheme.bodySmall

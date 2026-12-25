@@ -76,7 +76,12 @@ AdminFileEntry adminMockSettle(
   AdminFileEntry e,
   Map<int, int> listed, [
   Map<int, int> takenBack = const {},
+  Set<String> takenBackIds = const {},
 ]) {
+  // The computer took back exactly this approval message.
+  if (e.approved && takenBackIds.contains(e.approvalId)) {
+    return e.copyWith(approved: false);
+  }
   if (e.takeBack == AdminTakeBack.sent &&
       e.version != null &&
       takenBack[e.mock] == e.version &&

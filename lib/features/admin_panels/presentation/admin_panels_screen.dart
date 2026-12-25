@@ -145,15 +145,20 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
         (s) => (
           s.snapshot.dashboard?.mockApproved,
           s.snapshot.dashboard?.mockTakenBack,
+          s.snapshot.dashboard?.mockTakenBackIds,
         ),
       ),
       (_, lists) {
-        final (listed, takenBack) = lists;
+        final (listed, takenBack, takenBackIds) = lists;
         if (listed == null) return;
         unawaited(
           ref
               .read(adminFilesProvider.notifier)
-              .settleTakenBack(listed, takenBack ?? const {}),
+              .settleTakenBack(
+                listed,
+                takenBack ?? const {},
+                takenBackIds ?? const {},
+              ),
         );
       },
     );
@@ -199,7 +204,19 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       appBar: full
           ? null
           : AppBar(
-              title: Text(l.adminTitle),
+              // The open panel's own name; "Admin Panels" while none is open.
+              title: Text(
+                gate != AdminGate.ready
+                    ? l.adminTitle
+                    : switch (_index) {
+                        0 => l.adminDashboard,
+                        1 => l.adminTalk,
+                        2 => l.adminQuestions,
+                        3 => l.adminTasks,
+                        4 => l.adminCards,
+                        _ => l.adminMockTab,
+                      },
+              ),
               actions: [
                 if (gate == AdminGate.ready)
                   AdminConnIcon(

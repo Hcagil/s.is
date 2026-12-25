@@ -120,7 +120,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (entry == null || conv == null || entry.mock == null) return;
     final label = AppLocalizations.of(context)
         .adminMockLabel(adminMockNumber(entry.mock!));
-    final title = '$label: ${adminPlainTitle(entry.mockName!)}';
+    final title = AppLocalizations.of(context)
+        .adminMockSheetTitle(adminPlainTitle(entry.mockName!), label);
     final top = MediaQuery.paddingOf(context).top;
     unawaited(
       showModalBottomSheet<void>(
@@ -241,13 +242,15 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (!undo.startApprove(id)) return;
     _approving = true;
     try {
+      final answerId = panels.newAnswerId();
       final f = await panels.sendTalk(
         adminMockApprovalText(entry.mock!, entry.version),
         conv: entry.conv,
+        answerId: answerId,
       );
       if (f == null) {
         // _approving stays true: one approval, one close.
-        await files.markApproved(id);
+        await files.markApproved(id, approvalId: answerId);
         if (mounted && !_closing) await _close();
         undo.approved(id);
       } else {

@@ -360,6 +360,20 @@ select is((select count(*) from app_private.backup_versions where user_id = u('b
 select is((select deleted is not null and ciphertext is null from public.messages where id = mid('N1')), true,
   'no backup: the message is deleted');
 
+
+-- undo on an open version is fine and changes nothing; unknown or foreign versions are refused
+reset role;
+select as_('bob');
+select start('undo1');
+reset role;
+create temp table before_u as select * from app_private.backup_versions;
+select as_('bob');
+select is(try(format('select public.backup_close(%s, true)', ver('bob','undo1'))), 'ok', 'undo on an open version answers ok');
+select is(try('select public.backup_close(999999999, true)'), 'BKUP1', 'undo of a version that does not exist');
+select is(try(format('select public.backup_close(%s, true)', ver('ann','k1'))), 'BKUP1', 'undo of another person''s version');
+reset role;
+select is((select count(*) from (select * from app_private.backup_versions except select * from before_u) x), 0::bigint, 'undo changed no version');
+select is((select count(*) from app_private.backup_versions), (select count(*) from before_u), 'and no version came or went');
 reset role;
 select * from finish();
 rollback;

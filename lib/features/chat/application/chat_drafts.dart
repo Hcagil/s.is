@@ -1251,7 +1251,18 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final shrunk = await ref
         .read(deviceVideosProvider)
         .compress(
-          video,
+          // The source is kept here and deleted below, after the row is saved.
+          VideoSource(
+            id: video.id,
+            path: video.path,
+            name: video.name,
+            size: video.size,
+            durationMs: video.durationMs,
+            width: video.width,
+            height: video.height,
+            thumbPath: video.thumbPath,
+            keepSource: () => true,
+          ),
           onProgress: (f) {
             if (!_over(run)) {
               progress.set(id, VideoProgress(VideoStage.compressing, f));
@@ -1267,7 +1278,13 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       case Ok(:final value):
         item.file = value;
         item.video = null;
-        _persist();
+        // Deleted only once the saved row names the new file: a kill in between loses nothing.
+        final keep = video.keepSource?.call() ?? false;
+        storeWrite(
+          _persistNow().then((_) {
+            if (!keep && video.path != value.path) _deleteKept(video.path);
+          }),
+        );
         return null;
       case Err(:final failure):
         return failure;

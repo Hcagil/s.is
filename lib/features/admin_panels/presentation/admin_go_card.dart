@@ -67,38 +67,41 @@ class AdminGoCard extends ConsumerWidget {
           expanded: isOpen,
           child: InkWell(
             onTap: () => onToggle(t.id),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          t.name,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                        if (t.change.isNotEmpty)
-                          isOpen
-                              ? SisMarkdown(t.change, color: muted)
-                              // Markdown marks are left out: the two lines are plain text.
-                              : Text(
-                                  t.change.replaceAll(RegExp(r'[*`]'), ''),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: muted),
-                                ),
-                      ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.name,
+                            style: Theme.of(context).textTheme.bodyLarge,
+                          ),
+                          if (t.change.isNotEmpty)
+                            isOpen
+                                ? SisMarkdown(t.change, color: muted)
+                                // Markdown marks are left out: the two lines are plain text.
+                                : Text(
+                                    t.change.replaceAll(RegExp(r'[*`]'), ''),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: muted),
+                                  ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    isOpen ? Icons.expand_less : Icons.expand_more,
-                    size: 24,
-                    color: muted,
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Icon(
+                      isOpen ? Icons.expand_less : Icons.expand_more,
+                      size: 24,
+                      color: muted,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

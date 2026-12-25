@@ -248,7 +248,10 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
               key: const ValueKey('admin-panel-4'),
               kept: _kept,
             ),
-            5 => const AdminMockView(key: ValueKey('admin-panel-5')),
+            5 => AdminMockView(
+              key: const ValueKey('admin-panel-5'),
+              kept: _kept,
+            ),
             _ => const AdminDashboardView(key: ValueKey('admin-panel-3')),
           },
         },

@@ -10,13 +10,17 @@ import '../application/admin_panels_controller.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_file_entry.dart';
 import 'admin_english.dart';
+import 'admin_kept_pages.dart';
 import 'admin_preview_page.dart';
 import 'admin_question_filters.dart';
 import 'admin_talk_time.dart';
 
 /// The Mock tab: stored live mocks, newest first, split into to check and approved.
 class AdminMockView extends ConsumerStatefulWidget {
-  const AdminMockView({super.key});
+  const AdminMockView({super.key, this.kept});
+
+  /// What stays while another panel is shown; null = nothing is kept.
+  final AdminKeptPages? kept;
 
   @override
   ConsumerState<AdminMockView> createState() => _AdminMockViewState();
@@ -24,7 +28,9 @@ class AdminMockView extends ConsumerStatefulWidget {
 
 class _AdminMockViewState extends ConsumerState<AdminMockView>
     with SingleTickerProviderStateMixin {
-  bool _showApproved = false;
+  late final AdminKeptPages _kept = widget.kept ?? AdminKeptPages();
+  bool get _showApproved => _kept.approvedMocks;
+  set _showApproved(bool value) => _kept.approvedMocks = value;
   Set<String> _open = {}; // ids drawn in the current list in the last build
   Set<String> _leaving = {};
   Set<String> _entering = {};
@@ -267,7 +273,10 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                         : l.adminMockToCheckEmpty,
                   ),
                 )
-              : list,
+              : KeyedSubtree(
+                  key: const PageStorageKey('admin-mock-scroll'),
+                  child: list,
+                ),
         ),
       ],
     );

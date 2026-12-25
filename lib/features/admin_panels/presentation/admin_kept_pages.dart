@@ -22,6 +22,9 @@ final class AdminKeptPages {
   /// The open card id, or null for the list.
   String? card;
 
+  /// The Mocks page shows Approved (true) or To check (false).
+  bool approvedMocks = false;
+
   /// The question group shown; null = All.
   AdminQuestionGroup? group;
 

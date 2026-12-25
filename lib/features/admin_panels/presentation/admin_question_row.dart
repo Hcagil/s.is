@@ -77,10 +77,17 @@ class AdminQuestionRow extends StatelessWidget {
                           InkWell(
                             key: convKey,
                             onTap: onOpenConv,
-                            child: Text(
-                              l.adminQuestionFromLabel(conv),
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: t.brand),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Align(
+                                widthFactor: 1,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  l.adminQuestionFromLabel(conv),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: t.brand),
+                                ),
+                              ),
                             ),
                           ),
                         if (conv != null && (onOpenConv == null || waiting))

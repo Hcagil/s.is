@@ -118,10 +118,10 @@ final class AdminPc {
     );
   }
 
-  /// True when the item is older than 5 minutes.
+  /// True when the item is older than 5 minutes or has no valid time.
   bool isStale(int nowSec) {
     final a = at;
-    return a != null && nowSec - a > 300;
+    return a == null || nowSec - a > 300;
   }
 }
 

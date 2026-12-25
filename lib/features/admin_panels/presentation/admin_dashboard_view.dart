@@ -44,20 +44,19 @@ class AdminDashboardView extends ConsumerWidget {
       );
     }
     final pc = s.snapshot.pc;
-    if (d == null && pc != null) {
-      return ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        children: [AdminPcBox(pc: pc, nowSec: nowSec)],
-      );
-    }
     if (d == null ||
         (d.working.isEmpty &&
             d.sessions.isEmpty &&
             d.usage.isEmpty &&
             d.ecoOn == null &&
-            d.focusMode == null &&
-            pc == null)) {
-      return Center(child: Text(l.adminDashEmpty));
+            d.focusMode == null)) {
+      return ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        children: [
+          if (pc == null) Center(child: Text(l.adminDashEmpty)),
+          AdminPcBox(pc: pc, nowSec: nowSec),
+        ],
+      );
     }
 
     final families = adminWorkFamilies(d.working);

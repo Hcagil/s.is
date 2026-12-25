@@ -72,6 +72,9 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// Unread chats whose memory holds refused text, which stays in front.
   final _front = <String>{};
 
+  /// Sent texts whose queue row is not saved yet, per chat, by message id: they stay in the saved draft.
+  final _unsaved = <String, Map<String, String>>{};
+
   /// Whether the last write of each chat succeeded.
   final _result = <String, Future<bool>>{};
 
@@ -94,6 +97,7 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     _reading.clear();
     _forgotten.clear();
     _front.clear();
+    _unsaved.clear();
     _result.clear();
     // A write still waiting when the account changes or signs out never lands.
     ref.onDispose(() {
@@ -177,6 +181,10 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     final owner = _owner;
     if (store == null || owner == null) return;
     final draft = state[id];
+    final text = [
+      ...?_unsaved[id]?.values,
+      draft?.text ?? '',
+    ].where((part) => part.isNotEmpty).join('\n');
     // Refused texts still held for this chat: this write replaces them.
     final queue = ref.exists(sendQueueProvider)
         ? ref.read(sendQueueProvider.notifier)
@@ -184,7 +192,7 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     final held = queue?.heldIds(id) ?? const <String>{};
     final next = _writes.then((_) async {
       if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
-      await store.save(owner, id, draft?.text ?? '', draft?.replyTo?.id);
+      await store.save(owner, id, text, draft?.replyTo?.id);
     });
     _result[id] = next.then<bool>((_) => true, onError: (Object _) => false);
     storeWrite(next);
@@ -209,6 +217,7 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   void forget(String id) {
     _forgotten[id] = (_forgotten[id] ?? 0) + 1;
     _front.remove(id);
+    _unsaved.remove(id);
     final gone = _known.contains(id) && !state.containsKey(id);
     _known.add(id);
     if (state.containsKey(id)) state = {...state}..remove(id);
@@ -277,7 +286,33 @@ class DraftsController extends Notifier<Map<String, Draft>> {
       state = {...state}..remove(conversationId);
     }
     // At once, and also for a chat never opened.
-    if (!gone) _write(conversationId);
+    if (!gone || _unsaved.containsKey(conversationId)) _write(conversationId);
+  }
+
+  /// The message [messageId] with [body] was sent from the box of [conversationId]: the box is emptied ([keepText]: left as it is) and the saved draft holds the text until [landed].
+  void sending(
+    String conversationId,
+    String messageId,
+    String body, {
+    bool keepText = false,
+  }) {
+    (_unsaved[conversationId] ??= {})[messageId] = body;
+    final unread = _unread(conversationId);
+    if (!keepText) clear(conversationId);
+    // An unread row is joined first, so this write does not replace it.
+    if (unread) {
+      _afterRead(conversationId, () => _write(conversationId));
+    } else if (keepText) {
+      _write(conversationId);
+    }
+  }
+
+  /// The row of [messageId] is saved (or dropped for good): the draft forgets its text.
+  void landed(String conversationId, String messageId) {
+    final chat = _unsaved[conversationId];
+    if (chat?.remove(messageId) == null) return;
+    if (chat!.isEmpty) _unsaved.remove(conversationId);
+    if (!_unread(conversationId)) _write(conversationId);
   }
 
   /// A failed send's unsent [bodies] (typed order) go back in front of
@@ -418,6 +453,12 @@ class _QueuedSend {
 
   /// Tries the server failed (5xx); from [SendLimits.triesBeforeAside] on this send has stepped aside.
   int faults = 0;
+
+  /// Sent from the writing box and its row not saved yet.
+  bool fromBox = false;
+
+  /// Completes when the saved draft holds that text.
+  Future<bool>? boxWritten;
 }
 
 /// The sending of one chat. A new member, or leaving the chat, throws it
@@ -574,22 +615,22 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       replyTo: replyTo?.id,
       linkPreview: draft?.preview,
     );
-    _queues
-        .putIfAbsent(conversationId, () => [])
-        .add(
-          _QueuedSend(
-            message: message,
-            body: body,
-            replyTo: replyTo,
-            preview: draft,
-          ),
-        );
+    final item = _QueuedSend(
+      message: message,
+      body: body,
+      replyTo: replyTo,
+      preview: draft,
+    );
+    _queues.putIfAbsent(conversationId, () => []).add(item);
     _publish(conversationId);
-    _persist();
     if (!keepComposer) {
       ref.read(replyingToProvider.notifier).clear();
-      ref.read(draftsProvider.notifier).clear(conversationId);
+      final drafts = ref.read(draftsProvider.notifier);
+      drafts.sending(conversationId, id, body);
+      item.fromBox = true;
+      item.boxWritten = drafts.written(conversationId);
     }
+    _persist();
     unawaited(_drain(conversationId));
     return message;
   }
@@ -639,6 +680,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     }
     for (final i in items) {
       _forgetVideo(i);
+      ref.read(draftsProvider.notifier).landed(conversationId, i.message.id);
     }
     _publish(conversationId);
     _persist();
@@ -899,9 +941,23 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     }
     _queues.putIfAbsent(conversationId, () => []).addAll(items);
     _publish(conversationId);
+    // The caption is a text he sent: kept like one, the box only emptied when it is what stands there.
+    if (body.trim().isNotEmpty) {
+      final drafts = ref.read(draftsProvider.notifier);
+      final first = items.first;
+      drafts.sending(
+        conversationId,
+        first.message.id,
+        body,
+        keepText: drafts.draftFor(conversationId).text != body,
+      );
+      first.fromBox = true;
+      first.boxWritten = drafts.written(conversationId);
+    }
     _persist();
     ref.read(replyingToProvider.notifier).clear();
-    ref.read(draftsProvider.notifier).setReply(conversationId, null);
+    final drafts = ref.read(draftsProvider.notifier);
+    drafts.setReply(conversationId, null);
     unawaited(_drain(conversationId));
     return const Ok(null);
   }
@@ -953,6 +1009,15 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       await loaded;
       if (!ref.mounted || generation != _generation || _me != me) return;
       try {
+        final fresh = [
+          for (final i in _queues.values.expand((q) => q))
+            if (i.fromBox) i,
+        ];
+        // The draft holds the text on disk first, so the row removes it in one transaction.
+        for (final i in fresh) {
+          await i.boxWritten;
+        }
+        if (!ref.mounted || generation != _generation) return;
         final records = [
           for (final i in [..._queues.values.expand((i) => i), ..._held])
             QueuedRecord(
@@ -968,12 +1033,21 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               albumId: i.albumId,
               albumName: i.albumId == null ? null : i.message.body,
               photo: i.photo,
+              fromBox: i.fromBox,
             ),
         ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
         await ref.read(sendQueueStoreProvider).save(me, records);
         _saveFailures = 0;
         _saveRetry?.cancel();
         _saveRetry = null;
+        for (final i in fresh) {
+          if (!ref.mounted || generation != _generation) return;
+          i.fromBox = false;
+          i.boxWritten = null;
+          ref
+              .read(draftsProvider.notifier)
+              .landed(i.message.conversationId, i.message.id);
+        }
       } catch (e) {
         _retrySave(generation);
         throw e is StoreWriteException ? e : StoreWriteException(e);

@@ -36,7 +36,11 @@ final class QueuedRecord {
     this.albumId,
     this.albumName,
     this.photo,
+    this.fromBox = false,
   });
+
+  /// Sent from the writing box just now: the save that first writes this row removes the unsent text equal to [body] in the same transaction. Not saved itself.
+  final bool fromBox;
 
   /// The ID of the message that will be sent (also file.id / video.id).
   final String id;

@@ -84,6 +84,16 @@ final class DriftSendQueueStore implements SendQueueStore, QueuedCiphertexts {
                   olmType: Value(old?.olmType),
                 ),
               );
+          // First write of a text from the box: the unsent text goes with it.
+          if (r.fromBox && old == null) {
+            await (db.delete(db.drafts)..where(
+                  (t) =>
+                      t.userId.equals(userId) &
+                      t.conversationId.equals(r.conversationId) &
+                      t.body.equals(r.body),
+                ))
+                .go();
+          }
         }
       }),
       write: true,

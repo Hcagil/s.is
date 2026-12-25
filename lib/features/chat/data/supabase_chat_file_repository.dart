@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/failure.dart';
 import '../../../data/failures.dart';
 import '../../../data/postgrest_retry.dart';
+import '../../../data/sis_http_client.dart';
 import '../domain/file_attachment.dart';
 import '../domain/file_repository.dart';
 import '../domain/message.dart';
@@ -14,7 +15,7 @@ import '../domain/message.dart';
 /// [ChatFileRepository] backed by Supabase storage and messages table.
 final class SupabaseChatFileRepository implements ChatFileRepository {
   SupabaseChatFileRepository(this._client, {http.Client Function()? httpClient})
-    : _http = httpClient ?? http.Client.new;
+    : _http = httpClient ?? (() => SisHttpClient(http.Client()));
 
   final SupabaseClient _client;
   final http.Client Function() _http;
@@ -95,6 +96,8 @@ final class SupabaseChatFileRepository implements ChatFileRepository {
       );
     } catch (e) {
       return Err(switch (e) {
+        // First: storage answers an expired sign-in with the status of a refusal.
+        _ when serverBusy(e) != null => readableFailure(e),
         PostgrestException(:final code) when code == '42501' =>
           const DeniedFailure(),
         StorageException(:final statusCode)

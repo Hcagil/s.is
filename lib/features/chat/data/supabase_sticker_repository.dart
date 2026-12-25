@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/failure.dart';
 import '../../../data/failures.dart';
 import '../../../data/postgrest_retry.dart';
+import '../../../data/same_sender.dart';
 import '../domain/sticker.dart';
 import '../domain/sticker_repository.dart';
 
@@ -24,6 +25,7 @@ final class SupabaseStickerRepository implements StickerRepository {
     bool forwarded = false,
   }) async {
     try {
+      if (!await _client.stillSameSender()) return const Err(DeniedFailure());
       await _client.rpc(
         'send_sticker',
         params: {
@@ -47,6 +49,7 @@ final class SupabaseStickerRepository implements StickerRepository {
     String albumId,
   ) async {
     try {
+      if (!await _client.stillSameSender()) return const Err(DeniedFailure());
       await _client.rpc(
         'send_sticker_album',
         params: {

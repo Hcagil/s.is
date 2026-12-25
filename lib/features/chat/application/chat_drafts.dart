@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import '../domain/send_queue_store.dart';
 import '../domain/shared_location.dart';
 import '../domain/video.dart';
 import 'chat_controllers.dart';
+import 'send_limits.dart';
 import 'store_write.dart';
 import 'text_locker.dart';
 
@@ -86,22 +88,38 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// restored only when the draft has none of its own; [failure] is stashed
   /// to show once -- at once if this conversation's composer is already
   /// open, or the next time it opens.
+  ///
+  /// With [after] (texts an earlier call of the same run put in front) they
+  /// go behind those while they are still there. Without a [failure] no new
+  /// notice is shown.
   void restoreFailure(
     String conversationId,
     List<String> bodies,
     Message? replyTo,
-    Failure failure,
-  ) {
+    Failure? failure, {
+    String after = '',
+  }) {
     final current = draftFor(conversationId);
-    final prepend = bodies.join('\n');
-    final text = prepend.isEmpty
-        ? current.text
-        : current.text.isEmpty
-        ? prepend
-        : '$prepend\n${current.text}';
+    final own = current.text;
+    final behind =
+        after.isNotEmpty && (own == after || own.startsWith('$after\n'));
+    final rest = !behind
+        ? own
+        : own == after
+        ? ''
+        : own.substring(after.length + 1);
+    final text = [
+      if (behind) after,
+      bodies.join('\n'),
+      rest,
+    ].where((part) => part.isNotEmpty).join('\n');
     _apply(
       conversationId,
-      Draft(text: text, replyTo: current.replyTo ?? replyTo, failure: failure),
+      Draft(
+        text: text,
+        replyTo: current.replyTo ?? replyTo,
+        failure: failure ?? current.failure,
+      ),
     );
   }
 
@@ -166,6 +184,42 @@ class _QueuedSend {
 
   /// A text send's link card with its picture, read before sending.
   final LinkPreviewDraft? preview;
+
+  /// Tries the server failed (5xx); from [SendLimits.triesBeforeAside] on this send has stepped aside.
+  int faults = 0;
+}
+
+/// The sending of one chat. A new member, or leaving the chat, throws it
+/// away, so a try still waiting for something sees that it is over (see
+/// [SendQueueController._over]).
+class _ChatRun {
+  /// The run for [conversationId], made while [owner] was signed in.
+  _ChatRun(this.conversationId, this.owner);
+
+  /// The chat this run sends to.
+  final String conversationId;
+
+  /// Who was signed in when the run was made.
+  final String? owner;
+
+  /// Whether a drain of this chat is running.
+  bool draining = false;
+
+  /// Retries so far.
+  int retries = 0;
+
+  /// The pause before the next try.
+  Timer? pause;
+
+  /// A busy server is given its pause: a new message waits for it too.
+  bool held = false;
+
+  /// Cancels the pause and lets a new message go.
+  void endPause() {
+    pause?.cancel();
+    pause = null;
+    held = false;
+  }
 }
 
 /// Pending text bubbles per conversation, oldest first -- for
@@ -185,9 +239,9 @@ final sendQueueProvider =
 /// draining in the background whichever conversation (if any) is on screen.
 class SendQueueController extends Notifier<Map<String, List<Message>>> {
   final _queues = <String, List<_QueuedSend>>{};
-  final _draining = <String>{};
-  final _retries = <String, int>{};
-  final _timers = <String, Timer>{};
+
+  /// The sending state of each chat; a new run replaces the old one.
+  final _runs = <String, _ChatRun>{};
 
   /// True from [pauseForBackground] to [resumeForeground] -- while paused,
   /// [_drain] leaves a retryable failure queued without scheduling a new
@@ -200,17 +254,13 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final userId = ref.watch(currentUserIdProvider);
     // A new owner (or none: Denied, signed out) starts with nothing queued --
     // a revoked member's waiting sends are dropped, never retried.
-    for (final t in _timers.values) {
-      t.cancel();
-    }
-    _timers.clear();
     _queues.clear();
-    _retries.clear();
-    _draining.clear();
+    _renewedAt = null;
     ref.onDispose(() {
-      for (final t in _timers.values) {
-        t.cancel();
+      for (final run in _runs.values) {
+        run.endPause();
       }
+      _runs.clear();
     });
     if (userId != null) unawaited(_restore(userId));
     return const {};
@@ -220,6 +270,12 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     Allowed(:final member) => member.userId,
     _ => null,
   };
+
+  /// Whether [run] must stop and touch nothing more: another person is signed in (or nobody), the chat was left, or the app is going away. Asked after every wait, because each one can be long enough for that.
+  bool _over(_ChatRun run) =>
+      !ref.mounted ||
+      !identical(_runs[run.conversationId], run) ||
+      _me != run.owner;
 
   /// Queues [body] for [conversationId] and returns the pending bubble at
   /// once. Clears the live reply target and that conversation's draft --
@@ -298,9 +354,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// whether "unsent messages were not sent" needs saying.
   bool dropForLeft(String conversationId) {
     final items = _queues.remove(conversationId);
-    _timers.remove(conversationId)?.cancel();
-    _retries.remove(conversationId);
-    _draining.remove(conversationId);
+    _runs.remove(conversationId)?.endPause();
     if (items == null || items.isEmpty) return false;
     for (final i in items) {
       _forgetVideo(i);
@@ -491,6 +545,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     void Function()? onAllSent,
   }) async {
     if (images.isEmpty) return const Ok(null);
+    final me = _me;
     final files = ref.read(deviceFilesProvider);
     final items = <_QueuedSend>[];
     final created = DateTime.now();
@@ -515,7 +570,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               message: Message(
                 id: id,
                 conversationId: conversationId,
-                senderId: _me ?? '',
+                senderId: me ?? '',
                 body: caption.trim(),
                 createdAt: created.add(Duration(microseconds: i)),
                 sending: true,
@@ -551,7 +606,13 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
       );
     }
-    if (!ref.mounted) return const Err(DeniedFailure());
+    if (!ref.mounted || _me != me) {
+      // somebody else signed in while the photos were copied
+      for (final i in items) {
+        _deleteKept(i.photo!.file.path);
+      }
+      return const Err(DeniedFailure());
+    }
     _queues.putIfAbsent(conversationId, () => []).addAll(items);
     _publish(conversationId);
     _persist();
@@ -573,7 +634,8 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     if (items == null) return false;
     final at = items.indexWhere((i) => i.message.id == id && i.video != null);
     if (at < 0) return false;
-    if (at == 0 && _draining.contains(conversationId)) {
+    if (identical(_next(items), items[at]) &&
+        (_runs[conversationId]?.draining ?? false)) {
       unawaited(ref.read(deviceVideosProvider).cancelCompression());
     }
     final item = items.removeAt(at);
@@ -670,7 +732,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     }
     for (final e in restored.entries) {
       final items = _queues.putIfAbsent(e.key, () => []);
-      final at = _draining.contains(e.key) && items.isNotEmpty ? 1 : 0;
+      final at = (_runs[e.key]?.draining ?? false) && items.isNotEmpty ? 1 : 0;
       items.insertAll(at, e.value);
       _publish(e.key);
       unawaited(_drain(e.key));
@@ -684,10 +746,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// `AppLifecycleListener.onHide` in app/sis_app.dart's `SessionGate`.
   void pauseForBackground() {
     _paused = true;
-    for (final t in _timers.values) {
-      t.cancel();
+    for (final run in _runs.values) {
+      run.endPause();
     }
-    _timers.clear();
   }
 
   /// Retries every conversation with something still queued at once, from a
@@ -697,99 +758,60 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// `SessionGate`, the same hook that already rechecks for an update.
   void resumeForeground() {
     _paused = false;
-    _retries.clear();
-    for (final t in _timers.values) {
-      t.cancel();
+    for (final run in _runs.values) {
+      run
+        ..retries = 0
+        ..endPause();
     }
-    _timers.clear();
+    // One more try for each send that stepped aside.
+    for (final item in _queues.values.expand((items) => items)) {
+      item.faults = min(item.faults, SendLimits.triesBeforeAside - 1);
+    }
     for (final conversationId in _queues.keys.toList()) {
       unawaited(_drain(conversationId));
     }
   }
 
   /// Sends [conversationId]'s queued items to the server, one at a time, in
-  /// order. A network-type failure ([NetworkFailure.retryable]) leaves the queue
-  /// exactly as it was -- nothing removed, nothing sent back to the draft,
-  /// no per-message notice, the app's own offline state is enough -- and
-  /// schedules a retry with backoff (see [_backoff]); any other failure
-  /// (a refusal) stops the queue and hands everything still in it back to
-  /// [DraftsController.restoreFailure] with one notice.
+  /// order. A send leaves the queue only when it is stored or refused for good
+  /// (see [_refuse]); no connection, a busy server or an expired sign-in keeps
+  /// everything as it was, without a notice, and tries again after a pause
+  /// (see [SendLimits]). A message the server fails again and again lets the
+  /// ones behind it go first and stays waiting (see [_next]).
   Future<void> _drain(String conversationId) async {
-    if (_draining.contains(conversationId)) return;
-    _draining.add(conversationId);
+    final run = _runs.putIfAbsent(
+      conversationId,
+      () => _ChatRun(conversationId, _me),
+    );
+    if (run.draining || run.held) return;
+    run.draining = true;
+    final refused = <_QueuedSend>[]; // of this run: order and one notice
     while (true) {
       final items = _queues[conversationId];
-      if (items == null || items.isEmpty) break;
-      final item = items.first;
+      if (items == null) break;
+      final item = _next(items);
+      if (item == null) break;
       final progress = ref.read(videoProgressProvider.notifier);
-      final video = item.video;
-      if (video != null) {
-        final id = item.message.id;
-        progress.set(id, const VideoProgress(VideoStage.compressing));
-        final shrunk = await ref
-            .read(deviceVideosProvider)
-            .compress(
-              video,
-              onProgress: (f) {
-                if (ref.mounted) {
-                  progress.set(id, VideoProgress(VideoStage.compressing, f));
-                }
-              },
-            );
-        if (!ref.mounted) return;
-        if (!identical(_queues[conversationId]?.firstOrNull, item)) {
-          // Cancelled while it was being shrunk.
-          unawaited(ref.read(deviceVideosProvider).discard(video));
-          continue;
+      if (item.video != null) {
+        final failure = await _shrink(run, item);
+        if (_over(run)) return;
+        if (failure != null) {
+          _refuse(run, items, item, failure, refused);
         }
-        switch (shrunk) {
-          case Ok(:final value):
-            item.file = value;
-            item.video = null;
-            _persist();
-          case Err(:final failure):
-            _refuse(conversationId, items, failure);
-            continue;
-        }
+        if (item.video != null) continue; // refused, or cancelled meanwhile
       }
       final file = item.file;
       final isVideo = file?.attached.isVideo ?? false;
       if (isVideo) {
         progress.set(item.message.id, const VideoProgress(VideoStage.sending));
       }
-      final location = item.location;
-      final Result<Message> result = item.stickerId != null
-          ? await _sendSticker(conversationId, item)
-          : item.albumId != null
-          ? await _sendStickerAlbum(conversationId, item)
-          : location != null
-          ? await _sendLocation(conversationId, item.message, location)
-          : item.photo != null
-          ? await _sendPhoto(conversationId, item)
-          : file != null
-          ? await ref
-                .read(chatFileRepositoryProvider)
-                .send(
-                  conversationId,
-                  file,
-                  replyTo: item.message.replyTo,
-                  onProgress: isVideo
-                      ? (f) {
-                          if (ref.mounted) {
-                            progress.set(
-                              file.id,
-                              VideoProgress(VideoStage.sending, f),
-                            );
-                          }
-                        }
-                      : null,
-                )
-          : await _sendText(conversationId, item);
-      if (!ref.mounted) return;
+      final result = await _send(run, item);
+      if (_over(run)) return;
       switch (result) {
         case Ok(:final value):
-          _retries.remove(conversationId);
-          items.removeAt(0);
+          run.retries = 0;
+          _renewedAt = null;
+          items.remove(item);
           final kept = item.photo;
           if (kept != null) _deleteKept(kept.file.path);
           item.onSent?.call();
@@ -803,57 +825,150 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           _publish(conversationId);
           _persist();
         case Err(:final failure):
-          if (failure is NetworkFailure && failure.retryable) {
-            final attempt = (_retries[conversationId] ?? 0) + 1;
-            _retries[conversationId] = attempt;
-            _draining.remove(conversationId);
-            if (isVideo) {
-              progress.set(
-                item.message.id,
-                const VideoProgress(VideoStage.waiting),
-              );
-            }
-            if (_paused) return;
-            _timers[conversationId]?.cancel();
-            _timers[conversationId] = Timer(_backoff(attempt), () {
-              _timers.remove(conversationId);
-              if (ref.mounted) unawaited(_drain(conversationId));
-            });
-            return;
+          if (failure is! NetworkFailure || !failure.retryable) {
+            _refuse(run, items, item, failure, refused);
+            continue;
           }
-          _refuse(conversationId, items, failure);
+          return _retryLater(run, item, failure);
       }
     }
-    _draining.remove(conversationId);
+    run.draining = false;
   }
 
-  /// A refusal: stops this conversation's queue and hands the typed bodies
-  /// back to the draft with one notice; video files that never got sent are
-  /// deleted.
-  void _refuse(
-    String conversationId,
-    List<_QueuedSend> items,
-    Failure failure,
-  ) {
-    final stopped = List<_QueuedSend>.of(items);
-    items.clear();
-    _retries.remove(conversationId);
-    for (final s in stopped) {
-      _forgetVideo(s);
+  /// Shrinks the video of [item] before its first try; the failure when that is refused. A video that is gone meanwhile (cancelled, or the run is over) keeps [item.video] and its files are deleted.
+  Future<Failure?> _shrink(_ChatRun run, _QueuedSend item) async {
+    final video = item.video;
+    if (video == null) return null;
+    final progress = ref.read(videoProgressProvider.notifier);
+    final id = item.message.id;
+    progress.set(id, const VideoProgress(VideoStage.compressing));
+    final shrunk = await ref
+        .read(deviceVideosProvider)
+        .compress(
+          video,
+          onProgress: (f) {
+            if (!_over(run)) {
+              progress.set(id, VideoProgress(VideoStage.compressing, f));
+            }
+          },
+        );
+    if (!ref.mounted) return null;
+    if (_over(run) || !(_queues[run.conversationId]?.contains(item) ?? false)) {
+      unawaited(ref.read(deviceVideosProvider).discard(video));
+      return null;
     }
-    _publish(conversationId);
+    switch (shrunk) {
+      case Ok(:final value):
+        item.file = value;
+        item.video = null;
+        _persist();
+        return null;
+      case Err(:final failure):
+        return failure;
+    }
+  }
+
+  /// Keeps [item] waiting after a failure that is no refusal, and plans the next try.
+  Future<void> _retryLater(
+    _ChatRun run,
+    _QueuedSend item,
+    NetworkFailure failure,
+  ) async {
+    if (failure.busy == ServerBusy.fault) item.faults++;
+    if (failure.busy == ServerBusy.signInExpired) {
+      await _renewSignIn();
+      if (_over(run)) return;
+    }
+    final attempt = ++run.retries;
+    run.draining = false;
+    final isVideo = item.file?.attached.isVideo ?? false;
+    if (isVideo) {
+      ref
+          .read(videoProgressProvider.notifier)
+          .set(item.message.id, const VideoProgress(VideoStage.waiting));
+    }
+    if (_paused) return;
+    run.endPause();
+    // Typing on must not spend the tries of a message the server cannot take yet.
+    run.held =
+        failure.retryAfter != null ||
+        (failure.busy != null && item.faults < SendLimits.triesBeforeAside);
+    run.pause = Timer(SendLimits.pauseBefore(attempt, failure, _random), () {
+      run.endPause();
+      if (!_over(run)) unawaited(_drain(run.conversationId));
+    });
+  }
+
+  /// The request of one try of [item], by its kind.
+  Future<Result<Message>> _send(_ChatRun run, _QueuedSend item) async {
+    final conversationId = run.conversationId;
+    final file = item.file;
+    final isVideo = file?.attached.isVideo ?? false;
+    final location = item.location;
+    final progress = ref.read(videoProgressProvider.notifier);
+    return item.stickerId != null
+        ? await _sendSticker(conversationId, item)
+        : item.albumId != null
+        ? await _sendStickerAlbum(conversationId, item)
+        : location != null
+        ? await _sendLocation(conversationId, item.message, location)
+        : item.photo != null
+        ? await _sendPhoto(conversationId, item)
+        : file != null
+        ? await ref
+              .read(chatFileRepositoryProvider)
+              .send(
+                conversationId,
+                file,
+                replyTo: item.message.replyTo,
+                onProgress: isVideo
+                    ? (f) {
+                        if (!_over(run)) {
+                          progress.set(
+                            file.id,
+                            VideoProgress(VideoStage.sending, f),
+                          );
+                        }
+                      }
+                    : null,
+              )
+        : await _sendText(run, item);
+  }
+
+  /// The send to try now: the oldest that has not stepped aside; null when all have (they wait for [resumeForeground]).
+  _QueuedSend? _next(List<_QueuedSend> items) => items
+      .where((item) => item.faults < SendLimits.triesBeforeAside)
+      .firstOrNull;
+
+  /// Takes only [item] out of this conversation's queue and hands its typed
+  /// text back to the draft at once, behind the texts [refused] earlier in
+  /// this run and with one notice for all of them; its photo or video file
+  /// that never got sent is deleted.
+  void _refuse(
+    _ChatRun run,
+    List<_QueuedSend> items,
+    _QueuedSend item,
+    Failure failure,
+    List<_QueuedSend> refused,
+  ) {
+    items.remove(item);
+    run.retries = 0;
+    _forgetVideo(item);
+    _publish(run.conversationId);
     _persist();
     ref
         .read(draftsProvider.notifier)
         .restoreFailure(
-          conversationId,
-          [
-            for (final s in stopped)
-              if (s.body.isNotEmpty) s.body,
-          ],
-          stopped.map((s) => s.replyTo).whereType<Message>().firstOrNull,
-          failure,
+          run.conversationId,
+          [if (item.body.isNotEmpty) item.body],
+          item.replyTo,
+          refused.isEmpty ? failure : null,
+          after: [
+            for (final r in refused)
+              if (r.body.isNotEmpty) r.body,
+          ].join('\n'),
         );
+    refused.add(item);
   }
 
   /// Stores the place through the location repository; on success the stored
@@ -936,10 +1051,8 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   }
 
   /// Sends a text. A direct human chat whose partner has verified keys gets the text locked on this phone (ciphertext only goes to the server); any other chat gets it plain. When locking fails the text is NOT sent at all (never plain): the Err is handled like any send failure.
-  Future<Result<Message>> _sendText(
-    String conversationId,
-    _QueuedSend item,
-  ) async {
+  Future<Result<Message>> _sendText(_ChatRun run, _QueuedSend item) async {
+    final conversationId = run.conversationId;
     final text = item.body.trim();
     if (!isSendableBody(text)) return const Err(DeniedFailure());
     // The queue row must exist before the ciphertext is stored on it; when it cannot be saved the text is not sent now (a retryable failure: the queue keeps it and tries again).
@@ -950,7 +1063,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
       );
     }
-    if (!ref.mounted) return const Err(DeniedFailure());
+    if (_over(run)) return const Err(DeniedFailure());
     final lock = await ref
         .read(textLockerProvider)
         .lock(
@@ -960,7 +1073,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           card: item.preview?.preview,
           queued: true,
         );
-    if (!ref.mounted) return const Err(DeniedFailure());
+    if (_over(run)) return const Err(DeniedFailure());
     switch (lock) {
       case Err(:final failure):
         return Err(failure);
@@ -984,6 +1097,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           olmType: value.olmType,
           replyTo: item.message.replyTo,
         );
+        if (_over(run)) return const Err(DeniedFailure());
         // The stored row only holds the placeholder: this phone keeps the text, and the card without its picture (a locked chat never uploads it).
         return switch (sent) {
           Ok(:final value) => _shownSent(
@@ -1000,24 +1114,31 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     return Ok(readable);
   }
 
-  // ponytail: a fixed delay ladder capped at 5s (owner: 30s left a message
-  // waiting too long after reconnecting) -- paused while the app is
-  // backgrounded (pauseForBackground) and every waiting chat is retried at
-  // once on resume (resumeForeground), so the ladder itself only ever has
-  // to cover a foreground blip. No Realtime-reconnect hook: this app
-  // exposes no "socket reconnected" signal to application/ code today (the
-  // realtime client's own status callbacks live behind supabase_flutter,
-  // which only data/ may import); wiring one would mean a new
-  // ChatRepository method, out of scope here. App-resume already covers
-  // the common case (phone regains a signal while backgrounded); upgrade
-  // path: add such a method if a foreground drop turns out to matter too.
-  static const _backoffSteps = [1, 2, 4, 5];
+  static final _random = Random();
 
-  Duration _backoff(int attempt) {
-    final step = attempt - 1 < _backoffSteps.length
-        ? attempt - 1
-        : _backoffSteps.length - 1;
-    return Duration(seconds: _backoffSteps[step]);
+  /// When the last sign-in renewal ended; null again once a message was sent,
+  /// which proves the sign-in works.
+  DateTime? _renewedAt;
+  Future<void>? _renewing;
+
+  /// Renews the expired sign-in, once for all chats. A failed renewal changes
+  /// nothing here: the message waits and is tried again. After a renewal, no
+  /// other one runs for SendLimits.longestPause, unless a message was sent since.
+  Future<void> _renewSignIn() async {
+    final renew = ref.read(renewSignInProvider);
+    final last = _renewedAt;
+    if (renew == null) return;
+    if (last != null &&
+        DateTime.now().difference(last).abs() < SendLimits.longestPause) {
+      return;
+    }
+    await (_renewing ??= renew()
+        .timeout(SendLimits.longestPause)
+        .then<void>((_) {}, onError: (_) {})
+        .whenComplete(() {
+          _renewing = null;
+          _renewedAt = DateTime.now();
+        }));
   }
 
   // shortcut: sync file IO on the UI isolate, a photo is at most a few MB; upgrade to async if a slow phone shows jank.

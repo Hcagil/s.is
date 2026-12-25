@@ -155,7 +155,9 @@ import 'features/presence/application/presence_controllers.dart';
 import 'features/presence/data/supabase_presence_repository.dart';
 import 'features/profile/application/profile_controller.dart';
 import 'features/profile/data/supabase_profile_repository.dart';
+import 'data/sis_http_client.dart';
 import 'features/auth/data/test_session_hook.dart';
+import 'features/chat/application/send_limits.dart';
 import 'features/update/application/release_notes_controller.dart';
 import 'features/update/application/update_controller.dart';
 import 'features/update/data/play_update_repository.dart';
@@ -293,6 +295,7 @@ Future<void> main() async {
       Supabase.initialize(
         url: config.supabaseUrl,
         publishableKey: config.supabasePublishableKey,
+        httpClient: SisHttpClient(http.Client()),
         authOptions: const FlutterAuthClientOptions(
           authFlowType: AuthFlowType.pkce,
           localStorage: SecureSessionStorage(),
@@ -354,6 +357,10 @@ Future<void> main() async {
           ...appearanceOverrides,
           ...autoDownloadOverrides,
           runtimeConfigProvider.overrideWithValue(config),
+          // A waiting message met an expired sign-in: the SDK shares one renewal between callers.
+          renewSignInProvider.overrideWithValue(
+            () => client.auth.refreshSession(),
+          ),
           ...platformOverrides(defaultTargetPlatform, client, config),
           realtimeRejoinedProvider.overrideWithValue(rejoined.stream),
           foregroundPushProvider.overrideWithValue(foregroundPush.stream),

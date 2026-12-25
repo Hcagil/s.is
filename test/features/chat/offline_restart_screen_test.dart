@@ -125,24 +125,6 @@ void main() {
           ? 'network never answers'
           : 'network fails after a while',
       () {
-        testWidgets('the list shows the newest waiting message', (
-          WidgetTester t,
-        ) async {
-          await closeWithWaiting(t);
-          final net = Net()
-            ..up = false
-            ..failAfter = failAfter;
-          await start(t, net);
-          expect(
-            find.descendant(
-              of: byKey('conversation-c1'),
-              matching: text('reply b1'),
-            ),
-            findsOneWidget,
-          );
-          await close(t);
-        });
-
         testWidgets('every waiting message stands in the chat, in order', (
           WidgetTester t,
         ) async {

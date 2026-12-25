@@ -53,9 +53,9 @@ void main() {
   });
 
   test('a failed call does not block the next', () async {
-    fake.failWrite = (_, __) => true;
+    fake.failWrite = (_, _) => true;
     await expectLater(a.save('a', k1), throwsA(anything));
-    fake.failWrite = (_, __) => false;
+    fake.failWrite = (_, _) => false;
     await b.save('a', k2);
     expect(await a.read('a'), k2);
     expect(await b.read('a'), k2);

@@ -62,7 +62,7 @@ void main() {
     () async {
       await store.save('a', k1);
       final saved = fake.get(null, entryName);
-      fake.failRead = (_, __) => true;
+      fake.failRead = (_, _) => true;
 
       await expectLater(() async => await store.read('a'), keyStoreError);
       await expectLater(() async => await store.save('a', k2), keyStoreError);
@@ -74,7 +74,7 @@ void main() {
   );
 
   test('failing write throws keyStoreError', () async {
-    fake.failWrite = (_, __) => true;
+    fake.failWrite = (_, _) => true;
     await expectLater(() async => await store.save('a', k1), keyStoreError);
     expect(fake.get(null, entryName), isNull);
     expectOthersKept();
@@ -83,7 +83,7 @@ void main() {
   test('failing delete throws keyStoreError and keeps entry', () async {
     await store.save('a', k1);
     final saved = fake.get(null, entryName);
-    fake.failDelete = (_, __) => true;
+    fake.failDelete = (_, _) => true;
 
     await expectLater(() async => await store.delete('a'), keyStoreError);
     await expectLater(
@@ -118,7 +118,7 @@ void main() {
 
   test('eraseAnyPersonsKey works when reading is broken', () async {
     fake.put(null, entryName, 'garbage');
-    fake.failRead = (_, __) => true;
+    fake.failRead = (_, _) => true;
     await store.eraseAnyPersonsKey();
     expect(fake.get(null, entryName), isNull);
     expectOthersKept();

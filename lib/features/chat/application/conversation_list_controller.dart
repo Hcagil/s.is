@@ -287,7 +287,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// Chats that were on the list (or taken off it for a delete) but are not in
   /// the server's [list] any more: their stored messages are erased from the
   /// phone. A group the member left is still in the server list, so it stays.
-  void _purgeGone(List<Conversation> list) {
+  void _purgeGone(List<Conversation> list, Set<String>? hidden) {
     final store = _storeOf(ref);
     if (store == null) return;
     final now = {for (final c in list) c.id};
@@ -309,9 +309,11 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
         for (final id in {...before, ...stored}.difference(now)) {
           storeWrite(store.deleteConversation(id));
           if (!ref.mounted) continue;
-          final drafts = ref.read(draftsProvider.notifier);
-          // A chat reopened after a delete keeps what is in its box.
-          _gone.contains(id) ? drafts.forget(id) : drafts.resave(id);
+          // Unsent text goes only with a chat gone for good; one the member
+          // deleted and can still write in keeps it.
+          if (_gone.contains(id) || (hidden != null && !hidden.contains(id))) {
+            ref.read(draftsProvider.notifier).forget(id);
+          }
         }
       }),
     );
@@ -481,7 +483,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     };
     // Only a list counts: after a newer failure an older answer still shows.
     _answered = asked;
-    _purgeGone(list);
+    final Object repo = ref.read(chatRepositoryProvider);
+    _purgeGone(list, repo is HiddenChatRepository ? repo.hiddenChats : null);
     // A chat the member just deleted (undo still possible, or the delete is
     // on its way to the server) stays off the list until [forget].
     return _unlock([

@@ -78,6 +78,11 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// Whether the last write of each chat succeeded.
   final _result = <String, Future<bool>>{};
 
+  /// Chats whose last write failed; tried again with a growing pause.
+  final _failed = <String>{};
+  Timer? _retry;
+  Duration _retryPause = const Duration(seconds: 2);
+
   /// One chain, so an older write never lands after a newer removal.
   Future<void> _writes = Future.value();
 
@@ -99,12 +104,16 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     _front.clear();
     _unsaved.clear();
     _result.clear();
+    _failed.clear();
+    _retryPause = const Duration(seconds: 2);
     // A write still waiting when the account changes or signs out never lands.
     ref.onDispose(() {
       for (final timer in _timers.values) {
         timer.cancel();
       }
       _timers.clear();
+      _retry?.cancel();
+      _retry = null;
     });
     return const {};
   }
@@ -198,6 +207,25 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     });
     _result[id] = next.then<bool>((_) => true, onError: (Object _) => false);
     storeWrite(next);
+    next.then(
+      (_) {
+        _failed.remove(id);
+        if (_failed.isEmpty) {
+          _retry?.cancel();
+          _retry = null;
+          _retryPause = const Duration(seconds: 2);
+        }
+      },
+      onError: (Object _) {
+        if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
+        _failed.add(id);
+        // A few tries by itself (2, 4, 8, 16 s); after that the next write
+        // or going to the background tries again.
+        if (_retryPause <= const Duration(seconds: 16)) {
+          _retry ??= Timer(_retryPause, _retryFailed);
+        }
+      },
+    );
     if (held.isNotEmpty) {
       next.then((_) => queue!.release(held), onError: (Object _) {});
     }
@@ -226,15 +254,18 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     if (!gone) _write(id);
   }
 
-  /// Writes [id]'s draft back after its stored rows were erased.
-  void resave(String id) {
-    if (_known.contains(id) && state.containsKey(id)) _write(id);
-  }
-
   /// Writes every waiting draft at once; called when the app goes to the
   /// background.
   void flush() {
-    for (final id in _timers.keys.toList()) {
+    for (final id in {..._timers.keys, ..._failed}) {
+      _write(id);
+    }
+  }
+
+  void _retryFailed() {
+    _retry = null;
+    _retryPause *= 2;
+    for (final id in _failed.toList()) {
       _write(id);
     }
   }
@@ -559,8 +590,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// Chats left or deleted before the saved line was read: their old rows stay out.
   final _gone = <String>{};
 
-  /// Video sources no longer needed: deleted after the next save that succeeds.
+  /// Kept files and videos no longer needed: deleted after the next save that
+  /// succeeds, so the saved line never names a file that is gone.
   final _spent = <String>{};
+  final _spentVideos = <VideoSource>{};
 
   @override
   Map<String, List<Message>> build() {
@@ -571,6 +604,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     _held.clear();
     _gone.clear();
     _spent.clear();
+    _spentVideos.clear();
     _generation++;
     _saves = Future.value();
     _saveRetry?.cancel();
@@ -1035,10 +1069,23 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     ref.read(videoProgressProvider.notifier).clear(item.message.id);
     final video = item.video;
     if (video != null) {
-      unawaited(ref.read(deviceVideosProvider).discard(video));
+      if (_hasLineStore) {
+        _spentVideos.add(video);
+      } else {
+        unawaited(ref.read(deviceVideosProvider).discard(video));
+      }
     }
     final photo = item.photo;
-    if (photo != null) _deleteKept(photo.file.path);
+    if (photo != null) _spent.add(photo.file.path);
+  }
+
+  bool get _hasLineStore {
+    try {
+      ref.read(sendQueueStoreProvider);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Saves everything still queued so the app being killed loses nothing.
@@ -1087,6 +1134,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         }
         if (!ref.mounted || generation != _generation || _me != me) return;
         final spent = [..._spent];
+        final spentVideos = [..._spentVideos];
         final records = [
           for (final i in [..._queues.values.expand((i) => i), ..._held])
             QueuedRecord(
@@ -1115,6 +1163,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         for (final path in spent) {
           _deleteKept(path);
           _spent.remove(path);
+        }
+        for (final video in spentVideos) {
+          unawaited(ref.read(deviceVideosProvider).discard(video));
+          _spentVideos.remove(video);
         }
         for (final i in fresh) {
           if (!ref.mounted || generation != _generation) return;
@@ -1364,7 +1416,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           items.remove(item);
           _leftBox(item);
           final kept = item.photo;
-          if (kept != null) _deleteKept(kept.file.path);
+          if (kept != null) _spent.add(kept.file.path);
           item.onSent?.call();
           progress.clear(item.message.id);
           // Published once with the stored row in place of the pending

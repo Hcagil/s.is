@@ -382,6 +382,23 @@ class _Message extends StatelessWidget {
               const SizedBox(height: 24),
               FilledButton(
                 key: const ValueKey('admin-message-button'),
+                // The brand gradient, darkened until white reads at 4.5.
+                style: FilledButton.styleFrom(
+                  backgroundBuilder: (context, states, child) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          SisBrand.forWhiteText(t.brandDeep),
+                          SisBrand.forWhiteText(t.brand),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: child,
+                  ),
+                ),
                 onPressed: onPressed,
                 child: Text(buttonLabel!),
               ),

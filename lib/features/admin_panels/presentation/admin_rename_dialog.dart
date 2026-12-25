@@ -78,7 +78,10 @@ class _AdminRenameDialogState extends State<_AdminRenameDialog> {
             controller: _controller,
             autofocus: true,
             maxLines: 1,
-            decoration: InputDecoration(hintText: l.adminTalkRenameHint),
+            decoration: InputDecoration(
+              hintText: l.adminTalkRenameHint,
+              hintMaxLines: 2,
+            ),
             onChanged: (_) {
               if (_error != null) setState(() => _error = null);
             },

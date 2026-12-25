@@ -197,6 +197,8 @@ class AdminConversationView extends ConsumerWidget {
                     child: Text(
                       adminPlainTitle(topic),
                       style: Theme.of(context).textTheme.titleLarge,
+                      // Inside a mock the name may take two lines, where there is height.
+                      maxLines: about == null || box.maxHeight < 320 ? 1 : 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),

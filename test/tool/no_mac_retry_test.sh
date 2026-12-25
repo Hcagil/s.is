@@ -267,6 +267,16 @@ setup ci_no_mac_run ci_no_mac_jobs
 edit run.json '.run_attempt=4'
 want 0 "r20 attempt 4 is not retried"
 
+setup ci_no_mac_run ci_no_mac_jobs
+edit run.json '.event="pull_request"'
+edit after.json '.event="pull_request"'
+started 0 s12
+
+setup release_no_mac_run release_no_mac_jobs
+edit run.json '.event="push"'
+edit after.json '.event="push"'
+started 0 s13
+
 reds=""
 check() { go; [ "$(posts)" = "$1" ] || reds="$reds"$'\n'"  $2: expected $1 new tries, got $(posts)"; }
 new() { setup ci_no_mac_run ci_no_mac_jobs; }

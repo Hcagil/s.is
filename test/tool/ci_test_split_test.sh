@@ -72,7 +72,7 @@ dup=$(LC_ALL=C sort "$tmp/got" | uniq -d)
 [ -z "$dup" ] || fail "duplicate test files found:\n$dup"
 
 # Check for missing or extra files
-diff_out=$(diff -u "$tmp/want" "$tmp/got")
+diff_out=$(diff -u "$tmp/want" "$tmp/got" || true)
 if [ -n "$diff_out" ]; then
   echo "Difference between expected and actual test files:"
   echo "$diff_out" | head -n 20

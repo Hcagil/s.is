@@ -491,6 +491,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// Raised by each rebuild: saves planned for an earlier account are dropped.
   int _generation = 0;
 
+  /// Done once the saved queue is merged in: no save may replace it before.
+  Completer<void> _loaded = Completer<void>();
+  Timer? _loadRetry;
+
   @override
   Map<String, List<Message>> build() {
     final userId = ref.watch(currentUserIdProvider);
@@ -504,14 +508,22 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     _saveRetry = null;
     _saveFailures = 0;
     _renewedAt = null;
+    _loaded = Completer<void>();
+    _loadRetry?.cancel();
+    _loadRetry = null;
     ref.onDispose(() {
       _saveRetry?.cancel();
+      _loadRetry?.cancel();
       for (final run in _runs.values) {
         run.endPause();
       }
       _runs.clear();
     });
-    if (userId != null) unawaited(_restore(userId));
+    if (userId != null) {
+      unawaited(_restore(userId));
+    } else {
+      _loaded.complete();
+    }
     return const {};
   }
 
@@ -936,7 +948,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final me = _me;
     if (me == null) return Future.value();
     final generation = _generation;
+    final loaded = _loaded.future;
     final next = _saves.then((_) async {
+      await loaded;
       if (!ref.mounted || generation != _generation || _me != me) return;
       try {
         final records = [
@@ -982,9 +996,28 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
 
   /// Brings back the sends saved before the app was killed, ahead of anything
   /// queued since (but behind a send already in flight).
-  Future<void> _restore(String userId) async {
-    final records = await ref.read(sendQueueStoreProvider).load(userId);
-    if (!ref.mounted || _me != userId || records.isEmpty) return;
+  Future<void> _restore(String userId, [int attempt = 0]) async {
+    final generation = _generation;
+    final List<QueuedRecord> records;
+    try {
+      records = await ref.read(sendQueueStoreProvider).load(userId);
+    } catch (_) {
+      // Not "nothing saved": tried again, and nothing is written meanwhile.
+      if (!ref.mounted || generation != _generation) return;
+      final gap = Duration(seconds: min(1 << min(attempt, 6), 60));
+      _loadRetry = Timer(gap, () {
+        if (ref.mounted && generation == _generation) {
+          unawaited(_restore(userId, attempt + 1));
+        }
+      });
+      return;
+    }
+    if (!ref.mounted || generation != _generation) return;
+    final loaded = _loaded;
+    if (_me != userId || records.isEmpty) {
+      if (!loaded.isCompleted) loaded.complete();
+      return;
+    }
     final known = {
       for (final items in _queues.values)
         for (final i in items) i.message.id,
@@ -1031,7 +1064,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       final at = (_runs[e.key]?.draining ?? false) && items.isNotEmpty ? 1 : 0;
       items.insertAll(at, e.value);
       _publish(e.key);
-      unawaited(_drain(e.key));
+    }
+    if (!loaded.isCompleted) loaded.complete();
+    for (final id in restored.keys) {
+      unawaited(_drain(id));
     }
   }
 

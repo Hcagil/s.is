@@ -35,7 +35,8 @@ final class DriftSendQueueStore implements SendQueueStore, QueuedCiphertexts {
       }
 
       return result;
-    });
+      // write: a failed read throws instead of looking like "nothing saved".
+    }, write: true);
   }
 
   static bool _present(QueuedRecord r) {

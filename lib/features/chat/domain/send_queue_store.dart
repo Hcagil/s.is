@@ -259,7 +259,7 @@ List<QueuedRecord> decodeQueue(String? json) {
 
 /// Where the send queue is kept on the phone, per member.
 abstract interface class SendQueueStore {
-  /// The records saved for [userId], oldest first; those whose file or video is gone from the phone are left out. Never throws: unreadable -> empty.
+  /// The records saved for [userId], oldest first; those whose file or video is gone from the phone are left out. Throws when the store cannot be read: that is not "empty", and saving then would wipe what is there.
   Future<List<QueuedRecord>> load(String userId);
 
   /// Replaces what is saved for [userId]. Throws StoreWriteException (message_store.dart) when the write still fails after its retries; the queue in memory stays the live copy, so the caller saves again on its next change.

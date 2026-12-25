@@ -139,41 +139,38 @@ void main() {
     );
   });
 
-  rig.scene(
-    'All tasks in Turkish shows no English state words, long name shown',
-    (tester) async {
-      rig.load([dash]);
+  rig.scene('All tasks shows no inside state word on the page', (tester) async {
+    rig.load([dash]);
 
-      await rig.open(tester, size: size, locale: Locale('tr'), atHome: true);
+    await rig.open(tester, size: size, locale: Locale('tr'), atHome: true);
 
-      // Open base page
-      await tester.tap(find.byKey(const ValueKey('base-open')));
-      await tester.pumpAndSettle();
+    // Open base page
+    await tester.tap(find.byKey(const ValueKey('base-open')));
+    await tester.pumpAndSettle();
 
-      // Navigate to Tasks tab
-      await tester.tap(find.byKey(const ValueKey('admin-bar-3')));
-      await tester.pumpAndSettle();
+    // Navigate to Tasks tab
+    await tester.tap(find.byKey(const ValueKey('admin-bar-3')));
+    await tester.pumpAndSettle();
 
+    expect(
+      find.byKey(const PageStorageKey<String>('admin-tasks-all-list')),
+      findsOneWidget,
+    );
+
+    final texts = find
+        .byType(RichText)
+        .evaluate()
+        .map((e) => (e.widget as RichText).text.toPlainText())
+        .join(' | ');
+
+    for (final w in ['running', 'review', 'blocked', 'pending']) {
       expect(
-        find.byKey(const PageStorageKey<String>('admin-tasks-all-list')),
-        findsOneWidget,
+        RegExp('\\b$w\\b', caseSensitive: false).hasMatch(texts),
+        isFalse,
+        reason: texts,
       );
+    }
 
-      final texts = find
-          .byType(RichText)
-          .evaluate()
-          .map((e) => (e.widget as RichText).text.toPlainText())
-          .join(' | ');
-
-      for (final w in ['running', 'review', 'blocked', 'pending']) {
-        expect(
-          RegExp('\\b$w\\b', caseSensitive: false).hasMatch(texts),
-          isFalse,
-          reason: texts,
-        );
-      }
-
-      expect(texts, contains('job 1'));
-    },
-  );
+    expect(texts, contains('job 1'));
+  });
 }

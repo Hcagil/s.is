@@ -51,7 +51,7 @@ final class AdminStatus {
   /// The server's key epoch (0 = none yet).
   final int epoch;
 
-  /// Seconds since the computer last said, through the cloud, that it reads messages (the server's clock on both sides). null = unknown.
+  /// Seconds since the computer last worked, as its own server says on the direct road (that server's clock). null = unknown.
   final int? computerAgeSec;
 
   /// The computer says it is there about every 20 seconds; older than this, nobody there reads messages.
@@ -99,6 +99,11 @@ abstract interface class AdminUnlock {
 }
 
 /// The owner-only panels on the server: linking status, down rows, up messages.
+/// A road that leaves a failed door alone for a while, and can be told to try it now.
+abstract interface class AdminRestable {
+  void endRest();
+}
+
 abstract interface class AdminPanelsRepository {
   /// null = this account is not the owner (the server returned no row).
   Future<Result<AdminStatus?>> status();

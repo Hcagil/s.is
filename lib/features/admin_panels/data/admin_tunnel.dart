@@ -31,7 +31,14 @@ abstract interface class AdminDirectRail {
   Future<void> drop();
 }
 
-final class AdminTunnel implements AdminDirectRail {
+/// The computer's sign of life as the direct door last told it.
+abstract interface class AdminAgeRail {
+  /// Seconds since the computer last worked; null = unknown.
+  int? get computerAgeSec;
+}
+
+final class AdminTunnel
+    implements AdminDirectRail, AdminAgeRail, AdminRestable {
   AdminTunnel(
     this._keys, {
     this._timeout = const Duration(seconds: 3),
@@ -62,6 +69,8 @@ final class AdminTunnel implements AdminDirectRail {
   /// When that failure was (seconds; null: nothing to add to) and its place in the start order.
   int? _failedAt;
   int _failedSeq = 0;
+
+  int? _computerAgeSec;
 
   /// One start order for checks, calls and failures; [_lastGood] is the newest check that succeeded.
   int _seq = 0;
@@ -101,6 +110,9 @@ final class AdminTunnel implements AdminDirectRail {
   /// The endpoint in use, only while the rail is direct.
   @override
   AdminEndpoint? get endpoint => _rail == AdminRail.direct ? _endpoint : null;
+
+  @override
+  int? get computerAgeSec => _computerAgeSec;
 
   @override
   Future<AdminRail> choose(
@@ -375,6 +387,11 @@ final class AdminTunnel implements AdminDirectRail {
         return (AdminProbe.wrong, client);
       }
 
+      _computerAgeSec = switch (row['computer_age_s']) {
+        final int s => s,
+        _ => null,
+      };
+
       return (AdminProbe.ok, client);
     } on PostgrestException catch (e) {
       final code = e.code;
@@ -396,5 +413,12 @@ final class AdminTunnel implements AdminDirectRail {
     }
     final newClient = _build(ep);
     return newClient;
+  }
+
+  /// The owner asked for a try now: the door's rest ends. The road itself stays.
+  @override
+  void endRest() {
+    _forgetStall();
+    _failedAt = null;
   }
 }

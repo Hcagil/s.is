@@ -88,11 +88,6 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
           phonePub: byteaBytes(r['phone_pub']),
           computerPub: byteaBytes(r['computer_pub']),
           epoch: r['epoch'] as int,
-          // Older servers and the direct door do not send it.
-          computerAgeSec: switch (r['computer_age_s']) {
-            final int s => s,
-            _ => null,
-          },
         ),
       );
     } on PostgrestException catch (e) {
@@ -169,14 +164,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
                   computerPublic: computer,
                 )
               : null;
-          return Ok(
-            AdminStatus(
-              phase,
-              code: code,
-              epoch: value.epoch,
-              computerAgeSec: value.computerAgeSec,
-            ),
-          );
+          return Ok(AdminStatus(phase, code: code, epoch: value.epoch));
         } catch (e) {
           return Err(readableFailure(e, typeOnly: _rail == AdminRail.direct));
         }
@@ -551,10 +539,8 @@ final class _ServerState {
     required this.phonePub,
     required this.computerPub,
     required this.epoch,
-    this.computerAgeSec,
   });
   final List<int>? phonePub;
   final List<int>? computerPub;
   final int epoch;
-  final int? computerAgeSec;
 }

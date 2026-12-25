@@ -31,7 +31,7 @@ enum AdminGate {
 
 /// The link to the computer as the polls show it.
 enum AdminConn {
-  /// A poll round is running and none has worked since the screen opened.
+  /// Still trying: opening, tapped, back on screen, or the last round failed a short while ago.
   connecting,
 
   /// The last read came straight from the computer.
@@ -40,7 +40,7 @@ enum AdminConn {
   /// The last read came by the cloud server.
   cloud,
 
-  /// The last round failed (stays so until a round works).
+  /// No good read for 20 s by either road, or the computer has not worked for over 90 s.
   offline,
 }
 

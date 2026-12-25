@@ -142,6 +142,42 @@ Future<void> run({
 }
 
 void main() {
+  for (final lateFirst in [false, true]) {
+    test(
+      lateFirst
+          ? 'an older list answer arriving late is not shown'
+          : 'control: in order, the chat the server dropped is gone',
+      () async {
+        final chat = _Chat();
+        final c = scope(chat, _Drafts());
+        c.listen(sessionControllerProvider, (_, _) {});
+        c.listen(conversationListProvider, (_, _) {});
+        await settle();
+        chat.hold = true;
+        final list = c.read(conversationListProvider.notifier);
+        unawaited(list.refresh()); // asked while c1 still existed
+        await settle();
+        unawaited(list.reloadQuietly()); // asked after the server dropped c1
+        await settle();
+        expect(chat.asks, hasLength(2));
+        if (!lateFirst) {
+          chat.asks[0].complete(Ok([c1]));
+          await settle();
+        }
+        chat.asks[1].complete(const Ok(<Conversation>[]));
+        await settle();
+        if (lateFirst) {
+          chat.asks[0].complete(Ok([c1]));
+          await settle();
+        }
+        expect(
+          c.read(conversationListProvider).requireValue.map((x) => x.id),
+          isEmpty,
+          reason: 'the outdated answer is shown',
+        );
+      },
+    );
+  }
   for (final (older, newer) in [
     ('refresh', 'quiet'),
     ('quiet', 'refresh'),

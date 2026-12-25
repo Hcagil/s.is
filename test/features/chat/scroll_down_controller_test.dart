@@ -529,6 +529,40 @@ void main() {
       expect(c.read(messagesProvider).hasError, isFalse);
     });
 
+    for (final readFirst in [false, true]) {
+      testWidgets(
+        'the join fails and the read is denied (${readFirst ? 'control: read answers first' : 'join answers first'}): an error, never retried',
+        (t) async {
+          await openFake(t);
+          chat.history.remove('c1');
+          chat.messagesResult = const Err(DeniedFailure());
+          chat.incomingResult = const Err(_offline);
+          if (readFirst) {
+            chat.holdSubscription();
+          } else {
+            chat.holdMessages();
+          }
+          messages().catchUp();
+          await elapse(t, const Duration(milliseconds: 100));
+          if (readFirst) {
+            chat.confirmSubscription();
+          } else {
+            chat.releaseMessages();
+          }
+          await elapse(t, const Duration(milliseconds: 100));
+          expect(
+            c.read(messagesProvider).error,
+            isA<DeniedFailure>(),
+            reason: 'denied wins',
+          );
+          final asked = chat.calls.length;
+          await elapse(t, const Duration(seconds: 90));
+          expect(chat.calls.sublist(asked), isEmpty, reason: 'no retry');
+          c.read(openConversationProvider.notifier).close();
+          await elapse(t, const Duration(milliseconds: 100));
+        },
+      );
+    }
     testWidgets('a success resets the count', (t) async {
       await openFake(t);
       failReads();

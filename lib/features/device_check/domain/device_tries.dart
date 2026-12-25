@@ -34,5 +34,8 @@ abstract interface class DeviceTries {
   Future<TryResult> askDrive();
 
   Future<TryResult> listDrive();
+
+  /// Removes every test item; names the places it could not clear.
+  Future<TryResult> cleanUp();
   Future<TryResult> blockStoreStatus();
 }

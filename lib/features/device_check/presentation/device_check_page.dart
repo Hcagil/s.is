@@ -228,17 +228,7 @@ class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
               'cleanup',
               'Clean up',
               'Removes the test items from this phone and from Drive.',
-              [
-                tryButton('Clean up', 'cleanup', (t, _) async {
-                  // Every place is tried; the first failure is the answer.
-                  TryResult? failed;
-                  for (final item in TestItem.values) {
-                    final result = await t.delete(item);
-                    if (result.state == TryState.doesNot) failed ??= result;
-                  }
-                  return failed ?? const TryResult(TryState.works, 'Deleted.');
-                }),
-              ],
+              [tryButton('Clean up', 'cleanup', (t, _) => t.cleanUp())],
             ),
           ],
         ),

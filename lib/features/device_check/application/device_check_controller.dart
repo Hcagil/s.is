@@ -41,7 +41,8 @@ class DeviceCheckController extends Notifier<DeviceCheckState> {
   @override
   DeviceCheckState build() {
     ref.onDispose(() => _stopped = true);
-    return const DeviceCheckState();
+    // No try may start before open() has cleared what is old.
+    return const DeviceCheckState(running: 'open');
   }
 
   Future<void> open() async {
@@ -49,11 +50,7 @@ class DeviceCheckController extends Notifier<DeviceCheckState> {
     await tries.removeOld();
     final facts = await tries.phoneFacts();
     if (!ref.mounted) return;
-    state = DeviceCheckState(
-      results: state.results,
-      facts: facts,
-      running: state.running,
-    );
+    state = DeviceCheckState(results: state.results, facts: facts);
   }
 
   Future<void> run(

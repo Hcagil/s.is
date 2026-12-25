@@ -37,7 +37,7 @@ final class SupabaseAuthRepository implements AuthRepository {
   /// stays without one: nothing proves Play services embeds it, and a
   /// mismatch would break the production sign-in.
   final bool useNonce;
-  bool _googleReady = false;
+  Future<void>? _googleStart;
   String? _rawNonce;
 
   @override
@@ -71,26 +71,29 @@ final class SupabaseAuthRepository implements AuthRepository {
       _client.auth.onAuthStateChange.map((s) => s.session != null).distinct();
 
   /// Initialises Google once per process. Shared with the temporary device check so it never runs twice.
-  Future<void> ensureGoogleReady() async {
-    if (!_googleReady) {
-      // google_sign_in takes the nonce at initialize, which must run once,
-      // so the nonce lives for the app process, not for each sign-in.
-      // ponytail: one nonce per process; per-sign-in needs re-initialize,
-      // which the plugin forbids.
-      if (useNonce) {
-        final random = Random.secure();
-        _rawNonce = base64UrlEncode(
-          List<int>.generate(32, (_) => random.nextInt(256)),
-        ).replaceAll('=', '');
-      }
-      await _google.initialize(
-        serverClientId: googleWebClientId,
-        nonce: _rawNonce == null
-            ? null
-            : sha256.convert(utf8.encode(_rawNonce!)).toString(),
-      );
-      _googleReady = true;
+  Future<void> ensureGoogleReady() =>
+      _googleStart ??= _startGoogle().onError((Object e, StackTrace s) {
+        _googleStart = null;
+        Error.throwWithStackTrace(e, s);
+      });
+
+  Future<void> _startGoogle() async {
+    // google_sign_in takes the nonce at initialize, which must run once,
+    // so the nonce lives for the app process, not for each sign-in.
+    // ponytail: one nonce per process; per-sign-in needs re-initialize,
+    // which the plugin forbids.
+    if (useNonce) {
+      final random = Random.secure();
+      _rawNonce = base64UrlEncode(
+        List<int>.generate(32, (_) => random.nextInt(256)),
+      ).replaceAll('=', '');
     }
+    await _google.initialize(
+      serverClientId: googleWebClientId,
+      nonce: _rawNonce == null
+          ? null
+          : sha256.convert(utf8.encode(_rawNonce!)).toString(),
+    );
   }
 
   @override

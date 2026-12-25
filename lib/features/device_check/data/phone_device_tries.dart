@@ -27,6 +27,7 @@ final class PhoneDeviceTries implements DeviceTries {
   static const _blockStore = MethodChannel('sis/block_store');
 
   static const _syncedStore = FlutterSecureStorage(
+    aOptions: AndroidOptions(resetOnError: false),
     iOptions: IOSOptions(
       synchronizable: true,
       accessibility: KeychainAccessibility.first_unlock,
@@ -286,6 +287,32 @@ final class PhoneDeviceTries implements DeviceTries {
       return _failed(e);
     }
   }
+
+  @override
+  Future<TryResult> cleanUp() async {
+    final left = <String>[];
+    for (final item in TestItem.values) {
+      if (_isNotHere(item)) continue;
+      try {
+        await _remove(item);
+        if (await _get(item) != null) left.add(_label(item));
+      } on DriveNotAllowed {
+        // Drive was never allowed: nothing there.
+      } catch (_) {
+        left.add(_label(item));
+      }
+    }
+    return left.isEmpty
+        ? const TryResult(TryState.works, 'Deleted.')
+        : TryResult(TryState.doesNot, 'Not cleared: ${left.join(', ')}.');
+  }
+
+  String _label(TestItem item) => switch (item) {
+    TestItem.synced => 'iPhone key safe',
+    TestItem.kept => 'Kept on this phone',
+    TestItem.blockStore => 'Google key store',
+    TestItem.drive => 'Google Drive',
+  };
 
   @override
   Future<TryResult> askDrive() async {

@@ -463,7 +463,9 @@ void main() {
         if (firstFail == null && queue.failed > 0) firstFail = slice;
         if (net.sent.isNotEmpty) sentAt = slice;
       }
-      debugPrint('first failed save at $firstFail, sent at $sentAt (100 ms slices)');
+      debugPrint(
+        'first failed save at $firstFail, sent at $sentAt (100 ms slices)',
+      );
       expect(firstFail, isNotNull, reason: 'setup: a save failed');
       expect(sentAt, isNotNull, reason: 'the text left');
       expect(

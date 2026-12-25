@@ -114,11 +114,15 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
             )
             .toList()
           ..sort((a, b) => b.at.compareTo(a.at));
-    final numbers = <int>{}; // the newest version of each mock
+    // One row per mock: the newest version on the phone, else the newest one.
+    final numbers = <int>{};
     final mocks = [
-      for (final e in all)
+      for (final e in [
+        ...all.where((e) => e.opensPreview),
+        ...all.where((e) => !e.opensPreview),
+      ])
         if (numbers.add(e.mock!)) e,
-    ];
+    ]..sort((a, b) => b.at.compareTo(a.at));
     final direct = ref.watch(
       adminPanelsProvider.select((s) => s.conn == AdminConn.direct),
     );
@@ -284,10 +288,10 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                   )
                 : chevron,
             onTap: () {
-              ref
-                  .read(adminPanelsProvider.notifier)
-                  .markMockSeen(adminMockMark(m));
               if (m.opensPreview) {
+                ref
+                    .read(adminPanelsProvider.notifier)
+                    .markMockSeen(adminMockMark(m));
                 showAdminPreview(context, m.id);
                 return;
               }
@@ -312,30 +316,38 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
       );
     }
 
-    Widget chip(String key, AdminMockState? f, String Function(int) label) =>
-        adminGroupChip(
+    Widget chip(String key, AdminMockState? f, String Function(int) label) {
+      final n = f == null
+          ? mocks.length
+          // A row still moving away counts where it is drawn.
+          : mocks
+                .where(
+                  (m) => f == (leaving.contains(m.id) ? _filter : stateOf(m)),
+                )
+                .length;
+      final text = label(n);
+      void tap() => setState(() {
+        _filter = f;
+        _open = {};
+        _entering = {};
+        _move.value = 0;
+      });
+      // Read out as "To check, 2 mocks": the chip's own text minus its number.
+      return Semantics(
+        label: l.adminMockGroupA11y(text.replaceFirst(RegExp(r' \d+$'), ''), n),
+        button: true,
+        selected: _filter == f,
+        onTap: tap,
+        excludeSemantics: true,
+        child: adminGroupChip(
           context,
           key: key,
-          label: label(
-            f == null
-                ? mocks.length
-                // A row still moving away counts where it is drawn.
-                : mocks
-                      .where(
-                        (m) =>
-                            f ==
-                            (leaving.contains(m.id) ? _filter : stateOf(m)),
-                      )
-                      .length,
-          ),
+          label: text,
           selected: _filter == f,
-          onTap: () => setState(() {
-            _filter = f;
-            _open = {};
-            _entering = {};
-            _move.value = 0;
-          }),
-        );
+          onTap: tap,
+        ),
+      );
+    }
 
     final list = ListView(
       key: const ValueKey('admin-mock-list'),
@@ -357,10 +369,6 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                   row(m, last: i == entries.length - 1),
             ],
             headerKey: ValueKey('admin-mock-group-$topic'),
-            headerLabel: l.adminMockGroupA11y(
-              '${topic[0].toUpperCase()}${topic.substring(1)}',
-              entries.length,
-            ),
           ),
       ],
     );

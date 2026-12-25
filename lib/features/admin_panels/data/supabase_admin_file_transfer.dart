@@ -170,7 +170,8 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
           ),
         );
         request.headers.addAll(_client.storage.headers);
-        request.headers['Authorization'] = 'Bearer ${_bearer()}';
+        final bearer = _bearer();
+        request.headers['Authorization'] = 'Bearer $bearer';
 
         final response = await client.send(request).timeout(_stallLimit);
         if (response.statusCode != 200) {
@@ -178,7 +179,8 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
             await sink.close();
           } catch (_) {}
           await _quiet(deleteFile(tmpPath));
-          final gone = await _isGone(response);
+          // Without a token "not found" may only mean "may not see": try again.
+          final gone = bearer.isNotEmpty && await _isGone(response);
           return Err(
             NetworkFailure.localized(
               (s) => s.failFileUnavailable,
@@ -321,7 +323,7 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
         if (bytes.length > 4096) return false;
       }
       final map = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-      return map['statusCode'] == '404' &&
+      return '${map['statusCode']}' == '404' &&
           (map['error'] == 'not_found' || map['message'] == 'Object not found');
     } catch (_) {
       return false;

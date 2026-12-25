@@ -582,6 +582,7 @@ void main() {
           await hop(t);
         }
         expect(queue.written.where((w) => w.$2 == 'old person'), isEmpty);
+        expect(a.queued('c1'), isEmpty, reason: 'shown to the next person');
         expect(a.enc.sends.length, sends);
         expect(a.chat.sent, isEmpty);
       });

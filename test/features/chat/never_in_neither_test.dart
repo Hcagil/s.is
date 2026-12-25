@@ -664,6 +664,32 @@ void main() {
     },
   );
 
+  testWidgets(
+    'refused while the line cannot be read: the text is in the box once, also after a restart',
+    (t) async {
+      final net = Net()..refuseText = true;
+      await start(
+        t,
+        net,
+        wrapQueue: (s) => FaultyStore(s)..failAllLoads = true,
+      );
+      await open(t);
+      await wait(t, 3);
+      await send(t, 'refused words');
+      await wait(t, 40);
+      await hop(t);
+      String box() =>
+          t.widget<TextField>(byKey('composer-field')).controller!.text;
+      expect(net.rows, isEmpty);
+      expect(box(), 'refused words');
+      await close(t);
+      await offlineChat(t, later: true);
+      await hop(t);
+      expect(box(), 'refused words');
+      await close(t);
+    },
+  );
+
   /// Opens the chat of a new run and tells whether [f] shows within a few seconds.
   Future<bool> showsOnOpen(WidgetTester t, Finder f) async {
     await start(t, dead());

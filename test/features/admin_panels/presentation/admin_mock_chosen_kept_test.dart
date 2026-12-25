@@ -29,17 +29,20 @@ Future<void> leave(WidgetTester t, MockListHost h) =>
     press(t, h, find.text(l10nEn.adminPreviewClose));
 
 /// Helper to tap a tab by its label inside the bottom bar.
-Future<void> tab(WidgetTester t, MockListHost h, String label) =>
-    press(t, h, find.descendant(
-      of: find.byKey(const ValueKey('admin-bottom-bar')),
-      matching: find.text(label),
-    ));
+Future<void> tab(WidgetTester t, MockListHost h, String label) => press(
+  t,
+  h,
+  find.descendant(
+    of: find.byKey(const ValueKey('admin-bottom-bar')),
+    matching: find.text(label),
+  ),
+);
 
 void main() {
   testWidgets('Approved stays chosen after another panel', (t) async {
     final h = await two(t);
     await h.approvedOnComputer(t, [
-      {'n': 5, 'v': 3}
+      {'n': 5, 'v': 3},
     ]); // mock f1 is now approved, f2 is not
     await press(t, h, approvedChip);
     expect(mockRow('f1'), findsOneWidget);

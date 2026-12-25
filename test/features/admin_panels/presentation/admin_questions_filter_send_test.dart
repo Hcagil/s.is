@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
+
 import '../../../support/admin_questions_rig.dart';
 
 void main() {
@@ -10,19 +11,21 @@ void main() {
 
   // helper: a question of group 'urgent' | 'job' | 'norush'
   AdminItem inGroup(AdminItem i, String group) => AdminItem(
-        id: i.id,
-        kind: i.kind,
-        seq: i.seq,
-        removed: i.removed,
-        fields: {...i.fields, 'group': group},
-      );
+    id: i.id,
+    kind: i.kind,
+    seq: i.seq,
+    removed: i.removed,
+    fields: {...i.fields, 'group': group},
+  );
   List<AdminItem> items() => [
-        inGroup(rig.q('Q-1', topic: 'chat', sub: 's1', at: 3), 'urgent'),
-        inGroup(rig.q('Q-2', topic: 'chat', sub: 's1', at: 2), 'job'),
-      ];
+    inGroup(rig.q('Q-1', topic: 'chat', sub: 's1', at: 3), 'urgent'),
+    inGroup(rig.q('Q-2', topic: 'chat', sub: 's1', at: 2), 'job'),
+  ];
   // both questions are in the SAME topic card 'chat|s1'
-  List<Object?> answersSent() =>
-      [for (final m in rig.repo.sent) if (m.containsKey('answer')) '${m['id']}=${m['answer']}'];
+  List<Object?> answersSent() => [
+    for (final m in rig.repo.sent)
+      if (m.containsKey('answer')) '${m['id']}=${m['answer']}',
+  ];
   Future<void> chip(WidgetTester t, String g) async {
     await t.tap(find.byKey(ValueKey('admin-questions-filter-$g')));
     await t.pumpAndSettle();

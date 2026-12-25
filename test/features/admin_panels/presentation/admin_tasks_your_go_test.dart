@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
+
 import '../../../support/admin_questions_rig.dart';
 
 void main() {
@@ -9,43 +10,39 @@ void main() {
   final rig = QRig();
   setUp(rig.setUp);
   AdminItem task(String id, String name) => AdminItem(
-        id: 't:$id',
-        kind: 'task',
-        seq: 1,
-        removed: false,
-        fields: {
-          'id': id,
-          'name': name,
-          'change': 'change of $name',
-        },
-      );
+    id: 't:$id',
+    kind: 'task',
+    seq: 1,
+    removed: false,
+    fields: {'id': id, 'name': name, 'change': 'change of $name'},
+  );
   AdminItem dash({bool stale = false}) => AdminItem(
-        id: 'dashboard',
-        kind: 'dashboard',
-        seq: 1,
-        removed: false,
-        fields: {
-          'working': [],
-          'stale': stale,
-          'sessions': [
+    id: 'dashboard',
+    kind: 'dashboard',
+    seq: 1,
+    removed: false,
+    fields: {
+      'working': [],
+      'stale': stale,
+      'sessions': [
+        {
+          'name': 'S',
+          'ctx': 1,
+          'counts': {},
+          'todo': [],
+          'rows': [
             {
-              'name': 'S',
-              'ctx': 1,
-              'counts': {},
-              'todo': [],
-              'rows': [
-                {
-                  'state': 'review',
-                  'goal': 'waiting row',
-                  'name': 'waiting row',
-                  'about': 'x',
-                  'waits': 'you',
-                }
-              ]
-            }
-          ]
+              'state': 'review',
+              'goal': 'waiting row',
+              'name': 'waiting row',
+              'about': 'x',
+              'waits': 'you',
+            },
+          ],
         },
-      );
+      ],
+    },
+  );
   Future<void> begin(WidgetTester t, List<AdminItem> items) async {
     rig.load(items);
     await rig.open(t, size: size);
@@ -58,7 +55,8 @@ void main() {
   }
 
   Finder key(String k) => find.byKey(
-      k.endsWith('list') ? PageStorageKey<String>(k) : ValueKey<String>(k));
+    k.endsWith('list') ? PageStorageKey<String>(k) : ValueKey<String>(k),
+  );
 
   Future<void> arrive(WidgetTester t, List<AdminItem> items) async {
     rig.loadFresh(items);
@@ -90,38 +88,48 @@ void main() {
     await rig.tapTab(tester, 'Questions');
     await arrive(tester, [
       task('T-M-001', 'first task'),
-      task('T-M-002', 'second task')
+      task('T-M-002', 'second task'),
     ]);
     await rig.tapTab(tester, 'Tasks');
     expect(key('admin-tasks-list'), findsOneWidget);
     expect(find.text('second task'), findsOneWidget);
   });
 
-  rig.scene('an item arriving while the page is open does not switch the part',
-      (tester) async {
-    await begin(tester, [task('T-M-001', 'first task')]);
-    await tapKey(tester, 'admin-tasks-part-all');
-    await arrive(tester, [
-      task('T-M-001', 'first task'),
-      task('T-M-002', 'second task')
-    ]);
-    expect(key('admin-tasks-all-list'), findsOneWidget);
-    expect(find.text('Your go 2'), findsOneWidget);
-  });
+  rig.scene(
+    'an item arriving while the page is open does not switch the part',
+    (tester) async {
+      await begin(tester, [task('T-M-001', 'first task')]);
+      await tapKey(tester, 'admin-tasks-part-all');
+      await arrive(tester, [
+        task('T-M-001', 'first task'),
+        task('T-M-002', 'second task'),
+      ]);
+      expect(key('admin-tasks-all-list'), findsOneWidget);
+      expect(find.text('Your go 2'), findsOneWidget);
+    },
+  );
 
-  rig.scene('one card per sender, Manager then AI Control then Support', (tester) async {
+  rig.scene('one card per sender, Manager then AI Control then Support', (
+    tester,
+  ) async {
     await begin(tester, [
       task('T-S-001', 's task'),
       task('T-C-001', 'c task'),
       task('T-M-001', 'm task'),
-      task('T-M-002', 'm two')
+      task('T-M-002', 'm two'),
     ]);
     expect(key('admin-tasks-from-M'), findsOneWidget);
     expect(key('admin-tasks-from-C'), findsOneWidget);
     expect(key('admin-tasks-from-S'), findsOneWidget);
-    final mDy = tester.getTopLeft(find.byKey(const ValueKey('admin-tasks-from-M'))).dy;
-    final cDy = tester.getTopLeft(find.byKey(const ValueKey('admin-tasks-from-C'))).dy;
-    final sDy = tester.getTopLeft(find.byKey(const ValueKey('admin-tasks-from-S'))).dy;
+    final mDy = tester
+        .getTopLeft(find.byKey(const ValueKey('admin-tasks-from-M')))
+        .dy;
+    final cDy = tester
+        .getTopLeft(find.byKey(const ValueKey('admin-tasks-from-C')))
+        .dy;
+    final sDy = tester
+        .getTopLeft(find.byKey(const ValueKey('admin-tasks-from-S')))
+        .dy;
     expect(mDy < cDy, true);
     expect(cDy < sDy, true);
     expect(find.textContaining('From Manager'), findsOneWidget);
@@ -129,7 +137,10 @@ void main() {
   });
 
   rig.scene('one row open at a time', (tester) async {
-    await begin(tester, [task('T-M-001', 'first task'), task('T-M-002', 'second task')]);
+    await begin(tester, [
+      task('T-M-001', 'first task'),
+      task('T-M-002', 'second task'),
+    ]);
     expect(key('admin-task-go-T-M-001'), findsNothing);
     await tester.tap(find.text('first task'));
     await tester.pumpAndSettle();
@@ -143,7 +154,10 @@ void main() {
 
   rig.scene('the review row shows All tasks at that group', (tester) async {
     await begin(tester, [task('T-M-001', 'first task'), dash()]);
-    expect(find.byKey(const ValueKey('admin-tasks-review-more')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('admin-tasks-review-more')),
+      findsOneWidget,
+    );
     expect(find.textContaining('1 task'), findsWidgets);
     await tapKey(tester, 'admin-tasks-review-more');
     expect(key('admin-tasks-all-list'), findsOneWidget);
@@ -161,10 +175,10 @@ void main() {
     expect(find.byKey(const ValueKey('admin-tasks-review-more')), findsNothing);
   });
 
-  rig.scene('each part keeps its scroll place after another panel', (tester) async {
-    final items = [
-      for (var i = 10; i < 40; i++) task('T-M-0$i', 'task $i')
-    ];
+  rig.scene('each part keeps its scroll place after another panel', (
+    tester,
+  ) async {
+    final items = [for (var i = 10; i < 40; i++) task('T-M-0$i', 'task $i')];
     rig.load(items);
     await rig.open(tester, size: const Size(412, 500));
     await rig.tapTab(tester, 'Tasks');

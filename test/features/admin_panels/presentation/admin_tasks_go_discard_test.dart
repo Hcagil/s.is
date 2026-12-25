@@ -1,9 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_answer.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
+
 import '../../../support/admin_questions_rig.dart';
 import '../application/admin_fakes.dart';
 
@@ -18,16 +20,12 @@ void main() {
         await tester.pumpAndSettle();
       });
   AdminItem task(String id, String name) => AdminItem(
-        id: 't:$id',
-        kind: 'task',
-        seq: 1,
-        removed: false,
-        fields: {
-          'id': id,
-          'name': name,
-          'change': 'change of $name',
-        },
-      );
+    id: 't:$id',
+    kind: 'task',
+    seq: 1,
+    removed: false,
+    fields: {'id': id, 'name': name, 'change': 'change of $name'},
+  );
   List<Map<String, Object?>> sent() =>
       rig.repo.sent.where((m) => m['kind'] != 'resync').toList();
   Future<void> openRow(WidgetTester t) async {
@@ -36,10 +34,7 @@ void main() {
   }
 
   Future<void> begin(WidgetTester t) async {
-    rig.load([
-      task('T-M-001', 'first task'),
-      task('T-M-002', 'second task'),
-    ]);
+    rig.load([task('T-M-001', 'first task'), task('T-M-002', 'second task')]);
     await rig.open(t, size: size);
     await rig.tapTab(t, 'Tasks');
     await openRow(t);

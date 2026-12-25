@@ -50,15 +50,33 @@ class _AdminConversationPageState extends ConsumerState<AdminConversationPage> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(adminPanelsProvider);
+    // A chat not yet on the phone: ask for its older lines once it is known.
+    ref.listen(
+      adminPanelsProvider.select(
+        (s) => s.snapshot.conversations.any((c) => c.id == widget.conv),
+      ),
+      (_, known) {
+        if (known) {
+          unawaited(
+            ref.read(adminPanelsProvider.notifier).requestHistory(widget.conv),
+          );
+        }
+      },
+    );
     final c = s.snapshot.conversations
         .where((c) => c.id == widget.conv)
         .firstOrNull;
+    // Until the chat is on the phone: the question it was opened for.
+    final asked = s.snapshot.questions
+        .where((q) => q.id == widget.anchorId)
+        .firstOrNull
+        ?.text;
     return Scaffold(
       backgroundColor: SisBrand.of(context).background,
       body: SafeArea(
         child: AdminConversationView(
           conv: widget.conv,
-          topic: c?.topic ?? '',
+          topic: c?.topic ?? asked ?? '',
           anchorId: widget.anchorId,
           onBack: () => Navigator.of(context).maybePop(),
         ),

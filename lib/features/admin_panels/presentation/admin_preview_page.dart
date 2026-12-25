@@ -233,23 +233,28 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         _approving) {
       return;
     }
-    _approving = true;
     final panels = ref.read(adminPanelsProvider.notifier);
     final files = ref.read(adminFilesProvider.notifier);
     final id = entry.id;
     final undo = ref.read(adminMockUndoProvider.notifier);
-    final f = await panels.sendTalk(
-      adminMockApprovalText(entry.mock!, entry.version),
-      conv: entry.conv,
-    );
-    if (f == null) {
-      // _approving stays true: one approval, one close.
-      await files.markApproved(id);
-      if (mounted && !_closing) await _close();
-      undo.approved(id);
-    } else {
-      _approving = false;
-      _showNotice('approveFailed');
+    if (!undo.startApprove(id)) return;
+    _approving = true;
+    try {
+      final f = await panels.sendTalk(
+        adminMockApprovalText(entry.mock!, entry.version),
+        conv: entry.conv,
+      );
+      if (f == null) {
+        // _approving stays true: one approval, one close.
+        await files.markApproved(id);
+        if (mounted && !_closing) await _close();
+        undo.approved(id);
+      } else {
+        _approving = false;
+        _showNotice('approveFailed');
+      }
+    } finally {
+      undo.endApprove(id);
     }
   }
 

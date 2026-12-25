@@ -969,6 +969,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _assembler.reset();
     _early.clear();
     _noResult.clear();
+    _pendingRead.clear(); // a read mark for the old link is not sent on the new
     state = state.copyWith(
       snapshot: AdminSnapshot.empty,
       hasSnapshot: false,

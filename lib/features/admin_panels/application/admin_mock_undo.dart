@@ -24,6 +24,7 @@ final adminMockUndoProvider = NotifierProvider<AdminMockUndo, AdminMockNotice?>(
 /// Holds the current mock notice (the 6 second "Undo" after an approval, and the take-back result).
 class AdminMockUndo extends Notifier<AdminMockNotice?> {
   final _sending = <String>{};
+  final _approving = <String>{};
 
   // No watch of the panels provider: that one must be disposed when the screen
   // is left. The bar ends the notice itself when its page goes (lock, wipe).
@@ -31,6 +32,12 @@ class AdminMockUndo extends Notifier<AdminMockNotice?> {
   AdminMockNotice? build() => null;
 
   bool get _ready => ref.read(adminPanelsProvider).gate == AdminGate.ready;
+
+  /// Kept here, not in the page: an approval on its way outlives the page.
+  /// False when [entryId] is already being approved.
+  bool startApprove(String entryId) => _approving.add(entryId);
+
+  void endApprove(String entryId) => _approving.remove(entryId);
 
   /// Shows the approved notice for this entry (ignored unless the app is ready).
   void approved(String entryId) {

@@ -108,7 +108,15 @@ class PushArrivalReceiver : BroadcastReceiver() {
         val work = Runnable {
             try {
                 val drawn = AdminNoteNotifier.handle(context, extras)
-                if (key != null) prefs.edit().putString(key, if (drawn) "$head,n" else head).apply()
+                val reason = AdminNoteNotifier.takeFailReason()
+                // ",peek=<code>" only when the line did not open; the app sends it with the push receipts (PushReceiptLog.addAdminReasons).
+                // Only while the ",q" note from above is still there and the push is still this member's: a sign-out or another member during the draw leaves no note.
+                val mine = prefs.getString("flutter.sis.push_inbox_owner", null) == extras.getString("user_id")
+                if (key != null && !mine) {
+                    prefs.edit().remove(key).apply()
+                } else if (key != null && prefs.contains(key)) {
+                    prefs.edit().putString(key, if (drawn) "$head,n" + (reason?.let { ",peek=$it" } ?: "") else head).apply()
+                }
             } catch (ex: Exception) {
                 // A measurement must never break push delivery.
             } finally {

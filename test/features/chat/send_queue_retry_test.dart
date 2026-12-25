@@ -156,23 +156,27 @@ void main() {
   });
 
   testWidgets('a retry the server refuses goes back to the draft with one '
-      'notice', (t) async {
+      'notice, alone: the message behind it is still sent', (t) async {
     final chat = HeldSendChat();
     final c = await start(t, chat);
-    c.read(sendQueueProvider.notifier)
-      ..enqueue('c1', body: 'a')
-      ..enqueue('c1', body: 'b');
+    final q = c.read(sendQueueProvider.notifier)..enqueue('c1', body: 'a');
+    final b = q.enqueue('c1', body: 'b');
     await hop(t);
     await expectRetryAfter(t, chat, 0, const Duration(seconds: 1));
     chat.fail(1, const DeniedFailure());
     await hop(t);
 
-    expect(queued(c, 'c1'), isEmpty);
     final drafts = c.read(draftsProvider.notifier);
-    expect(drafts.draftFor('c1').text, 'a\nb');
+    expect(drafts.draftFor('c1').text, 'a');
     expect(drafts.consumeFailure('c1'), isA<DeniedFailure>());
     await t.pump(const Duration(seconds: 30));
-    expect(chat.asked, hasLength(2), reason: 'a refusal is not retried');
+    await hop(t);
+    expect(chat.asked, hasLength(3), reason: 'a refusal is not retried');
+    expect(chat.asked.last.id, b.id, reason: 'b was lost with a');
+    chat.ok(2);
+    await hop(t);
+    expect(queued(c, 'c1'), isEmpty);
+    expect(drafts.draftFor('c1').text, 'a', reason: 'b never falls back');
   });
 
   testWidgets('a chat waiting to retry never delays another chat', (t) async {

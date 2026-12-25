@@ -50,6 +50,20 @@ ClaimedKeys keysOf(String identity, {String otk = ''}) => ClaimedKeys(
 class _SignedIn extends SessionController {
   @override
   Future<SessionState> build() async => const Allowed(me);
+  void emit(SessionState s) => state = AsyncData(s);
+}
+
+class HeldListChat extends ChatFake {
+  HeldListChat() : super(self: 'u1');
+  Completer<void>? listGate;
+  int listReads = 0;
+  @override
+  Future<Result<List<Conversation>>> conversations() async {
+    listReads++;
+    final gate = listGate;
+    if (gate != null) await gate.future;
+    return super.conversations();
+  }
 }
 
 /// One run of the app. [queue] outlives it, as the on-phone store does.
@@ -84,7 +98,7 @@ class App {
 
   final MemorySendQueueStore queue;
   FakeSessionEngine? engine;
-  final chat = ChatFake(self: me.userId);
+  final chat = HeldListChat();
   final log = <String>[];
   late final dir = FakeKeyDirectory(log);
   late final keys = FakeEngine(log);
@@ -148,6 +162,98 @@ class _GatedEngine extends FakeSessionEngine {
 }
 
 void main() {
+  group('another person signs in while a text send waits', () {
+    Future<void> switchToBob(App a, WidgetTester t) async {
+      final s = a.c.read(sessionControllerProvider.notifier) as _SignedIn;
+      s.emit(const SignedOut());
+      await hop(t);
+      s.emit(const Allowed(bob));
+      await hop(t);
+    }
+
+    testWidgets(
+      "the answer to A's locked send after the switch: A's words are not in B's chat list",
+      (t) async {
+        final a = App(MemorySendQueueStore());
+        a.c.listen(conversationListProvider, (_, _) {});
+        final answer = Completer<void>();
+        a.enc.hold = answer.future;
+        await hop(t);
+        a.q.enqueue('c1', body: 'secret of A');
+        await hop(t);
+        expect(
+          a.enc.sends,
+          hasLength(1),
+          reason: 'setup: the locked send is waiting',
+        );
+        await switchToBob(a, t);
+        answer.complete();
+        await hop(t);
+        expect(
+          [
+            for (final c
+                in a.c.read(conversationListProvider).value ??
+                    const <Conversation>[])
+              c.lastMessage,
+          ],
+          isNot(contains('secret of A')),
+          reason: "A's words are in B's chat list",
+        );
+        a.c.dispose();
+        await t.pump(const Duration(minutes: 3));
+      },
+    );
+    testWidgets('while the chat list is read for a group: nothing is sent', (
+      t,
+    ) async {
+      final a = App(MemorySendQueueStore());
+      final gate = Completer<void>();
+      a.chat.listGate = gate;
+      await hop(t);
+      a.q.enqueue('g1', body: 'secret of A');
+      await hop(t);
+      expect(
+        a.chat.listReads,
+        greaterThan(0),
+        reason: 'setup: the list read is held',
+      );
+      expect(a.chat.sent, isEmpty);
+      a.chat.listGate = null;
+      await switchToBob(a, t);
+      gate.complete();
+      await hop(t);
+      await t.pump(const Duration(seconds: 30));
+      await hop(t);
+      expect(a.chat.sent, isEmpty, reason: "A's text was sent as B");
+      expect(a.enc.sends, isEmpty);
+      expect(a.c.read(draftsProvider.notifier).draftFor('g1').text, isEmpty);
+      a.c.dispose();
+      await t.pump(const Duration(minutes: 3));
+    });
+    testWidgets('while the lock step runs: nothing is sent', (t) async {
+      final store = MemorySendQueueStore();
+      final engine = _GatedEngine(queue: store)..sessions['u2'] = {'idk-bob'};
+      final a = App(store, engine: engine);
+      await hop(t);
+      a.q.enqueue('c1', body: 'secret of A');
+      await hop(t);
+      expect(engine.started, 1, reason: 'setup: the lock step is waiting');
+      await switchToBob(a, t);
+      engine.release();
+      await hop(t);
+      await t.pump(const Duration(seconds: 30));
+      await hop(t);
+      expect(
+        a.enc.sends,
+        isEmpty,
+        reason: "A's text was sent after B signed in",
+      );
+      expect(a.chat.sent, isEmpty);
+      a.c.dispose();
+      await t.pump(const Duration(minutes: 3));
+    });
+  });
+
   group('the app is disposed while a text send waits', () {
     testWidgets('in the save step: no lock, no send, nothing thrown', (
       t,

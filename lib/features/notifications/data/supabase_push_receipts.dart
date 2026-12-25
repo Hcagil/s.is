@@ -13,6 +13,7 @@ final class SupabasePushReceipts implements PushReceipts {
   @override
   Future<void> upload() async {
     try {
+      await PushReceiptLog.addAdminReasons();
       final batch = (await PushReceiptLog.pending()).take(100).toList();
       if (batch.isEmpty) return;
       await _client.rpc('report_push_receipts', params: {'receipts': batch});

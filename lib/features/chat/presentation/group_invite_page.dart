@@ -76,7 +76,7 @@ class _GroupInvitePageState extends ConsumerState<GroupInvitePage> {
       content = [Center(child: SisLoadingLogo(size: 40))];
     } else if (link.hasError && !link.hasValue) {
       final error = link.error;
-      final isOffline = error is NetworkFailure && error.retryable;
+      final isOffline = error is NetworkFailure && error.offline;
       content = [
         if (isOffline) InviteRedBox(text: l.inviteNoInternet),
         if (isOffline)
@@ -279,7 +279,7 @@ class _GroupInvitePageState extends ConsumerState<GroupInvitePage> {
         if (done != null) showSisNotice(context, done);
       case Err(:final failure):
         setState(() {
-          if (failure is NetworkFailure && failure.retryable) {
+          if (failure is NetworkFailure && failure.offline) {
             _offline = true;
           } else {
             _failed = true;

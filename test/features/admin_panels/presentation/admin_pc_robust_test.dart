@@ -180,6 +180,13 @@ void main() {
       ),
       findsNothing,
     );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-pc-box')),
+        matching: find.byType(RawGestureDetector),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('2 order of parts', (WidgetTester tester) async {

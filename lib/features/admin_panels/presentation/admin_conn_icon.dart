@@ -40,7 +40,8 @@ class AdminConnIcon extends StatelessWidget {
       ),
     };
     return Padding(
-      padding: const EdgeInsets.only(right: 16),
+      // 12 + the 12 around the icon: it stays 24 from the edge.
+      padding: const EdgeInsets.only(right: 12),
       child: Semantics(
         label: label,
         button: true,
@@ -60,7 +61,7 @@ class AdminConnIcon extends StatelessWidget {
             onTap: onTap,
             radius: 24,
             child: Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(12),
               child: Icon(icon, key: ValueKey('admin-conn-$key'), color: color),
             ),
           ),

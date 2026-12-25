@@ -192,30 +192,18 @@ void main() {
     await close(t);
   });
 
-  testWidgets('back online: every message once', (t) async {
+  testWidgets('back online: every message once, sent and shown in order', (
+    t,
+  ) async {
     final ids = await closeWithWaiting(t);
     final net = dead();
-    final chat = await start(t, net);
+    await start(t, net);
     await open(t);
     await wait(t, 3);
-    final now = DateTime.now().toUtc();
-    chat.messagesResult = Ok([
-      old('h1', 'old one', 10),
-      old('h2', 'old two', 5),
-      for (var i = 0; i < ids.length; i++)
-        Message(
-          id: ids[i],
-          conversationId: 'c1',
-          senderId: 'u1',
-          body: 'sent $i',
-          createdAt: now.add(Duration(milliseconds: i)),
-        ),
-    ]);
     net.restore();
     await wait(t, 90);
-    for (final id in ids) {
-      expect(byKey('message-$id'), findsOneWidget, reason: id);
-    }
+    expect(net.sent, ids, reason: 'the server got them out of order');
+    expectInOrder(t, ids);
     await close(t);
   });
 

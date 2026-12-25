@@ -56,7 +56,16 @@ class NetStickers extends StickerRepoFake {
   }) async {
     final f = await net.gate();
     if (f != null) return Err(f);
-    net.sent.add(messageId);
+    net.keep(
+      Message(
+        id: messageId,
+        conversationId: conversationId,
+        senderId: 'u1',
+        body: '',
+        createdAt: DateTime.now(),
+        stickerId: stickerId,
+      ),
+    );
     return const Ok(null);
   }
 }

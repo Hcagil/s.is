@@ -25,6 +25,20 @@ class Net {
   final waiting = <Completer<void>>[];
   final sent = <String>[];
 
+  /// The rows the server holds from accepted sends, in the order of sending.
+  final rows = <Message>[];
+
+  /// Realtime: set by [NetChat] to deliver an accepted row to listeners.
+  void Function(Message)? echo;
+
+  /// Keeps the accepted row; a later read answers it under the same id.
+  Message keep(Message m) {
+    sent.add(m.id);
+    rows.add(m);
+    Future<void>.delayed(const Duration(milliseconds: 10), () => echo?.call(m));
+    return m;
+  }
+
   Future<Failure?> gate() async {
     if (up) return null;
     final after = failAfter;
@@ -49,7 +63,9 @@ class Net {
 
 /// Chat fake that uses the fake network.
 class NetChat extends ChatFake {
-  NetChat(this.net) : super(self: 'u1');
+  NetChat(this.net) : super(self: 'u1') {
+    net.echo = deliver;
+  }
   final Net net;
 
   @override
@@ -66,7 +82,14 @@ class NetChat extends ChatFake {
     }
     final f = await net.gate();
     if (f != null) return Err(f);
-    return super.messages(conversationId);
+    final read = await super.messages(conversationId);
+    return switch (read) {
+      Ok(:final value) => Ok([
+        ...value,
+        ...net.rows.where((m) => m.conversationId == conversationId),
+      ]),
+      Err() => read,
+    };
   }
 
   @override
@@ -103,15 +126,16 @@ class NetChat extends ChatFake {
   }) async {
     final f = await net.gate();
     if (f != null) return Err(f);
-    net.sent.add(id);
     return Ok(
-      Message(
-        id: id,
-        conversationId: conversationId,
-        senderId: 'u1',
-        body: body.trim(),
-        createdAt: DateTime.now(),
-        replyTo: replyTo,
+      net.keep(
+        Message(
+          id: id,
+          conversationId: conversationId,
+          senderId: 'u1',
+          body: body.trim(),
+          createdAt: DateTime.now(),
+          replyTo: replyTo,
+        ),
       ),
     );
   }
@@ -125,16 +149,17 @@ class NetChat extends ChatFake {
   }) async {
     final f = await net.gate();
     if (f != null) return Err(f);
-    net.sent.add(image.id!);
     return Ok(
-      Message(
-        id: image.id!,
-        conversationId: conversationId,
-        senderId: 'u1',
-        body: body.trim(),
-        createdAt: DateTime.now(),
-        attachmentPath: '$conversationId/${image.id}.png',
-        replyTo: replyTo,
+      net.keep(
+        Message(
+          id: image.id!,
+          conversationId: conversationId,
+          senderId: 'u1',
+          body: body.trim(),
+          createdAt: DateTime.now(),
+          attachmentPath: '$conversationId/${image.id}.png',
+          replyTo: replyTo,
+        ),
       ),
     );
   }
@@ -154,16 +179,17 @@ class NetFiles implements ChatFileRepository {
   }) async {
     final f = await net.gate();
     if (f != null) return Err(f);
-    net.sent.add(file.id);
     return Ok(
-      fileMessage(
-        file.id,
-        conversationId: conversationId,
-        senderId: 'u1',
-        name: file.name,
-        mime: file.mime,
-        size: file.size,
-        durationMs: file.durationMs,
+      net.keep(
+        fileMessage(
+          file.id,
+          conversationId: conversationId,
+          senderId: 'u1',
+          name: file.name,
+          mime: file.mime,
+          size: file.size,
+          durationMs: file.durationMs,
+        ),
       ),
     );
   }

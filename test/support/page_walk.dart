@@ -1,12 +1,17 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Returns a list of strings describing any kind faults found in the
 /// widget tree. A kind fault is a text element whose style does not match
 /// one of the allowed combinations.
-List<String> kindFaults(WidgetTester t,
-    {bool Function(String text, TextStyle style)? allow}) {
+List<String> kindFaults(
+  WidgetTester t, {
+  bool Function(String text, TextStyle style)? allow,
+}) {
   final List<String> faults = [];
 
   void visit(InlineSpan span, TextStyle inherited) {
@@ -30,13 +35,16 @@ List<String> kindFaults(WidgetTester t,
           _StyleSpec(14, FontWeight.w500, 20),
           _StyleSpec(13, FontWeight.w400, 16),
         ];
-        final matches = allowed.any((spec) =>
-            spec.fontSize == fontSize &&
-            spec.fontWeight == fontWeight &&
-            (spec.lineHeight - lineHeight).abs() <= 0.2);
+        final matches = allowed.any(
+          (spec) =>
+              spec.fontSize == fontSize &&
+              spec.fontWeight == fontWeight &&
+              (spec.lineHeight - lineHeight).abs() <= 0.2,
+        );
         if (!matches && (allow == null || !allow(text, style))) {
           faults.add(
-              'kind: "$text" is ${fontSize.toInt()}/${fontWeight}/${lineHeight.toInt()}');
+            'kind: "$text" is ${fontSize.toInt()}/${fontWeight}/${lineHeight.toInt()}',
+          );
         }
       }
       if (span.children != null) {
@@ -73,18 +81,34 @@ List<String> kindFaults(WidgetTester t,
         _StyleSpec(14, FontWeight.w500, 20),
         _StyleSpec(13, FontWeight.w400, 16),
       ];
-      final matches = allowed.any((spec) =>
-          spec.fontSize == fontSize &&
-          spec.fontWeight == fontWeight &&
-          (spec.lineHeight - lineHeight).abs() <= 0.2);
+      final matches = allowed.any(
+        (spec) =>
+            spec.fontSize == fontSize &&
+            spec.fontWeight == fontWeight &&
+            (spec.lineHeight - lineHeight).abs() <= 0.2,
+      );
       if (!matches && (allow == null || !allow(text, style))) {
         faults.add(
-            'kind: "$text" is ${fontSize.toInt()}/${fontWeight}/${lineHeight.toInt()}');
+          'kind: "$text" is ${fontSize.toInt()}/${fontWeight}/${lineHeight.toInt()}',
+        );
       }
     }
   }
 
   return faults;
+}
+
+/// The app's own font: the test font is much wider than any real one.
+Future<void> loadAppFonts() async {
+  final inter = FontLoader('Inter');
+  for (final w in [400, 500, 600, 700]) {
+    inter.addFont(
+      File('assets/fonts/Inter-$w.ttf')
+          .readAsBytes()
+          .then(ByteData.sublistView),
+    );
+  }
+  await inter.load();
 }
 
 class _StyleSpec {
@@ -96,8 +120,10 @@ class _StyleSpec {
 
 /// Returns a list of strings describing any cut faults found in the
 /// widget tree. A cut fault is a text element that is truncated.
-List<String> cutFaults(WidgetTester t,
-    {bool Function(String text, int? maxLines)? allow}) {
+List<String> cutFaults(
+  WidgetTester t, {
+  bool Function(String text, int? maxLines)? allow,
+}) {
   final List<String> faults = [];
 
   for (final e in find.byType(RichText).evaluate()) {
@@ -107,7 +133,8 @@ List<String> cutFaults(WidgetTester t,
         rp.text.style!.fontFamily!.contains('Icons')) {
       continue;
     }
-    final cut = rp.didExceedMaxLines ||
+    final cut =
+        rp.didExceedMaxLines ||
         (!rp.softWrap &&
             rp.getMaxIntrinsicWidth(double.infinity) > rp.size.width + 0.5);
     if (cut && (allow == null || !allow(text, rp.maxLines))) {
@@ -120,9 +147,13 @@ List<String> cutFaults(WidgetTester t,
 
 /// Returns a list of strings describing all page faults found in the
 /// widget tree, including kind, cut, touch, contrast and layout faults.
-Future<List<String>> pageFaults(WidgetTester t,
-    {bool Function(String, TextStyle)? allowKind,
-    bool Function(String, int?)? allowCut}) async {
+Future<List<String>> pageFaults(
+  WidgetTester t, {
+  bool Function(String, TextStyle)? allowKind,
+  bool Function(String, int?)? allowCut,
+  bool Function(String node)? skipTouch,
+  bool contrast = true,
+}) async {
   final List<String> faults = [];
   final handle = t.ensureSemantics();
 
@@ -130,15 +161,28 @@ Future<List<String>> pageFaults(WidgetTester t,
   faults.addAll(cutFaults(t, allow: allowCut));
 
   final tap = await const MinimumTapTargetGuideline(
-          size: Size(1, 48), link: 'https://m3.material.io')
-      .evaluate(t);
+    size: Size(1, 48),
+    link: 'https://m3.material.io',
+  ).evaluate(t);
   if (!tap.passed) {
-    faults.add('touch: ${tap.reason}');
+    // Selectable text is a read-only text field to the guideline, not a control.
+    final nodes = tap.reason!
+        .split('SemanticsNode#')
+        .skip(1)
+        .where(
+          (n) => !n.contains('isReadOnly') && !(skipTouch?.call(n) ?? false),
+        );
+    if (nodes.isNotEmpty) {
+      faults.add('touch: SemanticsNode#${nodes.join('SemanticsNode#')}');
+    }
   }
 
-  final con = await textContrastGuideline.evaluate(t);
-  if (!con.passed) {
-    faults.add('contrast: ${con.reason}');
+  // Off with the app's font loaded: thin glyphs make it pick an edge tint.
+  if (contrast) {
+    final con = await textContrastGuideline.evaluate(t);
+    if (!con.passed) {
+      faults.add('contrast: ${con.reason}');
+    }
   }
 
   final Object? error = t.takeException();

@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import '../../../support/page_walk.dart';
 
-const good = TextStyle(
-  fontSize: 14,
-  height: 20 / 14,
-  color: Colors.black,
-);
+const good = TextStyle(fontSize: 14, height: 20 / 14, color: Colors.black);
 
 Future<void> show(WidgetTester t, Widget body) async {
   t.view.devicePixelRatio = 1.0;
@@ -14,10 +11,7 @@ Future<void> show(WidgetTester t, Widget body) async {
   addTearDown(t.view.reset);
   await t.pumpWidget(
     MaterialApp(
-      home: Scaffold(
-        backgroundColor: Colors.white,
-        body: body,
-      ),
+      home: Scaffold(backgroundColor: Colors.white, body: body),
     ),
   );
 }
@@ -54,11 +48,7 @@ void main() {
       Center(
         child: Text(
           'big',
-          style: TextStyle(
-            fontSize: 17,
-            height: 24 / 17,
-            color: Colors.black,
-          ),
+          style: TextStyle(fontSize: 17, height: 24 / 17, color: Colors.black),
         ),
       ),
     );
@@ -97,6 +87,12 @@ void main() {
     );
     final f = await pageFaults(tester);
     expect(f.single, startsWith('contrast:'));
+  });
+
+  testWidgets('selectable text is not a touch area', (tester) async {
+    await show(tester, Center(child: SelectableText('pick me', style: good)));
+    final f = await pageFaults(tester);
+    expect(f, isEmpty);
   });
 
   testWidgets('a low tap area is named', (tester) async {

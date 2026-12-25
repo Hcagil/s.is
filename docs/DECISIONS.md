@@ -763,3 +763,14 @@ font is never fetched at run time.
 - Stays on the cloud: owner sign-in, linking phone and computer, the key state that says who is linked, publishing the address and token, push notices that wake the panels.
 - Switched off: the computer removes the published address. The phone forgets its stored copy at its next read (at most every 10 minutes while the app runs), then uses only the cloud. No app update. A phone that never got an address sends the same requests as before.
 - The token lives in the phone's secure storage with the link keys, is dropped on wipe, and errors on the direct road are logged by type only.
+
+## 2026-12-25 — Unsent text is kept on the phone
+
+**Context.** Text typed but not sent, and text the server refused, was lost when the app was closed or the phone restarted.
+
+**Decision.** The encrypted on-phone store keeps it: one row per account and chat (schema 6, table `drafts`) with the text and the replied-to message's id, never a copy of that message. Written half a second after the last key and at once when the app goes to the background; read once when the chat opens (or before a refused text is put back). Nothing goes to the server or a log.
+
+**Consequences.**
+- The row goes when the text is sent or cleared, the chat is deleted or left, and with the whole store at sign-out, account change, replacement by another phone or refusal of access.
+- A crash before the pause ends loses the last keys.
+- Chosen photos, a running voice recording and a message being edited are still not kept.

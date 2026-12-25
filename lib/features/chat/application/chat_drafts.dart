@@ -9,6 +9,7 @@ import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/domain/session_state.dart';
 import '../domain/attachment.dart';
+import '../domain/draft_store.dart';
 import '../domain/file_attachment.dart';
 import '../domain/link_preview.dart';
 import '../domain/message.dart';
@@ -22,10 +23,10 @@ import 'store_write.dart';
 import 'text_locker.dart';
 
 /// One conversation's composer state kept while it is off screen: the typed
-/// text and who it replies to, if anyone. Never written to disk -- see
-/// [DraftsController]. Edit mode is never a draft (see message_screen.dart's
-/// `_ComposerState`): its text lives only in the text field while editing,
-/// never here.
+/// text and who it replies to, if anyone. Kept in the encrypted on-phone
+/// store (see [DraftsController]); a failure notice is never kept. Edit mode is
+/// never a draft (see message_screen.dart's `_ComposerState`): its text lives
+/// only in the text field while editing, never here.
 final class Draft {
   const Draft({this.text = '', this.replyTo, this.failure});
 
@@ -40,18 +41,122 @@ final class Draft {
   bool get isEmpty => text.isEmpty && replyTo == null && failure == null;
 }
 
-/// Every conversation's draft, keyed by id. Kept only while the app runs
-/// (never written to disk, per "Unsent text stays in each chat", 2026-09-28)
-/// and cleared for a new account, like every other per-account state here.
+/// Where unsent text is kept on the phone. Overridden in main.dart; unset in
+/// most tests, then drafts stay in memory only.
+final draftStoreProvider = Provider<DraftStore>(
+  (_) => throw UnimplementedError('override in main'),
+);
+
+/// Every conversation's draft, keyed by id. Kept in the encrypted on-phone
+/// store (see [draftStoreProvider]), so it survives the app being closed, and
+/// gone at sign-out with that store; cleared for a new account, like every
+/// other per-account state here.
 final draftsProvider = NotifierProvider<DraftsController, Map<String, Draft>>(
   DraftsController.new,
 );
 
 class DraftsController extends Notifier<Map<String, Draft>> {
+  /// Short wait after the last key before the text is written.
+  static const _pause = Duration(milliseconds: 500);
+
+  String? _owner;
+  final _timers = <String, Timer>{};
+
+  /// Chats whose memory is the truth: their saved row is read or superseded.
+  final _known = <String>{};
+  final _reading = <String, Future<void>>{};
+
+  /// One chain, so an older write never lands after a newer removal.
+  Future<void> _writes = Future.value();
+
+  DraftStore? get _store {
+    if (_owner == null) return null;
+    try {
+      return ref.read(draftStoreProvider);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Map<String, Draft> build() {
-    ref.watch(currentUserIdProvider);
+    _owner = ref.watch(currentUserIdProvider);
+    _known.clear();
+    _reading.clear();
+    // A write still waiting when the account changes or signs out never lands.
+    ref.onDispose(() {
+      for (final timer in _timers.values) {
+        timer.cancel();
+      }
+      _timers.clear();
+    });
     return const {};
+  }
+
+  /// Reads [conversationId]'s saved draft once, before its memory is used.
+  Future<void> open(String conversationId) {
+    if (_store == null || _known.contains(conversationId)) {
+      return Future.value();
+    }
+    return _reading[conversationId] ??= _read(conversationId);
+  }
+
+  Future<void> _read(String id) async {
+    final owner = _owner!;
+    final row = await _store!.load(owner, id);
+    // A change made meanwhile wins.
+    if (!ref.mounted || _owner != owner || !_known.add(id)) return;
+    if (row != null) {
+      state = {...state, id: Draft(text: row.text, replyTo: row.replyTo)};
+    }
+  }
+
+  bool _unread(String id) => _store != null && !_known.contains(id);
+
+  /// Runs [action] once [id]'s saved draft is read, unless this notifier is
+  /// gone or the account changed meanwhile.
+  void _afterRead(String id, void Function() action) {
+    final owner = _owner;
+    unawaited(
+      open(id).then((_) {
+        if (ref.mounted && _owner == owner) action();
+      }),
+    );
+  }
+
+  void _schedule(String id) {
+    if (_store == null) return;
+    _timers[id]?.cancel();
+    _timers[id] = Timer(_pause, () => _write(id));
+  }
+
+  /// Saves [id]'s draft as it is now; an empty one removes the row.
+  void _write(String id) {
+    _timers.remove(id)?.cancel();
+    final store = _store;
+    final owner = _owner;
+    if (store == null || owner == null) return;
+    final draft = state[id];
+    final next = _writes.then((_) async {
+      if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
+      await store.save(owner, id, draft?.text ?? '', draft?.replyTo?.id);
+    });
+    storeWrite(next);
+    _writes = next.catchError((Object _) {});
+  }
+
+  /// Completes when [id]'s writes asked for so far are done (a failed one
+  /// too); null when nothing is kept on the phone.
+  Future<void>? written(String id) => _store == null
+      ? null
+      : (_reading[id] ?? Future<void>.value()).then((_) => _writes);
+
+  /// Writes every waiting draft at once; called when the app goes to the
+  /// background.
+  void flush() {
+    for (final id in _timers.keys.toList()) {
+      _write(id);
+    }
   }
 
   Draft draftFor(String conversationId) =>
@@ -69,6 +174,11 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// The composer's reply target changed (started or cleared); the text is
   /// unaffected.
   void setReply(String conversationId, Message? replyTo) {
+    // A send into a chat never opened must not remove its saved text.
+    if (replyTo == null && _unread(conversationId)) {
+      _afterRead(conversationId, () => setReply(conversationId, replyTo));
+      return;
+    }
     final current = draftFor(conversationId);
     _apply(
       conversationId,
@@ -79,8 +189,14 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// Ends the draft outright: sending, or the box emptied with nothing left
   /// to reply to.
   void clear(String conversationId) {
-    if (!state.containsKey(conversationId)) return;
-    state = {...state}..remove(conversationId);
+    final gone =
+        _known.contains(conversationId) && !state.containsKey(conversationId);
+    _known.add(conversationId);
+    if (state.containsKey(conversationId)) {
+      state = {...state}..remove(conversationId);
+    }
+    // At once, and also for a chat never opened.
+    if (!gone) _write(conversationId);
   }
 
   /// A failed send's unsent [bodies] (typed order) go back in front of
@@ -99,6 +215,20 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     Failure? failure, {
     String after = '',
   }) {
+    // The refused texts go in front of the saved typed text, not over it.
+    if (_unread(conversationId)) {
+      _afterRead(
+        conversationId,
+        () => restoreFailure(
+          conversationId,
+          bodies,
+          replyTo,
+          failure,
+          after: after,
+        ),
+      );
+      return;
+    }
     final current = draftFor(conversationId);
     final own = current.text;
     final behind =
@@ -120,6 +250,7 @@ class DraftsController extends Notifier<Map<String, Draft>> {
         replyTo: current.replyTo ?? replyTo,
         failure: failure ?? current.failure,
       ),
+      now: true,
     );
   }
 
@@ -135,12 +266,14 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     return current.failure;
   }
 
-  void _apply(String conversationId, Draft draft) {
+  void _apply(String conversationId, Draft draft, {bool now = false}) {
     if (draft.isEmpty) {
       clear(conversationId);
-    } else {
-      state = {...state, conversationId: draft};
+      return;
     }
+    _known.add(conversationId);
+    state = {...state, conversationId: draft};
+    now ? _write(conversationId) : _schedule(conversationId);
   }
 }
 
@@ -955,19 +1088,29 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     run.retries = 0;
     _forgetVideo(item);
     _publish(run.conversationId);
-    _persist();
-    ref
-        .read(draftsProvider.notifier)
-        .restoreFailure(
-          run.conversationId,
-          [if (item.body.isNotEmpty) item.body],
-          item.replyTo,
-          refused.isEmpty ? failure : null,
-          after: [
-            for (final r in refused)
-              if (r.body.isNotEmpty) r.body,
-          ].join('\n'),
-        );
+    final drafts = ref.read(draftsProvider.notifier);
+    drafts.restoreFailure(
+      run.conversationId,
+      [if (item.body.isNotEmpty) item.body],
+      item.replyTo,
+      refused.isEmpty ? failure : null,
+      after: [
+        for (final r in refused)
+          if (r.body.isNotEmpty) r.body,
+      ].join('\n'),
+    );
+    // The queue forgets it only once the text is on the phone, so a kill in
+    // between keeps it.
+    final saved = drafts.written(run.conversationId);
+    if (saved == null) {
+      _persist();
+    } else {
+      unawaited(
+        saved.then((_) {
+          if (!_over(run)) _persist();
+        }),
+      );
+    }
     refused.add(item);
   }
 

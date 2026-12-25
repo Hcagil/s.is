@@ -134,7 +134,10 @@ Postgres Row Level Security is the only authority. The client is untrusted.
     the value). The app folds photos into one bubble only when they share the
     group AND the sender, so a member cannot pull another member's photos
     into their own album. Nothing filters on it, so it has no index.
-  - Drafts live in the app's memory only. Queued unsent messages (text, files,
+  - Unsent text and the replied-to message's id are kept per account and chat
+    in the encrypted on-phone store (table `drafts`), never sent or logged; the
+    row goes when the text is sent or cleared, the chat is deleted or left, or
+    the store is erased. Queued unsent messages (text, files,
     videos, places, stickers) are stored in the encrypted on-phone store (table
     `send_queue`, see "On-phone message store"), never in shared_preferences,
     so an unsent text is not readable from a copy of the app's files; a locked
@@ -628,8 +631,8 @@ that owns the store. Until 2026-10-17 the list was a plain file,
 described below, without any message text. At every launch the app keeps that
 file only if it is a valid new feed (version 1, every message field empty) and
 deletes anything else, so an old file with previews is gone after the first
-start. Drafts are not stored; queued unsent messages are, in the same encrypted
-store (table send_queue).
+start. Drafts (table drafts) and queued unsent messages (table send_queue) are
+kept in the same encrypted store.
 
 Since 0.30.15 the list is no longer held back until the server has confirmed
 the session. A second file, `last_session.json` (the marker), sits in the app support directory:

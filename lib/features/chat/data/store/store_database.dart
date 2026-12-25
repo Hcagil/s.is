@@ -4,7 +4,7 @@ import 'tables.dart';
 
 part 'store_database.g.dart';
 
-/// The on-phone message database (see MessageStore). Schema version 5.
+/// The on-phone message database (see MessageStore). Schema version 6.
 @DriftDatabase(
   tables: [
     Messages,
@@ -16,13 +16,14 @@ part 'store_database.g.dart';
     SendQueueRows,
     ReactionPlains,
     PushInbox,
+    Drafts,
   ],
 )
 class StoreDatabase extends _$StoreDatabase {
   StoreDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -52,6 +53,8 @@ class StoreDatabase extends _$StoreDatabase {
           await customStatement(sql);
         }
       }
+      // v6 added drafts (the unsent text and reply target of one chat of one account).
+      if (from < 6) await m.createTable(drafts);
     },
   );
 }

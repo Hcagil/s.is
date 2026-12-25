@@ -220,6 +220,7 @@ class _SessionGateState extends ConsumerState<SessionGate> {
       onHide: () {
         ref.read(appVisibleProvider.notifier).set(false);
         ref.read(sendQueueProvider.notifier).pauseForBackground();
+        ref.read(draftsProvider.notifier).flush();
       },
     );
   }

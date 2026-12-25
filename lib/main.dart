@@ -50,6 +50,7 @@ import 'features/auth/data/file_last_session_store.dart';
 import 'features/auth/data/secure_session_storage.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/chat/application/chat_controllers.dart';
+import 'features/chat/application/chat_drafts.dart';
 import 'features/chat/application/invite_link_controller.dart';
 import 'features/chat/application/pending_push_messages_provider.dart';
 import 'features/chat/application/staff_registry_controller.dart';
@@ -70,6 +71,7 @@ import 'features/chat/data/store/drift_message_store.dart';
 import 'features/chat/data/store/drift_read_mark_store.dart';
 import 'features/chat/data/store/drift_reaction_store.dart';
 import 'features/chat/data/store/legacy_chat_list.dart';
+import 'features/chat/data/store/drift_draft_store.dart';
 import 'features/chat/data/store/drift_send_queue_store.dart';
 import 'features/chat/data/store/legacy_send_queue.dart';
 import 'features/chat/data/store/store_key.dart';
@@ -522,6 +524,10 @@ Future<void> main() async {
             ref.onDispose(store.close);
             builtStore = store;
             return store;
+          }),
+          draftStoreProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            return DriftDraftStore(builtStore!);
           }),
           chatListSnapshotStoreProvider.overrideWith((ref) {
             // Watching messageStoreProvider rebuilds this whenever a new store

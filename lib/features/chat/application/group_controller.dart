@@ -404,9 +404,8 @@ final leftConversationGuardProvider = Provider<void>((ref) {
     if (list == null) return;
     for (final c in list) {
       if (!c.hasLeft) continue;
-      if (ref.read(sendQueueProvider.notifier).dropForLeft(c.id)) {
-        ref.read(draftsProvider.notifier).clear(c.id);
-      }
+      ref.read(sendQueueProvider.notifier).dropForLeft(c.id);
+      ref.read(draftsProvider.notifier).clear(c.id);
     }
   }, fireImmediately: true);
 });

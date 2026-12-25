@@ -702,6 +702,9 @@ final class DriftMessageStore
             db.meta,
           )..where((t) => t.key.like('${vanishedMetaPrefix(conversationId)}%')))
           .go();
+      await (db.delete(
+        db.drafts,
+      )..where((t) => t.conversationId.equals(conversationId))).go();
     }),
   );
 

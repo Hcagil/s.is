@@ -47,7 +47,6 @@ T _ok<T>(Result<T> r, [String what = '']) {
 
 String _nonce() => DateTime.now().microsecondsSinceEpoch.toString();
 
-
 String idOf(SupabaseClient c) => c.auth.currentUser!.id;
 
 Future<String> direct(SupabaseClient a, SupabaseClient b) async {

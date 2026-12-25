@@ -22,6 +22,7 @@ class RoadHttp {
   silentFrom; // from the first call of this function on, nothing is answered
   bool dead = false;
   bool noOwner = false; // admin_view_state answers no row
+  Map<String, Object?> stateExtra = {}; // more fields of the admin_view_state row, e.g. computer_age_s
   String Function()? endpointRow; // the answer of admin_view_endpoint
   String phonePub = pubHex(2);
   String? computerPub = pubHex(3);
@@ -109,7 +110,7 @@ class RoadHttp {
     final body = switch (name) {
       'admin_view_state' when noOwner => '[]',
       'admin_view_state' => jsonEncode([
-        {'epoch': epoch, 'phone_pub': phonePub, 'computer_pub': computerPub},
+        {'epoch': epoch, 'phone_pub': phonePub, 'computer_pub': computerPub, ...stateExtra},
       ]),
       'admin_view_set_phone_key' => (() {
         phonePub = params['p_pub'] as String;

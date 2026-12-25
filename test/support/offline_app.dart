@@ -157,14 +157,12 @@ Future<NetChat> startApp(
           return wrapQueue?.call(store) ?? store;
         }),
         if (share != null) shareIntakeProvider.overrideWithValue(share),
-        if (wrapDrafts != null)
-          draftStoreProvider.overrideWith(
-            (ref) => wrapDrafts(
-              DriftDraftStore(
-                ref.watch(messageStoreProvider) as DriftMessageStore,
-              ),
-            ),
-          ),
+        draftStoreProvider.overrideWith((ref) {
+          final store = DriftDraftStore(
+            ref.watch(messageStoreProvider) as DriftMessageStore,
+          );
+          return wrapDrafts?.call(store) ?? store;
+        }),
         deviceFilesProvider.overrideWithValue(
           DeviceFilesFake(onDisk: true, root: '${dir.path}/kept'),
         ),

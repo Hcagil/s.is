@@ -265,7 +265,7 @@ void main() {
     );
   }
   testWidgets(
-    'typing before the saved row arrives: the typed text is there once, nothing doubled',
+    'typing before the saved row arrives: the saved text, then the typed one on a new line',
     (WidgetTester t) async {
       String box() =>
           t.widget<TextField>(byKey('composer-field')).controller!.text;
@@ -296,20 +296,11 @@ void main() {
       await wait(t, 3);
       await hop(t);
 
-      void once() {
-        expect(
-          'typed now'.allMatches(box()).length,
-          1,
-          reason: 'box: ${box()}',
-        );
-        expect(
-          'kept words'.allMatches(box()).length,
-          lessThanOrEqualTo(1),
-          reason: 'box: ${box()}',
-        );
+      void both(String when) {
+        expect(box(), 'kept words\ntyped now', reason: when);
       }
 
-      once();
+      both('when the saved row arrives');
       await close(t);
 
       // third run: a restart shows the same
@@ -317,7 +308,7 @@ void main() {
       await open(t);
       await wait(t, 3);
       await hop(t);
-      once();
+      both('after a restart');
       await close(t);
     },
   );

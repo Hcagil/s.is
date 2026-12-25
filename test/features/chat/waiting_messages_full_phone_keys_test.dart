@@ -142,7 +142,7 @@ Future<void> hop(WidgetTester t) async {
 Future<void> full(Phone p, bool on) => p.store.run<void>(null, (db) async {
   final tables = await db.customSelect('''
 SELECT name FROM sqlite_master WHERE type = 'table'
-AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%'
+AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%' AND name NOT LIKE 'messages_fts_%'
 ''').get();
   for (final row in tables) {
     final n = row.data['name'] as String;

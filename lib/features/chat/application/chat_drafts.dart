@@ -180,6 +180,8 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     final store = _store;
     final owner = _owner;
     if (store == null || owner == null) return;
+    // Never over a saved row that was not read.
+    if (_unread(id)) return;
     final draft = state[id];
     // Refused texts still held for this chat: this write replaces them.
     final queue = ref.exists(sendQueueProvider)
@@ -536,6 +538,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   Completer<void> _loaded = Completer<void>();
   Timer? _loadRetry;
 
+  /// Chats left or deleted before the saved line was read: their old rows stay out.
+  final _gone = <String>{};
+
   @override
   Map<String, List<Message>> build() {
     final userId = ref.watch(currentUserIdProvider);
@@ -543,6 +548,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     // a revoked member's waiting sends are dropped, never retried.
     _queues.clear();
     _held.clear();
+    _gone.clear();
     _generation++;
     _saves = Future.value();
     _saveRetry?.cancel();
@@ -661,6 +667,11 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     if (_held.length != before) _persist();
   }
 
+  /// [conversationId] was left or deleted.
+  void chatGone(String conversationId) {
+    if (!_loaded.isCompleted) _gone.add(conversationId);
+  }
+
   /// Drops everything queued for [conversationId] outright, and cancels any
   /// retry it was waiting on -- used when the member has left or been
   /// removed from it (see GroupController), never sent into a conversation
@@ -670,6 +681,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// whether anything was actually dropped, so the caller can decide
   /// whether "unsent messages were not sent" needs saying.
   bool dropForLeft(String conversationId) {
+    chatGone(conversationId);
     final items = _queues.remove(conversationId);
     _runs.remove(conversationId)?.endPause();
     final held = _held.length;
@@ -1027,7 +1039,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         for (final i in fresh) {
           await i.boxWritten;
         }
-        if (!ref.mounted || generation != _generation) return;
+        if (!ref.mounted || generation != _generation || _me != me) return;
         final records = [
           for (final i in [..._queues.values.expand((i) => i), ..._held])
             QueuedRecord(
@@ -1111,7 +1123,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     };
     final restored = <String, List<_QueuedSend>>{};
     for (final r in records) {
-      if (known.contains(r.id)) continue;
+      if (known.contains(r.id) || _gone.contains(r.conversationId)) continue;
       restored
           .putIfAbsent(r.conversationId, () => [])
           .add(
@@ -1153,6 +1165,8 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       _publish(e.key);
     }
     if (!loaded.isCompleted) loaded.complete();
+    // Rows of a chat that is gone leave the disk too.
+    if (records.any((r) => _gone.contains(r.conversationId))) _persist();
     for (final id in restored.keys) {
       unawaited(_drain(id));
     }

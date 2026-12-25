@@ -287,13 +287,14 @@ class _SessionGateState extends ConsumerState<SessionGate> {
         unawaited(() async {
           // Count first: the screen shows how many were deleted.
           try {
+            int? n;
             if (uid != null) {
-              final n = (await store.load(uid)).length;
-              await store.clear();
-              session.noteUnsentDeleted(n);
-            } else {
-              await store.clear();
+              try {
+                n = (await store.load(uid)).length;
+              } catch (_) {} // no number then; the line is cleared all the same
             }
+            await store.clear();
+            if (n != null) session.noteUnsentDeleted(n);
           } catch (_) {}
           try {
             await push.forget().timeout(const Duration(seconds: 5));

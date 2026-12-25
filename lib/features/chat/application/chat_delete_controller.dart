@@ -139,6 +139,7 @@ class ChatDelete extends Notifier<ChatDeleteState> {
         ref.mounted &&
         ref.read(currentUserIdProvider) == owner) {
       ref.read(draftsProvider.notifier).forget(c.id);
+      ref.read(sendQueueProvider.notifier).chatGone(c.id);
     }
     return hidden;
   }

@@ -189,4 +189,16 @@ void main() {
     await rig.tapTab(tester, 'Tasks');
     expect(tester.getTopLeft(find.text('task 20')).dy, y);
   });
+  rig.scene('review row also when Your go is empty', (tester) async {
+    await begin(tester, [dash()]);
+    await tapKey(tester, 'admin-tasks-part-go');
+    expect(find.text('No task needs your go right now'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('admin-tasks-review-more')),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'admin-tasks-review-more');
+    expect(key('admin-tasks-all-list'), findsOneWidget);
+    expect(find.text('waiting row'), findsOneWidget);
+  });
 }

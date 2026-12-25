@@ -73,6 +73,7 @@ class AdminPcBox extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     String num1(double v) => NumberFormat('#0.#', l.localeName).format(v);
+    String speed(double v) => NumberFormat('0.0', l.localeName).format(v);
 
     List<Widget> head(String name) => [
       const Divider(height: 24),
@@ -192,8 +193,8 @@ class AdminPcBox extends StatelessWidget {
         ),
         if (down != null && up != null)
           small(
-            l.adminPcSpeed(num1(down), num1(up)),
-            l.adminPcA11ySpeed(num1(down), num1(up)),
+            l.adminPcSpeed(speed(down), speed(up)),
+            l.adminPcA11ySpeed(speed(down), speed(up)),
           ),
       ];
     }

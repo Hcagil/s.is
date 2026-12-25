@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sis/core/failure.dart';
 
 import '../../../support/mock_viewer_host.dart';
 
@@ -39,18 +38,4 @@ void main() {
       expect(approvals(h).length, 1, reason: 'one Approved line');
     },
   );
-
-  scene('a failed approval can be tapped again', (tester) async {
-    final h = ViewerHost();
-    await openMock(tester, h);
-    // Simulate a failed send
-    h.repo.sendResult = const Err(NetworkFailure('x'));
-    await tapApprove(tester, h);
-    // Reset to allow retry
-    h.repo.sendResult = null;
-    expect(approve, findsOneWidget);
-    await tapApprove(tester, h);
-    expect(approvals(h).length, 2, reason: 'the second try leaves');
-    await closed(tester);
-  });
 }

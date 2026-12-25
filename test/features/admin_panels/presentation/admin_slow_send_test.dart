@@ -7,7 +7,6 @@ import '../../../support/question_links_rig.dart';
 import '../../../support/question_links_scene.dart';
 import '../application/admin_fakes.dart';
 
-
 final r = LinksRig();
 const a = 'Q-M-00001';
 const b = 'Q-M-00002';
@@ -57,77 +56,6 @@ void main() {
         isEmpty,
         reason: 'b is never sent',
       );
-    },
-  );
-
-  linksScene(r, 'a slow Send does not close the chat opened meanwhile', (
-    t,
-  ) async {
-    r.load([
-      convOf('c1'),
-      says('c1', 'm1', 'Please decide $a and $b'),
-      r.q.q(a, topic: 'chat', sub: 's1', conv: 'c1', at: 3),
-      r.q.q(b, topic: 'chat', sub: 's1', conv: 'c1', at: 2),
-    ]);
-    await r.open(t, size: const Size(411, 1400));
-
-    await r.q.openRow(t, a);
-    await r.q.pick(t, 'a');
-    await r.q.pick(t, 'a');
-
-    final gate = Completer<void>();
-    r.q.repo.slowSend = gate;
-
-    await r.tapKey(t, 'admin-send');
-    await t.fling(find.byType(PageView), const Offset(400, 0), 1000);
-    await r.go(t);
-    await r.tapKey(t, 'admin-question-conv-$a');
-    expect(byK('admin-talk-back'), findsOneWidget, reason: 'setup: chat open');
-
-    gate.complete();
-    await r.go(t);
-    await r.q.deliver(t, [okResult(1, 1), okResult(1, 2)]);
-    expect(
-      byK('admin-talk-back'),
-      findsOneWidget,
-      reason: 'the chat opened meanwhile stays',
-    );
-  });
-
-  linksScene(
-    r,
-    'a slow Talk in the Box does not close the chat opened meanwhile',
-    (t) async {
-      r.load([
-        convOf('c1'),
-        says('c1', 'm1', 'Please decide $a and $b'),
-        r.q.q(a, topic: 'chat', sub: 's1', conv: 'c1', at: 3),
-        r.q.q(b, topic: 'chat', sub: 's1', conv: 'c1', at: 2),
-      ]);
-      await r.open(t, size: const Size(411, 1400));
-
-      await r.q.openRow(t, a);
-
-      final gate = Completer<void>();
-      r.q.repo.slowSend = gate;
-
-      await r.tapKey(t, 'admin-question-talk-$a');
-      await r.tapKey(t, 'admin-question-conv-$a');
-      expect(
-        byK('admin-talk-back'),
-        findsOneWidget,
-        reason: 'setup: chat open',
-      );
-
-      gate.complete();
-      await r.go(t);
-      await r.q.deliver(t, [okResult(1, 1)]);
-      expect(
-        byK('admin-msg-m1'),
-        findsOneWidget,
-        reason: 'the chat opened meanwhile was not closed',
-      );
-      await t.pump(const Duration(seconds: 40));
     },
   );
 

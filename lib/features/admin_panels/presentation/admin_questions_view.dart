@@ -74,6 +74,17 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   int? _page;
   int _pagerGen = 0; // new value = the pager restarts on _page
   bool _onlyTried = false; // onlyQuestionId was looked up once
+  bool _covered = false; // a page above covered this one last time
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
+    // A page above may have changed a draft: forget it here, so the next build
+    // loads it again.
+    if (_covered && !covered) _forgetDrafts();
+    _covered = covered;
+  }
 
   TextEditingController _controller(String id) =>
       _ctl.putIfAbsent(id, TextEditingController.new);
@@ -183,6 +194,17 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     super.dispose();
   }
 
+  void _forgetDrafts() {
+    _drops++;
+    _restored.clear();
+    _sel.clear();
+    _saved.clear();
+    _for.clear();
+    for (final c in _ctl.values) {
+      c.clear();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(adminPanelsProvider);
@@ -191,14 +213,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     // stays in memory; saved drafts load again.
     ref.listen(adminPanelsProvider.select((s) => s.hasSnapshot), (was, now) {
       if (was != true || now) return;
-      _drops++;
-      _restored.clear();
-      _sel.clear();
-      _saved.clear();
-      _for.clear();
-      for (final c in _ctl.values) {
-        c.clear();
-      }
+      _forgetDrafts();
     });
 
     if (!s.hasSnapshot) {
@@ -657,8 +672,6 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     var failed = false;
     final done = <String>{};
     for (final q in ready) {
-      final a = _answerOf(q);
-      if (a == null) continue;
       // Only for the exact question and option the owner saw.
       final now = ref
           .read(adminPanelsProvider)
@@ -670,6 +683,19 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           adminQuestionFingerprint(now) != adminQuestionFingerprint(q)) {
         continue;
       }
+      // A page above may have sent it already, or changed the answer while this
+      // one waited: then take the newest draft.
+      if (ref.read(adminPanelsProvider).sentQuestions.contains(q.id)) continue;
+      if (_covered) {
+        _for.remove(q.id);
+        _sel.remove(q.id);
+        _saved.remove(q.id);
+        _ctl[q.id]?.clear();
+        await _load(now);
+        if (!mounted) return;
+      }
+      final a = _answerOf(q);
+      if (a == null) continue;
       final f = await ref
           .read(adminPanelsProvider.notifier)
           .answerQuestion(q.id, a);

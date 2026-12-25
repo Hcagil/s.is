@@ -1,0 +1,268 @@
+// X3, a phone that cannot save: the REAL session engine on a REAL encrypted
+// store. The two tests about keys and the search limit are red until the
+// repair is built; the third guards the normal retry and is green already.
+// "Full" means every row insert, update and delete fails while reads work, so
+// a probe write is only caught when it really writes a row (a PRAGMA, or an
+// UPDATE that matches no row, is not refused here).
+// testWidgets for its fake clock (the retry ladder).
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sis/core/failure.dart';
+import 'package:sis/features/auth/application/session_controller.dart';
+import 'package:sis/features/auth/domain/member.dart';
+import 'package:sis/features/auth/domain/session_state.dart';
+import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/chat/application/chat_drafts.dart';
+import 'package:sis/features/chat/application/text_locker.dart';
+import 'package:sis/features/chat/domain/conversation.dart';
+import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/crypto/application/key_directory_controller.dart';
+import 'package:sis/features/crypto/domain/key_directory.dart';
+import 'package:sis/features/notifications/application/push_controller.dart';
+import 'package:sis/features/presence/application/presence_controllers.dart';
+
+import '../../support/encrypted_send_fakes.dart';
+import '../../support/fakes.dart';
+import '../../support/key_directory_fakes.dart';
+import '../../support/memory_send_queue_store.dart';
+import '../../support/video_fakes.dart';
+import '../crypto/data/drift_session_engine_test.dart' show Phone;
+
+import 'package:sis/features/chat/data/store/drift_send_queue_store.dart';
+import 'package:sis/features/crypto/data/olm_key_engine.dart';
+
+const me = Member(userId: 'u1', displayName: 'Maya');
+const bob = Member(userId: 'u2', displayName: 'Bob');
+const offline = NetworkFailure('No connection', retryable: true);
+
+ClaimedKeys keysOf(String identity, {String otk = ''}) => ClaimedKeys(
+  identityKey: identity,
+  signingKey: 'sign-$identity',
+  deviceSignature: 'sig-$identity',
+  oneTimeKey: otk,
+  isFallback: false,
+);
+
+class _SignedIn extends SessionController {
+  @override
+  Future<SessionState> build() async => const Allowed(me);
+  void emit(SessionState s) => state = AsyncData(s);
+}
+
+class _Limited extends FakeKeyDirectory {
+  _Limited(super.log);
+  int limitFrom = 6;
+  @override
+  Future<Result<ClaimedKeys?>> claim(String userId) async {
+    final r = await super.claim(userId);
+    return claims.length >= limitFrom ? const Err(SearchLimitFailure()) : r;
+  }
+}
+
+class HeldListChat extends ChatFake {
+  HeldListChat() : super(self: 'u1');
+  Completer<void>? listGate;
+  int listReads = 0;
+  @override
+  Future<Result<List<Conversation>>> conversations() async {
+    listReads++;
+    final gate = listGate;
+    if (gate != null) await gate.future;
+    return super.conversations();
+  }
+}
+
+/// One run of the app. [queue] outlives it, as the on-phone store does.
+class App {
+  App(this.queue, Phone alice, ClaimedKeys bobKeys) {
+    dir.identityAnswer = Ok(bobKeys);
+    dir.claimAnswer = Ok(bobKeys);
+    chat.conversationsResult = const Ok([
+      Conversation(id: 'c1', other: bob),
+      Conversation(id: 'g1', title: 'Hikers', other: bob),
+    ]);
+    c = ProviderContainer.test(
+      overrides: [
+        ...videoOverrides(store: queue),
+        chatRepositoryProvider.overrideWithValue(chat),
+        presenceRepositoryProvider.overrideWithValue(PresenceFake()),
+        attachmentCacheProvider.overrideWithValue(AttachmentCacheFake()),
+        pushSourceProvider.overrideWithValue(PushSourceFake()),
+        sessionControllerProvider.overrideWith(_SignedIn.new),
+        keyDirectoryProvider.overrideWithValue(dir),
+        keyEngineProvider.overrideWithValue(OlmKeyEngine()),
+        queuedCiphertextsProvider.overrideWithValue(queue),
+        sessionEngineProvider.overrideWithValue(alice.engine),
+        messageStoreProvider.overrideWithValue(alice.store),
+        encryptedMessageRepositoryProvider.overrideWithValue(enc),
+      ],
+    );
+    c.listen(sessionControllerProvider, (_, _) {});
+    c.listen(currentUserIdProvider, (_, _) {});
+    c.listen(sendQueueProvider, (_, _) {});
+  }
+
+  final dynamic queue;
+  final chat = HeldListChat();
+  final log = <String>[];
+  late final dir = _Limited(log);
+  final enc = FakeEncryptedMessageRepository(self: me.userId);
+  late final ProviderContainer c;
+
+  SendQueueController get q => c.read(sendQueueProvider.notifier);
+  List<String> queued(String conv) => [
+    for (final m in c.read(sendQueueProvider)[conv] ?? const <Message>[]) m.id,
+  ];
+
+  /// Opens [conv] and keeps its messages alive.
+  Future<void> open(WidgetTester t, String conv) async {
+    c.read(openConversationProvider.notifier).open(conv);
+    c.listen(messagesProvider, (_, _) {});
+    await hop(t);
+  }
+
+  List<Message> shown() => c.read(messagesProvider).value ?? const [];
+}
+
+/// Microtasks, zero timers and a little real time for the async fakes.
+Future<void> hop(WidgetTester t) async {
+  for (var i = 0; i < 3; i++) {
+    for (var j = 0; j < 10; j++) {
+      await t.pump();
+    }
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 2)),
+    );
+  }
+}
+
+/// A full phone: reads work, every row insert, update and delete fails.
+Future<void> full(Phone p, bool on) => p.store.run<void>(null, (db) async {
+  final tables = await db.customSelect('''
+SELECT name FROM sqlite_master WHERE type = 'table'
+AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%'
+''').get();
+  for (final row in tables) {
+    final n = row.data['name'] as String;
+    for (final op in ['INSERT', 'UPDATE', 'DELETE']) {
+      await db.customStatement(
+        on
+            ? '''CREATE TRIGGER full_${n}_$op BEFORE $op ON $n BEGIN SELECT RAISE(ABORT, 'disk full'); END'''
+            : '''DROP TRIGGER IF EXISTS full_${n}_$op''',
+      );
+    }
+  }
+});
+
+/// Starts [full] and pumps until it is done: awaiting it inside runAsync
+/// deadlocks when a store call of the app is waiting for a pump.
+Future<void> setFull(WidgetTester t, Phone p, bool on) async {
+  var done = false;
+  final work = full(p, on).whenComplete(() => done = true);
+  while (!done) {
+    await hop(t);
+  }
+  await work;
+}
+
+void main() {
+  Future<void> wait(WidgetTester t, int seconds) async {
+    for (var i = 0; i < seconds; i++) {
+      await t.pump(const Duration(seconds: 1));
+      await hop(t);
+    }
+  }
+
+  testWidgets(
+    'X3: a phone that cannot save uses up no key, and the text goes once when saving works again',
+    (t) async {
+      late Phone alice;
+      late Phone other;
+      await t.runAsync(() async {
+        alice = await Phone.make('u1');
+        other = await Phone.make('u2');
+      });
+      final a = App(DriftSendQueueStore(alice.store), alice, other.keys());
+      await hop(t);
+      await setFull(t, alice, true);
+      a.q.enqueue('c1', body: 'kept back');
+      await wait(t, 600);
+      expect(
+        a.dir.claims,
+        isEmpty,
+        reason: 'keys claimed while the phone cannot save',
+      );
+      expect(a.queued('c1'), hasLength(1), reason: 'still waits');
+      expect(a.enc.sends, isEmpty);
+      expect(a.chat.sent, isEmpty);
+      expect(
+        a.dir.identities,
+        isNotEmpty,
+        reason: 'setup: the app tried to lock the text',
+      );
+      await setFull(t, alice, false);
+      await wait(t, 75);
+      expect(a.enc.sends, hasLength(1), reason: 'sent once');
+      expect(a.queued('c1'), isEmpty);
+      expect(a.chat.sent, isEmpty);
+      a.c.dispose();
+      await t.pump(const Duration(minutes: 2));
+    },
+  );
+
+  testWidgets(
+    'X3: the search limit keeps texts waiting that left from memory',
+    (t) async {
+      late Phone alice;
+      late Phone other;
+      await t.runAsync(() async {
+        alice = await Phone.make('u1');
+        other = await Phone.make('u2');
+      });
+      final line = MemorySendQueueStore()..saveError = Exception('disk full');
+      final a = App(line, alice, other.keys());
+      await hop(t);
+      a.dir.limitFrom = 1;
+      a.q.enqueue('c1', body: 'one');
+      await hop(t);
+      a.q.enqueue('c1', body: 'two');
+      await wait(t, 120);
+      expect(a.dir.claims, isNotEmpty, reason: 'setup: the limit was answered');
+      expect(a.queued('c1'), hasLength(2), reason: 'both still wait');
+      expect(a.enc.sends, isEmpty);
+      expect(a.chat.sent, isEmpty);
+      a.dir.limitFrom = 1000;
+      await wait(t, 130);
+      expect(a.enc.sends, hasLength(2), reason: 'both go after the limit');
+      expect(a.queued('c1'), isEmpty);
+      a.c.dispose();
+      await t.pump(const Duration(minutes: 2));
+    },
+  );
+
+  testWidgets(
+    'X3: one failed save then good ones: the text is sent within the normal retry',
+    (t) async {
+      late Phone alice;
+      late Phone other;
+      await t.runAsync(() async {
+        alice = await Phone.make('u1');
+        other = await Phone.make('u2');
+      });
+      final a = App(DriftSendQueueStore(alice.store), alice, other.keys());
+      await hop(t);
+      await setFull(t, alice, true);
+      a.q.enqueue('c1', body: 'soon');
+      await wait(t, 2);
+      await setFull(t, alice, false);
+      await wait(t, 40);
+      expect(a.enc.sends, hasLength(1), reason: 'sent within the retry');
+      expect(a.queued('c1'), isEmpty);
+      expect(a.dir.claims.length, lessThan(3));
+      a.c.dispose();
+      await t.pump(const Duration(minutes: 2));
+    },
+  );
+}

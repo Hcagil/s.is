@@ -1,0 +1,10 @@
+{
+ "id": 51712844681,
+ "name": "CI",
+ "path": ".github/workflows/ci.yml",
+ "event": "pull_request",
+ "head_branch": "feat/talk-question-links",
+ "status": "completed",
+ "conclusion": "cancelled",
+ "run_attempt": 1
+}

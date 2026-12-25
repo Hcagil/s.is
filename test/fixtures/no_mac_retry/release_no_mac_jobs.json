@@ -1,0 +1,352 @@
+{
+ "jobs": [
+  {
+   "name": "old_app",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008859,
+   "runner_name": "GitHub Actions 1000008859",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:45:44Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Log in to the base image registry",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build Supabase tooling image",
+     "conclusion": "success"
+    },
+    {
+     "name": "Prepare cache directories",
+     "conclusion": "success"
+    },
+    {
+     "name": "Install Supabase CLI",
+     "conclusion": "success"
+    },
+    {
+     "name": "Start Supabase and replay migrations",
+     "conclusion": "success"
+    },
+    {
+     "name": "Read the production minimum",
+     "conclusion": "success"
+    },
+    {
+     "name": "Find the lowest safe build",
+     "conclusion": "success"
+    },
+    {
+     "name": "Raise on request of a new migration",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Install Supabase CLI",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "scope",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008857,
+   "runner_name": "GitHub Actions 1000008857",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:42:05Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Pick the newest commit whose CI passed on main",
+     "conclusion": "success"
+    },
+    {
+     "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Decide whether the commits since the last release ship",
+     "conclusion": "success"
+    },
+    {
+     "name": "Mark a quiet release",
+     "conclusion": "success"
+    },
+    {
+     "name": "Compute version",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "hold",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008856,
+   "runner_name": "GitHub Actions 1000008856",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:41:48Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Wait for the end of the hour when the change is quiet",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "publish",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008860,
+   "runner_name": "GitHub Actions 1000008860",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:59:54Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Refuse a commit older than the last release",
+     "conclusion": "success"
+    },
+    {
+     "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Log in to the base image registry",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore the Rust codegen tools",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build toolchain image",
+     "conclusion": "success"
+    },
+    {
+     "name": "Keep the Rust codegen tools for the next run",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Restore the sqlite3 library cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore signing key",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore Firebase config",
+     "conclusion": "success"
+    },
+    {
+     "name": "Prepare Gradle cache directory",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore Gradle cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Drop Gradle transforms cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build signed AAB",
+     "conclusion": "success"
+    },
+    {
+     "name": "Drop half-written Gradle transforms before saving",
+     "conclusion": "success"
+    },
+    {
+     "name": "Save Gradle cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Guard (the test app and its sign-in never ship)",
+     "conclusion": "success"
+    },
+    {
+     "name": "Install Supabase CLI",
+     "conclusion": "success"
+    },
+    {
+     "name": "Link the Supabase project",
+     "conclusion": "success"
+    },
+    {
+     "name": "Deploy the sales function",
+     "conclusion": "success"
+    },
+    {
+     "name": "Warn when the sales function setup failed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Apply database migrations (schema goes forward before the app)",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check the private function hashes",
+     "conclusion": "success"
+    },
+    {
+     "name": "Deploy the storage sweeper",
+     "conclusion": "success"
+    },
+    {
+     "name": "Warn when the storage sweeper setup failed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Rotate the admin-apple caller secret",
+     "conclusion": "success"
+    },
+    {
+     "name": "Warn when the admin-apple secret rotation failed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Deploy the push sender",
+     "conclusion": "success"
+    },
+    {
+     "name": "Upload to Play internal track",
+     "conclusion": "success"
+    },
+    {
+     "name": "Raise the oldest allowed build",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Store the What's new note for this build",
+     "conclusion": "success"
+    },
+    {
+     "name": "Warn when the What's new note failed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Tag and publish release notes",
+     "conclusion": "success"
+    },
+    {
+     "name": "Remove signing key",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Install Supabase CLI",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Restore the sqlite3 library cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Restore the Rust codegen tools",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "ios / Signed iPhone build",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "runner_id": 0,
+   "runner_name": "",
+   "labels": [
+    "macos-26"
+   ],
+   "completed_at": "2026-12-24T01:00:46Z",
+   "steps": []
+  },
+  {
+   "name": "distribute",
+   "status": "completed",
+   "conclusion": "skipped",
+   "runner_id": null,
+   "runner_name": null,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T01:00:46Z",
+   "steps": []
+  },
+  {
+   "name": "raise_own",
+   "status": "completed",
+   "conclusion": "skipped",
+   "runner_id": null,
+   "runner_name": null,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T01:00:46Z",
+   "steps": []
+  }
+ ]
+}

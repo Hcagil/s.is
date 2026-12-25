@@ -23,3 +23,5 @@ mod backup_row_tamper_tests;
 mod backup_row_size_tests;
 #[cfg(test)]
 mod backup_keys_tests;
+#[cfg(test)]
+mod backup_row_limit_tests;

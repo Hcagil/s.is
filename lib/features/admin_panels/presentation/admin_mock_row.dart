@@ -173,22 +173,34 @@ class AdminMockRow extends ConsumerWidget {
       ],
     );
     final key = ValueKey('admin-mock-row-${entry.id}');
-    if (messageText != null) return KeyedSubtree(key: key, child: content);
+    // The whole card opens the mock; its own buttons win over this.
+    Widget tapAll(Widget child) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: onTap,
+      onLongPress: replaced ? () {} : null,
+      child: child,
+    );
+    if (messageText != null) {
+      return KeyedSubtree(key: key, child: tapAll(content));
+    }
 
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
-        key: key,
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        constraints: BoxConstraints(
-          maxWidth: 0.78 * MediaQuery.sizeOf(context).width,
+      child: tapAll(
+        Container(
+          key: key,
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          constraints: BoxConstraints(
+            maxWidth: 0.78 * MediaQuery.sizeOf(context).width,
+          ),
+          decoration: BoxDecoration(
+            color: t.theirs,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: content,
         ),
-        decoration: BoxDecoration(
-          color: t.theirs,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: content,
       ),
     );
   }

@@ -3895,4 +3895,139 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminMockMoreA11y => 'More options';
+
+  @override
+  String get adminPcTitle => 'This PC';
+
+  @override
+  String adminPcTime(String time) {
+    return 'at $time';
+  }
+
+  @override
+  String get adminPcProcessor => 'Processor';
+
+  @override
+  String get adminPcMemory => 'Memory';
+
+  @override
+  String adminPcGraphics(String name) {
+    return 'Graphics $name';
+  }
+
+  @override
+  String get adminPcDisks => 'Disks';
+
+  @override
+  String get adminPcNetwork => 'Network';
+
+  @override
+  String get adminPcBusy => 'Busy';
+
+  @override
+  String get adminPcHeat => 'Heat';
+
+  @override
+  String get adminPcUsed => 'Used';
+
+  @override
+  String adminPcCardMemory(String used, String total) {
+    return 'Memory $used of $total GB';
+  }
+
+  @override
+  String get adminPcWarm => 'warm';
+
+  @override
+  String get adminPcTooHot => 'too hot';
+
+  @override
+  String get adminPcNoReading => 'no reading';
+
+  @override
+  String adminPcSignal(String n) {
+    return 'Signal $n%';
+  }
+
+  @override
+  String adminPcSpeed(String down, String up) {
+    return 'Down $down · up $up Mbps';
+  }
+
+  @override
+  String get adminPcCable => 'Cable';
+
+  @override
+  String get adminPcNoNetwork => 'No network';
+
+  @override
+  String get adminPcNotYet => 'Your computer has not sent these numbers yet.';
+
+  @override
+  String adminPcA11yTitle(String time) {
+    return 'This PC, numbers from $time';
+  }
+
+  @override
+  String adminPcA11yBusy(String part, String n) {
+    return '$part, busy $n%';
+  }
+
+  @override
+  String adminPcA11yMemory(String n) {
+    return 'Memory, $n% used';
+  }
+
+  @override
+  String adminPcA11yCardMemory(String part, String used, String total) {
+    return '$part, memory $used of $total gigabytes';
+  }
+
+  @override
+  String adminPcA11yHeat(String part, String n, String level) {
+    return '$part, $n degrees, $level';
+  }
+
+  @override
+  String adminPcA11yDisk(String size) {
+    return '$size disk';
+  }
+
+  @override
+  String adminPcA11yNoBusy(String part) {
+    return '$part, use: no reading';
+  }
+
+  @override
+  String adminPcA11yNoHeat(String part) {
+    return '$part, temperature: no reading';
+  }
+
+  @override
+  String adminPcA11yNetwork(String name, String n) {
+    return 'Network $name, signal $n%';
+  }
+
+  @override
+  String adminPcA11ySpeed(String down, String up) {
+    return 'Download $down, upload $up megabits per second';
+  }
+
+  @override
+  String get adminPcLevelNormal => 'normal';
+
+  @override
+  String adminPcAmount(String used, String total) {
+    return '$used of $total GB';
+  }
+
+  @override
+  String adminPcA11yAmount(String used, String total) {
+    return '$used of $total gigabytes used';
+  }
+
+  @override
+  String adminPcA11yHeatOnly(String part, String n) {
+    return '$part, $n degrees';
+  }
 }

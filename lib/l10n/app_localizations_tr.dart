@@ -3835,4 +3835,139 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminMockMoreA11y => 'Daha fazla seçenek';
+
+  @override
+  String get adminPcTitle => 'Bu bilgisayar';
+
+  @override
+  String adminPcTime(String time) {
+    return 'saat $time';
+  }
+
+  @override
+  String get adminPcProcessor => 'İşlemci';
+
+  @override
+  String get adminPcMemory => 'Bellek';
+
+  @override
+  String adminPcGraphics(String name) {
+    return 'Ekran kartı $name';
+  }
+
+  @override
+  String get adminPcDisks => 'Diskler';
+
+  @override
+  String get adminPcNetwork => 'Ağ';
+
+  @override
+  String get adminPcBusy => 'Kullanım';
+
+  @override
+  String get adminPcHeat => 'Sıcaklık';
+
+  @override
+  String get adminPcUsed => 'Dolu';
+
+  @override
+  String adminPcCardMemory(String used, String total) {
+    return 'Bellek $used/$total GB';
+  }
+
+  @override
+  String get adminPcWarm => 'sıcak';
+
+  @override
+  String get adminPcTooHot => 'aşırı sıcak';
+
+  @override
+  String get adminPcNoReading => 'ölçüm yok';
+
+  @override
+  String adminPcSignal(String n) {
+    return 'Sinyal %$n';
+  }
+
+  @override
+  String adminPcSpeed(String down, String up) {
+    return 'İndirme $down · yükleme $up Mbps';
+  }
+
+  @override
+  String get adminPcCable => 'Kablo';
+
+  @override
+  String get adminPcNoNetwork => 'Ağ bağlantısı yok';
+
+  @override
+  String get adminPcNotYet => 'Bilgisayarınız bu değerleri henüz göndermedi.';
+
+  @override
+  String adminPcA11yTitle(String time) {
+    return 'Bu bilgisayar, saat $time değerleri';
+  }
+
+  @override
+  String adminPcA11yBusy(String part, String n) {
+    return '$part, kullanım %$n';
+  }
+
+  @override
+  String adminPcA11yMemory(String n) {
+    return 'Bellek, %$n dolu';
+  }
+
+  @override
+  String adminPcA11yCardMemory(String part, String used, String total) {
+    return '$part, bellek $used gigabayt, toplam $total gigabayt';
+  }
+
+  @override
+  String adminPcA11yHeat(String part, String n, String level) {
+    return '$part, sıcaklık $n derece, $level';
+  }
+
+  @override
+  String adminPcA11yDisk(String size) {
+    return 'Disk $size';
+  }
+
+  @override
+  String adminPcA11yNoBusy(String part) {
+    return '$part, kullanım: ölçüm yok';
+  }
+
+  @override
+  String adminPcA11yNoHeat(String part) {
+    return '$part, sıcaklık: ölçüm yok';
+  }
+
+  @override
+  String adminPcA11yNetwork(String name, String n) {
+    return 'Ağ $name, sinyal %$n';
+  }
+
+  @override
+  String adminPcA11ySpeed(String down, String up) {
+    return 'İndirme saniyede $down megabit, yükleme saniyede $up megabit';
+  }
+
+  @override
+  String get adminPcLevelNormal => 'normal';
+
+  @override
+  String adminPcAmount(String used, String total) {
+    return '$used/$total GB';
+  }
+
+  @override
+  String adminPcA11yAmount(String used, String total) {
+    return 'Dolu $used gigabayt, toplam $total gigabayt';
+  }
+
+  @override
+  String adminPcA11yHeatOnly(String part, String n) {
+    return '$part, sıcaklık $n derece';
+  }
 }

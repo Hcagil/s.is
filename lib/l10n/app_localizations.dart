@@ -6606,6 +6606,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'More options'**
   String get adminMockMoreA11y;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'This PC'**
+  String get adminPcTitle;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'at {time}'**
+  String adminPcTime(String time);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Processor'**
+  String get adminPcProcessor;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Memory'**
+  String get adminPcMemory;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Graphics {name}'**
+  String adminPcGraphics(String name);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Disks'**
+  String get adminPcDisks;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get adminPcNetwork;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Busy'**
+  String get adminPcBusy;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Heat'**
+  String get adminPcHeat;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Used'**
+  String get adminPcUsed;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Memory {used} of {total} GB'**
+  String adminPcCardMemory(String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'warm'**
+  String get adminPcWarm;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'too hot'**
+  String get adminPcTooHot;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'no reading'**
+  String get adminPcNoReading;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Signal {n}%'**
+  String adminPcSignal(String n);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Down {down} · up {up} Mbps'**
+  String adminPcSpeed(String down, String up);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Cable'**
+  String get adminPcCable;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'No network'**
+  String get adminPcNoNetwork;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer has not sent these numbers yet.'**
+  String get adminPcNotYet;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'This PC, numbers from {time}'**
+  String adminPcA11yTitle(String time);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, busy {n}%'**
+  String adminPcA11yBusy(String part, String n);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Memory, {n}% used'**
+  String adminPcA11yMemory(String n);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, memory {used} of {total} gigabytes'**
+  String adminPcA11yCardMemory(String part, String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, {n} degrees, {level}'**
+  String adminPcA11yHeat(String part, String n, String level);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{size} disk'**
+  String adminPcA11yDisk(String size);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, use: no reading'**
+  String adminPcA11yNoBusy(String part);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, temperature: no reading'**
+  String adminPcA11yNoHeat(String part);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Network {name}, signal {n}%'**
+  String adminPcA11yNetwork(String name, String n);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Download {down}, upload {up} megabits per second'**
+  String adminPcA11ySpeed(String down, String up);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'normal'**
+  String get adminPcLevelNormal;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {total} GB'**
+  String adminPcAmount(String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {total} gigabytes used'**
+  String adminPcA11yAmount(String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, {n} degrees'**
+  String adminPcA11yHeatOnly(String part, String n);
 }
 
 class _AppLocalizationsDelegate

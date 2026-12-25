@@ -141,6 +141,11 @@ void main() {
         final doorFetch = rig.doorHttp.count(fetch);
         final asked = rig.doorHttp.calls.length;
         await rig.repo.status();
+        expect(
+          rig.tunnel.rail,
+          AdminRail.cloud,
+          reason: 'case $caseNum: the road status() names',
+        );
         await rig.repo.fetch(0);
         await rig.repo.send({'kind': 'x'});
         expect(
@@ -148,9 +153,9 @@ void main() {
           isEmpty,
           reason: 'case $caseNum: nothing read or sent on the computer',
         );
-        expect(rig.tunnel.rail, AdminRail.cloud);
-        expect(rig.tunnel.client, isNull);
-        expect(rig.doorHttp.count(fetch), doorFetch);
+        expect(rig.tunnel.rail, AdminRail.cloud, reason: 'case $caseNum: rail is cloud');
+        expect(rig.tunnel.client, isNull, reason: 'case $caseNum: client is null');
+        expect(rig.doorHttp.count(fetch), doorFetch, reason: 'case $caseNum: fetch count unchanged');
       }
     });
   });

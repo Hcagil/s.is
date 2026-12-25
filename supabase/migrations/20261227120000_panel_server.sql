@@ -590,18 +590,19 @@ begin
     select o.bucket_id, o.name from storage.objects o
      where o.bucket_id in ('panel-files', 'panel-pictures') and o.created_at < now() - v_keep
     on conflict (bucket, path) do nothing;
-  -- above a person's caps (uploads started together can pass them): the oldest stay, the newest go
+  -- a burst above a person's caps (uploads started together): removal starts at the cap plus one largest file,
+  -- so the last accepted file stays; the oldest stay, the newest go
   with f as (
     select o.bucket_id, o.name, split_part(o.name, '/', 1) as who, o.created_at, coalesce((o.metadata->>'size')::bigint, 0) as size
       from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures') and o.created_at >= now() - v_keep),
   p as (
-    select f.*, (f.bucket_id = 'panel-pictures' and sum(f.size) over (partition by f.who, f.bucket_id order by f.created_at, f.name) > app_private.panel_setting('picture_bytes')) as over_pic
+    select f.*, (f.bucket_id = 'panel-pictures' and sum(f.size) over (partition by f.who, f.bucket_id order by f.created_at, f.name) > app_private.panel_setting('picture_bytes') + (select b.file_size_limit from storage.buckets b where b.id = 'panel-pictures')) as over_pic
       from f),
   t as (
     select p.*, sum(case when p.over_pic then 0 else p.size end) over (partition by p.who order by p.created_at, p.name) as total
       from p)
   insert into app_private.storage_removal_queue (bucket, path)
-    select t.bucket_id, t.name from t where t.over_pic or t.total > app_private.panel_setting('person_bytes')
+    select t.bucket_id, t.name from t where t.over_pic or t.total > app_private.panel_setting('person_bytes') + (select b.file_size_limit from storage.buckets b where b.id = 'panel-files')
     on conflict (bucket, path) do nothing;
   return v_n;
 end $$;
@@ -724,8 +725,14 @@ begin
     from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures') and split_part(o.name, '/', 1) = v_person::text;
   if bytes_person >= app_private.panel_setting('person_bytes') then return false; end if;
   if p_bucket = 'panel-pictures' and (select coalesce(sum((o.metadata->>'size')::bigint), 0) from storage.objects o where o.bucket_id = 'panel-pictures' and split_part(o.name, '/', 1) = v_person::text) >= app_private.panel_setting('picture_bytes') then return false; end if;
-  select coalesce(sum((o.metadata->>'size')::bigint), 0) into bytes_all
-    from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures');
+  -- in the shared sum each person counts at most with their own cap
+  select coalesce(sum(person_bytes), 0) into bytes_all
+    from (
+      select least(coalesce(sum((o.metadata->>'size')::bigint), 0), app_private.panel_setting('person_bytes')) as person_bytes
+      from storage.objects o
+      where o.bucket_id in ('panel-files', 'panel-pictures')
+      group by split_part(o.name, '/', 1)
+    ) sub;
   return bytes_all < app_private.panel_setting('all_bytes');
 end $$;
 revoke all on function app_private.panel_upload_ok(text, text, text) from public, anon;

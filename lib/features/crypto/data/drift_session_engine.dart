@@ -12,7 +12,7 @@ import '../domain/session_engine.dart';
 import 'drift_security_code_store.dart';
 
 /// Olm sessions in the encrypted on-phone store: every call that changes state writes its session pickle, the account pickle when it changed, and the plaintext in ONE database transaction.
-final class DriftSessionEngine implements SessionEngine {
+final class DriftSessionEngine implements SessionEngine, WriteProbe {
   DriftSessionEngine({
     required this._store,
     required this._keys,
@@ -26,6 +26,25 @@ final class DriftSessionEngine implements SessionEngine {
   final SessionKeyEngine _sessions;
   final PickleKeyStore _pickleKey;
   final DateTime Function() _now;
+
+  /// One real row written and removed on the same transaction path as createOutbound: nothing stays behind.
+  @override
+  Future<bool> canWrite() async {
+    final probe = MetaCompanion.insert(key: 'write_probe', value: '');
+    final result = await _tx<bool>((db, _) async {
+      try {
+        await db.into(db.meta).insertOnConflictUpdate(probe);
+        final gone = db.delete(db.meta);
+        gone.where((m) => m.key.equals('write_probe'));
+        await gone.go();
+      } catch (_) {
+        // An answer, not a fault: no retries for a probe.
+        return const Err(SessionStoreFailure());
+      }
+      return const Ok(true);
+    });
+    return result is Ok<bool>;
+  }
 
   Future<Result<T>> _tx<T>(
     Future<Result<T>> Function(StoreDatabase db, List<int> key) body,

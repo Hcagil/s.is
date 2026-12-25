@@ -301,6 +301,65 @@ SELECT is(
   'n=6 backup_rows count'
 );
 
+-- A message committed after put has taken its first locks, deleted for everyone while put runs.
+create function late() returns text language plpgsql as $f$
+declare na int; nb int; la uuid; lb uuid; ver bigint; bpid int; res text; q text; rows jsonb;
+begin
+  if mid(71) < mid(72) then
+    na := 71; nb := 72;
+  else
+    na := 72; nb := 71;
+  end if;
+  la := mid(na);
+  lb := mid(nb);
+  select version into ver from app_private.backup_versions where user_id = '00000000-0000-0000-0000-0000b4d00001';
+  perform newmsg(na);
+  perform extensions.dblink_connect('h', cs());
+  perform rx('h','begin');
+  perform rx('h', format('insert into app_private.backup_rows(user_id,version,message_id,actor,kind,hash,data,saved_at) values (%L,%s,%L,%L,''message'',decode(repeat(''ab'',32),''hex''),decode(repeat(''ab'',40),''hex''),now())', '00000000-0000-0000-0000-0000b4d00001', ver, la, '00000000-0000-0000-0000-000000000000'));
+  rows := jsonb_build_array(
+    jsonb_build_object(
+      'message', la,
+      'kind', 'message',
+      'actor', '00000000-0000-0000-0000-000000000000',
+      'hash', encode(sha256(convert_to('AAAAAAAAAA','UTF8')),'base64'),
+      'data', replace(encode(decode(repeat('ab',40),'hex'),'base64'),E'\n','')
+    ),
+    jsonb_build_object(
+      'message', lb,
+      'kind', 'message',
+      'actor', '00000000-0000-0000-0000-000000000000',
+      'hash', encode(sha256(convert_to('AAAAAAAAAA','UTF8')),'base64'),
+      'data', replace(encode(decode(repeat('ab',40),'hex'),'base64'),E'\n','')
+    )
+  );
+  q := format('select string_agg(result, '','' order by message) from public.backup_put(%s, %L::jsonb)', ver, rows::text);
+  perform rx('b','begin');
+  perform rx('b', as_sql('ann'));
+  select t.p into bpid from extensions.dblink('b','select pg_backend_pid()') as t(p int);
+  perform extensions.dblink_send_query('b', q);
+  for i in 1..100 loop
+    exit when exists(select 1 from pg_locks where pid = bpid and not granted);
+    perform pg_sleep(0.1);
+  end loop;
+  perform newmsg(nb);
+  perform rx('a','begin');
+  perform rx('a', as_sql('bob'));
+  perform t.x from extensions.dblink('a', format('select public.delete_message(%L)::text', lb)) as t(x text);
+  perform rx('h','rollback');
+  perform pg_sleep(1.0);
+  perform rx('a','commit');
+  select t.x into res from extensions.dblink_get_result('b') as t(x text);
+  perform * from extensions.dblink_get_result('b') as t(x text);
+  perform rx('b','commit');
+  return res;
+exception when others then
+  perform extensions.dblink_exec('h','rollback',false); perform extensions.dblink_exec('a','rollback',false); perform extensions.dblink_exec('b','rollback',false);
+  return 'err:' || sqlerrm;
+end $f$;
+select ok(late() in ('saved,saved','saved,refused'), 'late message: put answered for both');
+select is((select count(*) from app_private.backup_rows where message_id = greatest(mid(71), mid(72))), 0::bigint, 'late message deleted for everyone while put runs: no row stays');
+
 -- Clean up connections and data
 SELECT extensions.dblink_disconnect('a');
 SELECT extensions.dblink_disconnect('b');

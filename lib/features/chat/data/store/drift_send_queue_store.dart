@@ -47,7 +47,10 @@ final class DriftSendQueueStore
     if (v != null) return File(v.path).existsSync();
     final p = r.photo;
     if (p != null) return File(p.file.path).existsSync();
-    return r.body.isNotEmpty || r.stickerId != null || r.albumId != null;
+    return r.body.isNotEmpty ||
+        r.stickerId != null ||
+        r.albumId != null ||
+        r.location != null;
   }
 
   @override
@@ -85,21 +88,34 @@ final class DriftSendQueueStore
                   olmType: Value(old?.olmType),
                 ),
               );
-          // First write of a text from the box: the unsent text goes with it.
-          if (r.fromBox && old == null) {
-            final typed = db.delete(db.drafts);
-            typed.where(
-              (t) =>
-                  t.userId.equals(userId) &
-                  t.conversationId.equals(r.conversationId) &
-                  t.body.equals(r.body),
-            );
-            await typed.go();
-          }
+          // First write of a text from the box: it leaves the unsent text, what was typed behind it stays.
+          if (r.fromBox && old == null) await _leaveDraft(db, userId, r);
         }
       }),
       write: true,
     );
+  }
+
+  static Future<void> _leaveDraft(
+    StoreDatabase db,
+    String userId,
+    QueuedRecord r,
+  ) async {
+    final query = db.select(db.drafts);
+    query.where(
+      (t) =>
+          t.userId.equals(userId) & t.conversationId.equals(r.conversationId),
+    );
+    final draft = await query.getSingleOrNull();
+    if (draft == null) return;
+    final sent = draft.body == r.body;
+    if (!sent && !draft.body.startsWith('${r.body}\n')) return;
+    final rest = sent ? '' : draft.body.substring(r.body.length + 1);
+    if (rest.isEmpty && draft.replyTo == null) {
+      await db.delete(db.drafts).delete(draft);
+    } else {
+      await db.update(db.drafts).replace(draft.copyWith(body: rest));
+    }
   }
 
   @override

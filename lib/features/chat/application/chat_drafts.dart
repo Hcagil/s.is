@@ -181,10 +181,6 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     final owner = _owner;
     if (store == null || owner == null) return;
     final draft = state[id];
-    final text = [
-      ...?_unsaved[id]?.values,
-      draft?.text ?? '',
-    ].where((part) => part.isNotEmpty).join('\n');
     // Refused texts still held for this chat: this write replaces them.
     final queue = ref.exists(sendQueueProvider)
         ? ref.read(sendQueueProvider.notifier)
@@ -192,6 +188,10 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     final held = queue?.heldIds(id) ?? const <String>{};
     final next = _writes.then((_) async {
       if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
+      final text = [
+        ...?_unsaved[id]?.values,
+        draft?.text ?? '',
+      ].where((part) => part.isNotEmpty).join('\n');
       await store.save(owner, id, text, draft?.replyTo?.id);
     });
     _result[id] = next.then<bool>((_) => true, onError: (Object _) => false);
@@ -999,6 +999,16 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// Saves everything still queued so the app being killed loses nothing.
   void _persist() => storeWrite(_persistNow());
 
+  /// [item] left the queue for good (sent or refused): the draft stops holding its text.
+  void _leftBox(_QueuedSend item) {
+    if (!item.fromBox) return;
+    item.fromBox = false;
+    item.boxWritten = null;
+    ref
+        .read(draftsProvider.notifier)
+        .landed(item.message.conversationId, item.message.id);
+  }
+
   /// Like [_persist] but completes when the queue is saved (a locked text needs its queue row to exist before its ciphertext is stored on it).
   Future<void> _persistNow() {
     final me = _me;
@@ -1243,6 +1253,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           run.retries = 0;
           _renewedAt = null;
           items.remove(item);
+          _leftBox(item);
           final kept = item.photo;
           if (kept != null) _deleteKept(kept.file.path);
           item.onSent?.call();
@@ -1400,6 +1411,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     List<_QueuedSend> refused,
   ) {
     items.remove(item);
+    _leftBox(item);
     run.retries = 0;
     _forgetVideo(item);
     _publish(run.conversationId);

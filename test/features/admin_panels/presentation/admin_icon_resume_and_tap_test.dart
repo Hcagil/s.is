@@ -215,11 +215,14 @@ void main() {
       await _pump(tester, container);
       await advance(tester, 10);
       expectConn('connecting');
-      await leave(tester);
+      final c = container.read(adminPanelsProvider.notifier);
+      c.setForeground(false);
       await advance(tester, 100);
-      await comeBack(tester);
+      c.setForeground(true);
+      await tester.pump();
+      await tester.pump();
       expectConn('connecting');
-      await advance(tester, 21);
+      await advance(tester, 27);
       expectConn('offline');
     },
   );

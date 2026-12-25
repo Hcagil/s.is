@@ -267,4 +267,49 @@ setup ci_no_mac_run ci_no_mac_jobs
 edit run.json '.run_attempt=4'
 want 0 "r20 attempt 4 is not retried"
 
+reds=""
+check() { go; [ "$(posts)" = "$1" ] || reds="$reds"$'\n'"  $2: expected $1 new tries, got $(posts)"; }
+new() { setup ci_no_mac_run ci_no_mac_jobs; }
+next() { echo $(( $(jq .run_number "$S/run.json") + 1 )); }
+
+# Append these test cases to the existing test file
+
+# Helper to run a test case without stopping on first failure
+# (uses the existing `reds` variable and `check` function)
+
+# Test cases
+
+# a0 (twin) : empty workflow_runs list
+new
+echo '{"workflow_runs": []}' > "$S/ci_runs.json"
+check 1 "a0 empty list of runs: retry"
+
+# a1 : completely empty answer
+new
+> "$S/ci_runs.json"
+check 0 "a1 empty answer: stop"
+
+# a2 : answer without workflow_runs
+new
+echo '{}' > "$S/ci_runs.json"
+check 0 "a2 answer without workflow_runs: stop"
+
+# a3 : error object
+new
+echo '{"message":"Not Found"}' > "$S/ci_runs.json"
+check 0 "a3 error object: stop"
+
+# b0 (twin): newer run of our repository
+new
+newer main push "$(next)" Hcagil/s.is
+check 0 "b0 newer run of our repository: no retry"
+
+# b1 : newer run of another repository
+new
+newer main push "$(next)" someone/s.is
+check 1 "b1 newer run of another repository does not count"
+
+# Final check: report all failures
+[ -z "$reds" ] || fail "newer-run check:$reds"
+
 echo "no mac retry: OK"

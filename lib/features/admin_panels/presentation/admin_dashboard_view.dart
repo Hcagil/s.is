@@ -43,13 +43,20 @@ class AdminDashboardView extends ConsumerWidget {
         ),
       );
     }
+    final pc = s.snapshot.pc;
+    if (d == null && pc != null) {
+      return ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        children: [AdminPcBox(pc: pc, nowSec: nowSec)],
+      );
+    }
     if (d == null ||
         (d.working.isEmpty &&
             d.sessions.isEmpty &&
             d.usage.isEmpty &&
             d.ecoOn == null &&
             d.focusMode == null &&
-            s.snapshot.pc == null)) {
+            pc == null)) {
       return Center(child: Text(l.adminDashEmpty));
     }
 
@@ -105,7 +112,6 @@ class AdminDashboardView extends ConsumerWidget {
               family: families[i],
             ),
         ],
-        AdminPcBox(pc: s.snapshot.pc, nowSec: nowSec),
         if (d.usage.any((u) => _usageKinds.contains(u.kind))) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
@@ -150,6 +156,7 @@ class AdminDashboardView extends ConsumerWidget {
                   : null,
             ),
         ],
+        AdminPcBox(pc: pc, nowSec: nowSec),
       ],
     );
   }

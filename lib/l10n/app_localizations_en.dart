@@ -3859,13 +3859,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String adminPcA11yBusy(String part, String n, String level) {
-    return '$part, busy $n%, $level';
+  String adminPcA11yBusy(String part, String n) {
+    return '$part, busy $n%';
   }
 
   @override
-  String adminPcA11yMemory(String used, String total, String level) {
-    return 'Memory, $used of $total gigabytes used, $level';
+  String adminPcA11yMemory(String used, String total) {
+    return 'Memory, $used of $total gigabytes used';
   }
 
   @override
@@ -3907,14 +3907,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminPcLevelNormal => 'normal';
 
   @override
-  String get adminPcLevelHigh => 'high';
-
-  @override
-  String get adminPcLevelVeryHigh => 'very high';
-
-  @override
-  String get adminPcLevelFilling => 'filling up';
-
-  @override
-  String get adminPcLevelAlmostFull => 'almost full';
+  String adminPcAmount(String used, String total) {
+    return '$used of $total GB';
+  }
 }

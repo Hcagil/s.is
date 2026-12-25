@@ -12,6 +12,7 @@ Color? adminPcColor(AdminPcLevel? level) => switch (level) {
   AdminPcLevel.high => adminWorkDotColors['stale'],
 };
 
+/// Label, optional calm bar, then the value with its colour dot right before it.
 /// A number, its unit and its word are never cut or wrapped apart.
 class AdminPcLine extends StatelessWidget {
   const AdminPcLine({
@@ -45,29 +46,11 @@ class AdminPcLine extends StatelessWidget {
           runSpacing: 2,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 10,
-                  height: 10,
-                  child: color == null
-                      ? null
-                      : DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: color,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                ),
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minWidth: MediaQuery.textScalerOf(context).scale(72),
-                  ),
-                  child: Text(label, style: style?.copyWith(color: muted)),
-                ),
-              ],
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: MediaQuery.textScalerOf(context).scale(72),
+              ),
+              child: Text(label, style: style?.copyWith(color: muted)),
             ),
             if (fraction != null)
               Container(
@@ -82,13 +65,31 @@ class AdminPcLine extends StatelessWidget {
                   child: FractionallySizedBox(
                     alignment: Alignment.centerLeft,
                     widthFactor: fraction!.clamp(0.0, 1.0),
-                    child: ColoredBox(color: color ?? muted),
+                    child: ColoredBox(color: SisBrand.of(context).brand),
                   ),
                 ),
               ),
             FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(value, style: style, softWrap: false),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (color != null) ...[
+                    SizedBox(
+                      width: 10,
+                      height: 10,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(value, style: style, softWrap: false),
+                ],
+              ),
             ),
           ],
         ),

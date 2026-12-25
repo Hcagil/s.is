@@ -1,13 +1,6 @@
 /// Colour step of a reading.
 enum AdminPcLevel { normal, warn, high }
 
-/// Load bars (processor, graphics, memory), percent: >= 90 high, >= 70 warn, else normal.
-AdminPcLevel adminPcLoadLevel(num percent) {
-  if (percent >= 90) return AdminPcLevel.high;
-  if (percent >= 70) return AdminPcLevel.warn;
-  return AdminPcLevel.normal;
-}
-
 /// Temperature reading with its warm and hot limits.
 final class AdminPcTemp {
   const AdminPcTemp({this.value, this.warm, this.hot});

@@ -39,33 +39,38 @@ class AdminPcBox extends StatelessWidget {
       ],
     );
 
-    return Card(
+    return Column(
       key: const ValueKey('admin-pc-box'),
-      margin: const EdgeInsets.only(top: 16),
-      semanticContainer: false,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            if (p == null)
-              Text(
-                l.adminPcNotYet,
-                key: const ValueKey('admin-pc-notyet'),
-                style: text.bodySmall,
-              )
-            else if (p.isStale(nowSec))
-              Text(
-                l.adminDashboardStale,
-                key: const ValueKey('admin-pc-stale'),
-                style: text.bodySmall,
-              )
-            else
-              ..._parts(context, p),
-          ],
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(padding: const EdgeInsets.fromLTRB(0, 16, 0, 4), child: header),
+        Card(
+          margin: EdgeInsets.zero,
+          semanticContainer: false,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (p == null)
+                  Text(
+                    l.adminPcNotYet,
+                    key: const ValueKey('admin-pc-notyet'),
+                    style: text.bodySmall,
+                  )
+                else if (p.isStale(nowSec))
+                  Text(
+                    l.adminDashboardStale,
+                    key: const ValueKey('admin-pc-stale'),
+                    style: text.bodySmall,
+                  )
+                else
+                  ..._parts(context, p),
+              ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -76,8 +81,8 @@ class AdminPcBox extends StatelessWidget {
     String speed(double v) => NumberFormat('0.0', l.localeName).format(v);
 
     List<Widget> head(String name) => [
-      const Divider(height: 24),
-      Text(name, style: text.bodyLarge),
+      if (name != l.adminPcProcessor) const Divider(height: 24),
+      Text(name, style: text.titleMedium),
     ];
 
     Widget small(String value, String semantics) => FittedBox(
@@ -95,19 +100,12 @@ class AdminPcBox extends StatelessWidget {
           semantics: l.adminPcA11yNoBusy(part),
         );
       }
-      final level = adminPcLoadLevel(busy);
-      final word = switch (level) {
-        AdminPcLevel.normal => l.adminPcLevelNormal,
-        AdminPcLevel.warn => l.adminPcLevelHigh,
-        AdminPcLevel.high => l.adminPcLevelVeryHigh,
-      };
       return AdminPcLine(
         key: ValueKey(key),
         label: l.adminPcBusy,
         value: NumberFormat.percentPattern(l.localeName).format(busy / 100),
         fraction: busy / 100,
-        level: level,
-        semantics: l.adminPcA11yBusy(part, '$busy', word),
+        semantics: l.adminPcA11yBusy(part, '$busy'),
       );
     }
 
@@ -140,31 +138,32 @@ class AdminPcBox extends StatelessWidget {
       );
     }
 
-    Widget memoryLine() {
+    List<Widget> memoryLine() {
       final used = p.ramUsedGb;
       final total = p.ramTotalGb;
       if (used == null || total == null || total <= 0) {
-        return AdminPcLine(
+        return [
+          AdminPcLine(
+            key: const ValueKey('admin-pc-mem'),
+            label: l.adminPcUsed,
+            value: l.adminPcNoReading,
+            semantics: l.adminPcA11yNoBusy(l.adminPcMemory),
+          ),
+        ];
+      }
+      return [
+        AdminPcLine(
           key: const ValueKey('admin-pc-mem'),
           label: l.adminPcUsed,
-          value: l.adminPcNoReading,
-          semantics: l.adminPcA11yNoBusy(l.adminPcMemory),
-        );
-      }
-      final level = adminPcLoadLevel(100 * used / total);
-      final word = switch (level) {
-        AdminPcLevel.normal => l.adminPcLevelNormal,
-        AdminPcLevel.warn => l.adminPcLevelFilling,
-        AdminPcLevel.high => l.adminPcLevelAlmostFull,
-      };
-      return AdminPcLine(
-        key: const ValueKey('admin-pc-mem'),
-        label: l.adminPcUsed,
-        value: '${num1(used)}/${num1(total)} GB',
-        fraction: used / total,
-        level: level,
-        semantics: l.adminPcA11yMemory(num1(used), num1(total), word),
-      );
+          value: NumberFormat.percentPattern(l.localeName).format(used / total),
+          fraction: used / total,
+          semantics: l.adminPcA11yMemory(num1(used), num1(total)),
+        ),
+        small(
+          l.adminPcAmount(num1(used), num1(total)),
+          l.adminPcA11yMemory(num1(used), num1(total)),
+        ),
+      ];
     }
 
     List<Widget> network(AdminPcNet net) {
@@ -209,7 +208,7 @@ class AdminPcBox extends StatelessWidget {
         l.adminPcProcessor,
       ),
       ...head(l.adminPcMemory),
-      memoryLine(),
+      ...memoryLine(),
       for (final (i, gpu) in p.gpus.indexed) ...[
         ...head(l.adminPcGraphics(gpu.name)),
         busyLine('admin-pc-gpu$i-busy', gpu.busy, l.adminPcGraphics(gpu.name)),
@@ -246,7 +245,6 @@ class AdminPcBox extends StatelessWidget {
           label: l.adminPcNoNetwork,
           value: '',
           semantics: l.adminPcNoNetwork,
-          level: AdminPcLevel.high,
         )
       else
         for (final net in p.nets) ...network(net),

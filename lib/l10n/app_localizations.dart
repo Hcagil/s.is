@@ -6587,14 +6587,14 @@ abstract class AppLocalizations {
   /// This PC box on the Admin dashboard
   ///
   /// In en, this message translates to:
-  /// **'{part}, busy {n}%, {level}'**
-  String adminPcA11yBusy(String part, String n, String level);
+  /// **'{part}, busy {n}%'**
+  String adminPcA11yBusy(String part, String n);
 
   /// This PC box on the Admin dashboard
   ///
   /// In en, this message translates to:
-  /// **'Memory, {used} of {total} gigabytes used, {level}'**
-  String adminPcA11yMemory(String used, String total, String level);
+  /// **'Memory, {used} of {total} gigabytes used'**
+  String adminPcA11yMemory(String used, String total);
 
   /// This PC box on the Admin dashboard
   ///
@@ -6647,26 +6647,8 @@ abstract class AppLocalizations {
   /// This PC box on the Admin dashboard
   ///
   /// In en, this message translates to:
-  /// **'high'**
-  String get adminPcLevelHigh;
-
-  /// This PC box on the Admin dashboard
-  ///
-  /// In en, this message translates to:
-  /// **'very high'**
-  String get adminPcLevelVeryHigh;
-
-  /// This PC box on the Admin dashboard
-  ///
-  /// In en, this message translates to:
-  /// **'filling up'**
-  String get adminPcLevelFilling;
-
-  /// This PC box on the Admin dashboard
-  ///
-  /// In en, this message translates to:
-  /// **'almost full'**
-  String get adminPcLevelAlmostFull;
+  /// **'{used} of {total} GB'**
+  String adminPcAmount(String used, String total);
 }
 
 class _AppLocalizationsDelegate

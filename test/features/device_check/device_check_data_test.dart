@@ -232,7 +232,7 @@ void main() {
     final timestamp = testVal.split('|')[1];
 
     // Create non-test value
-    final nonTest = 'REAL|$timestamp|abc';
+    final nonTest = 'REAL|$timestamp|${testVal.split('|')[2]}';
     final agedNonTest = aged(nonTest, const Duration(days: 30));
 
     // Store in all places

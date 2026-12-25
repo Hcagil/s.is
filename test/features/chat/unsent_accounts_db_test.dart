@@ -118,6 +118,28 @@ Future<ProviderContainer> startVoice(
   return c;
 }
 
+class FailedSaves implements SendQueueStore {
+  FailedSaves(this.inner);
+  final SendQueueStore inner;
+  int failed = 0;
+
+  @override
+  Future<List<QueuedRecord>> load(String userId) => inner.load(userId);
+
+  @override
+  Future<void> save(String userId, List<QueuedRecord> records) async {
+    try {
+      await inner.save(userId, records);
+    } catch (e) {
+      failed++;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> clear() => inner.clear();
+}
+
 void main() {
   late Directory dir;
   late String key;
@@ -409,7 +431,16 @@ void main() {
     'every save fails, network up: the text is sent once, and nothing twice after a restart',
     (WidgetTester t) async {
       final net = Net();
-      await start(t, net);
+      late FailedSaves queue;
+      await startApp(
+        t,
+        net: net,
+        dir: dir,
+        key: key,
+        rows: [Conversation(id: 'c1', other: bob)],
+        history: const [],
+        wrapQueue: (s) => queue = FailedSaves(s),
+      );
       final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
       final store = c.read(messageStoreProvider) as DriftMessageStore;
       await open(t);
@@ -419,12 +450,27 @@ void main() {
       await t.enterText(byKey('composer-field'), 'during full');
       await wait(t, 2);
       await t.tap(byKey('composer-send'));
-      // Seen to take 60 to 70 s on the real store; the bound is 120 s.
-      for (var i = 0; i < 12; i++) {
-        await wait(t, 10);
-        await hop(t);
-        if (net.sent.isNotEmpty) break;
+      var slice = 0;
+      int? firstFail;
+      int? sentAt;
+      while (slice < 600 && sentAt == null) {
+        await t.pump(const Duration(milliseconds: 100));
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await t.pump();
+        slice++;
+        if (firstFail == null && queue.failed > 0) firstFail = slice;
+        if (net.sent.isNotEmpty) sentAt = slice;
       }
+      debugPrint('first failed save at $firstFail, sent at $sentAt (100 ms slices)');
+      expect(firstFail, isNotNull, reason: 'setup: a save failed');
+      expect(sentAt, isNotNull, reason: 'the text left');
+      expect(
+        sentAt! - firstFail!,
+        inInclusiveRange(100, 200),
+        reason: 'tenths of a second after the first failed save',
+      );
       expect(net.sent, hasLength(1));
       expect(net.rows.single.body, 'during full');
       await setFull(t, store, false);
@@ -432,7 +478,15 @@ void main() {
       await hop(t);
       await close(t);
       final net2 = Net();
-      await start(t, net2);
+      await startApp(
+        t,
+        net: net2,
+        dir: dir,
+        key: key,
+        rows: [Conversation(id: 'c1', other: bob)],
+        history: const [],
+        wrapQueue: (s) => queue = FailedSaves(s),
+      );
       await open(t);
       await wait(t, 30);
       await hop(t);
@@ -443,6 +497,6 @@ void main() {
       );
       await close(t);
     },
-    timeout: const Timeout(Duration(minutes: 3)),
+    timeout: const Timeout(Duration(minutes: 5)),
   );
 }

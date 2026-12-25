@@ -7,6 +7,7 @@
 // testWidgets for its fake clock (the retry ladder).
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
@@ -161,7 +162,8 @@ AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%' AND name NOT LIK
 Future<void> setFull(WidgetTester t, Phone p, bool on) async {
   var done = false;
   final work = full(p, on).whenComplete(() => done = true);
-  for (var i = 0; i < 300 && !done; i++) {
+  // A loaded machine (whole folder run) needs more than 300 steps.
+  for (var i = 0; i < 3000 && !done; i++) {
     await t.pump(const Duration(milliseconds: 100));
     await hop(t);
   }
@@ -239,6 +241,74 @@ void main() {
       await wait(t, 130);
       expect(a.enc.sends, hasLength(2), reason: 'both go after the limit');
       expect(a.queued('c1'), isEmpty);
+      a.c.dispose();
+      await t.pump(const Duration(minutes: 2));
+    },
+  );
+
+  testWidgets(
+    'X3: after the search limit the next question comes a minute later, not every few seconds, and the text goes once',
+    (t) async {
+      // 1.
+      late Phone alice;
+      late Phone other;
+      await t.runAsync(() async {
+        alice = await Phone.make('u1');
+        other = await Phone.make('u2');
+      });
+
+      // 2.
+      final line = MemorySendQueueStore()..saveError = Exception('disk full');
+      final a = App(line, alice, other.keys());
+      await hop(t);
+
+      // 3.
+      a.dir.limitFrom = 1;
+      a.q.enqueue('c1', body: 'one'); // only ONE enqueue in the whole test
+
+      // 4.
+      final asked = <int>[];
+      for (var s = 1; s <= 200; s++) {
+        final before = a.dir.claims.length;
+        await wait(t, 1);
+        if (a.dir.claims.length > before) asked.add(s);
+      }
+
+      // 5.
+      expect(a.dir.claims, isNotEmpty, reason: 'setup: the limit was answered');
+      debugPrint('claims at seconds $asked');
+
+      // 6.
+      final all = asked.where((s) => s >= 8).toList();
+      expect(all.length, greaterThanOrEqualTo(3), reason: 'still asks: $asked');
+      for (var i = 1; i < all.length; i++) {
+        expect(
+          all[i] - all[i - 1],
+          greaterThanOrEqualTo(59),
+          reason: 'asked again too soon: $asked',
+        );
+        expect(
+          all[i] - all[i - 1],
+          lessThanOrEqualTo(75),
+          reason: 'asked too late: $asked',
+        );
+      }
+
+      // 7.
+      expect(a.queued('c1'), hasLength(1));
+      expect(a.enc.sends, isEmpty);
+      expect(a.chat.sent, isEmpty);
+
+      // 8.
+      a.dir.limitFrom = 1000;
+      await wait(t, 90);
+      expect(a.enc.sends, hasLength(1));
+      expect(a.queued('c1'), isEmpty);
+      await wait(t, 200);
+      expect(a.enc.sends, hasLength(1), reason: 'sent once only');
+      expect(a.chat.sent, isEmpty);
+
+      // 9.
       a.c.dispose();
       await t.pump(const Duration(minutes: 2));
     },

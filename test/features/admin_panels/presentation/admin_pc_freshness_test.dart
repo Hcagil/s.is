@@ -75,6 +75,7 @@ void main() {
     Map<String, Object?>? pc, {
     String locale = 'en',
     AdminItem? extra,
+    List<Object?> working = const ['a task'],
   }) async {
     tester.view.physicalSize = const Size(360, 3000);
     tester.view.devicePixelRatio = 1;
@@ -91,11 +92,7 @@ void main() {
               kind: 'dashboard',
               seq: 1,
               removed: false,
-              fields: const {
-                'working': ['a task'],
-                'sessions': [],
-                'stale': false,
-              },
+              fields: {'working': working, 'sessions': [], 'stale': false},
             ),
             if (pc != null)
               AdminItem(
@@ -208,6 +205,25 @@ void main() {
     await show(tester, pc);
     expect(tester.takeException(), isNull);
     expect(find.textContaining(RegExp(r'^at ')), findsNothing);
+    expect(find.text('40%'), findsNothing);
+    expect(find.text('Processor'), findsNothing);
+    expect(find.text(STALE), findsOneWidget);
+  });
+
+  testWidgets('22 empty Dashboard and never sent: box with the sentence', (
+    WidgetTester tester,
+  ) async {
+    await show(tester, null, working: const []);
+    expect(find.text('This PC'), findsOneWidget);
+    expect(find.text(NOTYET), findsOneWidget);
+  });
+
+  testWidgets('22 empty Dashboard and old numbers: box with the sentence', (
+    WidgetTester tester,
+  ) async {
+    await show(tester, base()..['at'] = nowS() - 600, working: const []);
+    expect(find.text('This PC'), findsOneWidget);
+    expect(find.text(STALE), findsOneWidget);
   });
 
   testWidgets('15 computer clock 3 minutes ahead', (WidgetTester tester) async {

@@ -330,6 +330,11 @@ void main() {
     await show(tester, pc);
     expect(tester.takeException(), isNull);
     expect(find.textContaining(RegExp(r'^at ')), findsNothing);
+    expect(find.text('40%'), findsNothing);
+    expect(
+      find.text('No fresh status from your computer. It may be off or asleep.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('damaged huge and negative', (WidgetTester tester) async {

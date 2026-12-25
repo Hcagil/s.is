@@ -99,30 +99,47 @@ final class PhoneDeviceTries implements DeviceTries {
     if (e is PlatformException && e.code == 'unavailable') {
       return TryResult(
         TryState.notHere,
-        _cut('This phone has no working Block Store.\n${e.message}'),
+        'This phone has no working Block Store. '
+        'Error: PlatformException unavailable.',
+        null,
+        _cut(e.message),
       );
     }
-    final reason = switch (e) {
-      DriveNotAllowed() => 'Not allowed yet. Tap Ask Google first.',
-      DriveError(:final status, :final body) =>
+    final (reason, detail) = switch (e) {
+      DriveNotAllowed() => ('Not allowed yet. Tap Ask Google first.', null),
+      DriveError(:final status, :final body) => (
         body.contains('accessNotConfigured') ||
                 body.contains('SERVICE_DISABLED')
-            ? 'Google is not set up for this yet.\n$status $body'
-            : 'Google Drive said no.\n$status $body',
+            ? 'Google is not set up for this yet. Error: DriveError $status.'
+            : 'Google Drive said no. Error: DriveError $status.',
+        body,
+      ),
       GoogleSignInException(:final code, :final description)
           when code == GoogleSignInExceptionCode.canceled =>
-        'You said no, or closed the question. Nothing was allowed.\n'
-            '${code.name} ${description ?? ''}',
-      GoogleSignInException(:final code, :final description) =>
-        'Google did not give the right. Google may not be set up for this yet.\n'
-            '${code.name} ${description ?? ''}',
-      PlatformException(:final code, :final message) => 'Error: $code $message',
-      _ => 'Error: $e',
+        (
+          'You said no, or closed the question. Nothing was allowed. '
+              'Error: GoogleSignInException ${code.name}.',
+          description,
+        ),
+      GoogleSignInException(:final code, :final description) => (
+        'Google did not give the right. Google may not be set up for this yet. '
+            'Error: GoogleSignInException ${code.name}.',
+        description,
+      ),
+      PlatformException(:final code, :final message) => (
+        'Error: PlatformException ${_code(code)}.',
+        message,
+      ),
+      _ => ('Error: other.', '$e'),
     };
-    return TryResult(TryState.doesNot, _cut(reason));
+    return TryResult(TryState.doesNot, reason, null, _cut(detail));
   }
 
-  String _cut(String text) => text.length > 400 ? text.substring(0, 400) : text;
+  String _code(String code) =>
+      RegExp(r'^[A-Za-z0-9_-]{1,40}$').hasMatch(code) ? code : 'other';
+
+  String? _cut(String? text) =>
+      text != null && text.length > 400 ? text.substring(0, 400) : text;
 
   /// The parts of a test item, or null when the value is not one.
   (DateTime, String)? _parse(String value) {
@@ -318,7 +335,12 @@ final class PhoneDeviceTries implements DeviceTries {
   Future<TryResult> askDrive() async {
     try {
       final scopes = await _drive.ask();
-      return TryResult(TryState.works, 'Allowed. Rights Google names: $scopes');
+      return TryResult(
+        TryState.works,
+        'Allowed.',
+        null,
+        _cut('Rights Google names: $scopes'),
+      );
     } catch (e) {
       return _failed(e);
     }

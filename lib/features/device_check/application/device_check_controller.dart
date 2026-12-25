@@ -70,7 +70,7 @@ class DeviceCheckController extends Notifier<DeviceCheckState> {
     try {
       result = await action(ref.read(deviceTriesProvider), () => _stopped);
     } catch (e) {
-      result = TryResult(TryState.doesNot, 'Error: $e');
+      result = TryResult(TryState.doesNot, 'Error: other.', null, '$e');
     }
     if (!ref.mounted) return;
     state = DeviceCheckState(

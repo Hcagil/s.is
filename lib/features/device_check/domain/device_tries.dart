@@ -3,13 +3,18 @@ enum TryState { works, doesNot, notHere }
 
 /// Outcome of one try, with its reason and how long it took.
 class TryResult {
-  const TryResult(this.state, this.reason, [this.time]);
+  const TryResult(this.state, this.reason, [this.time, this.detail]);
 
   final TryState state;
+
+  /// Fixed words only: this is what "Copy results" copies.
   final String reason;
   final Duration? time;
 
-  TryResult timed(Duration d) => TryResult(state, reason, d);
+  /// The phone's or Google's own words: shown on the page, never copied.
+  final String? detail;
+
+  TryResult timed(Duration d) => TryResult(state, reason, d, detail);
 }
 
 /// The places a test item can be kept.

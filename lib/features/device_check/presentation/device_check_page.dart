@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../application/device_check_controller.dart';
 import '../domain/device_tries.dart';
@@ -54,7 +55,12 @@ String _seconds(Duration time) {
   return '${(time.inMilliseconds / 1000).toStringAsFixed(1)} s';
 }
 
-String _report(String facts, Map<String, TryResult> results) {
+// Never `detail`: the phone's and Google's own words are not copied.
+String _report(
+  String facts,
+  Map<String, TryResult> results,
+  Map<String, String> actions,
+) {
   final lines = <String>['Device check', if (facts.isNotEmpty) facts];
   for (final (row, heading) in _tried) {
     final result = results[row];
@@ -64,7 +70,8 @@ String _report(String facts, Map<String, TryResult> results) {
       final time = result.time;
       final took = time == null ? '' : ' (${_seconds(time)})';
       lines.add(
-        '$heading: ${_stateWords(result.state)}. ${result.reason}$took',
+        '$heading, ${actions[row]}: '
+        '${_stateWords(result.state)}. ${result.reason}$took',
       );
     }
   }
@@ -84,6 +91,9 @@ class DeviceCheckPage extends ConsumerStatefulWidget {
 }
 
 class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
+  /// The last button tapped in each row, for the copied lines.
+  final _actions = <String, String>{};
+
   @override
   void initState() {
     super.initState();
@@ -106,7 +116,12 @@ class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
       action,
     ) => OutlinedButton(
       style: _buttonStyle,
-      onPressed: busy ? null : () => notifier.run(row, action),
+      onPressed: busy
+          ? null
+          : () {
+              _actions[row] = label;
+              notifier.run(row, action);
+            },
       child: Text(label),
     );
 
@@ -140,6 +155,7 @@ class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
                 '${_stateWords(result.state)}. ${result.reason}',
                 style: _text,
               ),
+              if (result.detail case final detail?) Text(detail, style: _text),
               if (result.time case final time?)
                 Text(_seconds(time), style: note),
             ],
@@ -164,11 +180,12 @@ class _DeviceCheckPageState extends ConsumerState<DeviceCheckPage> {
               style: _buttonStyle,
               onPressed: () async {
                 await Clipboard.setData(
-                  ClipboardData(text: _report(state.facts, state.results)),
+                  ClipboardData(
+                    text: _report(state.facts, state.results, _actions),
+                  ),
                 );
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('Copied.')));
+                showSisNotice(context, 'Copied.');
               },
               child: const Text('Copy results'),
             ),

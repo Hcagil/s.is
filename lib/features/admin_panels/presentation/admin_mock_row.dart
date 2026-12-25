@@ -113,7 +113,7 @@ class AdminMockRow extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (titled || replaced) ...[
+        if (titled) ...[
           Semantics(
             button: true,
             label: replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
@@ -127,15 +127,15 @@ class AdminMockRow extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (titled)
-                    Text(
-                      text,
-                      style: TextStyle(
-                        color: t.onTheirs,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  Text(
+                    text,
+                    style: TextStyle(
+                      color: t.onTheirs,
+                      fontWeight: FontWeight.w600,
                     ),
-                  if (replaced)
+                  ),
+                  // Inside a message its bubble says it, beside the time.
+                  if (replaced && messageText == null)
                     Text(
                       l.adminFileReplaced,
                       style: TextStyle(
@@ -149,17 +149,19 @@ class AdminMockRow extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
         ],
-        // The replaced card's own label already opens the newest version: one node.
+        // A replaced card's own title already opens the newest version: one node.
         Wrap(
           spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             ExcludeSemantics(
-              excluding: replaced,
+              excluding: replaced && titled,
               child: Semantics(
-                label: l.adminMockOpenA11y(
-                  l.adminMockLabel(adminMockNumber(entry.mock!)),
-                ),
+                label: replaced
+                    ? l.adminFileReplacedA11y(entry.mockName!)
+                    : l.adminMockOpenA11y(
+                        l.adminMockLabel(adminMockNumber(entry.mock!)),
+                      ),
                 excludeSemantics: true,
                 child: FilledButton(
                   key: ValueKey('admin-mock-open-${entry.id}'),

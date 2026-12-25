@@ -77,6 +77,7 @@ class AdminFileBubble extends ConsumerWidget {
     this.caption,
     this.at,
     this.linkable = const {},
+    this.captionAbove = false,
   });
 
   final AdminFileEntry entry;
@@ -88,6 +89,9 @@ class AdminFileBubble extends ConsumerWidget {
   /// The item's time (the message's), else the file's own.
   final DateTime? at;
 
+  /// The words stand in the message right above: not again under the card.
+  final bool captionAbove;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = SisBrand.of(context);
@@ -96,6 +100,7 @@ class AdminFileBubble extends ConsumerWidget {
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
+    final words = captionAbove ? '' : m.body;
     final timeStyle = TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.7));
     final clock = Text(clockTime(at ?? m.createdAt), style: timeStyle);
     // Like the normal chat: the pending tick while our file goes up.
@@ -208,16 +213,16 @@ class AdminFileBubble extends ConsumerWidget {
           )
         : FileCard(message: m, ink: fg, accent: fg, time: time);
 
-    final linked = mine ? m.body : linkifyAdminIds(m.body, linkable);
-    final hasLink = linked != m.body;
-    final inner = m.body.isNotEmpty && !hasLink
+    final linked = mine ? words : linkifyAdminIds(words, linkable);
+    final hasLink = linked != words;
+    final inner = words.isNotEmpty && !hasLink
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               card,
               const SizedBox(height: 6),
-              Text(m.body, style: TextStyle(color: fg)),
+              Text(words, style: TextStyle(color: fg)),
             ],
           )
         : card;

@@ -119,6 +119,7 @@ class AdminConversationView extends ConsumerWidget {
             replacedIds.contains(f.id),
             item.captionFrom,
             linkable,
+            captionAbove: item.captionAbove,
           ),
         );
         final isAnchor =
@@ -146,8 +147,9 @@ class AdminConversationView extends ConsumerWidget {
                   replacedIds.contains(f.id),
                   null,
                   linkable,
-                  m.text,
+                  messageText: m.text,
                 ),
+          replaced: f != null && replacedIds.contains(f.id),
           onWords: f != null && (f.opensPreview || replacedIds.contains(f.id))
               ? () => openAdminMockCard(ref, f)
               : null,
@@ -307,9 +309,10 @@ Widget _fileRow(
   DateTime at,
   bool replaced,
   AdminMessage? caption,
-  Set<String> linkable, [
+  Set<String> linkable, {
   String? messageText,
-]) {
+  bool captionAbove = false,
+}) {
   if (replaced) return AdminMockRow(entry: f, messageText: messageText);
   if (f.isMock) {
     return f.opensPreview
@@ -323,6 +326,7 @@ Widget _fileRow(
       at: at,
       caption: caption,
       linkable: linkable,
+      captionAbove: captionAbove,
     ),
     AdminFileState.sending ||
     AdminFileState.sent ||
@@ -332,6 +336,7 @@ Widget _fileRow(
       at: at,
       caption: caption,
       linkable: linkable,
+      captionAbove: captionAbove,
     ),
     _ => AdminFileRow(entry: f),
   };
@@ -346,6 +351,7 @@ class _Bubble extends ConsumerWidget {
     this.about,
     this.card,
     this.onWords,
+    this.replaced = false,
     required this.linkable,
   });
 
@@ -357,6 +363,10 @@ class _Bubble extends ConsumerWidget {
   /// A press on the text (a mock's message opens the mock); links in it keep
   /// their own.
   final VoidCallback? onWords;
+
+  /// A newer version replaced this mock: said beside the time, so the row
+  /// keeps its height.
+  final bool replaced;
 
   final String text;
   final bool mine;
@@ -379,6 +389,11 @@ class _Bubble extends ConsumerWidget {
             color: fg,
             onOtherLink: (id) => openAdminIdLink(context, ref, id),
           );
+    final small = TextStyle(
+      fontSize: SisTokens.timeFontSize,
+      color: fg.withValues(alpha: SisTokens.timeOpacity),
+    );
+    final clock = Text(time, style: small);
 
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
@@ -406,6 +421,9 @@ class _Bubble extends ConsumerWidget {
                     // The card's button is the one for screen readers.
                     excludeFromSemantics: true,
                     onTap: onWords,
+                    // A hold is not a press: nothing happens, as on every
+                    // other message.
+                    onLongPress: onWords == null ? null : () {},
                     child: words,
                   ),
                   const SizedBox(height: 8),
@@ -414,13 +432,24 @@ class _Bubble extends ConsumerWidget {
               )
             else
               words,
-            Text(
-              time,
-              style: TextStyle(
-                fontSize: SisTokens.timeFontSize,
-                color: fg.withValues(alpha: SisTokens.timeOpacity),
-              ),
-            ),
+            if (replaced)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      AppLocalizations.of(context).adminFileReplaced,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: small,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  clock,
+                ],
+              )
+            else
+              clock,
           ],
         ),
       ),

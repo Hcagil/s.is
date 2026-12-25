@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
@@ -8,6 +9,12 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 /// A WebView that loads ONE local preview page and nothing else.
 Widget webViewPreview(Uri entryUri) =>
     _PreviewWebView(key: ValueKey(entryUri), entryUri: entryUri);
+
+/// Which touches Flutter may hold back from the preview; null: the web view has
+/// no such setting (Android).
+/// iOS 26: with the default setting a web view can stop hearing touches (flutter#175099, #191267).
+UiKitViewGestureBlockingPolicy? previewTouchPolicy({required bool iPhone}) =>
+    iPhone ? .doNotBlockGesture : null;
 
 /// Sandboxed web view for a single local preview.
 class _PreviewWebView extends StatefulWidget {
@@ -88,14 +95,16 @@ class _PreviewWebViewState extends State<_PreviewWebView> {
   @override
   Widget build(BuildContext context) {
     final platform = _controller.platform;
-    if (platform is! WebKitWebViewController) {
+    final policy = previewTouchPolicy(
+      iPhone: platform is WebKitWebViewController,
+    );
+    if (platform is! WebKitWebViewController || policy == null) {
       return WebViewWidget(controller: _controller);
     }
-    // iOS 26: with the default setting a web view can stop hearing touches (flutter#175099, #191267).
     return WebViewWidget.fromPlatformCreationParams(
       params: WebKitWebViewWidgetCreationParams(
         controller: platform,
-        uiKitGestureBlockingPolicy: .doNotBlockGesture,
+        uiKitGestureBlockingPolicy: policy,
       ),
     );
   }

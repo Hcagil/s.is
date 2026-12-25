@@ -9,6 +9,7 @@ final class TalkFeedItem {
     this.message,
     this.file,
     this.captionFrom,
+    this.captionAbove = false,
   });
 
   /// Local time shown on the row.
@@ -22,6 +23,9 @@ final class TalkFeedItem {
 
   /// The line that names a phone-sent file (it carries the caption); null otherwise.
   final AdminMessage? captionFrom;
+
+  /// The message right above already says the file's caption: the card leaves it out.
+  final bool captionAbove;
 }
 
 /// A file whose card replaces its own text line.
@@ -89,6 +93,7 @@ List<TalkFeedItem> buildTalkFeed(
       final replaces =
           talkFileReplacesLine(f) && (m.from == 'owner' || f.id == m.id);
       if (replaces) replaced.add(m.id);
+      final caption = (f.pointer?.meta ?? f.meta)?.caption?.trim();
       rows.add((
         secs: m.shownAt,
         tie: m.tie,
@@ -98,6 +103,10 @@ List<TalkFeedItem> buildTalkFeed(
           file: f,
           // Also an own photo that came back: the pointer's caption still wins.
           captionFrom: m.from == 'owner' ? m : null,
+          captionAbove:
+              !replaces &&
+              f.dir == AdminFileDir.down &&
+              caption == m.text.trim(),
         ),
       ));
     } else {

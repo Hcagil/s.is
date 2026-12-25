@@ -119,8 +119,14 @@ void main() {
   }
 
   // Scene 1: late status failure of a tapped-over round changes nothing
-  scene('a late status failure of a tapped-over round changes nothing', (tester) async {
-    repo.fetchQueue = [[dashRow({'at': at(0)})]];
+  scene('a late status failure of a tapped-over round changes nothing', (
+    tester,
+  ) async {
+    repo.fetchQueue = [
+      [
+        dashRow({'at': at(0)}),
+      ],
+    ];
     await _pump(tester, container);
     expectConn('cloud');
 
@@ -155,8 +161,14 @@ void main() {
   });
 
   // Scene 2: late status answer of a tapped-over round adds no read
-  scene('a late status answer of a tapped-over round adds no read', (tester) async {
-    repo.fetchQueue = [[dashRow({'at': at(0)})]];
+  scene('a late status answer of a tapped-over round adds no read', (
+    tester,
+  ) async {
+    repo.fetchQueue = [
+      [
+        dashRow({'at': at(0)}),
+      ],
+    ];
     await _pump(tester, container);
     expectConn('cloud');
 

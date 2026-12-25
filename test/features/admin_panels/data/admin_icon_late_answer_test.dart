@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sis/core/failure.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 
@@ -25,7 +24,6 @@ void main() {
   setUp(() => RustLib.initMock(api: LinkRustApi()));
   tearDown(() => RustLib.dispose());
 
-  const fetch = 'admin_view_fetch';
   const state = 'admin_view_state';
 
   Future<AdminRail> road(DoorRig rig) async {

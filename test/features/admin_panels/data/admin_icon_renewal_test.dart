@@ -2,12 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sis/core/failure.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 
 import '../../../support/admin_door_rig.dart';
-import '../../../support/admin_road_http.dart';
 
 /// Runs [body] with timers 100× faster (see the original test for details).
 Future<void> fast(Future<void> Function() body) => runZoned(
@@ -26,7 +24,6 @@ void main() {
   setUp(() => RustLib.initMock(api: LinkRustApi()));
   tearDown(() => RustLib.dispose());
 
-  const fetch = 'admin_view_fetch';
   const state = 'admin_view_state';
 
   Future<AdminRail> road(DoorRig rig) async {
@@ -81,8 +78,11 @@ void main() {
       final asked = rig.cloudHttp.count(state);
       await rig.repo.status();
       expect(rig.cloudHttp.count('token'), 1);
-      expect(rig.cloudHttp.count(state), asked + 2,
-          reason: 'asked, refused, asked again');
+      expect(
+        rig.cloudHttp.count(state),
+        asked + 2,
+        reason: 'asked, refused, asked again',
+      );
       // the link is remembered: with our server silent the computer is tried
       rig.cloudHttp.silent.add(state);
       final probes = rig.doorHttp.count(state);
@@ -98,7 +98,6 @@ void main() {
       await signIn(rig);
       rig.cloudHttp.refusedBearers.add('Bearer old-token');
       rig.cloudHttp.refusedBearers.add('Bearer renewed-token');
-      final asked = rig.cloudHttp.count(state);
       await rig.repo.status();
       expect(rig.cloudHttp.count('token'), 1);
       expect(rig.tunnel.rail, AdminRail.cloud);

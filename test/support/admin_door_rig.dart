@@ -64,12 +64,12 @@ class DoorRig {
   final RoadHttp cloudHttp = RoadHttp();
   final RoadHttp doorHttp = RoadHttp();
   late int nowSec = base.nowSec;
-  late final cloudClient = cloudHttp.client('https://cloud.example.test', 'tok-cloud');
+  late final cloudClient = cloudHttp.client(
+    'https://cloud.example.test',
+    'tok-cloud',
+  );
   late final SupabaseAdminPanelsRepository cloud =
-      SupabaseAdminPanelsRepository(
-        cloudClient,
-        store,
-      );
+      SupabaseAdminPanelsRepository(cloudClient, store);
   late final AdminTunnel tunnel = AdminTunnel(
     store,
     timeout: probeLimit,

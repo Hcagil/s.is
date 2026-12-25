@@ -461,6 +461,9 @@ class _QueuedSend {
 
   /// Completes when the saved draft holds that text.
   Future<bool>? boxWritten;
+
+  /// Locked while the line was unreadable: no row holds these bytes, so every retry sends them again from here.
+  QueuedCiphertext? locked;
 }
 
 /// The sending of one chat. A new member, or leaving the chat, throws it
@@ -1053,8 +1056,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final loaded = _loaded.future;
     final next = _saves.then((_) async {
       await loaded;
+      // A change from here on needs its own write, also when this one is skipped.
+      _waiting = null;
       if (!ref.mounted || generation != _generation || _me != me) return;
-      _waiting = null; // a change from here on needs its own write
       // While writes fail, only the retry timer and a new message try one.
       final ids = {
         for (final q in _queues.values)
@@ -1627,15 +1631,18 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       }
       if (_over(run)) return const Err(DeniedFailure());
     }
-    final lock = await ref
-        .read(textLockerProvider)
-        .lock(
-          conversationId: conversationId,
-          messageId: item.message.id,
-          text: text,
-          card: item.preview?.preview,
-          queued: !unread,
-        );
+    final kept = item.locked;
+    final lock = kept != null
+        ? Ok<QueuedCiphertext?>(kept)
+        : await ref
+              .read(textLockerProvider)
+              .lock(
+                conversationId: conversationId,
+                messageId: item.message.id,
+                text: text,
+                card: item.preview?.preview,
+                queued: !unread,
+              );
     if (_over(run)) return const Err(DeniedFailure());
     switch (lock) {
       case Err(:final failure):
@@ -1651,6 +1658,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               preview: item.preview,
             );
       case Ok(:final value?):
+        if (unread) item.locked = value;
         final repository = ref.read(encryptedMessageRepositoryProvider);
         if (repository == null) return const Err(DeniedFailure());
         final sent = await repository.send(

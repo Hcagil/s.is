@@ -30,6 +30,7 @@ class RoadHttp {
   final List<String> keys =
       []; // the key each call came with, same order as [calls]
   final Set<String> refusedKeys = {}; // keys this server refuses (401)
+  final Set<String> refusedBearers = {}; // sign-in tokens this server finds expired (401)
 
   final Map<String, List<ScriptedCall>> next = {}; // the fate of the next calls of a function, one entry per call; empty = normal
   bool cut = false; // every call fails at once: the computer cannot be reached
@@ -91,9 +92,11 @@ class RoadHttp {
         request: req,
       );
     }
-    final refusal = refusedKeys.contains(key)
-        ? (401, 'PGRST301')
-        : refusing[name];
+    final bearer = req.headers['Authorization'] ?? req.headers['authorization'];
+    final refusal = refusedKeys.contains(key) ||
+            (name != 'token' && refusedBearers.contains(bearer))
+            ? (401, 'PGRST301')
+            : refusing[name];
     if (refusal != null) {
       return http.Response(
         jsonEncode({
@@ -124,6 +127,19 @@ class RoadHttp {
             row,
       ]),
       'admin_view_endpoint' => endpointRow?.call() ?? '[]',
+      'token' => jsonEncode({
+        'access_token': 'renewed-token',
+        'token_type': 'bearer',
+        'expires_in': 3600,
+        'refresh_token': 'renewed-refresh',
+        'user': {
+          'id': '00000000-0000-0000-0000-000000000001',
+          'app_metadata': {},
+          'user_metadata': {},
+          'aud': 'authenticated',
+          'created_at': '2026-01-01T00:00:00Z',
+        },
+      }),
       _ => '[]',
     };
     return http.Response(

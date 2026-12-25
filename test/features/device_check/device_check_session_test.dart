@@ -108,6 +108,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Copy results'));
       await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 3));
 
       expect(copied, contains('read-answer'));
       expect(copied, isNot(contains('maya@mail.test')));

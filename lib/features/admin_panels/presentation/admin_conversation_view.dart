@@ -11,9 +11,11 @@ import 'admin_answer_status.dart';
 import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
 import '../application/admin_chat_overrides.dart';
+import '../domain/admin_answer.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_mock_about.dart';
+import '../domain/admin_mock_approval.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_talk_feed.dart';
 import '../../chat/presentation/day_chip.dart';
@@ -21,6 +23,7 @@ import 'admin_mock_row.dart';
 import 'admin_anchor_flash.dart';
 import 'admin_anchored_list.dart';
 import 'admin_own_sends.dart';
+import 'admin_undo_bar.dart';
 import 'admin_id_link_open.dart';
 import '../domain/admin_id_links.dart';
 import '../../../core/date_label.dart';
@@ -40,6 +43,7 @@ class AdminConversationView extends ConsumerWidget {
     this.anchorId,
     this.place = 0,
     this.onPlace,
+    this.showNotice = true,
   });
 
   /// The mock the conversation was opened from, or null (the Talk tab).
@@ -57,6 +61,9 @@ class AdminConversationView extends ConsumerWidget {
 
   /// Told each new place.
   final ValueChanged<double>? onPlace;
+
+  /// False where a notice must not show (the chat beside an opened mock).
+  final bool showNotice;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,7 +98,8 @@ class AdminConversationView extends ConsumerWidget {
     final feed = buildTalkFeed(msgs, [...files, ...replaced]);
     final replacedIds = {for (final f in replaced) f.id};
     final rows = <Widget>[];
-    int? anchorRow;
+    String? opensAt;
+    final rowOf = <String, int>{};
     DateTime? prev;
     for (final item in feed) {
       if (prev == null || !isSameLocalDay(prev, item.at)) {
@@ -110,29 +118,27 @@ class AdminConversationView extends ConsumerWidget {
       prev = item.at;
       final f = item.file;
       final m = item.message;
-      if (f != null) {
-        final row = _fileRow(
-          f,
-          item.at,
-          replacedIds.contains(f.id),
-          item.captionFrom,
-          linkable,
+      if (f != null && m == null) {
+        final row = KeyedSubtree(
+          key: ValueKey('admin-file-at-${f.id}'),
+          child: _fileRow(
+            f,
+            item.at,
+            replacedIds.contains(f.id),
+            item.captionFrom,
+            linkable,
+            captionAbove: item.captionAbove,
+          ),
         );
         final isAnchor =
-            anchorRow == null &&
+            opensAt == null &&
             anchorId != null &&
             f.dir == AdminFileDir.down &&
             ((f.pointer?.meta ?? f.meta)?.caption?.contains(anchorId!) ??
                 false);
-        if (isAnchor) anchorRow = rows.length;
-        rows.add(
-          isAnchor
-              ? AdminAnchorFlash(
-                  key: ValueKey('admin-anchor-${f.id}'),
-                  child: row,
-                )
-              : row,
-        );
+        if (isAnchor) opensAt = f.id;
+        rowOf[f.id] = rows.length;
+        rows.add(row);
       } else if (m != null) {
         final bubble = _Bubble(
           key: ValueKey('admin-msg-${m.id}'),
@@ -141,21 +147,30 @@ class AdminConversationView extends ConsumerWidget {
           about: m.about,
           time: clockTime(item.at),
           linkable: linkable,
+          card: f == null
+              ? null
+              : _fileRow(
+                  f,
+                  item.at,
+                  replacedIds.contains(f.id),
+                  null,
+                  linkable,
+                  messageText: m.text,
+                ),
+          replaced: f != null && replacedIds.contains(f.id),
+          onWords: f != null && (f.opensPreview || replacedIds.contains(f.id))
+              ? () => openAdminMockCard(ref, f)
+              : null,
         );
         final isAnchor =
-            anchorRow == null &&
+            opensAt == null &&
             anchorId != null &&
             m.from != 'owner' &&
             m.text.contains(anchorId!);
-        if (isAnchor) anchorRow = rows.length;
-        rows.add(
-          isAnchor
-              ? AdminAnchorFlash(
-                  key: ValueKey('admin-anchor-${m.id}'),
-                  child: bubble,
-                )
-              : bubble,
-        );
+        if (isAnchor) opensAt = m.id;
+        rowOf[m.id] = rows.length;
+        if (f != null) rowOf[f.id] = rows.length;
+        rows.add(bubble);
       }
     }
 
@@ -223,47 +238,66 @@ class AdminConversationView extends ConsumerWidget {
                 ),
               ),
             Expanded(
-              // The scope lets the chat's file widgets read the admin file store.
-              child: AdminOwnSends(
-                rows: [
-                  for (final item in feed)
-                    (
-                      id: item.file?.id ?? item.message!.id,
-                      mine: item.file != null
-                          ? item.file!.dir == AdminFileDir.up
-                          // The Approve button's own line is not typed here: the
-                          // chat stays where it is.
-                          : item.message!.from == 'owner' &&
-                                !item.message!.text.startsWith(
-                                  'Approved: Mock-M-',
-                                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // The scope lets the chat's file widgets read the admin file store.
+                  AdminOwnSends(
+                    conv: conv,
+                    rows: [
+                      for (final item in feed) ...[
+                        ?item.file?.id,
+                        ?item.message?.id,
+                      ],
+                    ],
+                    opensAt: opensAt,
+                    builder: (sends, anchored, atOpened) {
+                      // Anchored at the asked message it opened at, else at the
+                      // row that was newest when it opened (or he sent): later
+                      // rows do not move what is being read.
+                      final at = rowOf[anchored] ?? rows.length - 1;
+                      final older = rows.sublist(0, at + 1);
+                      if (atOpened) {
+                        older[at] = AdminAnchorFlash(
+                          key: ValueKey('admin-anchor-$anchored'),
+                          child: older[at],
+                        );
+                      }
+                      return ProviderScope(
+                        overrides: _chatOverrides,
+                        child: AdminAnchoredList(
+                          // A new list starts at its anchor: the newest row,
+                          // or the asked one.
+                          key: ValueKey((sends, atOpened ? anchored : null)),
+                          // Reopened at the kept place, unless a question or
+                          // a send sets where it opens.
+                          start: sends == 0 && !atOpened ? place : 0,
+                          onPlace: onPlace,
+                          sends: sends,
+                          below: s.latestAnswer('talk', id: conv)?.status,
+                          padding: _listPadding,
+                          older: older.reversed.toList(),
+                          newer: rows.sublist(at + 1),
+                        ),
+                      );
+                    },
+                  ),
+                  // The notice lies over the messages: the chat keeps its
+                  // height, so nothing being read moves.
+                  if (showNotice)
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: AdminUndoBar(safeBottom: false),
                     ),
                 ],
-                builder: (sends) => ProviderScope(
-                  overrides: _chatOverrides,
-                  // Opened at a message: only the rows near it are built.
-                  child: anchorRow == null
-                      ? _TalkList(
-                          // A new list starts at its end.
-                          key: ValueKey(sends),
-                          start: sends == 0 ? place : 0,
-                          onPlace: onPlace,
-                          children: rows.reversed.toList(),
-                        )
-                      : AdminAnchoredList(
-                          sends: sends,
-                          padding: _listPadding,
-                          older: rows
-                              .sublist(0, anchorRow + 1)
-                              .reversed
-                              .toList(),
-                          newer: rows.sublist(anchorRow + 1),
-                        ),
-                ),
               ),
             ),
             if (room == null)
-              if (s.latestAnswer('talk', id: conv) case final a?)
+              if (s.latestAnswer('talk', id: conv) case final a?
+                  when !(a.status == AdminAnswerStatus.sending &&
+                      adminIsMockLine('${a.message['text']}')))
                 AdminAnswerStatusLine(answer: a),
             AdminTalkComposer(
               key: ValueKey('admin-composer-$conv'),
@@ -281,69 +315,21 @@ class AdminConversationView extends ConsumerWidget {
   }
 }
 
-/// The rows, newest at the bottom; keeps its owner told where it is scrolled to.
-class _TalkList extends StatefulWidget {
-  const _TalkList({
-    super.key,
-    required this.start,
-    required this.onPlace,
-    required this.children,
-  });
-
-  final double start;
-  final ValueChanged<double>? onPlace;
-  final List<Widget> children;
-
-  @override
-  State<_TalkList> createState() => _TalkListState();
-}
-
-class _TalkListState extends State<_TalkList> {
-  late final _controller = ScrollController(
-    initialScrollOffset: widget.start,
-    keepScrollOffset: false,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    widget.onPlace?.call(widget.start);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return NotificationListener<ScrollUpdateNotification>(
-      onNotification: (n) {
-        if (n.depth == 0) widget.onPlace?.call(n.metrics.pixels);
-        return false;
-      },
-      child: ListView(
-        controller: _controller,
-        reverse: true,
-        padding: _listPadding,
-        children: widget.children,
-      ),
-    );
-  }
-}
-
 /// The widget of one file row. Mock rows keep their own line; the chat card draws the states that carry a file; the rest keeps the row with its retry.
 Widget _fileRow(
   AdminFileEntry f,
   DateTime at,
   bool replaced,
   AdminMessage? caption,
-  Set<String> linkable,
-) {
-  if (replaced) return AdminMockRow(entry: f);
+  Set<String> linkable, {
+  String? messageText,
+  bool captionAbove = false,
+}) {
+  if (replaced) return AdminMockRow(entry: f, messageText: messageText);
   if (f.isMock) {
-    return f.opensPreview ? AdminMockRow(entry: f) : AdminFileRow(entry: f);
+    return f.opensPreview
+        ? AdminMockRow(entry: f, messageText: messageText)
+        : AdminFileRow(entry: f);
   }
   return switch (f.state) {
     // A computer photo that did not load keeps its card; a tap tries again.
@@ -352,6 +338,7 @@ Widget _fileRow(
       at: at,
       caption: caption,
       linkable: linkable,
+      captionAbove: captionAbove,
     ),
     AdminFileState.sending ||
     AdminFileState.sent ||
@@ -361,6 +348,7 @@ Widget _fileRow(
       at: at,
       caption: caption,
       linkable: linkable,
+      captionAbove: captionAbove,
     ),
     _ => AdminFileRow(entry: f),
   };
@@ -373,10 +361,24 @@ class _Bubble extends ConsumerWidget {
     required this.mine,
     required this.time,
     this.about,
+    this.card,
+    this.onWords,
+    this.replaced = false,
     required this.linkable,
   });
 
   final AdminMockAbout? about;
+
+  /// The mock card of this message, under its text.
+  final Widget? card;
+
+  /// A press on the text (a mock's message opens the mock); links in it keep
+  /// their own.
+  final VoidCallback? onWords;
+
+  /// A newer version replaced this mock: said beside the time, so the row
+  /// keeps its height.
+  final bool replaced;
 
   final String text;
   final bool mine;
@@ -392,6 +394,16 @@ class _Bubble extends ConsumerWidget {
     final t = SisBrand.of(context);
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
+    final words = mine
+        ? Text(linkifyAdminIds(text), style: TextStyle(color: fg))
+        : SisMarkdown(
+            linkifyAdminIds(text, linkable),
+            color: fg,
+            onOtherLink: (id) => openAdminIdLink(context, ref, id),
+          );
+    final small = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: fg.withValues(alpha: SisTokens.timeOpacity));
+    final clock = Text(time, style: small);
 
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
@@ -410,19 +422,44 @@ class _Bubble extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (mine && about != null) AdminAboutLine(about!, color: fg),
-            mine
-                ? Text(linkifyAdminIds(text), style: TextStyle(color: fg))
-                : SisMarkdown(
-                    linkifyAdminIds(text, linkable),
-                    color: fg,
-                    onOtherLink: (id) => openAdminIdLink(context, ref, id),
+            if (card case final card?)
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GestureDetector(
+                    // The card's button is the one for screen readers.
+                    excludeFromSemantics: true,
+                    onTap: onWords,
+                    // A hold is not a press: nothing happens, as on every
+                    // other message.
+                    onLongPress: onWords == null ? null : () {},
+                    child: words,
                   ),
-            Text(
-              time,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: fg.withValues(alpha: SisTokens.timeOpacity),
-              ),
-            ),
+                  const SizedBox(height: 8),
+                  card,
+                ],
+              )
+            else
+              words,
+            if (replaced)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      AppLocalizations.of(context).adminFileReplaced,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: small,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  clock,
+                ],
+              )
+            else
+              clock,
           ],
         ),
       ),

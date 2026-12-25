@@ -61,6 +61,8 @@ class MockListHost extends TalkPickerHost {
     super.drafts,
     super.videos,
     super.photoIds,
+    super.panels,
+    super.brightness,
   }) : super(
          extra: [
            previewOpenerProvider.overrideWithValue((p) async => _Handle()),

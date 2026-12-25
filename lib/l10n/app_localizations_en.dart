@@ -3764,4 +3764,25 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get adminMockApproveNotSent =>
       'Approval not sent. Tap Approve to try again.';
+
+  @override
+  String get adminMockUndo => 'Undo';
+
+  @override
+  String get adminMockTakeBack => 'Take back approval';
+
+  @override
+  String get adminMockTakenBack => 'Taken back';
+
+  @override
+  String get adminMockShippingStarted => 'Shipping has started';
+
+  @override
+  String get adminMockTakeBackNotSent => 'Not sent. The approval still counts.';
+
+  @override
+  String get adminMockTryAgain => 'Try again';
+
+  @override
+  String get adminMockMoreA11y => 'More options';
 }

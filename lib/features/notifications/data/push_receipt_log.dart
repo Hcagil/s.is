@@ -15,6 +15,7 @@ final class PushReceiptLog {
 
   static const _prefsKey = 'sis.push_receipts';
   static const _max = 50;
+  static const _adminArrival = 'sis.push_arrival.admin:';
   static int? _build;
   static Future<void> _lock = Future.value();
 
@@ -57,6 +58,24 @@ final class PushReceiptLog {
       await prefs.setStringList(_prefsKey, entries);
     } catch (_) {}
   });
+
+  /// Turns each admin push whose line could not be opened (PushArrivalReceiver.kt
+  /// left `peek=<code>` in its arrival note) into one receipt, read at upload:
+  /// the draw can end after the background handler ran. Never throws.
+  static Future<void> addAdminReasons() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      for (final key in prefs.getKeys().toList()) {
+        if (!key.startsWith(_adminArrival)) continue;
+        if (!(prefs.getString(key) ?? '').contains(',n,peek=')) continue;
+        final arrival = await takeArrival(
+          key.substring('sis.push_arrival.'.length),
+        );
+        if (arrival != null) await add('error', note: 'admin_note $arrival');
+      }
+    } catch (_) {}
+  }
 
   static Future<List<Map<String, Object?>>> pending() async {
     try {
@@ -110,6 +129,10 @@ final class PushReceiptLog {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
       await prefs.remove(_prefsKey);
+      // The next member must not send the last one's codes.
+      for (final key in prefs.getKeys().toList()) {
+        if (key.startsWith(_adminArrival)) await prefs.remove(key);
+      }
     } catch (_) {}
   }
 

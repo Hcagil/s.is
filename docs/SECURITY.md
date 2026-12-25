@@ -30,7 +30,10 @@ Postgres Row Level Security is the only authority. The client is untrusted.
     by `public.report_push_receipts(jsonb)` (security definer, app access
     required, `authenticated` only): rows are always `auth.uid()`'s, invalid
     stages are skipped, errors cut to 300 characters, 100 per call, newest 500
-    kept per member. Never holds message text.
+    kept per member. Never holds message text. An admin note the phone could
+    not open adds one row with its fixed reason code (`admin_note ...
+    peek=<code>`); any member can send such text, so filter by the owner's
+    `user_id` when reading.
 - `public` — RLS enabled on every table; policies use the helpers below.
   - `profiles(user_id pk → auth.users, display_name, created_at)` — created by
     a trigger on `auth.users` insert.
@@ -369,6 +372,8 @@ Google native sign-in (Credential Manager) → ID token →
 `auth.signInWithIdToken` → profile trigger → `activate_session()` →
 `allowed` | `denied` | `error(reason)`.
 
+All requests of the Supabase client, sign-in and its renewal included, and the chat file uploads and downloads pass `SisHttpClient` (`lib/data/sis_http_client.dart`). It reads only the address, status and Retry-After, logs nothing, ends a request in which nothing moves for 2 minutes, and after a 429 (or a 503 with Retry-After) on the renewal sends no other renewal for 10 seconds to a minute, so a busy server neither signs the person out nor gets a burst.
+
 Android requirement: an Android OAuth client registered in the same Google
 Cloud project as the Web client ID, for package `com.esd.sis`, with the SHA-1
 of **the Play App Signing certificate** and of the upload certificate. A
@@ -582,7 +587,7 @@ Android gets a data-only high-priority push with `kind`, `user_id`, `e`, `n` and
 
 The phone opens the line with a short headless engine, `adminNotePeekMain`. It works in memory only, is read-only, and never writes the admin key store. It refuses an epoch below the pinned or last-down epoch, and drops any (epoch, n) not above the stored high-water mark in `sis.admin_note_seen`; only a note that opens raises that mark, so a failed attempt does not block a retry. It shows generic words if the sealed time is more than 24 h old or 10 minutes in the future, or if anything fails. The notification is private on the lock screen, and the phone's own lock-screen setting decides.
 
-Logging is limited. The function logs only counts (`admin note sent X of Y`). The trigger warning text is fixed. The phone logs only fixed reason codes.
+Logging is limited. The function logs only counts (`admin note sent X of Y`). The trigger warning text is fixed. The phone logs only fixed reason codes; the code of a note that did not open also goes to `app_private.push_receipts` with the push time and priorities, never the line, a key or the sealed bytes.
 
 Accepted leftovers: Google, Apple and our server can see the timing and fixed size of a note. Our server learns the kind name `status` and the owner's user id, which is already in every push. A stolen bridge session can send at most 12 pushes an hour and cannot make the phone show any text, because it lacks the computer private key. Ending the bridge session or removing the `admin_view_bridge` row stops it. Data-only high-priority delivery in the background is not verified on Huawei/microG.
 

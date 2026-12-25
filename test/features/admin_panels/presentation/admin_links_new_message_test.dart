@@ -154,7 +154,7 @@ void main() {
 
   linksScene(
     r,
-    'opened from a question that is the newest message and scrolled up: the first new message moves what I read by 8 pixels, the next ones by nothing',
+    'opened from a question that is the newest message and scrolled up: no new message moves what I read, not even the first',
     semantics: false,
     (t) async {
       p.load(p.messages(100, at: 99));
@@ -166,11 +166,9 @@ void main() {
       final middle = before[before.length ~/ 2];
       final y = p.topOf(t, middle)!;
       expect(before, isNot(contains('m99')), reason: 'setup: scrolled up');
-      await p.arrives(t, 'n1');
-      expect(p.topOf(t, middle), closeTo(y + 8, 0.5));
-      for (final n in ['n2', 'n3']) {
+      for (final n in ['n1', 'n2', 'n3']) {
         await p.arrives(t, n);
-        expect(p.topOf(t, middle), closeTo(y + 8, 0.5));
+        expect(p.topOf(t, middle), closeTo(y, 0.5));
       }
     },
   );

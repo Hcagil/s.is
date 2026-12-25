@@ -571,7 +571,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// new one loads. A failed background re-read keeps the list as it was
   /// rather than replacing something correct with an error the member did
   /// not ask for; the small notice says it is old, and only while a list is
-  /// on screen.
+  /// on screen. If no list was ever loaded, the newest error replaces the
+  /// old one.
   Future<void> reloadQuietly() async {
     final ownerId = ref.read(currentUserIdProvider);
     final next = await AsyncValue.guard(_load);
@@ -579,6 +580,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     if (ref.read(currentUserIdProvider) != ownerId) return;
     if (next is AsyncData<List<Conversation>>) {
       _reportUnreadDelivered(next.value);
+      state = next;
+    } else if (next is AsyncError<List<Conversation>> &&
+        state is AsyncError<List<Conversation>>) {
       state = next;
     }
     _saveCurrentIfData();

@@ -20,8 +20,9 @@ import 'admin_kept_pages.dart';
 import 'admin_rename_dialog.dart';
 import 'admin_talk_composer.dart';
 import 'admin_talk_time.dart';
-import 'admin_work_colors.dart';
 import 'admin_answer_status.dart';
+import 'admin_undo_bar.dart';
+import 'admin_work_colors.dart';
 
 class AdminTalkView extends ConsumerStatefulWidget {
   /// What stays open while another panel is shown; null = nothing is kept.
@@ -133,6 +134,8 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                   ],
                 ),
         ),
+        // A take-back that ends after he left its chat is still told here.
+        const AdminUndoBar(safeBottom: false),
         if (s.latestAnswer('talk') case final a?)
           AdminAnswerStatusLine(answer: a),
         const AdminTalkComposer(),

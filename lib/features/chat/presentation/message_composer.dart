@@ -57,7 +57,8 @@ class _ComposerState extends ConsumerState<_Composer>
   /// [draftsProvider] listener in [build]).
   void _restoreDraft(String id) {
     final drafts = ref.read(draftsProvider.notifier);
-    _applyDraft(drafts.draftFor(id));
+    // An edit in progress keeps the box; ending it brings the draft back.
+    if (ref.read(editingProvider) == null) _applyDraft(drafts.draftFor(id));
     final failure = drafts.consumeFailure(id);
     if (failure != null && mounted) {
       showSisNotice(

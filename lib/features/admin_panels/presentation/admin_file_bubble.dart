@@ -40,13 +40,15 @@ Widget? adminPhoto(AdminFileEntry entry, String? path, WidgetRef ref) {
   final w = meta?.w;
   final h = meta?.h;
   if (adminPictureTooBig(w, h)) return null;
-  // Unknown size: the header is read before anything is decoded.
-  if ((w == null || h == null) &&
-      bytes == null &&
-      ref.watch(adminPictureFitsProvider(path)).value != true) {
-    return null;
-  }
-  final image = bytes != null
+  // Unknown size: the header is read before anything is decoded; until then a
+  // calm box of the same height as the picture's.
+  final fits = w != null && h != null || bytes != null
+      ? true
+      : ref.watch(adminPictureFitsProvider(path)).value;
+  if (fits == false) return null;
+  final image = fits == null
+      ? const ColoredBox(color: Color(0x14000000))
+      : bytes != null
       ? Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true)
       : Image.file(
           File(path),
@@ -75,6 +77,7 @@ class AdminFileBubble extends ConsumerWidget {
     this.caption,
     this.at,
     this.linkable = const {},
+    this.captionAbove = false,
   });
 
   final AdminFileEntry entry;
@@ -86,6 +89,9 @@ class AdminFileBubble extends ConsumerWidget {
   /// The item's time (the message's), else the file's own.
   final DateTime? at;
 
+  /// The words stand in the message right above: not again under the card.
+  final bool captionAbove;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = SisBrand.of(context);
@@ -96,6 +102,7 @@ class AdminFileBubble extends ConsumerWidget {
     final m = adminChatMessage(entry, caption: caption);
     final timeStyle = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: fg.withValues(alpha: 0.7));
+    final words = captionAbove ? '' : m.body;
     final clock = Text(clockTime(at ?? m.createdAt), style: timeStyle);
     // Like the normal chat: the pending tick while our file goes up.
     final time = mine && entry.state == AdminFileState.sending
@@ -212,10 +219,10 @@ class AdminFileBubble extends ConsumerWidget {
             noteStyle: Theme.of(context).textTheme.bodySmall,
           );
 
-    final plain = linkifyAdminIds(m.body);
-    final linked = mine ? plain : linkifyAdminIds(m.body, linkable);
+    final plain = linkifyAdminIds(words);
+    final linked = mine ? plain : linkifyAdminIds(words, linkable);
     final hasLink = linked != plain;
-    final inner = m.body.isNotEmpty && !hasLink
+    final inner = words.isNotEmpty && !hasLink
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

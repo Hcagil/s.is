@@ -2372,5 +2372,19 @@
   "adminMockApprovedA11y": "This version is approved",
   "@adminMockApprovedA11y": {"description": "Mock viewer: screen reader label of the Approved mark"},
   "adminMockApproveNotSent": "Approval not sent. Tap Approve to try again.",
-  "@adminMockApproveNotSent": {"description": "Mock viewer: notice when sending the approval failed"}
+  "@adminMockApproveNotSent": {"description": "Mock viewer: notice when sending the approval failed"},
+  "adminMockUndo": "Undo",
+  "@adminMockUndo": {"description": "Mock tab: button that takes back a just-made approval"},
+  "adminMockTakeBack": "Take back approval",
+  "@adminMockTakeBack": {"description": "Mock menu: take back an earlier approval"},
+  "adminMockTakenBack": "Taken back",
+  "@adminMockTakenBack": {"description": "Bar after an approval was taken back"},
+  "adminMockShippingStarted": "Shipping has started",
+  "@adminMockShippingStarted": {"description": "Line on an approved mock that can no longer be taken back"},
+  "adminMockTakeBackNotSent": "Not sent. The approval still counts.",
+  "@adminMockTakeBackNotSent": {"description": "Bar when the take-back could not be sent"},
+  "adminMockTryAgain": "Try again",
+  "@adminMockTryAgain": {"description": "Bar button to send the take-back again"},
+  "adminMockMoreA11y": "More options",
+  "@adminMockMoreA11y": {"description": "Screen reader label of the row menu button of an approved mock"}
 }

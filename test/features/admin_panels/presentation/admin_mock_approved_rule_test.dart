@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../support/l10n.dart';
 import '../../../support/mock_list_host.dart';
 
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
@@ -19,9 +18,15 @@ Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
   await h.go(t);
 }
 
-/// Closes the opened mock.
-Future<void> leave(WidgetTester t, MockListHost h) =>
-    press(t, h, find.text(l10nEn.adminPreviewClose));
+/// The mock closed by itself after Approve, and its row has left the list.
+Future<void> closedItself(WidgetTester t, MockListHost h) async {
+  await h.go(t);
+  expect(
+    find.textContaining('view http'),
+    findsNothing,
+    reason: 'the mock closes by itself',
+  );
+}
 
 void main() {
   // Test A
@@ -64,7 +69,7 @@ void main() {
     final h = await withMocks(t, [mockItem('f1', 5, version: 3)]);
     await h.openMock(t, 'f1');
     await h.tap(t, 'admin-preview-approve');
-    await leave(t, h);
+    await closedItself(t, h);
     expect(mockRow('f1'), findsNothing);
     await h.addMocks(t, [mockItem('f2', 5, version: 4)]);
     expect(mockRow('f2'), findsOneWidget);
@@ -92,7 +97,7 @@ void main() {
       final h = await withMocks(t, [mockItem('f1', 5)]);
       await h.openMock(t, 'f1');
       await h.tap(t, 'admin-preview-approve');
-      await leave(t, h);
+      await closedItself(t, h);
       await h.approvedOnComputer(t, [
         {'n': 5, 'v': 1},
       ]);
@@ -113,7 +118,7 @@ void main() {
       expect(mockRow('f1'), findsOneWidget);
       await h.openMock(t, 'f1');
       await h.tap(t, 'admin-preview-approve');
-      await leave(t, h);
+      await closedItself(t, h);
       expect(mockRow('f1'), findsNothing);
       await press(t, h, approvedChip);
       expect(mockRow('f1'), findsOneWidget);

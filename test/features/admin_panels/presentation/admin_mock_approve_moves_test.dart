@@ -29,6 +29,16 @@ Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
 Future<void> leave(WidgetTester t, MockListHost h) =>
     press(t, h, find.text(l10nEn.adminPreviewClose));
 
+/// The mock closed by itself after Approve, and its row has left the list.
+Future<void> closedItself(WidgetTester t, MockListHost h) async {
+  await h.go(t);
+  expect(
+    find.textContaining('view http'),
+    findsNothing,
+    reason: 'the mock closes by itself',
+  );
+}
+
 void main() {
   // Test A
   testWidgets(
@@ -37,7 +47,7 @@ void main() {
       final h = await two(t);
       await h.openMock(t, 'f1');
       await h.tap(t, 'admin-preview-approve');
-      await leave(t, h);
+      await closedItself(t, h);
       expect(label(toCheck, 'To check · 1'), findsOneWidget);
       expect(mockRow('f1'), findsNothing);
       expect(mockRow('f2'), findsOneWidget);
@@ -72,7 +82,7 @@ void main() {
       final h = await two(t);
       await h.openMock(t, 'f1');
       await h.tap(t, 'admin-preview-approve');
-      await leave(t, h);
+      await closedItself(t, h);
       await h.approvedOnComputer(t, [
         {'n': 5, 'v': 3},
       ]);
@@ -104,39 +114,45 @@ void main() {
   );
 
   // Test E
-  testWidgets('nothing extra: no sorting, search, swipe or un-approve', (
-    t,
-  ) async {
-    final h = await two(t);
-    await h.approvedOnComputer(t, [
-      {'n': 5, 'v': 3},
-    ]);
-    await press(t, h, approvedChip);
-    final tab = k('admin-panel-5');
-    expect(tab, findsOneWidget);
-    for (final f in [
-      find.byType(TextField),
-      find.byType(Dismissible),
-      find.byIcon(Icons.search),
-      find.byIcon(Icons.sort),
-    ]) {
-      expect(find.descendant(of: tab, matching: f), findsNothing);
-    }
-    await t.drag(mockRow('f1'), const Offset(-300, 0));
-    await h.go(t);
-    expect(mockRow('f1'), findsOneWidget);
-    await h.openMock(t, 'f1');
-    await t.tap(k('admin-preview-approved'), warnIfMissed: false);
-    await h.go(t);
-    expect(k('admin-preview-approved'), findsOneWidget);
-    await leave(t, h);
-    expect(mockRow('f1'), findsOneWidget);
-    await h.close(t);
-  });
+  testWidgets(
+    'nothing extra: no sorting, search or swipe, and one tap on Approved takes nothing back',
+    (t) async {
+      final h = await two(t);
+      await h.approvedOnComputer(t, [
+        {'n': 5, 'v': 3},
+      ]);
+      await press(t, h, approvedChip);
+      final tab = k('admin-panel-5');
+      expect(tab, findsOneWidget);
+      for (final f in [
+        find.byType(TextField),
+        find.byType(Dismissible),
+        find.byIcon(Icons.search),
+        find.byIcon(Icons.sort),
+      ]) {
+        expect(find.descendant(of: tab, matching: f), findsNothing);
+      }
+      await t.drag(mockRow('f1'), const Offset(-300, 0));
+      await h.go(t);
+      expect(mockRow('f1'), findsOneWidget);
+      await h.openMock(t, 'f1');
+      await t.tap(k('admin-preview-approved'));
+      await h.go(t);
+      expect(k('admin-mock-take-back'), findsOneWidget, reason: 'it only asks');
+      await t.binding.handlePopRoute();
+      await h.go(t);
+      expect(k('admin-mock-take-back'), findsNothing);
+      expect(k('admin-preview-approved'), findsOneWidget);
+      expect(h.repo.sent.where((m) => m['kind'] == 'talk'), isEmpty);
+      await leave(t, h);
+      expect(mockRow('f1'), findsOneWidget);
+      await h.close(t);
+    },
+  );
 
   // Test F
   testWidgets(
-    'point 9: the mock card in Talk stays as it is, approved or not',
+    'point 4d: the mock card in Talk says Approved when it is approved, and stays a button',
     (t) async {
       final h = await two(t);
       await h.openTab(t, 'Talk');
@@ -157,7 +173,9 @@ void main() {
       await h.approvedOnComputer(t, [
         {'n': 5, 'v': 3},
       ]);
-      expect(texts(), before);
+      expect(before, isNot(contains(l10nEn.adminMockApproved)));
+      expect(texts(), contains(l10nEn.adminMockApproved));
+      expect(texts(), containsAll(before));
       expect(k('admin-mock-open-f1'), findsOneWidget);
       await h.close(t);
     },

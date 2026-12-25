@@ -215,7 +215,7 @@ class AdminNoteDrawTest {
         peekGood()
         assertTrue(AdminNoteNotifier.handle(app, extras()))
         val n = shadowOf(manager).allNotifications.single()
-        assertEquals("Admin Panels", text(n, "android.title"))
+        assertEquals("Status update", text(n, "android.title"))
         assertEquals("SIS", text(n.publicVersion, "android.title"))
         assertEquals("New message", text(n.publicVersion, "android.text"))
     }

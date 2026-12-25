@@ -475,12 +475,12 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       }
       return _load(); // nothing to show yet: ask again
     }
-    // The newest counts, also when it fails.
-    _answered = asked;
     final list = switch (result) {
       Ok(:final value) => value,
       Err(:final failure) => throw failure,
     };
+    // Only a list counts: after a newer failure an older answer still shows.
+    _answered = asked;
     _purgeGone(list);
     // A chat the member just deleted (undo still possible, or the delete is
     // on its way to the server) stays off the list until [forget].

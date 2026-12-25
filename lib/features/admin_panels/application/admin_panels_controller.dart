@@ -101,6 +101,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Counts the rounds: a round that another replaced applies nothing.
   int _round = 0;
 
+  /// Counts the schedules: a tick that another schedule replaced starts nothing.
+  int _schedules = 0;
+
+  /// Reads whose answer is still out, replaced ones too: a tap adds none beyond 3.
+  int _openReads = 0;
+
   /// A round is waiting for the road: a tap may replace it.
   bool _asking = false;
 
@@ -452,6 +458,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _busy = true;
     _asking = true;
     final round = ++_round;
+    _openReads++;
     final started = ref.read(adminClockProvider)();
     final lockedAt = _lockCount;
     bool dead() => !ref.mounted || _lockCount != lockedAt || round != _round;
@@ -571,6 +578,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           }
       }
     } finally {
+      _openReads--;
       if (round == _round) {
         _busy = false;
         _asking = false;
@@ -1640,6 +1648,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   void _schedule() {
+    _schedules++;
     _syncPush();
     _timer?.cancel();
     if (!_foreground) return;
@@ -1662,6 +1671,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   Future<void> _tick() async {
     if (!ref.mounted || !_foreground) return;
+    final mine = _schedules;
     await _retryRead();
     // The panels may have closed during the wait.
     if (!ref.mounted) return;
@@ -1671,7 +1681,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         (_bg && state.gate == AdminGate.checking && !_unlocking)) {
       await refresh();
     }
-    if (ref.mounted) _schedule();
+    if (ref.mounted && mine == _schedules) _schedule();
   }
 
   /// Re-sends one pending read mark per poll tick, never within 5 s of another send (the server's limit).
@@ -1697,10 +1707,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// One round now, in place of one that is still waiting. One that already applies its rows is left to finish.
   Future<void> _readNow() async {
     if (_busy && !_asking) return;
+    if (_openReads >= 3) return;
     state = state.copyWith(conn: AdminConn.connecting);
     _round++;
     _busy = false;
     await refresh();
+    // The tick that waits for the replaced read schedules nothing: the rhythm goes on from here.
+    if (ref.mounted) _schedule();
   }
 
   void _stop() {

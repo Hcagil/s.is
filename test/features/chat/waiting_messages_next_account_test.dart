@@ -39,11 +39,14 @@ void main() {
     'the next person sends in the same chat: the waiting text of the person who signed out is not sent, shown or saved as theirs',
     (WidgetTester t) async {
       final app = await start(t);
-      app.server.answer = (x) async => const NetworkFailure('offline', retryable: true);
+      app.server.answer = (x) async =>
+          const NetworkFailure('offline', retryable: true);
       app.addText('secret of A');
       await app.hop();
       expect(app.server.tries, isNotEmpty, reason: 'setup: message queued');
-      expect(app.waiting().map((m) => m.body), ['secret of A'], reason: 'setup: waiting message');
+      expect(app.waiting().map((m) => m.body), [
+        'secret of A',
+      ], reason: 'setup: waiting message');
 
       await switchToBob(app);
 
@@ -55,11 +58,9 @@ void main() {
       await t.pump(const Duration(seconds: 90));
       await app.hop();
 
-      expect(
-        app.server.tries.skip(before).map((x) => x.body).toList(),
-        ['from B'],
-        reason: "A's text is never sent as B",
-      );
+      expect(app.server.tries.skip(before).map((x) => x.body).toList(), [
+        'from B',
+      ], reason: "A's text is never sent as B");
       expect(
         app.waiting().map((m) => m.body),
         isNot(contains('secret of A')),

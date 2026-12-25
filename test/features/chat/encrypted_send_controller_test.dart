@@ -9,6 +9,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
@@ -201,7 +202,97 @@ class _GatedEngine extends FakeSessionEngine {
   }
 }
 
+class _SessionDisk extends FakeSessionEngine {
+  _SessionDisk({super.queue});
+  bool broken = true;
+  int refused = 0;
+  @override
+  Future<Result<String>> createOutbound(String peerUserId, ClaimedKeys keys) {
+    if (broken) {
+      refused++;
+      return Future.value(const Err(SessionStoreFailure()));
+    }
+    return super.createOutbound(peerUserId, keys);
+  }
+
+  @override
+  Future<Result<LockedText>> encrypt(
+    String peerUserId,
+    String plaintext, {
+    required String peerIdentityKey,
+    PlaintextSave? save,
+    QueueTarget? queue,
+  }) {
+    if (broken && (sessions[peerUserId]?.isNotEmpty ?? false)) {
+      refused++;
+      return Future.value(const Err(SessionStoreFailure()));
+    }
+    return super.encrypt(
+      peerUserId,
+      plaintext,
+      peerIdentityKey: peerIdentityKey,
+      save: save,
+      queue: queue,
+    );
+  }
+}
+
 void main() {
+  group('the phone cannot save: an encrypted chat', () {
+    testWidgets(
+      'a session exists but its state cannot be saved: the text waits, nothing is sent, and it goes once when saving works',
+      (t) async {
+        final disk = _Faulty()..failSave = true;
+        final engine = _SessionDisk(queue: disk)..sessions['u2'] = {'idk-bob'};
+        final a = App(disk, engine: engine);
+        await hop(t);
+        a.q.enqueue('c1', body: 'kept back');
+        await hop(t);
+        for (var i = 0; i < 60; i++) {
+          await t.pump(const Duration(seconds: 1));
+          await hop(t);
+        }
+        expect(engine.refused, greaterThan(0), reason: 'setup');
+        expect(a.enc.sends, isEmpty, reason: 'locked send');
+        expect(a.chat.sent, isEmpty, reason: 'plain send');
+        expect(a.queued('c1'), hasLength(1), reason: 'still waits');
+        disk.failSave = false;
+        engine.broken = false;
+        for (var i = 0; i < 120; i++) {
+          await t.pump(const Duration(seconds: 1));
+          await hop(t);
+        }
+        expect(a.enc.sends, hasLength(1), reason: 'sent once');
+        expect(a.chat.sent, isEmpty, reason: 'plain send');
+        expect(a.queued('c1'), isEmpty, reason: 'gone from the line');
+        await t.pump(const Duration(minutes: 2));
+      },
+    );
+    testWidgets(
+      'no session with the partner yet and the phone cannot save: nothing is sent',
+      (t) async {
+        final disk = _Faulty()..failSave = true;
+        final engine = _SessionDisk(queue: disk);
+        final a = App(disk, engine: engine);
+        await hop(t);
+        a.q.enqueue('c1', body: 'kept back');
+        await hop(t);
+        for (var i = 0; i < 180; i++) {
+          await t.pump(const Duration(seconds: 1));
+          await hop(t);
+        }
+        debugPrint(
+          'setup claims in 180 s: ${a.dir.claims.length}, refused: ${engine.refused}',
+        );
+        expect(a.enc.sends, isEmpty, reason: 'locked send');
+        expect(a.chat.sent, isEmpty, reason: 'plain send');
+        expect(a.queued('c1'), hasLength(1), reason: 'still waits');
+        expect(engine.refused, greaterThan(0), reason: 'setup');
+        a.c.dispose();
+        await t.pump(const Duration(minutes: 2));
+      },
+    );
+  });
   group('another person signs in while a text send waits', () {
     Future<void> switchToBob(App a, WidgetTester t) async {
       final s = a.c.read(sessionControllerProvider.notifier) as _SignedIn;

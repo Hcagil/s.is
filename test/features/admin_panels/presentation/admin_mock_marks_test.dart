@@ -21,6 +21,7 @@ import 'package:sis/features/admin_panels/domain/admin_seen_store.dart';
 import '../application/admin_fakes.dart';
 import '../application/admin_file_fakes.dart';
 import '../../../support/file_fakes.dart';
+import '../../../support/shown_ids.dart';
 
 const bridge = '11111111-2222-4333-8444-555555555555';
 
@@ -365,7 +366,7 @@ void main() {
       '/tmp/in/a.zip',
     );
     await tapTab(tester, l.adminMockTab);
-    expect(find.text('Mock-M-00012'), findsOneWidget);
+    expect(find.text(shownId('Mock-M-00012')), findsOneWidget);
   });
 
   testWidgets(

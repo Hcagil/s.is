@@ -21,6 +21,7 @@ import 'package:sis/l10n/app_localizations.dart';
 import '../application/admin_fakes.dart';
 import '../application/admin_file_fakes.dart';
 import '../../../support/file_fakes.dart';
+import '../../../support/shown_ids.dart';
 
 const bridge = '11111111-2222-4333-8444-555555555555';
 
@@ -257,7 +258,10 @@ void main() {
       isTrue,
     );
     expect(
-      find.descendant(of: row('f2'), matching: find.text('Mock-M-00007')),
+      find.descendant(
+        of: row('f2'),
+        matching: find.text(shownId('Mock-M-00007')),
+      ),
       findsOneWidget,
     );
     expect(
@@ -300,7 +304,7 @@ void main() {
       tester.getTopLeft(row('f3')).dy < tester.getTopLeft(row('f2')).dy,
       isTrue,
     );
-    expect(find.text('Mock-M-00005'), findsOneWidget);
+    expect(find.text(shownId('Mock-M-00005')), findsOneWidget);
   });
 
   testWidgets('tapping a row opens it full screen', (tester) async {
@@ -377,7 +381,7 @@ void main() {
     expect(
       find.descendant(
         of: mockRow,
-        matching: find.textContaining('Mock-M-00012'),
+        matching: find.textContaining(shownId('Mock-M-00012')),
       ),
       findsOneWidget,
     );

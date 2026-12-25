@@ -59,8 +59,8 @@ int? _count() {
       .evaluate();
   for (final m in matches) {
     final widget = m.widget;
-    if (widget is Text && widget.data?.startsWith('To check · ') == true) {
-      final numStr = widget.data!.substring('To check · '.length);
+    if (widget is Text && widget.data?.startsWith('To check ') == true) {
+      final numStr = widget.data!.substring('To check '.length);
       return int.tryParse(numStr);
     }
   }

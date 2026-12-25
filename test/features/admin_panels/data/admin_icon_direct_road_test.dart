@@ -96,7 +96,7 @@ void main() {
       expect(r, isA<Ok<Object?>>());
       expect(rig.doorHttp.count(state), greaterThan(before));
       expect(rig.tunnel.rail, AdminRail.direct);
-      expect(sw.elapsedMilliseconds, inInclusiveRange(90, 250));
+      expect(sw.elapsedMilliseconds, inInclusiveRange(90, 170));
       final fetchResult = await rig.repo.fetch(0);
       expect(fetchResult, isA<Ok>());
       expect(rig.doorHttp.count(fetch), 1);

@@ -14,20 +14,29 @@ Future<void> pushAdminConversation(
   BuildContext context,
   String conv, {
   String? anchorId,
+  String? title,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (_) => adminEnglish(
       context,
-      AdminConversationPage(conv: conv, anchorId: anchorId),
+      AdminConversationPage(conv: conv, anchorId: anchorId, title: title),
     ),
   ),
 );
 
 class AdminConversationPage extends ConsumerStatefulWidget {
-  const AdminConversationPage({super.key, required this.conv, this.anchorId});
+  const AdminConversationPage({
+    super.key,
+    required this.conv,
+    this.anchorId,
+    this.title,
+  });
 
   final String conv;
   final String? anchorId;
+
+  /// Shown until the chat is on the phone and has its own topic.
+  final String? title;
 
   @override
   ConsumerState<AdminConversationPage> createState() =>
@@ -50,6 +59,19 @@ class _AdminConversationPageState extends ConsumerState<AdminConversationPage> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(adminPanelsProvider);
+    // A chat not yet on the phone: ask for its older lines once it is known.
+    ref.listen(
+      adminPanelsProvider.select(
+        (s) => s.snapshot.conversations.any((c) => c.id == widget.conv),
+      ),
+      (_, known) {
+        if (known) {
+          unawaited(
+            ref.read(adminPanelsProvider.notifier).requestHistory(widget.conv),
+          );
+        }
+      },
+    );
     final c = s.snapshot.conversations
         .where((c) => c.id == widget.conv)
         .firstOrNull;
@@ -58,7 +80,7 @@ class _AdminConversationPageState extends ConsumerState<AdminConversationPage> {
       body: SafeArea(
         child: AdminConversationView(
           conv: widget.conv,
-          topic: c?.topic ?? '',
+          topic: c?.topic ?? widget.title ?? '',
           anchorId: widget.anchorId,
           onBack: () => Navigator.of(context).maybePop(),
         ),

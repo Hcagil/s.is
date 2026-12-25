@@ -92,7 +92,7 @@ void main() {
       final app = await start(t);
       app.store.saveError = Exception('disk full');
       app.addText('short trouble');
-      await wait(app, 5);
+      await wait(app, 4);
       expect(
         app.store.failedSaves,
         greaterThan(0),
@@ -119,6 +119,33 @@ void main() {
     },
   );
 
+  testWidgets('a second trouble with saving starts its own ten seconds', (
+    WidgetTester t,
+  ) async {
+    final app = await start(t);
+    app.store.saveError = Exception('disk full');
+    app.addText('first');
+    await wait(app, 5);
+    app.store.saveError = null;
+    await wait(app, 15);
+    expect(app.server.tries.map((x) => x.body).toList(), [
+      'first',
+    ], reason: 'first text sent after saving works');
+    app.store.saveError = Exception('disk full');
+    app.addText('second');
+    await wait(app, 4);
+    expect(app.server.tries.map((x) => x.body).toList(), [
+      'first',
+    ], reason: 'nothing goes in the first seconds of the new trouble');
+    app.store.saveError = null;
+    await wait(app, 70);
+    expect(app.server.tries.map((x) => x.body).toList(), [
+      'first',
+      'second',
+    ], reason: 'second text sent once');
+    await end(app);
+  });
+
   testWidgets(
     'the account changes during the ten seconds of failing saves: nothing of the first person is sent, written or shown',
     (WidgetTester t) async {
@@ -132,9 +159,23 @@ void main() {
         reason: 'setup: no send while saving fails',
       );
 
+      app.server.answer = (x) async =>
+          const NetworkFailure('offline', retryable: true);
       await switchToBob(app);
       app.addText('from B');
-      await wait(app, 40);
+      await wait(app, 3);
+      expect(app.waiting().map((m) => m.body).toList(), [
+        'from B',
+      ], reason: "only B's text is shown to B");
+      app.store.saveError = null;
+      await wait(app, 70);
+      expect((app.store.saved['u2'] ?? []).map((r) => r.body).toList(), [
+        'from B',
+      ], reason: "only B's text is saved under B");
+      app.store.saveError = Exception('disk full');
+      app.server.tries.clear();
+      app.server.answer = null;
+      await wait(app, 90);
 
       expect(app.server.tries.map((x) => x.body).toList(), [
         'from B',

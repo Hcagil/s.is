@@ -49,16 +49,23 @@ void main() {
       await switchToBob(app);
 
       final before = app.server.tries.length;
-      app.server.answer = null; // network is back
 
       app.addText('from B');
       await app.hop();
+      expect(app.waiting().map((m) => m.body).toList(), [
+        'from B',
+      ], reason: "only B's text is shown to B");
+      expect((app.store.saved['u2'] ?? []).map((r) => r.body).toList(), [
+        'from B',
+      ], reason: "only B's text is saved under B");
+      app.server.answer = null; // network is back
       await t.pump(const Duration(seconds: 90));
       await app.hop();
 
-      expect(app.server.tries.skip(before).map((x) => x.body).toList(), [
+      expect(app.server.tries.skip(before).map((x) => x.body).toSet(), {
         'from B',
-      ], reason: "A's text is never sent as B");
+      }, reason: "A's text is never sent as B");
+      expect(app.server.accepted.length, 1, reason: "B's text is stored once");
       expect(
         app.waiting().map((m) => m.body),
         isNot(contains('secret of A')),

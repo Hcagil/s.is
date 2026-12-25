@@ -634,6 +634,15 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       );
       return;
     }
+    // A page opened by a number may have no Talk tab under it: open the new chat
+    // itself, and take the request so a tab below does not open it a second time.
+    if (widget.onlyQuestionId != null) {
+      final conv = ref.read(adminPanelsProvider).talkOpenConv;
+      if (conv != null) {
+        ref.read(adminPanelsProvider.notifier).clearTalkOpen();
+        unawaited(pushAdminConversation(Navigator.of(context).context, conv));
+      }
+    }
     _closePage();
     widget.onOpenTalk?.call();
   }

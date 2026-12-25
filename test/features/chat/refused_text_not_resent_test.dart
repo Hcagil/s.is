@@ -66,7 +66,7 @@ Future<ProviderContainer> start(
   WidgetTester t,
   HeldSendChat chat,
   MemorySendQueueStore queue,
-  _Drafts drafts,
+  DraftStore drafts,
 ) async {
   final c = ProviderContainer.test(
     overrides: [
@@ -108,7 +108,7 @@ Future<HeldSendChat> restart(
   WidgetTester t,
   ProviderContainer c,
   MemorySendQueueStore queue,
-  _Drafts drafts,
+  DraftStore drafts,
 ) async {
   c.dispose();
   await wait(t);

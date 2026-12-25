@@ -4,7 +4,8 @@ const apiUrl = Deno.env.get('SUPABASE_TEST_URL') ?? 'http://host.docker.internal
 const dbUrl = Deno.env.get('SUPABASE_TEST_DB_URL') ?? 'postgresql://postgres:postgres@host.docker.internal:54322/postgres';
 const serviceKey = Deno.env.get('SUPABASE_TEST_SERVICE_KEY') ?? '';
 if (!serviceKey) throw new Error('SUPABASE_TEST_SERVICE_KEY is not set');
-const anonToken = Deno.env.get('SUPABASE_TEST_ANON_KEY') ?? '';
+// the local stack's public default, the same one test/support uses
+const anonToken = Deno.env.get('SUPABASE_TEST_ANON_KEY') ?? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH';
 const sql = postgres(dbUrl, { max: 1, onnotice: () => {} });
 const run = `${Date.now().toString(36)}`;
 const test = (name: string, fn: () => Promise<void>) => Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn });

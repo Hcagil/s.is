@@ -127,6 +127,7 @@ void main() {
     final first = h.version(1);
     (first['fields']! as Map<String, Object?>)['text'] =
         'Mock-M-00005: Login screen\n\nSee Mock-M-00006';
+    h.r.transfer.receiveResult = const Ok('/tmp/in/c.zip');
     await h.computer(t, [first]);
     await press(t, 'Mock-M-00006', h);
     expect(h.r.opened, ['/tmp/in/b.zip']);

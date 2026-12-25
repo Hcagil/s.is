@@ -9,6 +9,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_dashboard.dart';
+import 'admin_pc_box.dart';
 import 'admin_talk_time.dart';
 import 'admin_work_colors.dart';
 import 'admin_work_row.dart';
@@ -47,7 +48,8 @@ class AdminDashboardView extends ConsumerWidget {
             d.sessions.isEmpty &&
             d.usage.isEmpty &&
             d.ecoOn == null &&
-            d.focusMode == null)) {
+            d.focusMode == null &&
+            s.snapshot.pc == null)) {
       return Center(child: Text(l.adminDashEmpty));
     }
 
@@ -103,6 +105,7 @@ class AdminDashboardView extends ConsumerWidget {
               family: families[i],
             ),
         ],
+        AdminPcBox(pc: s.snapshot.pc, nowSec: nowSec),
         if (d.usage.any((u) => _usageKinds.contains(u.kind))) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),

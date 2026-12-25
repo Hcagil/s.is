@@ -60,6 +60,8 @@ create table app_private.panel_items (
   seq bigint not null check (seq > 0),
   body bytea not null check (octet_length(body) between 1073 and 65585 and (octet_length(body) - 49) % 1024 = 0),
   created_at timestamptz not null default now(),
+  kind text check (kind in ('send','read')),
+  check ((dir = 'up') = (kind is not null)),
   unique (person_uid, dir, epoch, seq)
 );
 create index panel_items_created_idx on app_private.panel_items (created_at);
@@ -68,7 +70,7 @@ alter table app_private.panel_items enable row level security;
 
 create table app_private.panel_calls (
   person_uid uuid not null references auth.users(id) on delete cascade,
-  kind text not null check (kind in ('send','put','link','note')),
+  kind text not null check (kind in ('send','put','link','note','read')),
   called_at timestamptz not null default now()
 );
 create index panel_calls_idx on app_private.panel_calls (person_uid, kind, called_at);
@@ -92,6 +94,7 @@ alter table app_private.panel_settings enable row level security;
 
 insert into app_private.panel_settings (name, value) values
   ('send_per_hour', 30),
+  ('read_per_hour', 300),
   ('put_per_hour', 720),
   ('waiting_max', 50),
   ('link_per_day', 3),
@@ -258,7 +261,8 @@ $$;
 revoke all on function public.panel_got(bigint[]) from public, anon;
 grant execute on function public.panel_got(bigint[]) to authenticated;
 
-create function public.panel_send(p_epoch integer, p_seq bigint, p_body bytea)
+-- p_kind 'send' or 'read': own hourly cap and own waiting count each, so reads never block an answer
+create function public.panel_send(p_epoch integer, p_seq bigint, p_body bytea, p_kind text)
 returns bigint
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -271,30 +275,31 @@ begin
     raise exception 'not permitted' using errcode = '42501';
   end if;
   -- up to 16 KiB: 2,000 characters of comment can pass 8 KiB
-  if p_body is null or octet_length(p_body) < 1073 or octet_length(p_body) > 16433 or (octet_length(p_body) - 49) % 1024 <> 0 or p_seq is null or p_seq <= 0 or p_epoch is null then
+  if p_kind is null or p_kind not in ('send', 'read') or p_body is null or octet_length(p_body) < 1073 or octet_length(p_body) > 16433 or (octet_length(p_body) - 49) % 1024 <> 0 or p_seq is null or p_seq <= 0 or p_epoch is null then
     raise exception 'invalid request' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('panel:' || v_me::text, 0));
-  delete from app_private.panel_calls c where c.person_uid = v_me and c.kind = 'send' and c.called_at < now() - interval '1 hour';
-  if (select count(*) from app_private.panel_calls c where c.person_uid = v_me and c.kind = 'send') >= app_private.panel_setting('send_per_hour') then
+  delete from app_private.panel_calls c where c.person_uid = v_me and c.kind = p_kind and c.called_at < now() - interval '1 hour';
+  if (select count(*) from app_private.panel_calls c where c.person_uid = v_me and c.kind = p_kind)
+     >= app_private.panel_setting(case p_kind when 'read' then 'read_per_hour' else 'send_per_hour' end) then
     raise exception 'too many requests' using errcode = 'RLMT1';
   end if;
-  insert into app_private.panel_calls (person_uid, kind) values (v_me, 'send');
+  insert into app_private.panel_calls (person_uid, kind) values (v_me, p_kind);
   select k.last_up_seq into v_last from app_private.panel_keys k
    where k.person_uid = v_me and k.phone_pub is not null and k.computer_pub is not null and k.epoch = p_epoch;
   if not found or p_seq <= v_last or p_seq > v_last + 1000000 then
     raise exception 'invalid request' using errcode = '22023';
   end if;
-  if (select count(*) from app_private.panel_items i where i.person_uid = v_me and i.dir = 'up') >= app_private.panel_setting('waiting_max') then
+  if (select count(*) from app_private.panel_items i where i.person_uid = v_me and i.dir = 'up' and i.kind = p_kind) >= app_private.panel_setting('waiting_max') then
     raise exception 'too many requests' using errcode = 'RLMT1';
   end if;
-  insert into app_private.panel_items (person_uid, dir, epoch, seq, body) values (v_me, 'up', p_epoch, p_seq, p_body) returning id into v_id;
+  insert into app_private.panel_items (person_uid, dir, epoch, seq, body, kind) values (v_me, 'up', p_epoch, p_seq, p_body, p_kind) returning id into v_id;
   update app_private.panel_keys k set last_up_seq = p_seq where k.person_uid = v_me;
   return v_id;
 end;
 $$;
-revoke all on function public.panel_send(integer, bigint, bytea) from public, anon;
-grant execute on function public.panel_send(integer, bigint, bytea) to authenticated;
+revoke all on function public.panel_send(integer, bigint, bytea, text) from public, anon;
+grant execute on function public.panel_send(integer, bigint, bytea, text) to authenticated;
 
 -- computer side: each person's own bridge account
 create function public.panel_bridge_state()
@@ -396,8 +401,9 @@ $$;
 revoke all on function public.panel_bridge_put(integer, bigint, bytea) from public, anon;
 grant execute on function public.panel_bridge_put(integer, bigint, bytea) to authenticated;
 
+-- kind is only a hint from the phone; the computer trusts the sealed body
 create function public.panel_bridge_take(p_after_id bigint)
-returns table(id bigint, epoch integer, seq bigint, body bytea, created_at timestamptz)
+returns table(id bigint, epoch integer, seq bigint, body bytea, created_at timestamptz, kind text)
 language plpgsql volatile security definer set search_path = ''
 as $$
 #variable_conflict use_column
@@ -408,7 +414,7 @@ begin
     raise exception 'not permitted' using errcode = '42501';
   end if;
   return query
-    select i.id, i.epoch, i.seq, i.body, i.created_at
+    select i.id, i.epoch, i.seq, i.body, i.created_at, i.kind
       from app_private.panel_items i
       join app_private.panel_keys k on k.person_uid = i.person_uid and k.epoch = i.epoch
      where i.person_uid = v_p and i.dir = 'up' and i.id > coalesce(p_after_id, 0)
@@ -506,6 +512,7 @@ revoke all on function app_private.person_rights_changed() from public, anon, au
 create trigger person_rights_changed after insert or delete on app_private.person_rights
   for each row execute function app_private.person_rights_changed();
 
+-- only one direction is checked: adding a panel computer account to the owner's tables by hand takes database rights (accepted)
 create function app_private.panel_people_check() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -543,6 +550,24 @@ begin
   return v_n;
 end $$;
 revoke all on function app_private.cleanup_panel() from public, anon, authenticated;
+
+-- off the invite list ends the panel like losing the right; coming back needs a new grant, key and comparison
+create function app_private.panel_uninvited() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' then
+    if new.email = old.email then
+      return null;
+    end if;
+  end if;
+  delete from app_private.person_rights r
+   using auth.users u
+   where u.id = r.user_id and r.right_name = 'panel' and lower(btrim(u.email)) = old.email;
+  return null;
+end $$;
+revoke all on function app_private.panel_uninvited() from public, anon, authenticated;
+create trigger panel_uninvited after delete or update on app_private.allowlist
+  for each row execute function app_private.panel_uninvited();
 select cron.schedule('panel-cleanup', '43 * * * *', 'select app_private.cleanup_panel()');
 
 -- the panel's bridge accounts are automation accounts: no app path, not a person, not in the tester list.

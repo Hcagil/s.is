@@ -115,6 +115,16 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   @override
   List<AdminFileEntry> build() {
     ref.onDispose(() => _retryTimer?.cancel());
+    // Own tries run only with the app in front; coming back tries once at once.
+    ref.listen(appVisibleProvider, (_, shown) {
+      _retryTimer?.cancel();
+      _retryStep = 0;
+      if (shown &&
+          state.any((e) => e.state == AdminFileState.failed) &&
+          ref.read(adminPanelsProvider).conn == AdminConn.direct) {
+        unawaited(_retryFailed());
+      }
+    });
     unawaited(_load());
     return const [];
   }
@@ -1098,12 +1108,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   /// True when [a] was sent after [b]: by the push's send order when both are
   /// known and differ, otherwise by when this phone first saw them.
-  bool _sentAfter(AdminFileEntry a, AdminFileEntry b) {
-    final sa = a.seq;
-    final sb = b.seq;
-    if (sa != null && sb != null && sa != sb) return sa > sb;
-    return a.at > b.at;
-  }
+  bool _sentAfter(AdminFileEntry a, AdminFileEntry b) => adminSentAfter(a, b);
 
   /// A ready entry of the same mock that was sent after [e] exists.
   bool _newerReady(AdminFileEntry e) => state.any(
@@ -1322,6 +1327,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         _retryTimer?.cancel();
       }
     });
+    if (!ref.read(appVisibleProvider)) return;
     if (_retryTimer?.isActive ?? false) return;
     if (ref.read(adminPanelsProvider).conn != AdminConn.direct) return;
     final wait = _retryWaits[min(_retryStep, _retryWaits.length - 1)];
@@ -1343,6 +1349,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     ];
     for (final id in ids) {
       if (!ref.mounted || gen != _gen) return;
+      if (!ref.read(appVisibleProvider)) return;
       if (await _dropIfOlder(id)) continue;
       await _download(id);
     }

@@ -125,8 +125,6 @@ class AdminGoCard extends ConsumerWidget {
                     '${l.adminBasis}: ${t.basis.join(', ')}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                // The task's own number, small at the end.
-                if (t.id.startsWith('T-')) AdminNumber(t.id),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -154,6 +152,8 @@ class AdminGoCard extends ConsumerWidget {
                     ),
                   ],
                 ),
+                // The task's own number, small at the end.
+                if (t.id.startsWith('T-')) AdminNumber(t.id),
               ],
             ),
           ),

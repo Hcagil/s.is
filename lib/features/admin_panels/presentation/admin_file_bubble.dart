@@ -22,6 +22,7 @@ import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_cut_name.dart';
 import 'admin_id_link_open.dart';
 import 'admin_file_flow.dart';
 import 'admin_photo_viewer.dart';
@@ -316,11 +317,12 @@ class AdminAboutLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return Text(
+    return AdminCutName(
       l.adminTalkAboutLine(
         l.adminMockLabel(adminMockNumber(about.mock)),
         adminPlainTitle(about.name),
       ),
+      name: adminPlainTitle(about.name),
       style: Theme.of(context).textTheme.bodySmall
           ?.copyWith(color: color.withValues(alpha: SisTokens.timeOpacity)),
     );

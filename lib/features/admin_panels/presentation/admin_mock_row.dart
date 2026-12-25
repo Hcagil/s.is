@@ -136,6 +136,8 @@ class AdminMockRow extends ConsumerWidget {
                 children: [
                   Text(
                     adminPlainTitle(entry.mockName!),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyLarge
                         ?.copyWith(color: t.onTheirs),
                   ),

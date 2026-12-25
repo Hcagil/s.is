@@ -8,6 +8,7 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_talk_composer.dart';
 import 'admin_answer_status.dart';
+import 'admin_cut_name.dart';
 import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
 import '../application/admin_chat_overrides.dart';
@@ -194,12 +195,12 @@ class AdminConversationView extends ConsumerWidget {
                     onPressed: onBack,
                   ),
                   Expanded(
-                    child: Text(
+                    child: AdminCutName(
                       adminPlainTitle(topic),
+                      name: about == null ? '' : adminPlainTitle(about!.name),
                       style: Theme.of(context).textTheme.titleLarge,
-                      // Inside a mock the name may take two lines, where there is height.
-                      maxLines: about == null || box.maxHeight < 320 ? 1 : 2,
-                      overflow: TextOverflow.ellipsis,
+                      // The name is cut; inside a mock its number may take a
+                      // second line.
                     ),
                   ),
                 ],

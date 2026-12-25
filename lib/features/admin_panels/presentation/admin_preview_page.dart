@@ -232,7 +232,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (entry == null ||
         entry.conv == null ||
         entry.mock == null ||
-        _approving) {
+        _approving ||
+        adminMockSuperseded(ref.read(adminFilesProvider), entry)) {
       return;
     }
     final panels = ref.read(adminPanelsProvider.notifier);
@@ -396,6 +397,13 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         return e != null && adminMockIsShipping(e, shipping);
       }),
     );
+    // A newer version is known: this one cannot be approved any more.
+    final superseded = ref.watch(
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        return e != null && adminMockSuperseded(s, e);
+      }),
+    );
     final Widget body;
     if (_closing || (_handle == null && !_error)) {
       body = const Align(
@@ -465,6 +473,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                         ),
                       ),
                     )
+                  : superseded
+                  ? const SizedBox.shrink()
                   : Semantics(
                       label: l.adminMockApproveA11y,
                       button: true,

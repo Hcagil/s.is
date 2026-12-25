@@ -114,13 +114,14 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
             )
             .toList()
           ..sort((a, b) => b.at.compareTo(a.at));
-    // One row per mock: the newest version on the phone, else the newest one.
+    // One row per mock: the newest version the phone knows of, here or not.
     final numbers = <int>{};
+    final newestFirst = [...all]
+      ..sort(
+        (a, b) => adminSentAfter(a, b) ? -1 : (adminSentAfter(b, a) ? 1 : 0),
+      );
     final mocks = [
-      for (final e in [
-        ...all.where((e) => e.opensPreview),
-        ...all.where((e) => !e.opensPreview),
-      ])
+      for (final e in newestFirst)
         if (numbers.add(e.mock!)) e,
     ]..sort((a, b) => b.at.compareTo(a.at));
     final direct = ref.watch(
@@ -242,7 +243,11 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                 id,
               ),
               child: ExcludeSemantics(
-                child: Text(adminPlainTitle(m.mockName!)),
+                child: Text(
+                  adminPlainTitle(m.mockName!),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
             subtitle:

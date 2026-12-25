@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -10,19 +12,10 @@ class AdminNumber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onLongPressStart: (d) => _menu(context, d.globalPosition),
-      // A long press needs a full-size target.
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          widthFactor: 1,
-          heightFactor: 1,
-          child: Text(number, style: Theme.of(context).textTheme.bodySmall),
-        ),
-      ),
+    return _ReachUp(
+      label: number,
+      onLongPress: (at) => _menu(context, at),
+      child: Text(number, style: Theme.of(context).textTheme.bodySmall),
     );
   }
 
@@ -40,4 +33,88 @@ class AdminNumber extends StatelessWidget {
       messenger.showSnackBar(SnackBar(content: Text(l.adminCopied)));
     }
   }
+}
+
+/// Takes only its child's height in the layout, but is long-pressed (and read
+/// out) in an area 48 high that reaches up over what stands above it.
+class _ReachUp extends SingleChildRenderObjectWidget {
+  const _ReachUp({
+    required this.label,
+    required this.onLongPress,
+    required super.child,
+  });
+
+  final String label;
+  final ValueChanged<Offset> onLongPress;
+
+  @override
+  _RenderReachUp createRenderObject(BuildContext context) =>
+      _RenderReachUp(label, onLongPress);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderReachUp renderObject) {
+    renderObject
+      ..label = label
+      ..onLongPress = onLongPress;
+  }
+}
+
+class _RenderReachUp extends RenderProxyBox {
+  _RenderReachUp(this._label, this.onLongPress);
+
+  ValueChanged<Offset> onLongPress;
+
+  String _label;
+  set label(String value) {
+    if (_label == value) return;
+    _label = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  late final LongPressGestureRecognizer _press = LongPressGestureRecognizer()
+    ..onLongPressStart = (d) => onLongPress(d.globalPosition);
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  // Parents test hits against their own box: the reach counts only inside them.
+  Rect get _reach => Rect.fromLTRB(
+    0,
+    size.height - 48,
+    size.width < 48 ? 48 : size.width,
+    size.height,
+  );
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!_reach.contains(position)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    // Above its own box it lets what is underneath be tapped too.
+    return size.contains(position);
+  }
+
+  @override
+  void handleEvent(PointerEvent event, covariant BoxHitTestEntry entry) {
+    if (event is PointerDownEvent) _press.addPointer(event);
+  }
+
+  @override
+  Rect get semanticBounds => _reach;
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config
+      ..isSemanticBoundary = true
+      ..label = _label
+      ..textDirection = TextDirection.ltr
+      ..onLongPress = () =>
+          onLongPress(localToGlobal(size.center(Offset.zero)));
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {}
 }

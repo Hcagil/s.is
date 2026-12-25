@@ -44,6 +44,18 @@ List<int> adminBarOrder(Map<String, Set<String>>? seen) {
 /// The seen mark of one mock: its entry and version (a new version is not seen).
 String adminMockMark(AdminFileEntry e) => '${e.id}#${e.version ?? 0}';
 
+/// Whether [a] was sent after [b] (the computer's send number, else the time).
+bool adminSentAfter(AdminFileEntry a, AdminFileEntry b) {
+  final sa = a.seq;
+  final sb = b.seq;
+  if (sa != null && sb != null && sa != sb) return sa > sb;
+  return a.at > b.at;
+}
+
+/// A newer version of [e]'s mock is known, on this phone or not.
+bool adminMockSuperseded(Iterable<AdminFileEntry> files, AdminFileEntry e) =>
+    files.any((o) => o.isMock && o.mock == e.mock && adminSentAfter(o, e));
+
 /// [versions] (mock number -> newest version) covers this entry. A mock without
 /// a version is older than every version.
 bool adminMockUpTo(AdminFileEntry e, Map<int, int> versions) {
@@ -108,6 +120,7 @@ int adminNewMockCount(
   final done = seen['mock'] ?? const <String>{};
   return entries
       .where((e) => e.opensPreview && e.mock != null && e.mockName != null)
+      .where((e) => !adminMockSuperseded(entries, e))
       .where((e) => !done.contains(adminMockMark(e)))
       .where((e) => !adminMockIsApproved(e, approved, shipping))
       .length;

@@ -25,6 +25,7 @@ import '../domain/admin_file_rules.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_cut_name.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({
@@ -227,9 +228,9 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                               materialTapTargetSize:
                                   MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.compact,
-                              label: Text(
+                              label: AdminCutName(
                                 _aboutText(l, a),
-                                overflow: TextOverflow.ellipsis,
+                                name: adminPlainTitle(a.name),
                               ),
                               onDeleted: () =>
                                   setState(() => _aboutRemoved = true),

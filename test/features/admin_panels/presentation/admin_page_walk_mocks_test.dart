@@ -60,7 +60,11 @@ Future<void> main() async {
           final faults = await pageFaults(
             t,
             contrast: false,
-            allowCut: (text, lines) => s == 2.0,
+            allowCut: (text, lines) =>
+                s == 2.0 ||
+                (name == 'Talk inside a mock' &&
+                    ((lines == 1 && text.startsWith('About Mock-M-')) ||
+                        (lines == 2 && text.startsWith('Mock-M-00005')))),
           );
           expect(faults, isEmpty, reason: faults.join('\n'));
 

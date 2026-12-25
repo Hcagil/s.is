@@ -47,6 +47,7 @@ void main() {
   late ProviderContainer container;
   late HeldRepo repo;
 
+  DateTime now = DateTime.utc(2026, 1, 1, 12);
   setUp(() {
     repo = HeldRepo();
     container = ProviderContainer(
@@ -54,6 +55,7 @@ void main() {
         adminPanelsRepositoryProvider.overrideWithValue(repo),
         adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
         adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
+        adminClockProvider.overrideWithValue(() => now),
       ],
     );
   });
@@ -78,6 +80,15 @@ void main() {
     }
   }
 
+  /// Moves the app's clock and the timers together.
+  Future<void> advance(WidgetTester t, int seconds) async {
+    for (var i = 0; i < seconds; i++) {
+      now = now.add(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      await t.pump();
+    }
+  }
+
   /// Snapshot row helper.
   AdminRow snapRow1() => snapRow(1, 1, cursor: 5, items: [qItem('q1')]);
 
@@ -85,6 +96,8 @@ void main() {
   scene('pressing the offline icon fetches at once', (tester) async {
     repo.fetchFail = Err(NetworkFailure('x'));
     await _pump(tester, container);
+    expectConn('connecting');
+    await advance(tester, 21);
     expectConn('offline');
     repo.fetchFail = null;
     repo.fetchQueue = [
@@ -102,6 +115,8 @@ void main() {
   scene('the icon turns orange at once while the fetch runs', (tester) async {
     repo.fetchFail = Err(NetworkFailure('x'));
     await _pump(tester, container);
+    expectConn('connecting');
+    await advance(tester, 21);
     expectConn('offline');
     repo.fetchFail = null;
     repo.fetchHold = Completer();

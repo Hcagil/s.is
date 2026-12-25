@@ -47,14 +47,17 @@ Future<void> _pump(
 void main() {
   late ProviderContainer container;
   late HeldRepo repo;
+  DateTime now = DateTime.utc(2026, 1, 1, 12);
 
   setUp(() {
+    now = DateTime.utc(2026, 1, 1, 12);
     repo = HeldRepo();
     container = ProviderContainer(
       overrides: [
         adminPanelsRepositoryProvider.overrideWithValue(repo),
         adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
         adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
+        adminClockProvider.overrideWithValue(() => now),
       ],
     );
   });
@@ -82,11 +85,21 @@ void main() {
   bool hasSnap() => container.read(adminPanelsProvider).hasSnapshot;
   bool failed() => container.read(adminPanelsProvider).failure != null;
 
-  /// Helper to advance one poll round.
-  Future<void> nextRound(WidgetTester t) async {
-    await t.pump(adminPollEvery);
-    await t.pump();
-    await t.pump();
+  /// Moves the app's clock and the timers together.
+  Future<void> advance(WidgetTester t, int seconds) async {
+    for (var i = 0; i < seconds; i++) {
+      now = now.add(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      await t.pump();
+    }
+  }
+
+  /// The round that fails starts at the next poll; red 20 s after it.
+  Future<void> orangeThenRed(WidgetTester t) async {
+    await advance(t, 19);
+    expectConn('connecting');
+    await advance(t, 2);
+    expectConn('offline');
   }
 
   /// Snapshot row helper.
@@ -144,9 +157,10 @@ void main() {
     expect(hasSnap(), isTrue);
     expectConn('cloud');
     repo.fetchFail = Err(NetworkFailure('x'));
-    await nextRound(tester);
+    await advance(tester, 5);
     expect(failed(), isTrue);
-    expectConn('offline');
+    expectConn('connecting');
+    await orangeThenRed(tester);
   });
 
   scene('red when the status call fails', (tester) async {
@@ -157,9 +171,10 @@ void main() {
     expect(hasSnap(), isTrue);
     expectConn('cloud');
     repo.statusFail = Err(NetworkFailure('x'));
-    await nextRound(tester);
+    await advance(tester, 5);
     expect(failed(), isTrue);
-    expectConn('offline');
+    expectConn('connecting');
+    await orangeThenRed(tester);
   });
 
   scene('stays red while the next round runs after a failure', (tester) async {
@@ -170,13 +185,14 @@ void main() {
     expect(hasSnap(), isTrue);
     expectConn('cloud');
     repo.fetchFail = Err(NetworkFailure('x'));
-    await nextRound(tester);
+    await advance(tester, 5);
     expect(failed(), isTrue);
-    expectConn('offline');
+    expectConn('connecting');
+    await orangeThenRed(tester);
     repo.fetchFail = null;
     repo.fetchHold = Completer();
     final callsBefore = repo.fetchCalls.length;
-    await nextRound(tester);
+    await advance(tester, 5);
     expect(repo.fetchCalls.length, callsBefore + 1);
     expectConn('offline');
     repo.fetchHold!.complete(const Ok(<AdminRow>[]));
@@ -190,10 +206,13 @@ void main() {
     repo.fetchFail = Err(NetworkFailure('x'));
     await _pump(tester, container);
     expect(failed(), isTrue);
-    expectConn('offline');
+    expectConn('connecting');
+    await orangeThenRed(tester);
   });
 
-  scene('a silent computer does not change the icon', (tester) async {
+  scene('a Dashboard marked stale turns the cloud icon red at once', (
+    tester,
+  ) async {
     repo.fetchQueue = [
       [
         snapRow(1, 1, cursor: 5, items: [dashboardItem]),
@@ -201,7 +220,7 @@ void main() {
     ];
     await _pump(tester, container);
     expect(hasSnap(), isTrue);
-    expectConn('cloud');
+    expectConn('offline');
   });
 
   // Scene A: after lock and open the icon starts as connecting again
@@ -243,7 +262,9 @@ void main() {
     final hsvCloud = HSVColor.fromColor(colorOf('cloud')!);
     expect(hsvCloud.hue, inInclusiveRange(190, 250));
     repo.fetchFail = Err(NetworkFailure('x'));
-    await nextRound(tester);
+    await advance(tester, 5);
+    expect(colorOf('connecting'), Colors.orange);
+    await advance(tester, 21);
     final off = colorOf('offline');
     final hue = HSVColor.fromColor(off!).hue;
     expect(hue < 20 || hue > 340, isTrue, reason: 'offline is red');

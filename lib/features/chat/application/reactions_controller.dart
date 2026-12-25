@@ -227,7 +227,7 @@ class ReactionsController extends AsyncNotifier<ReactionsByMessage> {
           value.ciphertext,
           value.olmType,
         );
-        if (result case Err(failure: NetworkFailure(retryable: true))) {
+        if (result case Err(failure: NetworkFailure(offline: true))) {
           result = await repo.setLockedReaction(
             messageId,
             value.ciphertext,

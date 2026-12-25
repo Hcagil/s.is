@@ -306,7 +306,7 @@ void main() {
       await drainNotice(t);
     });
 
-    testWidgets('two queued sends come back in typed order, with one notice', (
+    testWidgets('a refused send takes out only itself; the next one is sent', (
       t,
     ) async {
       final chat = HeldSendChat();
@@ -316,13 +316,38 @@ void main() {
       await sendText(t, 'b');
       await type(t, 'c');
       chat.fail(0, failure);
+      await t.pump();
+      await t.pump();
+
+      expect(chat.asked, hasLength(2), reason: 'b is still tried');
+      chat.ok(1);
+      await t.pumpAndSettle();
+      expect(composerText(t), 'a\nc');
+      expect(pendingBubble, findsNothing);
+      expect(notice, findsOneWidget);
+      await drainNotice(t);
+    });
+
+    testWidgets('several texts refused in one go come back in typed order, '
+        'with one notice', (t) async {
+      final chat = HeldSendChat();
+      await pump(t, chat);
+
+      await sendText(t, 'a');
+      await sendText(t, 'b');
+      await type(t, 'c');
+      chat.fail(0, failure);
+      await t.pump();
+      await t.pump();
+      expect(chat.asked, hasLength(2), reason: 'b is still tried');
+      chat.fail(1, failure);
       await t.pumpAndSettle();
 
       expect(composerText(t), 'a\nb\nc');
       expect(pendingBubble, findsNothing);
       expect(notice, findsOneWidget);
-      expect(chat.asked, hasLength(1), reason: 'b was never tried');
       await drainNotice(t);
+      expect(notice, findsNothing, reason: 'one notice in all, none queued');
     });
 
     testWidgets('brings the reply bar back, and a resend replies again', (

@@ -23,6 +23,7 @@
     <string name="channel_admin" translatable="false">Admin Panels</string>
     <string name="channel_admin_description" translatable="false">New messages in Admin Panels</string>
     <string name="admin_note_title" translatable="false">Admin Panels</string>
+    <string name="admin_note_title_status" translatable="false">Status update</string>
     <string name="admin_note_generic_body" translatable="false">You have a new message</string>
     <string name="admin_note_public_body" translatable="false">New message</string>
     <string name="person_you">You</string>

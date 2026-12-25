@@ -551,9 +551,17 @@ void main() {
       w.chat.fail(0, refused);
       await settle(t);
 
-      expect(composerText(t), 'one\ntwo');
-      expect(clock, findsNothing);
+      expect(
+        composerText(t),
+        'one',
+        reason: 'only the refused text comes back',
+      );
       expect(notice, findsOneWidget);
+      expect(w.chat.asked, hasLength(2), reason: 'two is still sent');
+      w.chat.ok(1);
+      await settle(t);
+      expect(composerText(t), 'one');
+      expect(clock, findsNothing);
       await drainNotice(t);
       expect(notice, findsNothing);
     });

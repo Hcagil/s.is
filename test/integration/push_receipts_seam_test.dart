@@ -290,6 +290,34 @@ void main() {
     );
   });
 
+  test(
+    'the reason a status note did not open reaches the server once',
+    () async {
+      final wire = _Wire();
+      final phone = await _signedIn(wire);
+      addTearDown(phone.dispose);
+      // The phone's native code left a note
+      disk.values['flutter.sis.push_arrival.admin:1:5'] =
+          '1700000000123,high,normal,n,peek=not_pinned';
+      final c = start(phone);
+      addTearDown(c.dispose);
+      await _until(() => wire.answers.isNotEmpty, 'the upload');
+      expect(wire.answers.single, (status: 200, body: '1'));
+      await _until(
+        () =>
+            (disk.values['flutter.sis.push_receipts'] as List?)?.isEmpty ??
+            true,
+        'the buffer to empty',
+      );
+      expect(
+        disk.values.containsKey('flutter.sis.push_arrival.admin:1:5'),
+        isFalse,
+      );
+      await SupabasePushReceipts(phone).upload();
+      expect(wire.answers.skip(1).every((a) => a.body == '0'), isTrue);
+    },
+  );
+
   test('offline: the receipts stay, nothing is thrown', () async {
     final phone = await _signedIn(_Wire());
     addTearDown(phone.dispose);

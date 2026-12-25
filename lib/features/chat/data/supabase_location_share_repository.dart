@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/failure.dart';
 import '../../../data/failures.dart';
+import '../../../data/same_sender.dart';
 import '../domain/location_share_repository.dart';
 import '../domain/shared_location.dart';
 
@@ -17,6 +18,7 @@ final class SupabaseLocationShareRepository implements LocationShareRepository {
     SharedLocation location,
   ) async {
     try {
+      if (!await _client.stillSameSender()) return const Err(DeniedFailure());
       await _client.rpc(
         'send_location',
         params: {

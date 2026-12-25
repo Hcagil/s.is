@@ -208,7 +208,7 @@ void main() {
   );
 
   testWidgets(
-    'a refused photo stops that conversation queue and deletes the kept files; the caption is not sent again',
+    'a refused photo leaves alone: the next photo is still sent; the caption is not sent again',
     (WidgetTester t) async {
       final c = await start(t, chat, files);
       final controller = c.read(sendQueueProvider.notifier);
@@ -234,14 +234,17 @@ void main() {
       await t.pump(const Duration(seconds: 30));
       await hop(t);
 
-      expect(chat.asked.length, 2);
+      expect(chat.asked.length, 3, reason: 'photo three was lost');
+      expect(chat.asked[2].image.bytes, img('p3').bytes);
+      expect(chat.asked[2].body, '');
+      chat.ok(2);
+      await hop(t);
       expect(c.read(sendQueueProvider)['c1'] ?? const <Message>[], isEmpty);
-      expect(kept(files).isEmpty, true);
     },
   );
 
   testWidgets(
-    'a photo the server denies (a taken id) is a refusal: stops the queue, deletes the kept files, is never retried or sent',
+    'a photo the server denies (a taken id) is a refusal: never tried again, the next photo is still sent',
     (WidgetTester t) async {
       final c = await start(t, chat, files);
       final controller = c.read(sendQueueProvider.notifier);
@@ -261,9 +264,11 @@ void main() {
       await t.pump(const Duration(seconds: 30));
       await hop(t);
 
-      expect(chat.asked.length, 1, reason: 'no retry and no second photo');
+      expect(chat.asked.length, 2, reason: 'photo two was lost');
+      expect(chat.asked[1].image.bytes, img('p2').bytes);
+      chat.ok(1);
+      await hop(t);
       expect(c.read(sendQueueProvider)['c1'] ?? const <Message>[], isEmpty);
-      expect(kept(files).isEmpty, true);
     },
   );
 }

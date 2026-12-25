@@ -257,9 +257,8 @@ void main() {
   });
 
   group('a refused send', () {
-    test('stops the queue: the refused and every later send leave the list '
-        'and go back to the draft in typed order, with the earliest reply '
-        'target and one notice', () async {
+    test('leaves alone: it goes back to the draft with its reply target and '
+        'one notice, and every later send still goes out', () async {
       final m1 = row('m1'), m2 = row('m2');
       final chat = HeldSendChat()..history['c1'] = [m1, m2];
       final c = await open(chat, 'c1');
@@ -274,22 +273,22 @@ void main() {
       chat.fail(0, failure);
       await flush();
 
-      expect(
-        [for (final x in chat.asked) x.body],
-        ['a'],
-        reason: 'the queue stops at the refusal',
-      );
+      for (final i in [1, 2]) {
+        expect(chat.asked, hasLength(i + 1), reason: 'a later send was lost');
+        chat.ok(i);
+        await flush();
+      }
+      expect([for (final x in chat.asked) x.body], ['a', 'b', 'c']);
       expect(pending(c), isEmpty);
-      expect(ids(c), ['m1', 'm2']);
       expect(c.read(sendQueueProvider)['c1'] ?? const [], isEmpty);
 
       final drafts = c.read(draftsProvider.notifier);
       final d = drafts.draftFor('c1');
-      expect(d.text, 'a\nb\nc');
-      expect(d.replyTo?.id, 'm1', reason: 'the earliest reply target');
+      expect(d.text, 'a');
+      expect(d.replyTo?.id, 'm1', reason: 'its own reply target');
       expect(drafts.consumeFailure('c1'), same(failure));
       expect(drafts.consumeFailure('c1'), isNull, reason: 'shown once');
-      expect(drafts.draftFor('c1').text, 'a\nb\nc', reason: 'text stays');
+      expect(drafts.draftFor('c1').text, 'a', reason: 'text stays');
     });
 
     test('a non-retryable NetworkFailure is a refusal too', () async {
@@ -321,23 +320,26 @@ void main() {
       );
     });
 
-    test('a refusal mid-queue keeps what the server already has', () async {
+    test('a refusal mid-queue keeps what the server already has and lets the '
+        'one behind it go', () async {
       final chat = HeldSendChat();
       final c = await open(chat, 'c1');
 
       final a = enqueue(c, 'a');
       enqueue(c, 'b');
-      enqueue(c, 'c');
+      final last = enqueue(c, 'c');
       await flush();
       chat.ok(0);
       await flush();
       chat.fail(1, const DeniedFailure());
       await flush();
 
-      expect(chat.asked, hasLength(2));
-      expect(ids(c), [a.id]);
+      expect(chat.asked, hasLength(3), reason: 'c was lost with b');
+      chat.ok(2);
+      await flush();
+      expect(ids(c), [a.id, last.id]);
       final d = c.read(draftsProvider.notifier).draftFor('c1');
-      expect(d.text, 'b\nc');
+      expect(d.text, 'b');
       expect(d.replyTo, isNull);
     });
 

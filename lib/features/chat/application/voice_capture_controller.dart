@@ -117,6 +117,9 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
   String _localeTag = 'en_US';
   String _base = '';
   String _prefix = '';
+
+  /// The draft as this dictation last saw or wrote it.
+  String _shown = '';
   String? _messageId;
   String? _fileName;
   Future<void>? _starting;
@@ -166,6 +169,7 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
     } else {
       _base = ref.read(draftsProvider.notifier).draftFor(_conversationId!).text;
       _prefix = _base;
+      _shown = _base;
       result = await ref
           .read(dictationProvider)
           .start(
@@ -236,6 +240,7 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
           .read(draftsProvider.notifier)
           .draftFor(_conversationId!)
           .text;
+      _shown = _prefix;
       _clock.start();
       state = state.copyWith(paused: false);
       final r = await ref
@@ -358,6 +363,7 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
       await ref.read(dictationProvider).cancel();
       final id = _conversationId;
       if (id != null && ref.mounted) {
+        _keepReturned(id);
         ref.read(draftsProvider.notifier).setText(id, _base);
       }
     }
@@ -370,9 +376,20 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
     }
   }
 
+  /// A refused message came back in front of the dictated text meanwhile: keep it there.
+  void _keepReturned(String id) {
+    final now = ref.read(draftsProvider.notifier).draftFor(id).text;
+    if (now.length <= _shown.length || !now.endsWith(_shown)) return;
+    var front = now.substring(0, now.length - _shown.length);
+    if (!front.endsWith('\n')) front = '$front\n';
+    _prefix = '$front$_prefix';
+    _base = '$front$_base';
+  }
+
   void _onDictated(String text) {
     final id = _conversationId;
     if (!ref.mounted || id == null) return;
+    _keepReturned(id);
     final sep =
         (_prefix.isEmpty || _prefix.endsWith(' ') || _prefix.endsWith('\n'))
         ? ''
@@ -381,6 +398,7 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
     if (all.length > maxMessageLength) {
       all = all.substring(0, maxMessageLength);
     }
+    _shown = all;
     ref.read(draftsProvider.notifier).setText(id, all);
   }
 

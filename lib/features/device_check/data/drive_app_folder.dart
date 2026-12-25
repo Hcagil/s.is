@@ -14,8 +14,15 @@ class DriveError implements Exception {
 class DriveNotAllowed implements Exception {}
 
 class DriveAppFolder {
-  DriveAppFolder(this._ensureGoogle);
-  final Future<void> Function() _ensureGoogle;
+  DriveAppFolder(this._initGoogle);
+  final Future<void> Function() _initGoogle;
+  Future<void>? _ready;
+
+  // Opening the page and a tap can overlap; Google must be initialised once.
+  Future<void> _ensureGoogle() => _ready ??= _initGoogle().onError((e, s) {
+    _ready = null;
+    Error.throwWithStackTrace(e!, s);
+  });
   static const scope = 'https://www.googleapis.com/auth/drive.appdata';
   static const _name = 'sis-device-check.txt';
 

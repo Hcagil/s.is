@@ -28,6 +28,8 @@ import 'package:sis/features/chat/data/store/drift_draft_store.dart';
 import 'package:sis/features/chat/domain/draft_store.dart';
 import 'package:sis/features/chat/application/share_controller.dart';
 import 'package:sis/features/chat/domain/shared_content.dart';
+import 'package:sis/features/chat/domain/gallery.dart';
+import 'package:sis/features/chat/domain/external_picker.dart';
 
 import 'archive_fakes.dart';
 import 'chat_delete_fakes.dart';
@@ -97,6 +99,7 @@ Future<NetChat> startApp(
   SendQueueStore Function(SendQueueStore)? wrapQueue,
   DraftStore Function(DraftStore)? wrapDrafts,
   ShareIntake? share,
+  Gallery? gallery,
 }) async {
   // locale lines from pumpList
   t.platformDispatcher.localesTestValue = [const Locale('tr')];
@@ -163,6 +166,10 @@ Future<NetChat> startApp(
           return wrapQueue?.call(store) ?? store;
         }),
         if (share != null) shareIntakeProvider.overrideWithValue(share),
+        if (gallery != null) ...[
+          galleryProvider.overrideWithValue(gallery),
+          externalPickerProvider.overrideWithValue(ExternalPickerFake()),
+        ],
         draftStoreProvider.overrideWith((ref) {
           final store = DriftDraftStore(
             ref.watch(messageStoreProvider) as DriftMessageStore,

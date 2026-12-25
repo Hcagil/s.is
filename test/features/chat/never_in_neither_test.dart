@@ -24,6 +24,10 @@ import 'package:sis/features/chat/application/chat_drafts.dart';
 
 import '../../support/offline_app.dart';
 import '../../support/offline_net.dart';
+import '../../support/attach_flow.dart' show openGrid, openViewer, previewSend;
+import '../../support/fakes.dart' show GalleryFake, photoPng;
+
+import 'package:sis/features/chat/domain/gallery.dart';
 
 const bob = Member(userId: 'ub', displayName: 'Bob Stone');
 Finder byKey(String k) => find.byKey(ValueKey(k));
@@ -744,6 +748,40 @@ void main() {
     await close(t);
     expect(await showsOnOpen(t, notice), isFalse, reason: 'said again');
     await close(t);
+  });
+
+  testWidgets('a photo caption while the line cannot be saved is not lost', (
+    t,
+  ) async {
+    final gallery = GalleryFake(
+      access: GalleryAccess.full,
+      photos: const [GalleryPhoto('p1')],
+      allowed: const ['p1'],
+    )..thumbnails['p1'] = photoPng;
+    final net = Net();
+    await startApp(
+      t,
+      net: net,
+      dir: dir,
+      key: key,
+      rows: [Conversation(id: 'c1', other: bob)],
+      history: [old('h1', 'old one', 10)],
+      gallery: gallery,
+      wrapQueue: (s) => FaultyStore(s)..failSaves = 100000,
+    );
+    net.up = false;
+    net.failAfter = const Duration(seconds: 1);
+    await open(t);
+    await wait(t, 3);
+    await openGrid(t);
+    await openViewer(t, 'p1');
+    await t.enterText(byKey('preview-caption'), 'caption words');
+    await t.pump();
+    await previewSend(t);
+    await wait(t, 3);
+    await hop(t);
+    await close(t);
+    await restartAndCheck(t, ['caption words']);
   });
 
   testWidgets('a waiting place survives a restart', (t) async {

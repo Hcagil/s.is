@@ -83,7 +83,6 @@ void main() {
   }
 
   bool hasSnap() => container.read(adminPanelsProvider).hasSnapshot;
-  bool failed() => container.read(adminPanelsProvider).failure != null;
 
   /// Moves the app's clock and the timers together.
   Future<void> advance(WidgetTester t, int seconds) async {
@@ -121,15 +120,6 @@ void main() {
 
   /// Snapshot row helper for non‑dashboard rows.
   AdminRow snapRow1() => snapRow(1, 1, cursor: 5, items: [qItem('q1')]);
-
-  /// Dashboard item for test 6.
-  final AdminItem dashboardItem = AdminItem(
-    id: 'dashboard',
-    kind: 'dashboard',
-    seq: 1,
-    removed: false,
-    fields: {'working': [], 'sessions': [], 'stale': true},
-  );
 
   // 1
   scene('Dashboard 299 s old is blue', (tester) async {

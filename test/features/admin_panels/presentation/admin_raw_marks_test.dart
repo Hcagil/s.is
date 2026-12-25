@@ -90,6 +90,11 @@ void main() {
     expect(find.textContaining('bold', findRichText: true), findsWidgets);
     await tester.tap(find.textContaining('ask x', findRichText: true));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('admin-questions-back')), findsOneWidget);
+    expect(
+      find.textContaining('ask x bold and code y', findRichText: true),
+      findsWidgets,
+    );
     noMarks('page');
   });
 

@@ -76,6 +76,20 @@ void main() {
     },
   );
 
+  rig.scene('reading order: Your go stands first on All tasks', (tester) async {
+    rig.load([task, dash]);
+    await rig.open(tester, size: size);
+    await rig.tapTab(tester, 'Tasks');
+    await tester.tap(find.byKey(const ValueKey('admin-tasks-part-all')));
+    await tester.pumpAndSettle();
+    final go = tester
+        .getTopLeft(find.byKey(const ValueKey('admin-tasks-group-go')))
+        .dy;
+    for (final job in ['job 1', 'job 2', 'job 3', 'job 4']) {
+      expect(go, lessThan(tester.getTopLeft(find.text(job)).dy), reason: job);
+    }
+  });
+
   rig.scene('the opened row turns its arrow', (tester) async {
     rig.load([task]);
     await rig.open(tester, size: size);

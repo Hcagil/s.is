@@ -1088,6 +1088,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     }
     if (!ref.mounted || generation != _generation) return;
     final loaded = _loaded;
+    // Before any save: a save would drop these rows without a word.
+    await _sayLost(userId);
+    if (!ref.mounted || generation != _generation) return;
     if (_me != userId || records.isEmpty) {
       if (!loaded.isCompleted) loaded.complete();
       return;
@@ -1142,6 +1145,28 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     if (!loaded.isCompleted) loaded.complete();
     for (final id in restored.keys) {
       unawaited(_drain(id));
+    }
+  }
+
+  /// Says once, in its chat, that a waiting send is gone with its file.
+  Future<void> _sayLost(String userId) async {
+    final store = ref.read(sendQueueStoreProvider);
+    if (store is! QueuedLosses) return;
+    final Set<String> chats;
+    try {
+      chats = await (store as QueuedLosses).takeLost(userId);
+    } catch (_) {
+      return; // The rows stay; said at the next start.
+    }
+    if (!ref.mounted || _me != userId) return;
+    final drafts = ref.read(draftsProvider.notifier);
+    for (final chat in chats) {
+      drafts.restoreFailure(
+        chat,
+        const [],
+        null,
+        NetworkFailure.localized((s) => s.failMessageSave),
+      );
     }
   }
 

@@ -290,3 +290,9 @@ abstract interface class QueuedCiphertexts {
   /// The ciphertext saved for the queued send [id] of [userId], or null when none (or unreadable). Never throws.
   Future<QueuedCiphertext?> ciphertextOf(String userId, String id);
 }
+
+/// Rows of the saved queue whose file or video is gone from the phone.
+abstract interface class QueuedLosses {
+  /// Removes those rows of [userId] and returns their conversation ids, so each is said once.
+  Future<Set<String>> takeLost(String userId);
+}

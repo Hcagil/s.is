@@ -9,7 +9,8 @@ import 'drift_message_store.dart';
 import 'store_database.dart';
 
 /// [SendQueueStore] in the encrypted on-phone store (table send_queue): per member, never synced.
-final class DriftSendQueueStore implements SendQueueStore, QueuedCiphertexts {
+final class DriftSendQueueStore
+    implements SendQueueStore, QueuedCiphertexts, QueuedLosses {
   /// Creates the store.
   DriftSendQueueStore(this._store);
 
@@ -86,18 +87,39 @@ final class DriftSendQueueStore implements SendQueueStore, QueuedCiphertexts {
               );
           // First write of a text from the box: the unsent text goes with it.
           if (r.fromBox && old == null) {
-            await (db.delete(db.drafts)..where(
-                  (t) =>
-                      t.userId.equals(userId) &
-                      t.conversationId.equals(r.conversationId) &
-                      t.body.equals(r.body),
-                ))
-                .go();
+            final typed = db.delete(db.drafts);
+            typed.where(
+              (t) =>
+                  t.userId.equals(userId) &
+                  t.conversationId.equals(r.conversationId) &
+                  t.body.equals(r.body),
+            );
+            await typed.go();
           }
         }
       }),
       write: true,
     );
+  }
+
+  @override
+  Future<Set<String>> takeLost(String userId) {
+    return _store.run<Set<String>>(const {}, (db) async {
+      final rows = await (db.select(
+        db.sendQueueRows,
+      )..where((r) => r.userId.equals(userId))).get();
+      final chats = <String>{};
+      for (final row in rows) {
+        for (final r in decodeQueue(row.record)) {
+          if (_present(r)) continue;
+          final gone = db.delete(db.sendQueueRows);
+          gone.where((t) => t.userId.equals(userId) & t.id.equals(row.id));
+          await gone.go();
+          chats.add(r.conversationId);
+        }
+      }
+      return chats;
+    }, write: true);
   }
 
   @override

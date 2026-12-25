@@ -300,7 +300,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('Name **keep** `raw`', findRichText: true),
+      find.textContaining('Name keep raw', findRichText: true),
       findsOneWidget,
     );
   });

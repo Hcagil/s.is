@@ -97,8 +97,9 @@ void main() {
     await begin(tester);
     await rig.tapTab(tester, 'Tasks');
     noMarks('closed');
-    await tester.tap(find.textContaining('go x', findRichText: true));
+    await tester.tap(find.textContaining('go x', findRichText: true).first);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('admin-task-go-T-M-001')), findsOneWidget);
     noMarks('opened');
   });
 
@@ -118,5 +119,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('admin-task-details-back'), findsOneWidget);
     noMarks('details');
+  });
+
+  rig.scene('list, question page link, chat head show plain words', (tester) async {
+    const raw = 'name **bold** `code` 3 * 4 snake_case *';
+    const plain = 'name bold code 3 * 4 snake_case *';
+    final item = AdminItem(
+      id: 'c:c1',
+      kind: 'talk',
+      seq: 1,
+      removed: false,
+      fields: {
+        'id': 'c1',
+        'topic': raw,
+        'at': 1000,
+        'unread': false,
+        'waiting': 0,
+        'conv': true,
+        'hist_at': 1,
+      },
+    );
+    rig.load([
+      item,
+      rig.q('Q-1', question: 'ask one', conv: 'c1', topic: 'chat', sub: 's1', at: 1),
+    ]);
+    await rig.open(tester, size: size);
+    await tester.tap(find.textContaining('ask one', findRichText: true));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('admin-question-conv-Q-1')), findsOneWidget);
+    expect(find.textContaining(plain, findRichText: true), findsWidgets);
+    noMarks('question page');
+    await tapKey(tester, 'admin-question-conv-Q-1');
+    expect(find.byKey(const ValueKey('admin-talk-back')), findsOneWidget);
+    expect(find.textContaining(plain, findRichText: true), findsWidgets);
+    noMarks('chat head');
+    await tapKey(tester, 'admin-talk-back');
+    await tapKey(tester, 'admin-questions-back');
+    await rig.tapTab(tester, 'Talk');
+    expect(find.textContaining(plain, findRichText: true), findsWidgets);
+    noMarks('talk list');
+  });
+
+  rig.scene('what only looks like a mark stays as typed', (tester) async {
+    const s = 'is 3 * 4 in snake_case or a * star';
+    rig.load([
+      rig.q('Q-1', question: s, topic: 'chat', sub: 's1', at: 1),
+    ]);
+    await rig.open(tester, size: size);
+    expect(find.textContaining(s, findRichText: true), findsWidgets, reason: 'list');
+    await tester.tap(find.textContaining(s, findRichText: true).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('admin-questions-back')), findsOneWidget);
+    expect(find.textContaining(s, findRichText: true), findsWidgets, reason: 'page');
   });
 }

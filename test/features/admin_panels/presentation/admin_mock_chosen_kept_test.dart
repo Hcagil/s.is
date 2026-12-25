@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/l10n.dart';
@@ -27,6 +28,13 @@ Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
 Future<void> leave(WidgetTester t, MockListHost h) =>
     press(t, h, find.text(l10nEn.adminPreviewClose));
 
+/// Helper to tap a tab by its label inside the bottom bar.
+Future<void> tab(WidgetTester t, MockListHost h, String label) =>
+    press(t, h, find.descendant(
+      of: find.byKey(const ValueKey('admin-bottom-bar')),
+      matching: find.text(label),
+    ));
+
 void main() {
   testWidgets('Approved stays chosen after another panel', (t) async {
     final h = await two(t);
@@ -37,9 +45,9 @@ void main() {
     expect(mockRow('f1'), findsOneWidget);
     expect(mockRow('f2'), findsNothing);
     for (final other in ['Questions', 'Dashboard']) {
-      await h.openTab(t, other);
+      await tab(t, h, other);
       expect(mockRow('f1'), findsNothing);
-      await h.openTab(t, 'Mock');
+      await tab(t, h, 'Mock');
       expect(mockRow('f1'), findsOneWidget);
       expect(mockRow('f2'), findsNothing);
     }

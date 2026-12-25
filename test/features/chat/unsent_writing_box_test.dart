@@ -2,7 +2,6 @@
 // a missing reply target. Real encrypted store; a restart is a second app.
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -173,9 +172,6 @@ void main() {
     }
   }
 
-  Net dead() => Net()
-    ..up = false
-    ..failAfter = const Duration(seconds: 1);
   for (final gone in [false, true]) {
     testWidgets(
       gone

@@ -65,6 +65,8 @@ class ScriptEngine implements SessionEngine {
       // throw rolls the step back (the message can be opened again).
       try {
         await save?.writer?.call(r.value);
+      } on MisplacedPlaintext {
+        return const Err(UnreadableMessageFailure());
       } catch (_) {
         return const Err(SessionStoreFailure());
       }

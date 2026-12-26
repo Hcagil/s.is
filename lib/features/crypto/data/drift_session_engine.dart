@@ -60,10 +60,15 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
       return Err<T>(const SessionStoreFailure());
     }
     // body returns Err before it writes anything; a throw rolls the transaction back.
-    return _store.run<Result<T>>(
-      Err<T>(const SessionStoreFailure()),
-      (db) => db.transaction(() => body(db, key)),
-    );
+    return _store.run<Result<T>>(Err<T>(const SessionStoreFailure()), (
+      db,
+    ) async {
+      try {
+        return await db.transaction(() => body(db, key));
+      } on MisplacedPlaintext {
+        return Err<T>(const UnreadableMessageFailure());
+      }
+    });
   }
 
   Future<SessionAccount?> _account(StoreDatabase db, List<int> key) async {

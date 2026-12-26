@@ -93,7 +93,7 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
   }
 
   /// Deletes the peer's sessions made for any other identity key (the contact's key changed).
-  /// Also records the key change (and clears the verified mark) so the chat can show a security code changed line.
+  /// Also records the key change so the chat can show a security code changed line; for a verified contact the mark goes and texts wait (recordVerifiedKeyChange).
   Future<void> _retireOthers(
     StoreDatabase db,
     String peerUserId,
@@ -113,19 +113,22 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
                 ..where((m) => m.key.equals(verifiedMetaKey(peerUserId))))
               .getSingleOrNull();
 
-      await db
-          .into(db.meta)
-          .insertOnConflictUpdate(
-            MetaCompanion.insert(
-              key: keyChangeMetaKey(peerUserId),
-              value: encodeKeyChange(_now(), verifiedRow != null),
-            ),
-          );
-
       if (verifiedRow != null) {
-        await (db.delete(
-          db.meta,
-        )..where((m) => m.key.equals(verifiedMetaKey(peerUserId)))).go();
+        await recordVerifiedKeyChange(db, peerUserId, _now());
+      } else {
+        // A change that already waits for the member's decision keeps saying the person was verified.
+        final waiting =
+            await (db.select(db.meta)
+                  ..where((m) => m.key.equals(keyWaitMetaKey(peerUserId))))
+                .getSingleOrNull();
+        await db
+            .into(db.meta)
+            .insertOnConflictUpdate(
+              MetaCompanion.insert(
+                key: keyChangeMetaKey(peerUserId),
+                value: encodeKeyChange(_now(), waiting != null),
+              ),
+            );
       }
     }
 

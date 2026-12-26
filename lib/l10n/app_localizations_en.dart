@@ -405,6 +405,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String securityCodeWaits(String name) {
+    return '$name has a new security code, often because of a new phone. Your messages to $name wait until you check it.';
+  }
+
+  @override
+  String get securityCodeAccept => 'Send without checking';
+
+  @override
   String get securityCodeOk => 'OK';
 
   @override
@@ -2737,6 +2745,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get failPeerKeysCheck =>
       'Could not check this person\'s encryption keys. Try again.';
+
+  @override
+  String get failPeerKeysMissing =>
+      'Not sent. This person can\'t receive locked messages right now. Try again after they open SIS.';
+
+  @override
+  String get failPeerKeysChanged =>
+      'Not sent. This person\'s security code changed. Tap the line in the chat to check it.';
 
   @override
   String get failNameEmpty => 'Enter a name';

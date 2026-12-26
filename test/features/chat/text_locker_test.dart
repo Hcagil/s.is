@@ -321,14 +321,28 @@ void main() {
       expect(failureOf(await w.lock('c1')), isA<DeniedFailure>());
     });
 
-    test('a bot or no published keys: Ok(null), plain', () async {
-      final w = World()..session();
-      w.dir.identityAnswer = const Ok(null);
-      final r = await w.lock('c1');
-      expect(r, isA<Ok<QueuedCiphertext?>>());
-      expect(lockedOf(r), isNull);
-      expect(w.engine.encrypts, isEmpty);
-    });
+    test(
+      'a bot or no published keys, never locked before: Ok(null), plain',
+      () async {
+        final w = World();
+        w.dir.identityAnswer = const Ok(null);
+        final r = await w.lock('c1');
+        expect(r, isA<Ok<QueuedCiphertext?>>());
+        expect(lockedOf(r), isNull);
+        expect(w.engine.encrypts, isEmpty);
+      },
+    );
+
+    test(
+      'no published keys now although a session exists: never plain',
+      () async {
+        final w = World()..session();
+        w.dir.identityAnswer = const Ok(null);
+        final r = await w.lock('c1');
+        expect(failureOf(r), isA<PeerKeysMissingFailure>());
+        expect(w.engine.encrypts, isEmpty);
+      },
+    );
   });
 
   group('no session yet', () {

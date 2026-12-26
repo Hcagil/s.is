@@ -818,6 +818,18 @@ abstract class AppLocalizations {
   /// **'This can happen if {name} got a new phone or reinstalled SIS. It can also mean someone is intercepting your messages. Check with {name} in person or on a call, and do not send anything sensitive until you are sure. Nothing was marked as verified.'**
   String securityCodeMismatchBody(String name);
 
+  /// No description provided for @securityCodeWaits.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has a new security code, often because of a new phone. Your messages to {name} wait until you check it.'**
+  String securityCodeWaits(String name);
+
+  /// No description provided for @securityCodeAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Send without checking'**
+  String get securityCodeAccept;
+
   /// No description provided for @securityCodeOk.
   ///
   /// In en, this message translates to:
@@ -4735,6 +4747,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not check this person\'s encryption keys. Try again.'**
   String get failPeerKeysCheck;
+
+  /// Error text shown to the member
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. This person can\'t receive locked messages right now. Try again after they open SIS.'**
+  String get failPeerKeysMissing;
+
+  /// Error text shown to the member
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. This person\'s security code changed. Tap the line in the chat to check it.'**
+  String get failPeerKeysChanged;
 
   /// Error text shown to the member
   ///

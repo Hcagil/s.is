@@ -1,3 +1,5 @@
+import '../../../core/failure.dart';
+
 /// The two keys of a contact's phone that were compared by a person and marked "matches" on THIS phone.
 final class VerifiedKeys {
   const VerifiedKeys({required this.curve25519, required this.ed25519});
@@ -60,4 +62,19 @@ abstract interface class CipherChatMemory {
 
   /// Remembers a locked text created at [at] in [conversationId]; keeps the earlier time if one is already stored.
   Future<void> markHeld(String conversationId, DateTime at);
+}
+
+/// What the phone checks before a text leaves it. Every answer is an Err when the store cannot be read: the caller then sends nothing.
+abstract interface class SendGuardStore {
+  /// True when this phone has ever locked or opened a text with [peerUserId], marked them verified, or seen a locked text in [conversationId]: such a chat never takes a readable text again.
+  Future<Result<bool>> everLocked(String peerUserId, String conversationId);
+
+  /// True when a text may be locked for [current], the peer's keys in the directory now. False when the peer was verified for other keys and the member has not decided yet: the change is then recorded, the verified mark removed and the peer kept waiting until [acceptNewKeys] or [SecurityCodeStore.markVerified].
+  Future<Result<bool>> mayLockFor(String peerUserId, VerifiedKeys current);
+
+  /// True while texts to [peerUserId] wait for the member's decision about new keys.
+  Future<bool> waitsForDecision(String peerUserId);
+
+  /// The member sends to the new keys without comparing the code.
+  Future<void> acceptNewKeys(String peerUserId);
 }

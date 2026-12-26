@@ -803,3 +803,13 @@ font is never fetched at run time.
 - On a docs-only change the two checks run for a few seconds and are green, instead of being skipped.
 - The VM-service step runs only the files in `tool/vmservice_tests.txt`; `tool/check_vmservice_list.sh` fails when the list and the tags differ.
 - No check was removed. Each test machine builds its own development image and Rust library. `tool/ci_local.sh` runs the same checks one after another.
+
+## 2026-12-26 — A locked chat never takes a readable text again
+
+**Context.** What a locked chat accepts, and which keys it trusts, has to be the phone's own decision as well as the server's.
+
+**Decision.** The phone decides before anything leaves it. A chat it knows as locked takes no plain text, edit, forward or reaction. New keys of a verified person wait for the member: compare the code, or "Send without checking". The text stays in the writing box meanwhile.
+
+**Consequences.**
+- To someone who is signed out, a text in a locked chat is not sent and says why. The server refused it before as well.
+- A person never marked verified is not affected by the wait; the chat still shows the change.

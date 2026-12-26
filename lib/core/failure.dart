@@ -203,6 +203,22 @@ final class DeviceKeysFailure extends Failure {
   String get message => failureStrings.failPeerKeysCheck;
 }
 
+/// The contact's phone has no keys right now (signed out, for example) and the chat is a locked one: the text is not sent.
+final class PeerKeysMissingFailure extends Failure {
+  const PeerKeysMissingFailure();
+
+  @override
+  String get message => failureStrings.failPeerKeysMissing;
+}
+
+/// A verified contact has new keys and the member has not decided about them: the text is not sent.
+final class PeerKeysChangedFailure extends Failure {
+  const PeerKeysChangedFailure();
+
+  @override
+  String get message => failureStrings.failPeerKeysChanged;
+}
+
 /// No Olm session with this contact can open the message yet; try again when a session appears (not final).
 final class SessionPendingFailure extends Failure {
   const SessionPendingFailure();

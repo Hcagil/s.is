@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/failure.dart';
 import '../../chat/data/store/drift_message_store.dart';
 import '../../chat/data/store/store_database.dart';
 import '../domain/key_directory.dart';
@@ -12,12 +13,16 @@ String verifiedMetaKey(String peerUserId) => 'verified:$peerUserId';
 /// Returns the meta key for a key change of a peer.
 String keyChangeMetaKey(String peerUserId) => 'keychange:$peerUserId';
 
+/// Returns the meta key set while texts to a peer wait for a decision about new keys.
+String keyWaitMetaKey(String peerUserId) => 'keywait:$peerUserId';
+
 /// Encodes a key change timestamp and verification status.
 String encodeKeyChange(DateTime at, bool wasVerified) =>
     '${at.microsecondsSinceEpoch}|${wasVerified ? 1 : 0}';
 
 /// Stores security codes and chat memory in the [meta] table of the same encrypted database as [DriftMessageStore].
-class DriftSecurityCodeStore implements SecurityCodeStore, CipherChatMemory {
+class DriftSecurityCodeStore
+    implements SecurityCodeStore, CipherChatMemory, SendGuardStore {
   DriftSecurityCodeStore({
     required this._store,
     required this._sessions,
@@ -77,16 +82,22 @@ class DriftSecurityCodeStore implements SecurityCodeStore, CipherChatMemory {
 
   @override
   Future<void> markVerified(String peerUserId, VerifiedKeys keys) {
-    return _store.run<void>(null, (db) async {
-      await db
-          .into(db.meta)
-          .insertOnConflictUpdate(
-            MetaCompanion.insert(
-              key: verifiedMetaKey(peerUserId),
-              value: '${keys.curve25519}|${keys.ed25519}',
-            ),
-          );
-    });
+    return _store.run<void>(
+      null,
+      (db) => db.transaction(() async {
+        await db
+            .into(db.meta)
+            .insertOnConflictUpdate(
+              MetaCompanion.insert(
+                key: verifiedMetaKey(peerUserId),
+                value: '${keys.curve25519}|${keys.ed25519}',
+              ),
+            );
+        await (db.delete(
+          db.meta,
+        )..where((m) => m.key.equals(keyWaitMetaKey(peerUserId)))).go();
+      }),
+    );
   }
 
   @override
@@ -152,4 +163,86 @@ class DriftSecurityCodeStore implements SecurityCodeStore, CipherChatMemory {
       });
     });
   }
+
+  @override
+  Future<Result<bool>> everLocked(String peerUserId, String conversationId) =>
+      _store.run<Result<bool>>(const Err(SessionStoreFailure()), (db) async {
+        final session =
+            await (db.select(db.olmSessions)
+                  ..where((s) => s.peerUserId.equals(peerUserId))
+                  ..limit(1))
+                .getSingleOrNull();
+        if (session != null) return const Ok(true);
+        final mark =
+            await (db.select(db.meta)
+                  ..where(
+                    (m) => m.key.isIn([
+                      heldMetaKey(conversationId),
+                      verifiedMetaKey(peerUserId),
+                      keyChangeMetaKey(peerUserId),
+                      keyWaitMetaKey(peerUserId),
+                    ]),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
+        return Ok(mark != null);
+      });
+
+  @override
+  Future<Result<bool>> mayLockFor(String peerUserId, VerifiedKeys current) =>
+      _store.run<Result<bool>>(
+        const Err(SessionStoreFailure()),
+        (db) => db.transaction(() async {
+          Future<String?> value(String key) async => (await (db.select(
+            db.meta,
+          )..where((m) => m.key.equals(key))).getSingleOrNull())?.value;
+          if (await value(keyWaitMetaKey(peerUserId)) != null) {
+            return const Ok(false);
+          }
+          final verified = await value(verifiedMetaKey(peerUserId));
+          if (verified == null ||
+              verified == '${current.curve25519}|${current.ed25519}') {
+            return const Ok(true);
+          }
+          await recordVerifiedKeyChange(db, peerUserId, DateTime.now());
+          return const Ok(false);
+        }),
+      );
+
+  @override
+  Future<bool> waitsForDecision(String peerUserId) =>
+      _store.run<bool>(false, (db) async {
+        final row =
+            await (db.select(db.meta)
+                  ..where((m) => m.key.equals(keyWaitMetaKey(peerUserId))))
+                .getSingleOrNull();
+        return row != null;
+      });
+
+  @override
+  Future<void> acceptNewKeys(String peerUserId) =>
+      _store.run<void>(null, (db) async {
+        await (db.delete(
+          db.meta,
+        )..where((m) => m.key.equals(keyWaitMetaKey(peerUserId)))).go();
+      });
+}
+
+/// The keys of a verified peer changed at [at]: the change is kept for the chat line, the verified mark goes, and texts to them wait for the member's decision. Runs inside the caller's transaction.
+Future<void> recordVerifiedKeyChange(
+  StoreDatabase db,
+  String peerUserId,
+  DateTime at,
+) async {
+  for (final (key, value) in [
+    (keyChangeMetaKey(peerUserId), encodeKeyChange(at, true)),
+    (keyWaitMetaKey(peerUserId), '1'),
+  ]) {
+    await db
+        .into(db.meta)
+        .insertOnConflictUpdate(MetaCompanion.insert(key: key, value: value));
+  }
+  await (db.delete(
+    db.meta,
+  )..where((m) => m.key.equals(verifiedMetaKey(peerUserId)))).go();
 }

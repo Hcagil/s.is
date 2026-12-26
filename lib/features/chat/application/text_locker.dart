@@ -6,6 +6,7 @@ import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
 import '../../crypto/application/key_directory_controller.dart';
 import '../../crypto/domain/key_directory.dart';
+import '../../crypto/domain/security_code_store.dart';
 import '../../crypto/domain/session_engine.dart';
 import '../domain/conversation.dart';
 import '../domain/encrypted_message_repository.dart';
@@ -15,6 +16,7 @@ import '../domain/reaction_envelope.dart';
 import '../domain/send_queue_store.dart';
 import 'chat_controllers.dart';
 import 'message_opener.dart';
+import 'security_code_controller.dart';
 
 /// The server side of locked texts; null until main wires it (tests, unwired builds): texts then go plain.
 final encryptedMessageRepositoryProvider =
@@ -63,7 +65,7 @@ class TextLocker {
     return const Err(DeniedFailure());
   }
 
-  /// Ok(null): send the text plain (a group, system or admin chat, a bot or a person with no published keys, or locking is not wired). Ok(locked): send this ciphertext (the envelope of [messageId], [text] and [card] locked for the other member). Err: do NOT send at all (never fall back to plain): keys that fail their signature check, no secure session, a store error, offline.
+  /// Ok(null): send the text plain (a group, system or admin chat, a bot, a person with no published keys whose chat never held a locked text, or locking is not wired). Ok(locked): send this ciphertext (the envelope of [messageId], [text] and [card] locked for the other member). Err: do NOT send at all (never fall back to plain): keys that fail their signature check, a locked chat whose member has no keys now (PeerKeysMissingFailure), a verified member with new keys (PeerKeysChangedFailure), no secure session, a store error, offline.
   /// [queued] true: the send_queue row [messageId] of the member exists; a ciphertext already saved on it by an earlier attempt is returned as it is (a retry sends the same bytes) and a new one is saved on the row in the same transaction as the session. false (a forward): nothing is stored.
   Future<Result<QueuedCiphertext?>> lock({
     required String conversationId,
@@ -117,9 +119,33 @@ class TextLocker {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: null):
-        return const Ok(null);
+        // The server's word alone never opens a locked chat.
+        final ever = await _everLocked(engine, peer, conversationId);
+        if (gone()) return const Err(DeniedFailure());
+        return switch (ever) {
+          Err(:final failure) => Err(failure),
+          Ok(value: true) => const Err(PeerKeysMissingFailure()),
+          Ok() => const Ok(null),
+        };
       case Ok(:final value?):
         known = value;
+    }
+    final guard = _ref.read(sendGuardProvider);
+    if (guard != null) {
+      final may = await guard.mayLockFor(
+        peer,
+        VerifiedKeys(curve25519: known.identityKey, ed25519: known.signingKey),
+      );
+      if (gone()) return const Err(DeniedFailure());
+      switch (may) {
+        case Err(:final failure):
+          return Err(failure);
+        case Ok(value: false):
+          _ref.invalidate(keyChangeProvider(peer));
+          _ref.invalidate(securityCodeProvider(peer));
+          return const Err(PeerKeysChangedFailure());
+        case Ok():
+      }
     }
     final json = envelope();
     final target = queued ? QueueTarget(me, messageId) : null;
@@ -173,7 +199,17 @@ class TextLocker {
     };
   }
 
-  /// Locks the emoji of the caller's reaction on [messageId] for the other member of the direct chat [conversationId] (envelope: encodeReactionEnvelope, bound to the message and to the caller). Same answers as [lock] (Ok(null): the chat takes a plain reaction, and the server refuses a plain one in a chat already private; Err: do NOT send, never a fallback to plain) but nothing is queued.
+  Future<Result<bool>> _everLocked(
+    SessionEngine engine,
+    String peer,
+    String conversationId,
+  ) async {
+    final guard = _ref.read(sendGuardProvider);
+    if (guard != null) return guard.everLocked(peer, conversationId);
+    return Ok(await engine.hasSession(peer));
+  }
+
+  /// Locks the emoji of the caller's reaction on [messageId] for the other member of the direct chat [conversationId] (envelope: encodeReactionEnvelope, bound to the message and to the caller). Same answers as [lock] (Ok(null): the chat takes a plain reaction, never one that held a locked text; Err: do NOT send, never a fallback to plain) but nothing is queued.
   Future<Result<QueuedCiphertext?>> lockReaction({
     required String conversationId,
     required String messageId,

@@ -593,6 +593,14 @@ Future<void> main() async {
               pickleKey: pickleKey,
             );
           }),
+          sendGuardProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            return DriftSecurityCodeStore(
+              store: builtStore!,
+              sessions: olm,
+              pickleKey: pickleKey,
+            );
+          }),
           cipherChatMemoryProvider.overrideWith((ref) {
             ref.watch(messageStoreProvider);
             return DriftSecurityCodeStore(

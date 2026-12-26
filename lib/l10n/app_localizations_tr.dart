@@ -400,6 +400,14 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String securityCodeWaits(String name) {
+    return '$name için güvenlik kodu değişti; bu çoğu zaman yeni bir telefon demektir. $name adlı kişiye mesajlarınız, siz kodu kontrol edene kadar bekler.';
+  }
+
+  @override
+  String get securityCodeAccept => 'Kontrol etmeden gönder';
+
+  @override
   String get securityCodeOk => 'Tamam';
 
   @override
@@ -2712,6 +2720,14 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get failPeerKeysCheck =>
       'Bu kişinin şifreleme anahtarları kontrol edilemedi. Tekrar deneyin.';
+
+  @override
+  String get failPeerKeysMissing =>
+      'Gönderilmedi. Bu kişi şu an kilitli mesaj alamıyor. SIS\'i açtıktan sonra tekrar deneyin.';
+
+  @override
+  String get failPeerKeysChanged =>
+      'Gönderilmedi. Bu kişinin güvenlik kodu değişti. Kontrol etmek için sohbetteki satıra dokunun.';
 
   @override
   String get failNameEmpty => 'Bir ad girin';

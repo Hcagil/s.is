@@ -21,6 +21,12 @@ abstract interface class StickerRepository {
     String albumId,
   );
 
+  /// Opens the member's own album [albumId] to the other member of the private chat [conversationId]: a locked card does not tell the server which album it is. Again is harmless.
+  Future<Result<void>> openAlbumTo(String conversationId, String albumId);
+
+  /// Closes it again; what the other member added already stays theirs.
+  Future<Result<void>> closeAlbumTo(String conversationId, String albumId);
+
   /// The member's own albums, each with its sticker ids, oldest first.
   Future<Result<List<StickerAlbum>>> albums();
 

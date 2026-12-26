@@ -65,6 +65,31 @@ final class SupabaseStickerRepository implements StickerRepository {
   }
 
   @override
+  Future<Result<void>> openAlbumTo(String conversationId, String albumId) =>
+      _album('open_sticker_album', conversationId, albumId);
+
+  @override
+  Future<Result<void>> closeAlbumTo(String conversationId, String albumId) =>
+      _album('close_sticker_album', conversationId, albumId);
+
+  Future<Result<void>> _album(
+    String function,
+    String conversationId,
+    String albumId,
+  ) async {
+    try {
+      if (!await _client.stillSameSender()) return const Err(DeniedFailure());
+      await _client.rpc(
+        function,
+        params: {'p_album': albumId, 'p_conversation': conversationId},
+      );
+      return const Ok(null);
+    } catch (e) {
+      return Err(_fail(e));
+    }
+  }
+
+  @override
   Future<Result<List<StickerAlbum>>> albums() async {
     try {
       final rows = await _client

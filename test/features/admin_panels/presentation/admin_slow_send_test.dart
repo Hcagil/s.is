@@ -56,6 +56,22 @@ void main() {
         isEmpty,
         reason: 'b is never sent',
       );
+      await r.go(t);
+      expect(
+        find.textContaining('Send ('),
+        findsNothing,
+        reason: 'nothing is left to send',
+      );
+      expect(
+        find.byKey(const ValueKey('admin-question-not-sent-$a')),
+        findsNothing,
+        reason: 'nothing is shown as not sent',
+      );
+      expect(
+        find.byKey(const ValueKey('admin-question-not-sent-$b')),
+        findsNothing,
+        reason: 'nothing is shown as not sent',
+      );
     },
   );
 
@@ -90,6 +106,17 @@ void main() {
         byK('admin-talk-back'),
         findsOneWidget,
         reason: 'the chat opened meanwhile stays',
+      );
+      await r.back(t);
+      expect(
+        byK('admin-msg-m1'),
+        findsOneWidget,
+        reason: 'Back shows the chat below',
+      );
+      expect(
+        byK('admin-question-choice-$a-0'),
+        findsNothing,
+        reason: 'the finished page is not shown',
       );
       await t.pump(const Duration(seconds: 40));
     },

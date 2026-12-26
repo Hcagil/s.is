@@ -187,28 +187,37 @@ void main() {
   }
 
   // Test group 3
-  testWidgets('the bar words are as big as a mock row title', (
-    WidgetTester t,
-  ) async {
-    final h = TakeBackHost();
-    await h.start(t);
-    final title = t
-        .renderObject<RenderParagraph>(
-          find.descendant(
-            of: mockRow('f2'),
-            matching: find.textContaining('M-00007'),
-          ),
-        )
-        .text
-        .style!
-        .fontSize;
-    await show(t, h, 'approved');
-    for (final label in ['Approved', 'Undo']) {
-      final p = t.renderObject<RenderParagraph>(
-        find.descendant(of: undoBar, matching: find.text(label)),
-      );
-      expect(p.text.style!.fontSize, title, reason: label);
-    }
-    await h.close(t);
-  });
+  testWidgets(
+    'the bar words are as big as a mock row title, Undo as a button',
+    (WidgetTester t) async {
+      final h = TakeBackHost();
+      await h.start(t);
+      final title = t
+          .renderObject<RenderParagraph>(
+            find.descendant(
+              of: mockRow('f2'),
+              matching: find.textContaining('Other'),
+            ),
+          )
+          .text
+          .style!
+          .fontSize;
+      await show(t, h, 'approved');
+      for (final label in ['Approved', 'Undo']) {
+        final p = t.renderObject<RenderParagraph>(
+          find.descendant(of: undoBar, matching: find.text(label)),
+        );
+        final button = Theme.of(t.element(undoBar))
+            .textTheme
+            .labelLarge!
+            .fontSize;
+        expect(
+          p.text.style!.fontSize,
+          label == 'Undo' ? button : title,
+          reason: label,
+        );
+      }
+      await h.close(t);
+    },
+  );
 }

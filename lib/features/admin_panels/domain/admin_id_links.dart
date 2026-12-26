@@ -11,12 +11,23 @@ final _adminIdPattern = RegExp(
 bool isAdminId(String text) =>
     _adminIdPattern.matchAsPrefix(text)?.end == text.length;
 
+/// Matches when the text so far ends inside a web address or a link target.
+final _inTarget = RegExp(r'(?:://|\]\()\S*$');
+
 // shortcut: ids inside `code spans` are linked too, upgrade if that ever shows.
-/// Replaces each id in [text] that is in [known] with a markdown link to itself.
-String linkifyAdminIds(String text, Set<String> known) {
+/// Shows each id with non-breaking hyphens, and makes each id in [known] a
+/// markdown link to the plain id.
+String linkifyAdminIds(String text, [Set<String> known = const {}]) {
   return text.replaceAllMapped(_adminIdPattern, (m) {
     final id = m.group(0)!;
-    return known.contains(id) ? '[$id]($id)' : id;
+    final shown = id.replaceAll('-', '\u2011');
+    if (known.contains(id)) {
+      return '[$shown]($id)';
+    }
+    if (_inTarget.hasMatch(text.substring(0, m.start))) {
+      return id;
+    }
+    return shown;
   });
 }
 

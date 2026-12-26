@@ -7,6 +7,7 @@ import 'package:sis/features/admin_panels/application/admin_panels_controller.da
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 
 import '../../../support/mock_leave_frames.dart';
+import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_list_host.dart';
 import '../application/admin_fakes.dart';
 
@@ -155,7 +156,7 @@ void main() {
           expect(
             find.descendant(
               of: toCheck,
-              matching: find.text('To check · 1'),
+              matching: find.text(ids.toCheck(1)),
               matchRoot: true,
             ),
             findsOneWidget,

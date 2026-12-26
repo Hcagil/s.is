@@ -2979,9 +2979,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get adminQuestionNewestFirst => 'Newest first';
-
-  @override
   String get adminQuestionYourAnswer => 'Your answer';
 
   @override
@@ -3042,13 +3039,36 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get adminQuestionsReadyToSend => 'Ready to send';
-
-  @override
   String get adminQuestionsSent => 'Sent';
 
   @override
   String get adminQuestionsNotSentYet => 'Not sent yet';
+
+  @override
+  String get adminQuestionsReadyToSend => 'Ready to send';
+
+  @override
+  String adminQuestionsDraftA11y(String group, int q, int n) {
+    String _temp0 = intl.Intl.selectLogic(group, {
+      'urgent': 'Urgent',
+      'job': 'Job waiting',
+      'noRush': 'No rush',
+      'other': 'All',
+    });
+    String _temp1 = intl.Intl.pluralLogic(
+      q,
+      locale: localeName,
+      other: '$q questions',
+      one: '1 question',
+    );
+    String _temp2 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n answers not sent yet',
+      one: '1 answer not sent yet',
+    );
+    return '$_temp0, $_temp1, $_temp2';
+  }
 
   @override
   String adminQuestionsAllSent(int s) {
@@ -3104,7 +3124,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminBasis => 'Based on';
 
   @override
-  String get adminGo => 'Start';
+  String get adminGo => 'Go';
 
   @override
   String get adminDiscard => 'Discard';
@@ -3113,7 +3133,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDecided => 'Decision saved';
 
   @override
-  String get adminTasksEmpty => 'No tasks waiting for you';
+  String get adminTasksEmpty => 'No task needs your go right now';
+
+  @override
+  String adminTasksYourGo(int n) {
+    return 'Your go $n';
+  }
+
+  @override
+  String adminTasksAll(int n) {
+    return 'All tasks $n';
+  }
+
+  @override
+  String get adminTasksAllEmpty => 'There are no tasks right now';
+
+  @override
+  String get adminTasksGoTitle => 'Your go';
+
+  @override
+  String get adminTasksGoLine => 'Tap a task, then Go or Discard';
+
+  @override
+  String adminTasksFrom(String who) {
+    return 'From $who';
+  }
+
+  @override
+  String adminTasksReviewMore(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n tasks to review',
+      one: '1 task to review',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get adminCards => 'Cards';
@@ -3213,39 +3268,116 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashComputer => 'Computer load';
 
   @override
-  String get adminDashTasksLeft => 'Tasks left';
+  String get adminConnDirect => 'Connected directly to your computer';
 
   @override
-  String get adminConnConnected => 'Connected';
+  String get adminConnCloud => 'Connected through the cloud server';
+
+  @override
+  String adminQuestionsUrgent(int n) {
+    return 'Urgent $n';
+  }
+
+  @override
+  String adminQuestionsJobWaiting(int n) {
+    return 'Job waiting $n';
+  }
+
+  @override
+  String adminQuestionsNoRush(int n) {
+    return 'No rush $n';
+  }
+
+  @override
+  String adminQuestionsAll(int n) {
+    return 'All $n';
+  }
+
+  @override
+  String get adminQuestionsUrgentEmpty => 'No urgent questions';
+
+  @override
+  String get adminQuestionsJobEmpty => 'No job is waiting for your answer';
+
+  @override
+  String get adminQuestionsNoRushEmpty => 'No questions that can wait';
+
+  @override
+  String get adminDashTasksWaitYou => 'Your review';
+
+  @override
+  String get adminDashTasksWaitYouLine =>
+      'Needs your check, answer or next step';
+
+  @override
+  String get adminDashTasksTesters => 'Tester review';
+
+  @override
+  String get adminDashTasksTestersLine => 'Testers try it on their phones';
+
+  @override
+  String get adminDashTasksDesigner => 'Designer';
+
+  @override
+  String get adminDashTasksDesignerLine => 'Waits for a drawing or an answer';
+
+  @override
+  String get adminDashTasksWorking => 'In progress';
+
+  @override
+  String get adminDashTasksWorkingLine => 'Being built or tested now';
+
+  @override
+  String get adminDashTasksReady => 'Ready';
+
+  @override
+  String get adminDashTasksReadyLine =>
+      'Finished; goes out with the next release';
+
+  @override
+  String get adminDashTasksNotStarted => 'Not started';
+
+  @override
+  String get adminDashTasksNotStartedLine => 'Waits for its turn to start';
+
+  @override
+  String get adminDashTasksLater => 'Later';
+
+  @override
+  String get adminDashTasksLaterLine => 'Waits for a date or another job';
+
+  @override
+  String get adminDashTaskDetails => 'Task details';
+
+  @override
+  String get adminDashTaskWhat => 'What it is';
+
+  @override
+  String get adminDashTaskToDo => 'What you need to do';
+
+  @override
+  String get adminDashTaskWaitsFor => 'What it waits for';
+
+  @override
+  String get adminDashTodo => 'To-do lists';
+
+  @override
+  String get adminDashTodoLine => 'Small steps being done right now';
+
+  @override
+  String adminDashTasksMore(int n) {
+    return '$n more on the computer';
+  }
 
   @override
   String get adminConnConnecting => 'Connecting';
 
   @override
-  String get adminConnOffline => 'No connection';
+  String get adminConnOffline =>
+      'No connection to your computer. Nobody there can read a new message now.';
 
   @override
   String get adminDashEmpty => 'Nothing open';
-
-  @override
-  String adminDashStateRunning(int count) {
-    return 'Running $count';
-  }
-
-  @override
-  String adminDashStateReview(int count) {
-    return 'In review $count';
-  }
-
-  @override
-  String adminDashStateBlocked(int count) {
-    return 'Stuck $count';
-  }
-
-  @override
-  String adminDashStatePending(int count) {
-    return 'Not started $count';
-  }
 
   @override
   String get adminDashWorkStateRunning => 'running';
@@ -3591,7 +3723,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminMockToCheckCount(int count) {
-    return 'To check · $count';
+    return 'To check $count';
   }
 
   @override

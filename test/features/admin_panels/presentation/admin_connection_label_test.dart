@@ -46,14 +46,17 @@ Future<void> _pump(
 void main() {
   late ProviderContainer container;
   late HeldRepo repo;
+  DateTime now = DateTime.utc(2026, 1, 1, 12);
 
   setUp(() {
+    now = DateTime.utc(2026, 1, 1, 12);
     repo = HeldRepo();
     container = ProviderContainer(
       overrides: [
         adminPanelsRepositoryProvider.overrideWithValue(repo),
         adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
         adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
+        adminClockProvider.overrideWithValue(() => now),
       ],
     );
   });
@@ -67,11 +70,13 @@ void main() {
     });
   }
 
-  /// Helper to advance one poll round.
-  Future<void> nextRound(WidgetTester t) async {
-    await t.pump(adminPollEvery);
-    await t.pump();
-    await t.pump();
+  /// Moves the app's clock and the timers together.
+  Future<void> advance(WidgetTester t, int seconds) async {
+    for (var i = 0; i < seconds; i++) {
+      now = now.add(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      await t.pump();
+    }
   }
 
   /// Snapshot row helper.
@@ -84,7 +89,8 @@ void main() {
   void expectLabel(WidgetTester t, String shown) {
     final l = l10n(t);
     for (final s in [
-      l.adminConnConnected,
+      l.adminConnDirect,
+      l.adminConnCloud,
       l.adminConnConnecting,
       l.adminConnOffline,
     ]) {
@@ -107,9 +113,13 @@ void main() {
     repo.fetchHold = null;
     await tester.pump();
     await tester.pump();
-    expectLabel(tester, l10n(tester).adminConnConnected);
+    expectLabel(tester, l10n(tester).adminConnCloud);
     repo.fetchFail = Err(NetworkFailure('x'));
-    await nextRound(tester);
+    await advance(tester, 5);
+    expectLabel(tester, l10n(tester).adminConnConnecting);
+    await advance(tester, 19);
+    expectLabel(tester, l10n(tester).adminConnConnecting);
+    await advance(tester, 2);
     expectLabel(tester, l10n(tester).adminConnOffline);
     handle.dispose();
   });

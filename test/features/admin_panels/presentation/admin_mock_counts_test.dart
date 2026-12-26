@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/l10n.dart';
+import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_list_host.dart';
 
 Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
@@ -31,7 +32,7 @@ void agree(List<String> rows, {required int red}) {
   expect(
     find.descendant(
       of: toCheck,
-      matching: find.text('To check · ${rows.length}'),
+      matching: find.text(ids.toCheck(rows.length)),
       matchRoot: true,
     ),
     findsOneWidget,

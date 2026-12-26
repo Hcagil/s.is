@@ -64,11 +64,12 @@ class DoorRig {
   final RoadHttp cloudHttp = RoadHttp();
   final RoadHttp doorHttp = RoadHttp();
   late int nowSec = base.nowSec;
+  late final cloudClient = cloudHttp.client(
+    'https://cloud.example.test',
+    'tok-cloud',
+  );
   late final SupabaseAdminPanelsRepository cloud =
-      SupabaseAdminPanelsRepository(
-        cloudHttp.client('https://cloud.example.test', 'tok-cloud'),
-        store,
-      );
+      SupabaseAdminPanelsRepository(cloudClient, store);
   late final AdminTunnel tunnel = AdminTunnel(
     store,
     timeout: probeLimit,
@@ -84,6 +85,7 @@ class DoorRig {
     bool ownerSet = true,
     bool directRail = false,
     String? token,
+    bool pinned = true,
   }) {
     final k = base.keysWith(directRail: directRail);
     final e = k.endpoint!;
@@ -106,7 +108,7 @@ class DoorRig {
       AdminKeys(
         secret: k.secret,
         public: k.public,
-        pinned: k.pinned,
+        pinned: pinned ? k.pinned : null,
         published: k.published,
         ownerSet: ownerSet,
         pinnedEpoch: k.pinnedEpoch,

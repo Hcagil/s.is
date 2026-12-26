@@ -17,6 +17,7 @@ import '../domain/admin_file_rules.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_mock_approval.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_plain_title.dart';
 import '../domain/admin_talk_feed.dart';
 import '../../chat/presentation/day_chip.dart';
 import 'admin_mock_row.dart';
@@ -41,6 +42,8 @@ class AdminConversationView extends ConsumerWidget {
     required this.onBack,
     this.about,
     this.anchorId,
+    this.place = 0,
+    this.onPlace,
     this.showNotice = true,
   });
 
@@ -54,6 +57,12 @@ class AdminConversationView extends ConsumerWidget {
   /// A question id: the view opens at the first manager message that holds it, when that message is loaded.
   final String? anchorId;
 
+  /// How far the list is scrolled up from its newest end when the view opens.
+  final double place;
+
+  /// Told each new place.
+  final ValueChanged<double>? onPlace;
+
   /// False where a notice must not show (the chat beside an opened mock).
   final bool showNotice;
 
@@ -61,7 +70,6 @@ class AdminConversationView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(adminPanelsProvider);
     final l = AppLocalizations.of(context);
-    final t = SisBrand.of(context);
 
     final msgs = s.snapshot.messages.where((m) => m.conv == conv).toList();
     final files = ref
@@ -98,6 +106,7 @@ class AdminConversationView extends ConsumerWidget {
       if (prev == null || !isSameLocalDay(prev, item.at)) {
         rows.add(
           DayChip(
+            textStyle: Theme.of(context).textTheme.bodySmall,
             key: ValueKey(
               'admin-day-${item.at.toLocal().toIso8601String().substring(0, 10)}',
             ),
@@ -186,8 +195,10 @@ class AdminConversationView extends ConsumerWidget {
                   ),
                   Expanded(
                     child: Text(
-                      topic,
-                      style: Theme.of(context).textTheme.titleMedium,
+                      adminPlainTitle(topic),
+                      style: Theme.of(context).textTheme.titleLarge,
+                      // Inside a mock the name may take two lines, where there is height.
+                      maxLines: about == null || box.maxHeight < 320 ? 1 : 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -202,7 +213,7 @@ class AdminConversationView extends ConsumerWidget {
                 child: Text(
                   l.adminTalkHistoryLoading,
                   key: const ValueKey('admin-talk-history-loading'),
-                  style: TextStyle(color: t.muted),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               )
             else if (head && older)
@@ -214,7 +225,7 @@ class AdminConversationView extends ConsumerWidget {
                 child: Text(
                   l.adminTalkOlderMissing,
                   key: const ValueKey('admin-talk-older-missing'),
-                  style: TextStyle(color: t.muted),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               )
             else if (head && short)
@@ -226,7 +237,7 @@ class AdminConversationView extends ConsumerWidget {
                 child: Text(
                   l.adminTalkTruncated,
                   key: const ValueKey('admin-talk-truncated'),
-                  style: TextStyle(color: t.muted),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
             Expanded(
@@ -261,6 +272,10 @@ class AdminConversationView extends ConsumerWidget {
                           // A new list starts at its anchor: the newest row,
                           // or the asked one.
                           key: ValueKey((sends, atOpened ? anchored : null)),
+                          // Reopened at the kept place, unless a question or
+                          // a send sets where it opens.
+                          start: sends == 0 && !atOpened ? place : 0,
+                          onPlace: onPlace,
                           sends: sends,
                           below: s.latestAnswer('talk', id: conv)?.status,
                           padding: _listPadding,
@@ -383,16 +398,14 @@ class _Bubble extends ConsumerWidget {
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final words = mine
-        ? Text(text, style: TextStyle(color: fg))
+        ? Text(linkifyAdminIds(text), style: TextStyle(color: fg))
         : SisMarkdown(
             linkifyAdminIds(text, linkable),
             color: fg,
             onOtherLink: (id) => openAdminIdLink(context, ref, id),
           );
-    final small = TextStyle(
-      fontSize: SisTokens.timeFontSize,
-      color: fg.withValues(alpha: SisTokens.timeOpacity),
-    );
+    final small = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: fg.withValues(alpha: SisTokens.timeOpacity));
     final clock = Text(time, style: small);
 
     return Align(

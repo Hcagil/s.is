@@ -75,6 +75,7 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
                 adminGroupChip(
                   context,

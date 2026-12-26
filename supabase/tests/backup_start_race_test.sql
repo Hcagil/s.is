@@ -236,9 +236,8 @@ create temp table two as
 
 select diag(out) from two;
 
-select like(
-  (select out from two),
-  'err:BKUP1%',
+select ok(
+  (select out from two) like 'err:BKUP1%',
   'two starts at once: the second is refused with BKUP1'
 );
 

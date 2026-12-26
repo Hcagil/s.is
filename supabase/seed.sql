@@ -348,9 +348,11 @@ insert into app_private.allowlist(email) values
   ('lr-ben@mail.test'),
   ('lr-cy@mail.test'),
   -- locked polls (test/integration/locked_polls_seam_test.dart): ana asks, ben
-  -- answers
+  -- answers; cem is with them in the group, dan joins it later
   ('lpo-ana@mail.test'),
   ('lpo-ben@mail.test'),
+  ('lpo-cem@mail.test'),
+  ('lpo-dan@mail.test'),
   -- close group (test/integration/close_group_seam_test.dart): boss starts the
   -- groups, mate and other are members
   ('clo-boss@mail.test'),

@@ -1,7 +1,7 @@
 begin;
-select plan(40);
+select plan(52);
 
--- Ballots on the locked polls of a 1:1 chat (20261226130000_locked_polls.sql).
+-- Ballots on the locked polls of a 1:1 chat and a group (20261226130000_locked_polls.sql).
 --
 -- Contract:
 --   set_poll_vote_encrypted keeps one row per member and locked message and
@@ -11,7 +11,11 @@ select plan(40);
 --   read, and only what they may read of the message. Deleting the message
 --   for everyone removes its rows. The table holds ids, a time and ciphertext.
 --
+--   In a group a ballot is locked with the voter's own announced session, which
+--   must be current (GKEY1) and handed to every phone (GKEY2), as a message.
+--
 --   ann, bob  AB, locked    cat  AC with ann, not locked    dee  no keys
+--   ann, bob, cat  G, a group
 
 create function u(n text) returns uuid language sql immutable as $$
   select ('00000000-0000-0000-0000-00001d2600' || case n
@@ -109,7 +113,8 @@ select results_eq('select message_id, user_id, conversation_id, ciphertext, olm_
 select is(say(mid('1'), ''), '22023', 'an empty ciphertext is refused');
 select is(say(mid('1'), null), '22023', 'none too');
 select is(say(mid('1'), repeat('A', 1025)), '22023', 'and one too long');
-select is(say(mid('1'), 'QUFB', 2), '22023', 'and an unknown type');
+select is(say(mid('1'), 'QUFB', 3), '22023', 'and an unknown type');
+select is(say(mid('1'), k('s') || ':QUFB', 2), '22023', 'or a group''s here');
 select is(say(mid('1'), 'QUFB', null), '22023', 'or none');
 select is(say(mid('plain')), '42501', 'a message that is not locked takes none');
 select is(say(gen_random_uuid()), '42501', 'nor does one that does not exist');
@@ -145,6 +150,54 @@ select is(say(mid('1')), '42501', 'it takes no more ballots');
 reset role;
 select is((select string_agg(message_id::text, ',') from public.locked_poll_votes where conversation_id = c('ab')), mid('2')::text,
   'its ballots are gone, those of the other message are not');
+
+-- 5 a group --------------------------------------------------------------------
+create function share(variadic who text[]) returns jsonb language sql stable as $$
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', u(n), 'identity_key', k(n || '-I'),
+           'ciphertext', 'S2V5', 'olm_type', 1)), '[]'::jsonb) from unnest(who) n
+$$;
+create function gsay(m uuid, s text, b text default 'QUFB', t int default 2) returns text language sql as $$
+  select say(m, k(s) || ':' || b, t)
+$$;
+do $$
+declare n text;
+begin
+  foreach n in array array['ann','bob','cat'] loop
+    perform as_(n); perform public.set_lock_level(3::smallint); execute 'reset role';
+  end loop;
+end $$;
+select as_('ann');
+insert into chats select 'g', public.start_group_conversation('Lunch', array[u('bob'), u('cat')]);
+select public.start_group_session(c('g'), k('s-ann'), sig('s-ann'), share('bob', 'cat'));
+insert into public.messages(id, conversation_id, sender_id, body, ciphertext, olm_type)
+  values (mid('g'), c('g'), auth.uid(), '🔒 Encrypted message', k('s-ann') || ':TWVn', 2);
+select is(gsay(mid('g'), 's-ann'), 'ok', 'ann casts in the group');
+reset role;
+select as_('bob');
+select is(gsay(mid('g'), 's-ann'), '42501', 'bob cannot cast with ann''s session');
+select is(say(mid('g'), 'QUFB', 1), '22023', 'nor with a ballot for one phone');
+select public.start_group_session(c('g'), k('s-bob'), sig('s-bob'), share('ann'));
+select is(gsay(mid('g'), 's-bob'), 'GKEY2', 'his waits until every phone has the key');
+select public.share_group_keys(k('s-bob'), share('cat'));
+select is(gsay(mid('g'), 's-bob'), 'ok', 'and then goes');
+reset role;
+select as_('cat');
+select is(seen(), 2::bigint, 'cat reads both');
+reset role;
+select as_('dee');
+select is(seen(), 0::bigint, 'who is not in the group reads none');
+select is(gsay(mid('g'), 's-bob'), '42501', 'and casts none');
+reset role;
+select as_('ann');
+select public.remove_member(c('g'), u('cat'));
+reset role;
+select as_('bob');
+select is(gsay(mid('g'), 's-bob', 'QkJC'), 'GKEY1', 'after cat left the old session is refused');
+select is(gsay(mid('g'), 's-bob'), 'ok', 'a retry of the stored ballot is not');
+reset role;
+select as_('cat');
+select is(seen(), 0::bigint, 'cat reads none any more');
+reset role;
 
 select * from finish();
 rollback;

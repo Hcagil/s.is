@@ -1,4 +1,4 @@
--- Private Chats step 6b: polls of a locked direct chat.
+-- Private Chats step 6b: polls of a locked chat, of two people or a group.
 --
 -- The poll itself is an ordinary locked message: its question, answers and
 -- settings are inside the ciphertext, so the server does not know that the
@@ -9,8 +9,9 @@
 --  * One row per member and message, replaced in place and never deleted by its
 --    owner, so a retraction is not a DELETE (the publication carries none).
 --  * Clients have no insert/update/delete grant. The only write path is
---    set_poll_vote_encrypted(), with the gate of set_reaction_encrypted, and
---    only on a message that is locked itself.
+--    set_poll_vote_encrypted(), with the gate of set_reaction_encrypted
+--    (check_locked, 20261226160000_group_locking.sql), and only on a message
+--    that is locked itself, the same way.
 --  * The server sees who said something about which locked message and when.
 --  * polls, poll_options, poll_votes and their functions are unchanged.
 
@@ -19,7 +20,7 @@ create table public.locked_poll_votes (
   user_id         uuid not null references auth.users(id) on delete cascade,
   conversation_id uuid not null references public.conversations(id) on delete cascade,
   ciphertext      text not null check (char_length(ciphertext) between 1 and 1024),
-  olm_type        smallint not null check (olm_type in (0, 1)),
+  olm_type        smallint not null check (olm_type in (0, 1, 2)),
   updated_at      timestamptz not null default now(),
   primary key (message_id, user_id)
 );
@@ -38,8 +39,8 @@ create policy locked_poll_votes_read on public.locked_poll_votes for select to a
 
 -- 42501 for every refusal alike (no app access, message missing, deleted,
 -- unreadable or not locked, not a member, a bot, a chat that cannot hold
--- ciphertext); 22023 for a malformed ciphertext. The same bytes again change
--- nothing.
+-- ciphertext); 22023 for a malformed ciphertext; GKEY1 and GKEY2 when a group's
+-- key is out of date. The same bytes again change nothing.
 create function public.set_poll_vote_encrypted(message uuid, ciphertext text, olm_type smallint)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -53,19 +54,25 @@ begin
      or m.deleted is not null
      or m.ciphertext is null
      or not app_private.is_member(m.conversation_id)
-     or not app_private.message_readable(m)
-     or not app_private.chat_lockable(m.conversation_id) then
+     or not app_private.message_readable(m) then
     raise exception 'not permitted' using errcode = '42501';
   end if;
   if ciphertext is null or char_length(ciphertext) not between 1 and 1024
-     or olm_type is null or olm_type not in (0, 1) then
+     or olm_type is null or olm_type not in (0, 1, 2)
+     or (olm_type = 2) <> (m.olm_type = 2) then
     raise exception 'invalid ciphertext' using errcode = '22023';
   end if;
-  insert into public.locked_poll_votes as v (message_id, user_id, conversation_id, ciphertext, olm_type)
+  -- A retry of a stored ballot is fine whatever changed since.
+  if exists (select 1 from public.locked_poll_votes v
+              where v.message_id = message and v.user_id = auth.uid()
+                and v.ciphertext = set_poll_vote_encrypted.ciphertext) then
+    return;
+  end if;
+  perform app_private.check_locked(m.conversation_id, ciphertext, olm_type);
+  insert into public.locked_poll_votes (message_id, user_id, conversation_id, ciphertext, olm_type)
   values (message, auth.uid(), m.conversation_id, ciphertext, olm_type)
   on conflict (message_id, user_id)
-  do update set ciphertext = excluded.ciphertext, olm_type = excluded.olm_type, updated_at = now()
-   where v.ciphertext is distinct from excluded.ciphertext;
+  do update set ciphertext = excluded.ciphertext, olm_type = excluded.olm_type, updated_at = now();
 end $$;
 revoke all on function public.set_poll_vote_encrypted(uuid, text, smallint) from public, anon;
 grant execute on function public.set_poll_vote_encrypted(uuid, text, smallint) to authenticated;

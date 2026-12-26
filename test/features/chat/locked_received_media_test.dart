@@ -10,12 +10,15 @@ import 'package:sis/features/autodownload/domain/auto_download_settings.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/domain/file_attachment.dart';
 import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/chat/domain/shared_contact.dart';
+import 'package:sis/features/chat/domain/shared_location.dart';
 import 'package:sis/features/chat/domain/video.dart';
 import 'package:sis/features/chat/domain/voice.dart';
 import 'package:sis/features/chat/presentation/photo_viewer.dart';
 
 import '../../support/fakes.dart';
 import '../../support/file_fakes.dart';
+import '../../support/location_fakes.dart';
 import '../../support/video_chat.dart';
 import '../../support/video_fakes.dart';
 import '../../support/voice_fakes.dart';
@@ -273,5 +276,39 @@ void main() {
     await frames(t);
     expect(find.textContaining('now with words'), findsWidgets);
     expect(byKey('attachment-image'), findsOneWidget, reason: 'photo stays');
+  });
+
+  testWidgets('a place and a contact show as their cards', (t) async {
+    final contact = SharedContact.clean('Ali Example', '+90 555 000 00 00');
+    Message m(String id, {String body = '', SharedLocation? at}) => Message(
+      id: id,
+      conversationId: 'c1',
+      senderId: 'u2',
+      body: body,
+      createdAt: DateTime.now(),
+      contact: at == null,
+      location: at,
+      sealed: 'hash',
+    );
+    final chat = world()
+      ..messagesResult = Ok([
+        m('k1', body: contact.body),
+        m(
+          'l1',
+          at: SharedLocation.clean(
+            lat: 41,
+            lng: 29,
+            name: 'Harbour',
+            address: 'Quay street 1',
+          ),
+        ),
+      ]);
+    await pumpVideoChat(t, chat, extra: locationOverrides());
+    expect(find.text('Ali Example'), findsOneWidget);
+    expect(byKey('test-preview-41.0,29.0'), findsOneWidget);
+    expect(find.text('Harbour'), findsOneWidget);
+    expect(find.text('Quay street 1'), findsOneWidget);
+    clean(t, chat);
+    await noticeGone(t);
   });
 }

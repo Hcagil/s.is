@@ -13,9 +13,6 @@ import 'package:sis/features/chat/data/supabase_chat_repository.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/sticker_repository.dart';
-import 'package:sis/features/chat/application/chat_drafts.dart';
-
-import 'dart:io';
 
 import '../support/reach.dart';
 import 'locked_kinds_seam_test.dart' hide main;

@@ -4,6 +4,7 @@
 // opened to its one chat before it is sent and closed when it is deleted.
 // Wired as production mounts it (see encrypted_send_controller_test.dart).
 import 'dart:io';
+import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
@@ -18,6 +19,7 @@ import 'package:sis/features/chat/domain/sticker.dart';
 import 'package:sis/features/chat/domain/video.dart';
 import 'package:sis/features/chat/domain/voice.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
+import 'package:sis/l10n/app_localizations.dart';
 
 import '../../support/fakes.dart';
 import '../../support/file_fakes.dart' show DeviceFilesFake;
@@ -223,5 +225,16 @@ void main() {
     expect(stickers.opened, isEmpty);
     a.c.dispose();
     await t.pump(const Duration(minutes: 3));
+  });
+
+  test('both languages say it was not sent and what to wait for', () {
+    final tr = lookupAppLocalizations(const Locale('tr'));
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(en.failPeerAppOld, tooOld);
+    expect(en.failPeerKeysMissing, noKeys);
+    for (final text in [tr.failPeerAppOld, tr.failPeerKeysMissing]) {
+      expect(text, startsWith('Gönderilmedi. Bu kişi'));
+      expect(text, contains('tekrar'));
+    }
   });
 }

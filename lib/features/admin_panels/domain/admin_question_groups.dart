@@ -29,8 +29,8 @@ final class AdminQuestionTopic {
 
 /// Groups questions by topic and subtopic.
 ///
-/// Topics appear in the order of [adminQuestionTopics], only if they hold
-/// at least one question. Inside a topic, subs appear in order of first
+/// Topics appear in the order of their first question in [list] (the caller
+/// sorts newest first). Inside a topic, subs appear in order of first
 /// appearance of that sub name among the topic's questions. A question whose
 /// topic is not in [adminQuestionTopics] goes to 'other'. Sub name '' is its
 /// own sub (name '').
@@ -44,11 +44,10 @@ List<AdminQuestionTopic> groupAdminQuestions(List<AdminQuestion> list) {
   }
 
   return [
-    for (final topicName in adminQuestionTopics)
-      if (topicMap[topicName] case final subMap?)
-        AdminQuestionTopic(topicName, [
-          for (final e in subMap.entries) AdminQuestionSub(e.key, e.value),
-        ]),
+    for (final MapEntry(key: topicName, value: subMap) in topicMap.entries)
+      AdminQuestionTopic(topicName, [
+        for (final e in subMap.entries) AdminQuestionSub(e.key, e.value),
+      ]),
   ];
 }
 
@@ -57,3 +56,23 @@ String adminTopicKey(String topic) => topic;
 
 /// Key of a sub group: topic and sub joined.
 String adminSubKey(String topic, String sub) => '$topic|$sub';
+
+/// The cards of the list, one per topic and sub, ordered by each card's first
+/// question in [list] (newest first), so subs of one topic need not stay together.
+List<(String, AdminQuestionSub)> adminQuestionCards(List<AdminQuestion> list) {
+  final at = {for (final (i, q) in list.indexed) q.id: i};
+  return [
+    for (final t in groupAdminQuestions(list))
+      for (final s in t.subs) (t.name, s),
+  ]..sort(
+    (a, b) =>
+        at[a.$2.questions.first.id]!.compareTo(at[b.$2.questions.first.id]!),
+  );
+}
+
+/// The group chip a freshly opened Questions page starts on: urgent when [open]
+/// has one, else job waiting when it has one, else null (All).
+AdminQuestionGroup? adminOpeningGroup(Iterable<AdminQuestion> open) => [
+  AdminQuestionGroup.urgent,
+  AdminQuestionGroup.job,
+].where((g) => open.any((q) => q.group == g)).firstOrNull;

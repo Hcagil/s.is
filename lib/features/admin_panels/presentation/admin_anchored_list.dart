@@ -14,6 +14,8 @@ class AdminAnchoredList extends StatefulWidget {
     required this.padding,
     this.sends = 0,
     this.below,
+    this.start = 0,
+    this.onPlace,
   });
 
   final List<Widget> older;
@@ -26,6 +28,12 @@ class AdminAnchoredList extends StatefulWidget {
   /// What stands right under the list; when it changes, the messages keep
   /// their place.
   final Object? below;
+
+  /// How far the list is scrolled up from its newest end when it opens.
+  final double start;
+
+  /// Told each new place (distance from the newest end).
+  final ValueChanged<double>? onPlace;
 
   @override
   State<AdminAnchoredList> createState() => _AdminAnchoredListState();
@@ -40,7 +48,17 @@ class _AdminAnchoredListState extends State<AdminAnchoredList> {
     olderExtent: _olderExtent,
     placeOf: _placeOf,
     rowAt: _rowAt,
+    start: widget.start,
   );
+
+  void _report(ScrollMetrics m) =>
+      widget.onPlace?.call(m.pixels - m.minScrollExtent);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onPlace?.call(widget.start);
+  }
 
   double? _olderExtent() {
     return (_center.currentContext?.findRenderObject() as RenderSliver?)
@@ -102,32 +120,47 @@ class _AdminAnchoredListState extends State<AdminAnchoredList> {
     // move the older ones.
     return Padding(
       padding: EdgeInsets.only(bottom: padding.bottom),
-      child: CustomScrollView(
-        reverse: true,
-        controller: _controller,
-        center: _center,
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.only(left: padding.left, right: padding.right),
-            sliver: SliverList(
-              key: _newerRows,
-              delegate: SliverChildListDelegate(widget.newer),
-            ),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) {
+          if (n.depth == 0) _report(n.metrics);
+          return false;
+        },
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (n) {
+            if (n.depth == 0) _report(n.metrics);
+            return false;
+          },
+          child: CustomScrollView(
+            reverse: true,
+            controller: _controller,
+            center: _center,
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  left: padding.left,
+                  right: padding.right,
+                ),
+                sliver: SliverList(
+                  key: _newerRows,
+                  delegate: SliverChildListDelegate(widget.newer),
+                ),
+              ),
+              SliverPadding(
+                key: _center,
+                padding: EdgeInsets.fromLTRB(
+                  padding.left,
+                  padding.top,
+                  padding.right,
+                  0,
+                ),
+                sliver: SliverList(
+                  key: _olderRows,
+                  delegate: SliverChildListDelegate(widget.older),
+                ),
+              ),
+            ],
           ),
-          SliverPadding(
-            key: _center,
-            padding: EdgeInsets.fromLTRB(
-              padding.left,
-              padding.top,
-              padding.right,
-              0,
-            ),
-            sliver: SliverList(
-              key: _olderRows,
-              delegate: SliverChildListDelegate(widget.older),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -138,7 +171,10 @@ class _AnchoredController extends ScrollController {
     required this.olderExtent,
     required this.placeOf,
     required this.rowAt,
+    required this.start,
   }) : super(keepScrollOffset: false);
+
+  final double start;
 
   final double? Function() olderExtent;
   final double? Function(RenderBox) placeOf;
@@ -157,6 +193,7 @@ class _AnchoredController extends ScrollController {
       olderExtent: olderExtent,
       placeOf: placeOf,
       rowAt: rowAt,
+      start: start,
     );
   }
 }
@@ -169,7 +206,8 @@ class _AnchoredPosition extends ScrollPositionWithSingleContext {
     required this.olderExtent,
     required this.placeOf,
     required this.rowAt,
-  }) : super(initialPixels: 0.0, keepScrollOffset: false);
+    required double start,
+  }) : super(initialPixels: start, keepScrollOffset: false);
 
   final double? Function() olderExtent;
   final double? Function(RenderBox) placeOf;

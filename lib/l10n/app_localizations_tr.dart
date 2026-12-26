@@ -2940,9 +2940,6 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get adminQuestionNewestFirst => 'Önce yeniler';
-
-  @override
   String get adminQuestionYourAnswer => 'Yanıtınız';
 
   @override
@@ -2997,13 +2994,24 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get adminQuestionsReadyToSend => 'Göndermeye hazır';
-
-  @override
   String get adminQuestionsSent => 'Gönderildi';
 
   @override
   String get adminQuestionsNotSentYet => 'Henüz gönderilmedi';
+
+  @override
+  String get adminQuestionsReadyToSend => 'Göndermeye hazır';
+
+  @override
+  String adminQuestionsDraftA11y(String group, int q, int n) {
+    String _temp0 = intl.Intl.selectLogic(group, {
+      'urgent': 'Acil',
+      'job': 'İş bekliyor',
+      'noRush': 'Acele yok',
+      'other': 'Tümü',
+    });
+    return '$_temp0, $q soru, $n yanıt henüz gönderilmedi';
+  }
 
   @override
   String adminQuestionsAllSent(int s) {
@@ -3046,16 +3054,45 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminBasis => 'Dayandığı kararlar';
 
   @override
-  String get adminGo => 'Başlat';
+  String get adminGo => 'Onayla';
 
   @override
-  String get adminDiscard => 'Vazgeç';
+  String get adminDiscard => 'Reddet';
 
   @override
   String get adminDecided => 'Karar kaydedildi';
 
   @override
-  String get adminTasksEmpty => 'Sizi bekleyen görev yok';
+  String get adminTasksEmpty => 'Şu an onayınızı bekleyen görev yok';
+
+  @override
+  String adminTasksYourGo(int n) {
+    return 'Onayınız $n';
+  }
+
+  @override
+  String adminTasksAll(int n) {
+    return 'Tüm görevler $n';
+  }
+
+  @override
+  String get adminTasksAllEmpty => 'Şu an hiç görev yok';
+
+  @override
+  String get adminTasksGoTitle => 'Onayınız';
+
+  @override
+  String get adminTasksGoLine => 'Göreve dokunup karar verin';
+
+  @override
+  String adminTasksFrom(String who) {
+    return 'Gönderen: $who';
+  }
+
+  @override
+  String adminTasksReviewMore(int n) {
+    return 'İncelemenizde $n görev var';
+  }
 
   @override
   String get adminCards => 'Kartlar';
@@ -3155,39 +3192,115 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashComputer => 'Bilgisayar yükü';
 
   @override
-  String get adminDashTasksLeft => 'Kalan görevler';
+  String get adminConnDirect => 'Bilgisayarınıza doğrudan bağlısınız';
 
   @override
-  String get adminConnConnected => 'Bağlandı';
+  String get adminConnCloud => 'Bulut sunucusu üzerinden bağlısınız';
+
+  @override
+  String adminQuestionsUrgent(int n) {
+    return 'Acil $n';
+  }
+
+  @override
+  String adminQuestionsJobWaiting(int n) {
+    return 'İş bekliyor $n';
+  }
+
+  @override
+  String adminQuestionsNoRush(int n) {
+    return 'Acele yok $n';
+  }
+
+  @override
+  String adminQuestionsAll(int n) {
+    return 'Tümü $n';
+  }
+
+  @override
+  String get adminQuestionsUrgentEmpty => 'Acil soru yok';
+
+  @override
+  String get adminQuestionsJobEmpty => 'Yanıtınızı bekleyen iş yok';
+
+  @override
+  String get adminQuestionsNoRushEmpty => 'Bekleyebilecek soru yok';
+
+  @override
+  String get adminDashTasksWaitYou => 'İncelemenizde';
+
+  @override
+  String get adminDashTasksWaitYouLine =>
+      'Kontrol, yanıt ya da bir adım bekliyor';
+
+  @override
+  String get adminDashTasksTesters => 'Kullanıcı testinde';
+
+  @override
+  String get adminDashTasksTestersLine => 'Test kullanıcıları telefonda dener';
+
+  @override
+  String get adminDashTasksDesigner => 'Tasarımcı';
+
+  @override
+  String get adminDashTasksDesignerLine => 'Çizim ya da yanıt bekleniyor';
+
+  @override
+  String get adminDashTasksWorking => 'Üzerinde çalışılıyor';
+
+  @override
+  String get adminDashTasksWorkingLine => 'Şu an yapılıyor ya da deneniyor';
+
+  @override
+  String get adminDashTasksReady => 'Hazır';
+
+  @override
+  String get adminDashTasksReadyLine => 'Bitti, sonraki sürümle çıkacak';
+
+  @override
+  String get adminDashTasksNotStarted => 'Başlamadı';
+
+  @override
+  String get adminDashTasksNotStartedLine => 'Başlamak için sırasını bekliyor';
+
+  @override
+  String get adminDashTasksLater => 'Sonra';
+
+  @override
+  String get adminDashTasksLaterLine => 'Bir tarih ya da başka bir iş bekliyor';
+
+  @override
+  String get adminDashTaskDetails => 'Görev ayrıntıları';
+
+  @override
+  String get adminDashTaskWhat => 'Açıklama';
+
+  @override
+  String get adminDashTaskToDo => 'Yapmanız gerekenler';
+
+  @override
+  String get adminDashTaskWaitsFor => 'Neyi bekliyor';
+
+  @override
+  String get adminDashTodo => 'Yapılacaklar';
+
+  @override
+  String get adminDashTodoLine => 'Şu an yapılan küçük adımlar';
+
+  @override
+  String adminDashTasksMore(int n) {
+    return '$n tane daha bilgisayarda';
+  }
 
   @override
   String get adminConnConnecting => 'Bağlanıyor';
 
   @override
-  String get adminConnOffline => 'Bağlantı yok';
+  String get adminConnOffline =>
+      'Bilgisayarınızla bağlantı yok. Şu anda yeni mesajlarınızı kimse orada okuyamaz.';
 
   @override
   String get adminDashEmpty => 'Açık bir şey yok';
-
-  @override
-  String adminDashStateRunning(int count) {
-    return 'Çalışıyor $count';
-  }
-
-  @override
-  String adminDashStateReview(int count) {
-    return 'İncelemede $count';
-  }
-
-  @override
-  String adminDashStateBlocked(int count) {
-    return 'Takılı $count';
-  }
-
-  @override
-  String adminDashStatePending(int count) {
-    return 'Başlamadı $count';
-  }
 
   @override
   String get adminDashWorkStateRunning => 'çalışıyor';
@@ -3534,7 +3647,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminMockToCheckCount(int count) {
-    return 'Kontrol edilecek · $count';
+    return 'Kontrol edilecek $count';
   }
 
   @override

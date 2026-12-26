@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import 'admin_english.dart';
 
 /// Opens the viewer full screen over the current screen.
 Future<void> showAdminTextViewer(
@@ -13,8 +14,10 @@ Future<void> showAdminTextViewer(
 }) {
   return Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) =>
-          AdminTextViewer(name: name, text: text, markdown: markdown),
+      builder: (_) => adminEnglish(
+        context,
+        AdminTextViewer(name: name, text: text, markdown: markdown),
+      ),
     ),
   );
 }

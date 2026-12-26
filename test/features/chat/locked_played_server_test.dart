@@ -326,6 +326,49 @@ void main() {
     });
   });
 
+  group('a message opened once', () {
+    test('does not open again under another chat', () async {
+      final b = await RealPhone.make(ben, chats: [direct]);
+      final a = Hand(ana);
+      b.dir.keys[ana] = a.keys;
+      final env = encodeEnvelope(id: id1, text: 'just us', chat: 'c1');
+      final sealed = a.to(b).encrypt(plaintext: utf8.encode(env));
+      Message row(String chat) => Message(
+        id: id1,
+        conversationId: chat,
+        senderId: ana,
+        body: lockedBodyPlaceholder,
+        createdAt: DateTime.now(),
+        ciphertext: base64.encode(sealed.body),
+        olmType: sealed.messageType,
+      );
+      expect(await shown(b, row('c1')), 'just us');
+      expect(await shown(b, row('c2')), lockedBodyPlaceholder);
+      expect(await shown(b, row('g9')), lockedBodyPlaceholder);
+    });
+
+    test('of a group does not open under another group', () async {
+      final b = await RealPhone.make(ben, chats: [hikers]);
+      final a = Hand(ana);
+      b.dir.keys[ana] = a.keys;
+      final s = GroupOutbound();
+      b.server.waitingKeys.add(a.share(b, s, maker: ana));
+      await b.c.read(groupLockerProvider).exchange();
+      final r = groupRow(s, 'for g1 only');
+      expect(await shown(b, r), 'for g1 only');
+      final moved = Message(
+        id: r.id,
+        conversationId: 'g2',
+        senderId: ana,
+        body: r.body,
+        createdAt: r.createdAt,
+        ciphertext: r.ciphertext,
+        olmType: r.olmType,
+      );
+      expect(await shown(b, moved), lockedBodyPlaceholder);
+    });
+  });
+
   group('a chat this phone knows as locked', () {
     for (final listed in [
       const Conversation(id: 'c1', isSystem: true, other: anaMember),

@@ -195,7 +195,7 @@ Future<T?> _openOlm<T>({
   }
 }
 
-/// The plaintext of a group message, null with a reason through [onFail]. Its session must be [senderId]'s in [conversationId] and the chat must not be a private one. Without the session on this phone (or when it starts later), [groupKey] is opened as an Olm message of [senderId], in memory only: neither the Olm session nor the key is stored, the app fetches both itself.
+/// The plaintext of a group message, null with a reason through [onFail]. Its session must be [senderId]'s in [conversationId] and the chat must not be a private one. Without the session on this phone [groupKey] is opened as an Olm message of [senderId], in memory only: neither the Olm session nor the key is stored, the app fetches both itself.
 Future<List<int>?> _openGroup({
   required PeekRows rows,
   required List<int> pickleKey,
@@ -228,29 +228,21 @@ Future<List<int>?> _openGroup({
     }
   }
 
-  final held = switch (rows.groupHeld) {
-    final json? => jsonDecode(json) as Map<String, dynamic>,
-    null => null,
-  };
-  if (held != null) {
-    if (held['c'] != conversationId || held['u'] != senderId) {
-      onFail?.call('decrypt_fail');
-      return null;
-    }
-    GroupInbound? session;
-    try {
-      session = GroupInbound.fromPickle(
-        pickle: held['p'] as String,
-        key: pickleKey,
-      );
-    } catch (_) {
-      // Unreadable: the key in the push may still do.
-    }
-    final plain = session == null ? null : plainOf(session);
-    if (plain != null) return plain;
+  if (rows.groupHeld case final json?) {
+    final held = jsonDecode(json) as Map<String, dynamic>;
+    final plain = held['c'] == conversationId && held['u'] == senderId
+        ? plainOf(
+            GroupInbound.fromPickle(
+              pickle: held['p'] as String,
+              key: pickleKey,
+            ),
+          )
+        : null;
+    if (plain == null) onFail?.call('decrypt_fail');
+    return plain;
   }
   if (groupKey == null || (groupKey.olmType != 0 && groupKey.olmType != 1)) {
-    onFail?.call(held == null ? 'no_session' : 'decrypt_fail');
+    onFail?.call('no_session');
     return null;
   }
   return _openOlm(

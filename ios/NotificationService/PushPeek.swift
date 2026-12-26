@@ -84,12 +84,12 @@ enum PushPeek {
     var pickleKey = bytes(fromHex: pickleHex)
     defer { pickleKey.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } }
 
-    guard let data = PeekStoreReader.read(path: store.path, keyHex: storeKeyHex, conversationId: push.conversationId, messageId: push.messageId, senderKey: push.senderKey, senderId: push.senderId) else {
+    guard let data = PeekStoreReader.read(path: store.path, keyHex: storeKeyHex, conversationId: push.conversationId, messageId: push.messageId, senderKey: push.senderKey, senderId: push.senderId, groupSession: push.groupSession) else {
       return (nil, nil, nil)
     }
 
     let opened = PeekCore.opened(push: push, data: data, pickleKey: pickleKey, decryptor: decryptor)
-    // Save only a text a STORED session or key opened, for the chat partner the store knows (never the push's own sender key or id). Runs here, before the extension hands its content to the system, so the store connection is already closed.
+    // Save only a text a STORED session or key opened, for the chat partner the store knows, or in a group for the sender whose session opened it. Runs here, before the extension hands its content to the system, so the store connection is already closed.
     if let row = PeekCore.saveRow(push: push, data: data, opened: opened) {
       _ = PeekStoreReader.save(path: store.path, keyHex: storeKeyHex, conversationId: push.conversationId, messageId: push.messageId, peerUserId: row.peerUserId, body: row.body, content: opened?.content, sealed: row.sealed, receivedAtMicros: Int64(Date().timeIntervalSince1970 * 1_000_000))
     }
@@ -111,7 +111,7 @@ enum PushPeek {
 
   /// Title (nil = keep the push's) and body of a reaction push (kind "reaction"); nil when the push is not a reaction.
   /// - reactor_id == user_id: generic text (an extension cannot cancel a notification).
-  /// - private chat (encrypted == "true"): the real text only when PeekCore.reaction opens it from this phone's own store; title = the phone's own copy of the partner name; otherwise generic. Never a sender prefix (a private chat is 1:1).
+  /// - private chat (encrypted == "true"): the real text only when PeekCore.reaction opens it from this phone's own store; title = the phone's own copy of the partner name; otherwise generic. A group's real text is prefixed "Sender: " as in a plain group; a 1:1 has no prefix.
   /// - plain chat: built from e/q/qk; in a group (push has "sender") prefixed "Sender: ".
   /// Saves nothing.
   static func reactionContent(for userInfo: [AnyHashable: Any], decryptor: PeekDecryptor = RustPeekDecryptor(), turkish: Bool = Locale.preferredLanguages.first?.hasPrefix("tr") ?? false) -> (title: String?, body: String)? {
@@ -128,9 +128,10 @@ enum PushPeek {
             isHex64(storeKeyHex), isHex64(pickleHex) else { return (nil, generic) }
       var pickleKey = bytes(fromHex: pickleHex)
       defer { pickleKey.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } }
-      guard let data = PeekStoreReader.read(path: store.path, keyHex: storeKeyHex, conversationId: rp.push.conversationId, messageId: rp.push.messageId, senderKey: nil, senderId: nil) else { return (nil, generic) }
+      guard let data = PeekStoreReader.read(path: store.path, keyHex: storeKeyHex, conversationId: rp.push.conversationId, messageId: rp.push.messageId, senderKey: nil, senderId: nil, groupSession: rp.push.groupSession) else { return (nil, generic) }
       guard let r = PeekCore.reaction(push: rp, data: data, pickleKey: pickleKey, decryptor: decryptor) else { return (data.peerName, generic) }
-      return (data.peerName, PeekCore.reactionText(emoji: r.emoji, quote: r.quote, quoteKind: nil, turkish: turkish))
+      let text = PeekCore.reactionText(emoji: r.emoji, quote: r.quote, quoteKind: nil, turkish: turkish)
+      return (data.peerName, shownBody(text: text, sender: data.peerUserId == nil ? userInfo["sender"] as? String : nil))
     }
     return (nil, PeekCore.plainReactionBody(userInfo: userInfo, turkish: turkish))
   }

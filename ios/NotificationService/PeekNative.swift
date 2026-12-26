@@ -24,6 +24,18 @@ final class RustPeekDecryptor: PeekDecryptor {
     }
   }
 
+  func decryptGroup(stored: String, pickleKey: [UInt8], conversationId: String, senderId: String, messageId: String, reactorId: String?, ct: String) -> String? {
+    pickleKey.withUnsafeBufferPointer { key in
+      opened(messageId) { out, cap, len in sis_peek_group(key.baseAddress, key.count, stored, conversationId, senderId, messageId, reactorId, ct, out, cap, len) }
+    }
+  }
+
+  func groupKey(pickle: String, identityKey: String?, pickleKey: [UInt8], conversationId: String, senderId: String, ct: String, keyCt: String, olmType: Int32) -> String? {
+    pickleKey.withUnsafeBufferPointer { key in
+      run { out, cap, len in sis_peek_group_key(key.baseAddress, key.count, pickle, identityKey, conversationId, senderId, ct, keyCt, olmType, out, cap, len) }
+    }
+  }
+
   /// A decrypt call: a text comes back as it is (code 0), any other kind as its envelope (code 7), kept in [content] and answered with its words.
   private func opened(_ messageId: String, _ body: (UnsafeMutablePointer<UInt8>, Int, UnsafeMutablePointer<Int>) -> Int32) -> String? {
     content = nil
@@ -77,10 +89,10 @@ enum PeekStoreReader {
     sis_peek_save(path, keyHex, conversationId, messageId, peerUserId, body, content, sealed, receivedAtMicros)
   }
 
-  static func read(path: String, keyHex: String, conversationId: String, messageId: String, senderKey: String?, senderId: String?) -> PeekData? {
+  static func read(path: String, keyHex: String, conversationId: String, messageId: String, senderKey: String?, senderId: String?, groupSession: String? = nil) -> PeekData? {
     var rows = SisPeekRows()
     defer { sis_peek_free(&rows) }
-    guard sis_peek_read(path, keyHex, conversationId, messageId, senderKey, senderId, &rows) == 0 else { return nil }
+    guard sis_peek_read(path, keyHex, conversationId, messageId, senderKey, senderId, groupSession, &rows) == 0 else { return nil }
 
     var sessions: [PeekSessionRow] = []
     for i in 0..<Int(rows.session_count) {
@@ -90,7 +102,7 @@ enum PeekStoreReader {
             let pickle = text(rows.session_pickles?[i]) else { continue }
       sessions.append(PeekSessionRow(sessionId: id, peerUserId: peer, identityKey: key, pickle: pickle))
     }
-    return PeekData(ownerId: text(rows.owner_id), peerUserId: text(rows.peer_user_id), storedBody: text(rows.stored_body), account: text(rows.account), sessions: sessions, keyElsewhere: rows.key_elsewhere != nil, peerName: text(rows.peer_name), storedSenderId: text(rows.stored_sender), storedSpecial: rows.stored_special != nil, storedContent: text(rows.stored_content))
+    return PeekData(ownerId: text(rows.owner_id), peerUserId: text(rows.peer_user_id), storedBody: text(rows.stored_body), account: text(rows.account), sessions: sessions, keyElsewhere: rows.key_elsewhere != nil, peerName: text(rows.peer_name), storedSenderId: text(rows.stored_sender), storedSpecial: rows.stored_special != nil, storedContent: text(rows.stored_content), groupHeld: text(rows.group_held))
   }
 
   private static func text(_ p: UnsafeMutablePointer<CChar>?) -> String? {

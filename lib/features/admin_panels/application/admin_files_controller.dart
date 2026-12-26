@@ -709,6 +709,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           await _persist();
           continue;
         }
+        // Its answer was lost but the computer has it: not sent a second time.
+        if (_arrived.contains(e.id.substring(1))) {
+          await _markSent(e.id, e.srcPath, video: e.meta?.media == 'video');
+          continue;
+        }
         await _upload(e.id);
         if (_gen != gen || !ref.mounted) return;
         if (state.any((x) => x.id == e.id && x.waiting)) {
@@ -774,7 +779,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }) async {
     _set(
       id,
-      (e) => e.copyWith(state: AdminFileState.sent, clearProgress: true),
+      (e) => e.copyWith(
+        state: AdminFileState.sent,
+        waiting: false,
+        clearProgress: true,
+      ),
     );
     // Keep the sent file inside the admin files folder (Wipe clears it), so its bubble still opens.
     if (srcPath != null) {
@@ -870,7 +879,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     // A send that looked failed (its answer was lost) but the computer has the file.
     for (final e in [...state]) {
       if (e.dir == AdminFileDir.up &&
-          e.state == AdminFileState.failed &&
+          (e.state == AdminFileState.failed || e.waiting) &&
           arrived.contains(e.id.substring(1))) {
         await _markSent(e.id, e.srcPath, video: e.meta?.media == 'video');
         if (gen != _gen) return;

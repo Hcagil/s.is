@@ -518,6 +518,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           _lastIdRail = null;
           _resyncFailed = false;
           if (moved) {
+            // Another road: what waits tries it at once.
+            _retryAfter.clear();
+            _delay.clear();
             // The other way has its own row ids and down numbers: read from the start and ask for a full snapshot.
             _lastId = 0;
             _sessionSeq = null;

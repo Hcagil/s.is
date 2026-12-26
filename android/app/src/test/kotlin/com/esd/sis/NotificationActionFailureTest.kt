@@ -161,4 +161,14 @@ class NotificationActionFailureTest {
         assertEquals(publicTextBefore, nAfter.publicVersion!!.extras.getCharSequence("android.text")?.toString())
         assertFalse(publicTextBefore?.contains("hello there") ?: true)
     }
+
+    @Test
+    fun `after a failed mark read, Reply still needs an unlock`() {
+        arrives()
+        tapMarkRead("http://127.0.0.1:9/refused")
+        waitFor("the failure line") { posted()?.let { n -> lines(n).any { it.contains("Not marked as read") } } == true }
+        val (markRead, reply) = posted()!!.actions!!.toList()
+        assertTrue("Reply must require unlock", reply.isAuthenticationRequired)
+        assertFalse("Mark as read must not", markRead.isAuthenticationRequired)
+    }
 }

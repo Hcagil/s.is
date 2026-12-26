@@ -192,6 +192,45 @@ class NotificationActionDuringTest {
         assertTrue(lines(posted()!!).any { it.contains("hello there") })
     }
 
+    @Test
+    fun `a newer message with the same text as the reply stays visible`() {
+        gate = CountDownLatch(1)
+        arrives(msg = D1, body = "first one")
+        tapReply(DURING_URL, "ok")
+        assertTrue(requested.await(10, TimeUnit.SECONDS))
+        arrives(msg = D2, body = "ok")
+        ShadowLooper.idleMainLooper()
+        gate!!.countDown()
+        val until = System.currentTimeMillis() + 3000
+        while (System.currentTimeMillis() < until) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(25)
+        }
+        val msgs = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted()!!)!!.messages
+        assertEquals("have ${lines(posted()!!)}", 1, msgs.count { it.text.toString() == "ok" && it.person?.name?.toString() == "Ann Sender" })
+        assertTrue(msgs.none { it.text.toString() == "first one" })
+    }
+
+    @Test
+    fun `after a reply with a newer message, Reply still needs an unlock`() {
+        gate = CountDownLatch(1)
+        arrives(msg = D1, body = "first one")
+        tapReply(DURING_URL, "my answer")
+        assertTrue(requested.await(10, TimeUnit.SECONDS))
+        arrives(msg = D2, body = "second one")
+        ShadowLooper.idleMainLooper()
+        gate!!.countDown()
+        val until = System.currentTimeMillis() + 3000
+        while (System.currentTimeMillis() < until) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(25)
+        }
+        val (markRead, reply) = posted()!!.actions!!.toList()
+        assertTrue("Reply must require unlock", reply.isAuthenticationRequired)
+        assertFalse(markRead.isAuthenticationRequired)
+        assertTrue(lines(posted()!!).any { it.contains("second one") })
+    }
+
     companion object {
         @Volatile var gate: CountDownLatch? = null
         @Volatile var requested = CountDownLatch(1)

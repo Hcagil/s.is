@@ -4748,6 +4748,12 @@ abstract class AppLocalizations {
   /// **'Could not check this person\'s encryption keys. Try again.'**
   String get failPeerKeysCheck;
 
+  /// No description provided for @failPeerAppOld.
+  ///
+  /// In en, this message translates to:
+  /// **'This person\'s SIS is too old for this. It can be sent once they have updated.'**
+  String get failPeerAppOld;
+
   /// Error text shown to the member
   ///
   /// In en, this message translates to:

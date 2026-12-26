@@ -211,6 +211,14 @@ final class PeerKeysMissingFailure extends Failure {
   String get message => failureStrings.failPeerKeysMissing;
 }
 
+/// The contact's app is too old to open this kind of message: it is not sent.
+final class PeerAppOldFailure extends Failure {
+  const PeerAppOldFailure();
+
+  @override
+  String get message => failureStrings.failPeerAppOld;
+}
+
 /// A verified contact has new keys and the member has not decided about them: the text is not sent.
 final class PeerKeysChangedFailure extends Failure {
   const PeerKeysChangedFailure();

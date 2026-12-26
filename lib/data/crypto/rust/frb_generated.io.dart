@@ -6,6 +6,7 @@
 import 'api/admin_file_crypto.dart';
 import 'api/admin_view_crypto.dart';
 import 'api/backup_crypto.dart';
+import 'api/chat_file_crypto.dart';
 import 'api/olm.dart';
 
 import 'dart:async';
@@ -106,6 +107,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   OlmCiphertext dco_decode_box_autoadd_olm_ciphertext(dynamic raw);
+
+  @protected
+  ChatFilePart dco_decode_chat_file_part(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -224,6 +228,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OlmCiphertext sse_decode_box_autoadd_olm_ciphertext(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ChatFilePart sse_decode_chat_file_part(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -364,6 +371,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     OlmCiphertext self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_chat_file_part(ChatFilePart self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);

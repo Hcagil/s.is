@@ -36,6 +36,7 @@ final class QueuedRecord {
     this.albumId,
     this.albumName,
     this.photo,
+    this.fileKey,
     this.fromBox = false,
   });
 
@@ -74,6 +75,9 @@ final class QueuedRecord {
 
   /// An own album to share as a card (with its name in [albumName]), or null.
   final String? albumId;
+
+  /// The key its file is locked with in a private chat, made before the first try: a retry finds the file it already stored.
+  final String? fileKey;
 
   /// The shared album's name, shown on the pending card.
   final String? albumName;
@@ -157,6 +161,7 @@ String encodeQueue(List<QueuedRecord> records) {
       map['albumId'] = record.albumId!;
       map['albumName'] = record.albumName ?? '';
     }
+    if (record.fileKey != null) map['fileKey'] = record.fileKey!;
     json.add(map);
   }
   return jsonEncode(json);
@@ -248,6 +253,7 @@ List<QueuedRecord> decodeQueue(String? json) {
             albumId: item['albumId'] as String?,
             albumName: item['albumName'] as String?,
             photo: photo,
+            fileKey: item['fileKey'] as String?,
           ),
         );
       } catch (_) {

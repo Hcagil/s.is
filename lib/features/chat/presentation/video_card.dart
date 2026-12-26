@@ -10,6 +10,7 @@ import '../../autodownload/application/auto_download_controller.dart';
 import '../../autodownload/domain/auto_download_settings.dart';
 import '../application/chat_controllers.dart';
 import '../application/chat_drafts.dart';
+import '../domain/attachment_ref.dart';
 import '../domain/file_attachment.dart';
 import '../domain/message.dart';
 import '../domain/video.dart';
@@ -96,7 +97,9 @@ class VideoCard extends ConsumerWidget {
       );
     } else if (message.attachmentPath != null) {
       thumb = switch (ref.watch(
-        attachmentBytesProvider('${message.attachmentPath}.t'),
+        attachmentBytesProvider(
+          AttachmentRef.parse(message.attachmentPath!).beside('.t').toString(),
+        ),
       )) {
         AsyncData(:final value) => Image.memory(
           value,

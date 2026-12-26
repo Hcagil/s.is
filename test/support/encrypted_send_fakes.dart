@@ -130,6 +130,7 @@ typedef LockedSend = ({
   int olmType,
   String? replyTo,
   bool forwarded,
+  String? attachmentPath,
 });
 
 class FakeEncryptedMessageRepository implements EncryptedMessageRepository {
@@ -158,6 +159,7 @@ class FakeEncryptedMessageRepository implements EncryptedMessageRepository {
     required int olmType,
     String? replyTo,
     bool forwarded = false,
+    String? attachmentPath,
   }) async {
     sends.add((
       id: id,
@@ -166,6 +168,7 @@ class FakeEncryptedMessageRepository implements EncryptedMessageRepository {
       olmType: olmType,
       replyTo: replyTo,
       forwarded: forwarded,
+      attachmentPath: attachmentPath,
     ));
     await Future<void>.value();
     await hold;
@@ -178,6 +181,7 @@ class FakeEncryptedMessageRepository implements EncryptedMessageRepository {
       createdAt: DateTime.now(),
       replyTo: replyTo,
       forwarded: forwarded,
+      attachmentPath: attachmentPath,
     );
     rows[id] = row;
     return Ok(row);

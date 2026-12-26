@@ -19,9 +19,11 @@ import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
+import 'package:sis/features/chat/application/locked_sender.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
+import 'package:sis/features/chat/domain/locked_files.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_store.dart'
     show StoreWriteException;
@@ -34,6 +36,7 @@ import 'package:sis/features/presence/application/presence_controllers.dart';
 import '../../support/encrypted_send_fakes.dart';
 import '../../support/fakes.dart';
 import '../../support/key_directory_fakes.dart';
+import '../../support/locked_file_fakes.dart';
 import '../../support/memory_send_queue_store.dart';
 import '../../support/video_fakes.dart';
 
@@ -47,6 +50,7 @@ ClaimedKeys keysOf(String identity, {String otk = ''}) => ClaimedKeys(
   deviceSignature: 'sig-$identity',
   oneTimeKey: otk,
   isFallback: false,
+  lockLevel: myLockLevel,
 );
 
 class _SignedIn extends SessionController {
@@ -130,6 +134,7 @@ class App {
         queuedCiphertextsProvider.overrideWithValue(queue),
         sessionEngineProvider.overrideWithValue(engine),
         encryptedMessageRepositoryProvider.overrideWithValue(enc),
+        lockedFileRepositoryProvider.overrideWithValue(files),
       ],
     );
     c.listen(sessionControllerProvider, (_, _) {});
@@ -144,6 +149,7 @@ class App {
   late final dir = FakeKeyDirectory(log);
   late final keys = FakeEngine(log);
   final enc = FakeEncryptedMessageRepository(self: me.userId);
+  final files = FakeLockedFiles();
   late final ProviderContainer c;
 
   SendQueueController get q => c.read(sendQueueProvider.notifier);
@@ -951,16 +957,41 @@ void main() {
       await t.pump(const Duration(seconds: 30));
     });
 
-    testWidgets('a photo with a caption: the old forward, even into a locked '
-        'chat', (t) async {
+    testWidgets('a photo with a caption: locked anew into a locked chat, the '
+        'old forward for the group', (t) async {
       final a = await ready(t);
-      await a.c.read(messagesProvider.notifier).forward(
+      a.chat.storedObjects.add('g1/p.jpg');
+      final r = await a.c.read(messagesProvider.notifier).forward(
+        theirs(body: 'look', attachmentPath: 'g1/p.jpg'),
+        ['c1', 'g1'],
+      );
+      await hop(t);
+      expect(r, isA<Ok<void>>());
+      final s = a.enc.sends.single;
+      final (ref, file) = a.files.uploads.single;
+      expect((s.conversationId, s.forwarded), ('c1', true));
+      expect(s.attachmentPath, 'c1/${s.id}.bin');
+      expect(ref.path, s.attachmentPath);
+      expect((file as LockedPhoto).bytes, pngBytes);
+      final e = envelopeOf(a.engine!.encrypts.single);
+      expect((e['v'], e['t'], e['k']), (2, 'look', ref.key));
+      expect(a.chat.forwarded.single.conversationIds, ['g1']);
+      await t.pump(const Duration(seconds: 30));
+    });
+
+    testWidgets('a photo that cannot be stored locked: the forward stops, '
+        'nothing plain', (t) async {
+      final a = await ready(t);
+      a.chat.storedObjects.add('g1/p.jpg');
+      a.files.answer = const Err(DeniedFailure());
+      final r = await a.c.read(messagesProvider.notifier).forward(
         theirs(body: 'look', attachmentPath: 'g1/p.jpg'),
         ['c1'],
       );
       await hop(t);
+      expect(r, isA<Err<void>>());
       expect(a.enc.sends, isEmpty);
-      expect(a.chat.forwarded.single.conversationIds, ['c1']);
+      expect(a.chat.forwarded, isEmpty);
       await t.pump(const Duration(seconds: 30));
     });
 

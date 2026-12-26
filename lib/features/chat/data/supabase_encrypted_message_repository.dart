@@ -14,7 +14,7 @@ final class SupabaseEncryptedMessageRepository
   final SupabaseClient _client;
 
   static const _columns =
-      'id, conversation_id, sender_id, body, created_at, reply_to, forwarded, edited_at, ciphertext, olm_type';
+      'id, conversation_id, sender_id, body, created_at, reply_to, forwarded, edited_at, attachment_path, ciphertext, olm_type';
 
   @override
   Future<Result<Message>> send({
@@ -24,6 +24,7 @@ final class SupabaseEncryptedMessageRepository
     required int olmType,
     String? replyTo,
     bool forwarded = false,
+    String? attachmentPath,
   }) async {
     final me = _client.auth.currentUser?.id;
     if (me == null) return const Err(DeniedFailure());
@@ -39,6 +40,7 @@ final class SupabaseEncryptedMessageRepository
             'olm_type': olmType,
             'reply_to': ?replyTo,
             if (forwarded) 'forwarded': true,
+            'attachment_path': ?attachmentPath,
           })
           .select(_columns)
           .single();
@@ -104,6 +106,7 @@ final class SupabaseEncryptedMessageRepository
       senderId: row['sender_id'] as String,
       body: half ? lockedBodyPlaceholder : row['body'] as String,
       createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
+      attachmentPath: row['attachment_path'] as String?,
       replyTo: row['reply_to'] as String?,
       forwarded: row['forwarded'] as bool? ?? false,
       editedAt: row['edited_at'] == null

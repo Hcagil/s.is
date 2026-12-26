@@ -61,6 +61,8 @@ import 'features/chat/application/share_controller.dart';
 import 'features/chat/application/message_opener.dart';
 import 'features/chat/application/security_code_controller.dart';
 import 'features/chat/application/reaction_opener.dart';
+import 'features/chat/application/locked_sender.dart';
+import 'features/chat/data/supabase_locked_file_repository.dart';
 import 'features/chat/application/text_locker.dart';
 import 'features/chat/data/external_picker_channel.dart';
 import 'features/chat/data/file_video_importer.dart';
@@ -478,6 +480,9 @@ Future<void> main() async {
           }),
           encryptedMessageRepositoryProvider.overrideWithValue(
             SupabaseEncryptedMessageRepository(client),
+          ),
+          lockedFileRepositoryProvider.overrideWithValue(
+            SupabaseLockedFileRepository(client, attachmentCache),
           ),
           stickerRepositoryProvider.overrideWithValue(
             SupabaseStickerRepository(client),

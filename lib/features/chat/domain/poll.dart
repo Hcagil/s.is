@@ -131,6 +131,16 @@ final class PollDraft {
   final List<String> options;
   final bool multiple;
   final bool anonymous;
+
+  /// The server's rules for a poll: a question of 1 to 255 characters and 2 to 12 answers of 1 to 100.
+  bool get isSendable {
+    bool within(String t, int max) => t.isNotEmpty && t.runes.length <= max;
+    final clean = cleanPollOptions(options);
+    return within(question.trim(), pollMaxQuestionLength) &&
+        clean.length >= pollMinOptions &&
+        clean.length <= pollMaxOptions &&
+        clean.every((o) => within(o, pollMaxOptionLength));
+  }
 }
 
 /// [raw] with every option trimmed and the empty ones dropped, order kept.

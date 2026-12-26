@@ -2747,6 +2747,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not check this person\'s encryption keys. Try again.';
 
   @override
+  String get failPeerAppOld =>
+      'This person\'s SIS is too old for this. It can be sent once they have updated.';
+
+  @override
   String get failPeerKeysMissing =>
       'Not sent. This person can\'t receive locked messages right now. Try again after they open SIS.';
 

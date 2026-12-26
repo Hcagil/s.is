@@ -73,11 +73,25 @@ class TextLocker {
     required String text,
     LinkPreview? card,
     bool queued = false,
+  }) => lockContent(
+    conversationId: conversationId,
+    messageId: messageId,
+    content: LockedContent(text: text, card: card),
+    queued: queued,
+  );
+
+  /// [lock] for any kind of message. Anything but a text also needs the other phone's app to know every kind: an older one could open it once, not show it, and lose it for good, so it is not sent (PeerAppOldFailure).
+  Future<Result<QueuedCiphertext?>> lockContent({
+    required String conversationId,
+    required String messageId,
+    required LockedContent content,
+    bool queued = false,
   }) => _seal(
     conversationId: conversationId,
     messageId: messageId,
     queued: queued,
-    envelope: () => encodeEnvelope(id: messageId, text: text, card: card),
+    level: content.rich ? lockLevelEveryKind : lockLevelTexts,
+    envelope: () => encodeContent(messageId, content),
   );
 
   /// The shared body of [lock] and [lockReaction]: [envelope] builds the JSON that is locked.
@@ -86,6 +100,7 @@ class TextLocker {
     required String messageId,
     required String Function() envelope,
     bool queued = false,
+    int level = lockLevelTexts,
   }) async {
     final engine = _ref.read(sessionEngineProvider);
     if (engine == null) return const Ok(null);
@@ -147,6 +162,7 @@ class TextLocker {
         case Ok():
       }
     }
+    if (known.lockLevel < level) return const Err(PeerAppOldFailure());
     final json = envelope();
     final target = queued ? QueueTarget(me, messageId) : null;
     var locked = await engine.encrypt(

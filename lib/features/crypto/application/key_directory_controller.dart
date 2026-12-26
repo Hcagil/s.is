@@ -168,6 +168,14 @@ class KeyDirectoryController extends Notifier<KeyDirectoryState> {
     // Publish what is not yet published (an empty list just rebinds this session).
     var free = await _publish(dir, engine, userId, pickleKey, pickles, rev);
     if (free == null) return; // _publish already set the state (retry or idle)
+    // After every publish: new keys or a new session put it back to the lowest.
+    if (await dir.setLockLevel(myLockLevel) case Err(:final failure)) {
+      if (!alive()) return;
+      if (failure is! DeniedFailure) _scheduleRetry(userId, rev);
+      if (failure is DeniedFailure) state = const KeysIdle();
+      return;
+    }
+    if (!alive()) return;
     final st = await dir.status();
     if (!alive()) return;
     final fallbackUsed = switch (st) {

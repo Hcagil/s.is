@@ -157,7 +157,7 @@ class StoreMessageOpener implements MessageOpener {
       final out = List<Message>.of(rows);
       for (var i = 0; i < rows.length; i++) {
         if (_half(rows[i])) {
-          out[i] = rows[i].withPlain(lockedBodyPlaceholder, null);
+          out[i] = _shut(rows[i]);
         }
       }
       await _markHeld(rows, memory);
@@ -183,7 +183,7 @@ class StoreMessageOpener implements MessageOpener {
         try {
           out[i] = await _openOne(rows[i], keys);
         } catch (_) {
-          out[i] = rows[i].withPlain(lockedBodyPlaceholder, null);
+          out[i] = _shut(rows[i]);
         }
         if (rows[i].olmType == 0 && !isLockedPlaceholder(out[i].body)) {
           preKeyPeers.add(rows[i].senderId);
@@ -197,12 +197,13 @@ class StoreMessageOpener implements MessageOpener {
       }
       return _guardPlain(out, rows, memory, fresh);
     }).catchError((_) {
-      return [
-        for (final m in rows)
-          _locked(m) || _half(m) ? m.withPlain(lockedBodyPlaceholder, null) : m,
-      ];
+      return [for (final m in rows) _locked(m) || _half(m) ? _shut(m) : m];
     });
   }
+
+  /// [m] as it looks while it cannot be read: nothing of its row but who, when and where.
+  Message _shut(Message m) =>
+      const LockedContent(text: lockedBodyPlaceholder).on(m);
 
   /// A plain text from someone else: no ciphertext, no attachment, not deleted, and not a kind the server allows plain in an encrypted chat (poll, contact, location, sticker, album card, admin note).
   bool _plainSuspect(Message m) =>
@@ -256,7 +257,7 @@ class StoreMessageOpener implements MessageOpener {
       // A plain text the server refuses after the first locked text: one that is new to the phone, sits in the range it holds, or was shut before is not trusted by its date.
       if (first != null &&
           (m.createdAt.isAfter(first) || await _doubted(m, fresh))) {
-        out[i] = m.withPlain(lockedBodyPlaceholder, null);
+        out[i] = _shut(m);
       }
     }
     return out;
@@ -299,11 +300,11 @@ class StoreMessageOpener implements MessageOpener {
     final have = stored != null && !isLockedPlaceholder(stored.body)
         ? stored
         : null;
-    final unreadable = m.withPlain(lockedBodyPlaceholder, null);
+    final unreadable = _shut(m);
     // A stored plaintext is never replaced by a failure (an unreadable edit keeps the old text).
     final fallback = have == null
         ? unreadable
-        : m.withPlain(have.body, have.linkPreview, sealed: have.sealed);
+        : LockedContent.of(have).on(m, sealed: have.sealed);
     final me = _me();
     if (me == null) return fallback;
     // The sender's own row is never decrypted: this phone's stored copy is the text.
@@ -312,10 +313,10 @@ class StoreMessageOpener implements MessageOpener {
     if (done != null) {
       return isLockedPlaceholder(done.body)
           ? fallback
-          : m.withPlain(done.body, done.linkPreview, sealed: hash);
+          : LockedContent.of(done).on(m, sealed: hash);
     }
     if (have != null && have.sealed == hash) {
-      return m.withPlain(have.body, have.linkPreview, sealed: hash);
+      return LockedContent.of(have).on(m, sealed: hash);
     }
     final engine = _engine();
     if (engine == null) return fallback;
@@ -348,9 +349,7 @@ class StoreMessageOpener implements MessageOpener {
           : PlaintextSave.write((decrypted) async {
               final env = decodeEnvelope(decrypted, m.id);
               if (env == null || _forgotten.contains(m.id)) return;
-              await store.upsertAll([
-                m.withPlain(env.text, env.card, sealed: hash),
-              ]);
+              await store.upsertAll([env.on(m, sealed: hash)]);
               // Hidden while this write waited on the disk: take the row out again.
               if (_forgotten.contains(m.id)) await store.remove(m.id);
               savedByEngine = true;
@@ -365,7 +364,7 @@ class StoreMessageOpener implements MessageOpener {
         }
         // Hidden while this decrypt ran: the text is dropped, never stored or shown.
         if (_forgotten.contains(m.id)) return fallback;
-        final plain = m.withPlain(env.text, env.card, sealed: hash);
+        final plain = env.on(m, sealed: hash);
         _pending.remove(m.id);
         _publish();
         _remember(slot, plain);

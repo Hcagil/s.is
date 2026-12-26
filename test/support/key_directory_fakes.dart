@@ -218,6 +218,14 @@ class FakeKeyDirectory implements KeyDirectory {
     return claimAnswer;
   }
 
+  final levels = <int>[];
+
+  @override
+  Future<Result<void>> setLockLevel(int level) async {
+    levels.add(level);
+    return const Ok(null);
+  }
+
   /// Answer for identity (nothing is consumed); calls go to [identities].
   Result<ClaimedKeys?> identityAnswer = const Ok(null);
   final identities = <String>[];

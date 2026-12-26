@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../../domain/file_attachment.dart';
 import '../../domain/link_preview.dart';
 import '../../domain/message.dart';
+import '../../domain/poll.dart';
 import '../../domain/shared_location.dart';
 import 'store_database.dart';
 
@@ -26,6 +27,13 @@ MessagesCompanion messageToCompanion(Message m) {
   if (m.adminMsg != null) extraMap['am'] = m.adminMsg;
   if (m.deletedByAdmin) extraMap['da'] = true;
   if (m.sealed != null) extraMap['sh'] = m.sealed;
+  if (m.lockedPoll case final poll?) {
+    extraMap['pl'] = {
+      'o': poll.options,
+      if (poll.multiple) 'm': true,
+      if (poll.anonymous) 'a': true,
+    };
+  }
   if (m.file != null) {
     final file = m.file!;
     final fileMap = <String, Object?>{
@@ -91,6 +99,15 @@ Message messageFromRow(StoredMessageRow r) {
     replyTo: r.replyTo,
     forwarded: r.forwarded,
     poll: r.poll,
+    lockedPoll: switch (x['pl']) {
+      final Map<dynamic, dynamic> p => PollDraft(
+        question: r.body,
+        options: [for (final o in p['o'] as List) o as String],
+        multiple: p['m'] == true,
+        anonymous: p['a'] == true,
+      ),
+      _ => null,
+    },
     contact: r.contact,
     photoGroup: r.photoGroup,
     stickerId: x['st'] as String?,

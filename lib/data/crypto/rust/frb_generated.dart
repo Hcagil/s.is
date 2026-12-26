@@ -6,6 +6,7 @@
 import 'api/admin_file_crypto.dart';
 import 'api/admin_view_crypto.dart';
 import 'api/backup_crypto.dart';
+import 'api/chat_file_crypto.dart';
 import 'api/olm.dart';
 
 import 'dart:async';
@@ -72,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1601398294;
+  int get rustContentHash => 906989211;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -233,6 +234,34 @@ abstract class RustLibApi extends BaseApi {
   BackupKeyHalves crateApiBackupCryptoBackupSplitKey({required List<int> key});
 
   Uint8List crateApiBackupCryptoBackupTextHash({required String ciphertext});
+
+  Future<Uint8List> crateApiChatFileCryptoChatFileKey();
+
+  Future<Uint8List> crateApiChatFileCryptoChatFileLock({
+    required List<int> key,
+    required ChatFilePart part_,
+    required List<int> plain,
+  });
+
+  Future<void> crateApiChatFileCryptoChatFileLockPath({
+    required List<int> key,
+    required ChatFilePart part_,
+    required String input,
+    required String output,
+  });
+
+  Future<Uint8List> crateApiChatFileCryptoChatFileOpen({
+    required List<int> key,
+    required ChatFilePart part_,
+    required List<int> sealed,
+  });
+
+  Future<void> crateApiChatFileCryptoChatFileOpenPath({
+    required List<int> key,
+    required ChatFilePart part_,
+    required String input,
+    required String output,
+  });
 
   Future<void> crateApiOlmInitApp();
 
@@ -1379,7 +1408,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiOlmInitApp() {
+  Future<Uint8List> crateApiChatFileCryptoChatFileKey() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1388,6 +1417,185 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             generalizedFrbRustBinding,
             serializer,
             funcId: 37,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiChatFileCryptoChatFileKeyConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiChatFileCryptoChatFileKeyConstMeta =>
+      const TaskConstMeta(debugName: "chat_file_key", argNames: []);
+
+  @override
+  Future<Uint8List> crateApiChatFileCryptoChatFileLock({
+    required List<int> key,
+    required ChatFilePart part_,
+    required List<int> plain,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          sse_encode_chat_file_part(part_, serializer);
+          sse_encode_list_prim_u_8_loose(plain, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 38,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiChatFileCryptoChatFileLockConstMeta,
+        argValues: [key, part_, plain],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiChatFileCryptoChatFileLockConstMeta =>
+      const TaskConstMeta(
+        debugName: "chat_file_lock",
+        argNames: ["key", "part_", "plain"],
+      );
+
+  @override
+  Future<void> crateApiChatFileCryptoChatFileLockPath({
+    required List<int> key,
+    required ChatFilePart part_,
+    required String input,
+    required String output,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          sse_encode_chat_file_part(part_, serializer);
+          sse_encode_String(input, serializer);
+          sse_encode_String(output, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 39,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiChatFileCryptoChatFileLockPathConstMeta,
+        argValues: [key, part_, input, output],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiChatFileCryptoChatFileLockPathConstMeta =>
+      const TaskConstMeta(
+        debugName: "chat_file_lock_path",
+        argNames: ["key", "part_", "input", "output"],
+      );
+
+  @override
+  Future<Uint8List> crateApiChatFileCryptoChatFileOpen({
+    required List<int> key,
+    required ChatFilePart part_,
+    required List<int> sealed,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          sse_encode_chat_file_part(part_, serializer);
+          sse_encode_list_prim_u_8_loose(sealed, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 40,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiChatFileCryptoChatFileOpenConstMeta,
+        argValues: [key, part_, sealed],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiChatFileCryptoChatFileOpenConstMeta =>
+      const TaskConstMeta(
+        debugName: "chat_file_open",
+        argNames: ["key", "part_", "sealed"],
+      );
+
+  @override
+  Future<void> crateApiChatFileCryptoChatFileOpenPath({
+    required List<int> key,
+    required ChatFilePart part_,
+    required String input,
+    required String output,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          sse_encode_chat_file_part(part_, serializer);
+          sse_encode_String(input, serializer);
+          sse_encode_String(output, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 41,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiChatFileCryptoChatFileOpenPathConstMeta,
+        argValues: [key, part_, input, output],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiChatFileCryptoChatFileOpenPathConstMeta =>
+      const TaskConstMeta(
+        debugName: "chat_file_open_path",
+        argNames: ["key", "part_", "input", "output"],
+      );
+
+  @override
+  Future<void> crateApiOlmInitApp() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 42,
             port: port_,
           );
         },
@@ -1412,7 +1620,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_olm_ciphertext(message, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1444,7 +1652,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(signingKey, serializer);
           sse_encode_String(message, serializer);
           sse_encode_String(signature, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1632,6 +1840,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   OlmCiphertext dco_decode_box_autoadd_olm_ciphertext(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_olm_ciphertext(raw);
+  }
+
+  @protected
+  ChatFilePart dco_decode_chat_file_part(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ChatFilePart.values[raw as int];
   }
 
   @protected
@@ -1906,6 +2120,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_olm_ciphertext(deserializer));
+  }
+
+  @protected
+  ChatFilePart sse_decode_chat_file_part(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ChatFilePart.values[inner];
   }
 
   @protected
@@ -2192,6 +2413,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_olm_ciphertext(self, serializer);
+  }
+
+  @protected
+  void sse_encode_chat_file_part(ChatFilePart self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

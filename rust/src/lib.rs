@@ -25,3 +25,5 @@ mod backup_row_size_tests;
 mod backup_keys_tests;
 #[cfg(test)]
 mod backup_row_limit_tests;
+#[cfg(test)]
+mod chat_file_crypto_tests;

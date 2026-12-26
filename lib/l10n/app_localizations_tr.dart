@@ -2722,6 +2722,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu kişinin şifreleme anahtarları kontrol edilemedi. Tekrar deneyin.';
 
   @override
+  String get failPeerAppOld =>
+      'Bu kişinin SIS sürümü bunun için çok eski. Güncelleme yaptığında gönderebilirsin.';
+
+  @override
   String get failPeerKeysMissing =>
       'Gönderilmedi. Bu kişi şu an kilitli mesaj alamıyor. SIS\'i açtıktan sonra tekrar deneyin.';
 

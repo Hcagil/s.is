@@ -874,7 +874,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       isLockedPlaceholder(fresh.body) &&
           !isLockedPlaceholder(shown.body) &&
           fresh.deletion == null
-      ? fresh.withPlain(shown.body, shown.linkPreview, sealed: shown.sealed)
+      ? LockedContent.of(shown).on(fresh, sealed: shown.sealed)
       : fresh;
 
   /// Deletes [message] for everyone (the member's own, or any member's when
@@ -952,13 +952,15 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// open screen through Realtime.
   Future<Result<Message>> editMessage(Message message, String body) async {
     final text = body.trim();
+    // A photo keeps its file and album, a text drops its link card.
+    final content = LockedContent.of(message).withText(text);
     // A direct chat with a verified partner edits the locked text with a fresh ciphertext; any other chat edits it plain. A locking failure edits nothing (never plain).
     final lock = await ref
         .read(textLockerProvider)
-        .lock(
+        .lockContent(
           conversationId: message.conversationId,
           messageId: message.id,
-          text: text,
+          content: content,
         );
     final Result<Message> result;
     switch (lock) {
@@ -978,7 +980,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         );
         // The stored row only holds the placeholder: this phone keeps the new text (an edit drops the link card).
         result = switch (edited) {
-          Ok(:final value) => Ok(value.withPlain(text, null)),
+          Ok(:final value) => Ok(content.on(value)),
           Err(:final failure) => Err(failure),
         };
     }
@@ -1101,14 +1103,19 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       returnToLive(); // no-op unless jumped; see _onQueueChanged
       _append(pending);
     }
-    final result = await ref
-        .read(chatRepositoryProvider)
-        .sendImage(
-          conversationId: conversationId,
-          image: image,
-          body: body,
-          replyTo: ref.read(replyingToProvider)?.id,
-        );
+    final replyTo = ref.read(replyingToProvider)?.id;
+    final result =
+        await ref
+            .read(lockedSenderProvider)
+            .sendPhoto(conversationId, image, body: body, replyTo: replyTo) ??
+        await ref
+            .read(chatRepositoryProvider)
+            .sendImage(
+              conversationId: conversationId,
+              image: image,
+              body: body,
+              replyTo: replyTo,
+            );
     if (!ref.mounted) return result;
     // Stored row first: it takes the pending bubble's place (see _append),
     // so the photo never leaves the screen. Whatever pending is left over
@@ -1159,9 +1166,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     );
     returnToLive(); // no-op unless jumped; see _onQueueChanged
     _append(pending);
-    final result = await ref
-        .read(contactShareRepositoryProvider)
-        .send(conversationId, id, contact);
+    final locked = await ref.read(lockedSenderProvider).send(pending);
+    final Result<void> result =
+        locked ??
+        await ref
+            .read(contactShareRepositoryProvider)
+            .send(conversationId, id, contact);
+    if (locked case Ok(:final value)) _persist([value]);
     if (!ref.mounted) return result;
     if (result is Ok) {
       _replace(
@@ -1336,10 +1347,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       for (final target in conversationIds) {
         final group = randomMessageId();
         for (final photo in photos) {
-          result = await ref.read(chatRepositoryProvider).forward(
-            photo.withPhotoGroup(group),
-            [target],
-          );
+          result = await _forwardOne(photo.withPhotoGroup(group), [target]);
           if (result is Err) break;
         }
         if (result is Err) break;
@@ -1351,51 +1359,41 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     return result;
   }
 
-  /// Forwards one message to each target. A plain text goes through the send path: a direct chat with a verified partner gets it locked, any other chat the ordinary copy. A locking failure stops the forward (never plain). Everything else (photos, files, stickers, ...) is copied as before.
+  /// Forwards one message to each target. A private chat gets it locked again under a key of its own (a photo or file is read on this phone and locked anew), any other chat the ordinary copy. A failure stops the forward; nothing meant for a private chat is ever sent readable.
   Future<Result<void>> _forwardOne(
     Message message,
     List<String> conversationIds,
   ) async {
-    final repository = ref.read(chatRepositoryProvider);
-    final isText =
-        message.body.isNotEmpty &&
-        message.attachmentPath == null &&
-        message.localImage == null &&
-        message.stickerId == null &&
-        !message.albumCard &&
-        !message.poll &&
-        !message.contact &&
-        message.location == null &&
-        message.file == null &&
-        message.adminMsg == null;
-    if (!isText) return repository.forward(message, conversationIds);
     // A message this phone could not unlock only has the placeholder as text: never forward that.
     if (isLockedPlaceholder(message.body)) {
       return const Err(DeniedFailure());
     }
+    final sender = ref.read(lockedSenderProvider);
     for (final target in conversationIds) {
-      final id = randomMessageId();
-      final lock = await ref
-          .read(textLockerProvider)
-          .lock(conversationId: target, messageId: id, text: message.body);
-      switch (lock) {
-        case Err(:final failure):
-          return Err(failure);
-        case Ok(value: null):
-          final sent = await repository.forward(message, [target]);
-          if (sent is Err) return sent;
-        case Ok(:final value?):
-          final locked = ref.read(encryptedMessageRepositoryProvider);
-          if (locked == null) return const Err(DeniedFailure());
-          final sent = await locked.send(
-            id: id,
-            conversationId: target,
-            ciphertext: value.ciphertext,
-            olmType: value.olmType,
-            forwarded: true,
-          );
-          if (sent case Err(:final failure)) return Err(failure);
+      final copy = Message(
+        id: randomMessageId(),
+        conversationId: target,
+        senderId: _me ?? '',
+        body: message.body,
+        createdAt: DateTime.now(),
+        forwarded: true,
+        attachmentPreview: message.attachmentPreview,
+        photoGroup: message.photoGroup,
+        file: message.file,
+        stickerId: message.stickerId,
+      );
+      final locked = await sender.send(copy, fileOf: message);
+      if (locked case Err(:final failure)) return Err(failure);
+      if (locked case Ok(:final value)) {
+        // Only this phone can read it again: kept like any message sent here.
+        _persist([value]);
+        continue;
       }
+      // An ordinary chat. The server can copy a file only when it can read it: a locked one is sent anew from this phone.
+      final sent =
+          await sender.sendOpened(message, copy) ??
+          await ref.read(chatRepositoryProvider).forward(message, [target]);
+      if (sent case Err(:final failure)) return Err(failure);
     }
     return const Ok(null);
   }

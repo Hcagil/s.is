@@ -9,6 +9,7 @@ import '../domain/message.dart' show maxMessageLength;
 import '../domain/shared_content.dart';
 import 'chat_controllers.dart';
 import 'chat_drafts.dart';
+import 'locked_sender.dart';
 import 'link_preview_controller.dart';
 
 /// The door other apps share through (set in main). Until then nothing is ever
@@ -151,13 +152,14 @@ class PendingShare extends Notifier<SharedContent?> {
     }
     for (final id in ids) {
       for (var i = 0; i < photos.length; i++) {
-        final r = await ref
-            .read(chatRepositoryProvider)
-            .sendImage(
-              conversationId: id,
-              image: photos[i],
-              body: i == 0 ? captionOnPhoto : '',
-            );
+        final caption = i == 0 ? captionOnPhoto : '';
+        final r =
+            await ref
+                .read(lockedSenderProvider)
+                .sendPhoto(id, photos[i], body: caption) ??
+            await ref
+                .read(chatRepositoryProvider)
+                .sendImage(conversationId: id, image: photos[i], body: caption);
         if (r case Err(failure: final f)) {
           failure ??= f;
           break;

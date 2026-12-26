@@ -16,6 +16,7 @@ import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/reaction_opener.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
+import 'package:sis/features/chat/domain/message_envelope.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
 import 'package:sis/features/chat/domain/reaction.dart';
 import 'package:sis/features/chat/domain/reaction_opener.dart';
@@ -52,6 +53,14 @@ class _Locker implements TextLocker {
     await Future<void>.delayed(Duration.zero);
     return const Ok(QueuedCiphertext(ct, 1));
   }
+
+  @override
+  Future<Result<QueuedCiphertext?>> lockContent({
+    required String conversationId,
+    required String messageId,
+    required LockedContent content,
+    bool queued = false,
+  }) => throw StateError('a reaction must never lock as a message');
 
   @override
   Future<Result<QueuedCiphertext?>> lock({

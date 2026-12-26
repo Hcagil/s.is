@@ -84,8 +84,10 @@ class AdminCutName extends StatelessWidget {
                 Text(
                   start,
                   style: style,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: below || maxLines > 1 ? null : 1,
+                  overflow: below || maxLines > 1
+                      ? null
+                      : TextOverflow.ellipsis,
                 ),
                 // Shrinks rather than losing its end.
                 FittedBox(

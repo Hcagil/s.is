@@ -68,17 +68,36 @@ void main() {
 
     await store.eraseAnyPersonsKey();
 
-    expect(fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'), isNull);
-    expect(fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId2)}'), isNull);
-    expect(fake.get(null, 'sis.backup.key.user2.${bytesToHex(keyId1)}'), isNull);
-    expect(fake.get(null, 'sis.backup.key.user2.${bytesToHex(keyId2)}'), isNull);
+    expect(
+      fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'),
+      isNull,
+    );
+    expect(
+      fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId2)}'),
+      isNull,
+    );
+    expect(
+      fake.get(null, 'sis.backup.key.user2.${bytesToHex(keyId1)}'),
+      isNull,
+    );
+    expect(
+      fake.get(null, 'sis.backup.key.user2.${bytesToHex(keyId2)}'),
+      isNull,
+    );
     expectOthersKept();
   });
 
   test('erase removes an entry put directly with fake.put', () async {
-    fake.put(null, 'sis.backup.key.zed.00000000000000000000000000000000', 'garbage');
+    fake.put(
+      null,
+      'sis.backup.key.zed.00000000000000000000000000000000',
+      'garbage',
+    );
     await store.eraseAnyPersonsKey();
-    expect(fake.get(null, 'sis.backup.key.zed.00000000000000000000000000000000'), isNull);
+    expect(
+      fake.get(null, 'sis.backup.key.zed.00000000000000000000000000000000'),
+      isNull,
+    );
     expectOthersKept();
   });
 
@@ -86,8 +105,14 @@ void main() {
     final keyId1 = await cipher.keyId(k1);
     await store.save('user1', k1);
     fake.failRead = (_, __) => true;
-    await expectLater(() async => await store.eraseAnyPersonsKey(), keyStoreError);
-    expect(fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'), isNull);
+    await expectLater(
+      () async => await store.eraseAnyPersonsKey(),
+      keyStoreError,
+    );
+    expect(
+      fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'),
+      isNull,
+    );
     expectOthersKept();
   });
 
@@ -96,29 +121,54 @@ void main() {
     await store.save('user1', k1);
     fake.failRead = (_, __) => true;
     final newStore = SecureBackupKeyStore(cipher);
-    await expectLater(() async => await newStore.eraseAnyPersonsKey(), keyStoreError);
-    expect(fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'), isNull);
+    await expectLater(
+      () async => await newStore.eraseAnyPersonsKey(),
+      keyStoreError,
+    );
+    expect(
+      fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'),
+      isNull,
+    );
     expectOthersKept();
   });
 
-  test('fake.failDelete = (_, _) => true: erase throws keyStore and entries stay', () async {
-    final keyId1 = await cipher.keyId(k1);
-    await store.save('user1', k1);
-    fake.failDelete = (_, __) => true;
-    await expectLater(() async => await store.eraseAnyPersonsKey(), keyStoreError);
-    expect(fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'), isNotNull);
-    expectOthersKept();
-  });
+  test(
+    'fake.failDelete = (_, _) => true: erase throws keyStore and entries stay',
+    () async {
+      final keyId1 = await cipher.keyId(k1);
+      await store.save('user1', k1);
+      fake.failDelete = (_, __) => true;
+      await expectLater(
+        () async => await store.eraseAnyPersonsKey(),
+        keyStoreError,
+      );
+      expect(
+        fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'),
+        isNotNull,
+      );
+      expectOthersKept();
+    },
+  );
 
   test('failDelete for ONE entry name only: the other backup entries are erased, and erase throws', () async {
     final keyId1 = await cipher.keyId(k1);
     final keyId2 = await cipher.keyId(k2);
     await store.save('user1', k1);
     await store.save('user1', k2);
-    fake.failDelete = (group, key) => key == 'sis.backup.key.user1.${bytesToHex(keyId1)}';
-    await expectLater(() async => await store.eraseAnyPersonsKey(), keyStoreError);
-    expect(fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'), isNotNull);
-    expect(fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId2)}'), isNull);
+    fake.failDelete = (group, key) =>
+        key == 'sis.backup.key.user1.${bytesToHex(keyId1)}';
+    await expectLater(
+      () async => await store.eraseAnyPersonsKey(),
+      keyStoreError,
+    );
+    expect(
+      fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'),
+      isNotNull,
+    );
+    expect(
+      fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId2)}'),
+      isNull,
+    );
     expectOthersKept();
   });
 
@@ -126,10 +176,16 @@ void main() {
     final keyId1 = await cipher.keyId(k1);
     await store.save('user1', k1);
     fake.failRead = (_, __) => true;
-    await expectLater(() async => await store.eraseAnyPersonsKey(), keyStoreError);
+    await expectLater(
+      () async => await store.eraseAnyPersonsKey(),
+      keyStoreError,
+    );
     fake.failRead = (_, __) => false;
     await store.eraseAnyPersonsKey();
-    expect(fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'), isNull);
+    expect(
+      fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'),
+      isNull,
+    );
     expectOthersKept();
   });
 
@@ -139,12 +195,18 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final v = prefs.get('sis.backup.key.names');
     if (v is List) {
-      await prefs.setStringList('sis.backup.key.names', ['sis.store.key', 'sis.admin.panels']);
+      await prefs.setStringList('sis.backup.key.names', [
+        'sis.store.key',
+        'sis.admin.panels',
+      ]);
     } else {
       await prefs.setString('sis.backup.key.names', 'sis.store.key');
     }
     await store.eraseAnyPersonsKey();
-    expect(fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'), isNull);
+    expect(
+      fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'),
+      isNull,
+    );
     expectOthersKept();
   });
 

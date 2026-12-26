@@ -44,7 +44,10 @@ void main() {
 
   test('delete on one then save on the other, at once', () async {
     await a.save('a', k1);
-    await Future.wait([a.delete('a', await RustBackupCipher().keyId(k1)), b.save('a', k2)]);
+    await Future.wait([
+      a.delete('a', await RustBackupCipher().keyId(k1)),
+      b.save('a', k2),
+    ]);
     expect(await a.read('a', await RustBackupCipher().keyId(k2)), k2);
     expect(await b.read('a', await RustBackupCipher().keyId(k2)), k2);
   });

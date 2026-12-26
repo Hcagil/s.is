@@ -252,13 +252,23 @@ class StoreMessageOpener implements MessageOpener {
     for (final m in rows) {
       if (!_locked(m)) continue;
       try {
-        await memory.markHeld(m.conversationId, m.createdAt);
+        if (!before.contains(m.conversationId)) {
+          await _keepReadUpTo(m.conversationId, memory);
+        }
+        // The group mark first: whoever sees the other one sees that this is a group.
         if (m.olmType == groupOlmType) {
           await memory.markHeld(groupHeldSlot(m.conversationId), m.createdAt);
         }
+        await memory.markHeld(m.conversationId, m.createdAt);
       } catch (_) {}
     }
     return before;
+  }
+
+  /// Keeps where this phone's copy of [chat] ends, see [readUpToSlot]. Nothing when it holds none.
+  Future<void> _keepReadUpTo(String chat, CipherChatMemory memory) async {
+    final to = (await _store()?.syncState(chat))?.newestAt;
+    if (to != null) await memory.markHeld(readUpToSlot(chat), to);
   }
 
   /// A plain message created after its chat first held a locked one is not trusted: it gets the locked look (a server could slip one under a person's name).
@@ -298,11 +308,22 @@ class StoreMessageOpener implements MessageOpener {
       // shortcut: history older than what this phone holds trusts backdated plain rows (a fresh install holds nothing); closing it needs the sender to sign the lock fact (Private Chats step 6)
       // If the server leaves a chat out of the list, deleteConversation wipes its rows and sync_state; the held mark survives, so only rows backdated before the first locked message pass, the same limit as a fresh install.
       // A plain text the server refuses after the first locked text: one that is new to the phone, sits in the range it holds, or was shut before is not trusted by its date.
-      if (first != null &&
-          (m.createdAt.isAfter(first) ||
-              // One that came with the very first locked message is what was said before it.
-              (heldBefore.contains(m.conversationId) &&
-                  await _doubted(m, fresh)))) {
+      if (first == null) continue;
+      // Sent while this phone was away, before the chat was locked, and only now here.
+      final upTo = await held(readUpToSlot(m.conversationId));
+      if (upTo != null &&
+          m.createdAt.isAfter(upTo) &&
+          m.createdAt.isBefore(first)) {
+        continue;
+      }
+      if (m.createdAt.isAfter(first) ||
+          // One that came with the very first locked message is what was said before it.
+          (heldBefore.contains(m.conversationId) &&
+              // A group may have talked for days before this phone hears of it: older than what it holds, the date decides, as in its history pages.
+              await _doubted(
+                m,
+                fresh && await held(groupHeldSlot(m.conversationId)) == null,
+              ))) {
         out[i] = _shut(m);
       }
     }

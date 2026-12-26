@@ -79,6 +79,9 @@ class QRig {
   /// when false, the answer is yes without asking.
   bool realEntry = false;
 
+  /// The theme the panels are pumped with.
+  Brightness brightness = Brightness.light;
+
   /// The app's clock when [useClock] was called.
   DateTime now = DateTime.utc(2026, 1, 1, 12);
   int nextRow = 2;
@@ -282,6 +285,7 @@ class QRig {
       container,
       size: size,
       locale: locale,
+      brightness: brightness,
       entry: entry,
       atHome: atHome,
     );

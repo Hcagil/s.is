@@ -3,9 +3,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/mock_versions_rig.dart';
+import '../../../support/shown_ids.dart';
 import '../../../support/question_links_rig.dart';
 
-Offset linkAt(WidgetTester t, String word) {
+Offset linkAt(WidgetTester t, String plain) {
+  final word = shownId(plain);
   final rich = find.descendant(
     of: byK('admin-msg-m-2'),
     matching: find.byWidgetPredicate(

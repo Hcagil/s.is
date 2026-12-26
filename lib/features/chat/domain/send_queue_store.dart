@@ -36,7 +36,11 @@ final class QueuedRecord {
     this.albumId,
     this.albumName,
     this.photo,
+    this.fromBox = false,
   });
+
+  /// Sent from the writing box just now: the save that first writes this row removes the unsent text equal to [body] in the same transaction. Not saved itself.
+  final bool fromBox;
 
   /// The ID of the message that will be sent (also file.id / video.id).
   final String id;
@@ -259,7 +263,7 @@ List<QueuedRecord> decodeQueue(String? json) {
 
 /// Where the send queue is kept on the phone, per member.
 abstract interface class SendQueueStore {
-  /// The records saved for [userId], oldest first; those whose file or video is gone from the phone are left out. Never throws: unreadable -> empty.
+  /// The records saved for [userId], oldest first; those whose file or video is gone from the phone are left out. Throws when the store cannot be read: that is not "empty", and saving then would wipe what is there.
   Future<List<QueuedRecord>> load(String userId);
 
   /// Replaces what is saved for [userId]. Throws StoreWriteException (message_store.dart) when the write still fails after its retries; the queue in memory stays the live copy, so the caller saves again on its next change.
@@ -285,4 +289,10 @@ final class QueuedCiphertext {
 abstract interface class QueuedCiphertexts {
   /// The ciphertext saved for the queued send [id] of [userId], or null when none (or unreadable). Never throws.
   Future<QueuedCiphertext?> ciphertextOf(String userId, String id);
+}
+
+/// Rows of the saved queue whose file or video is gone from the phone.
+abstract interface class QueuedLosses {
+  /// Removes those rows of [userId] and returns their conversation ids, so each is said once.
+  Future<Set<String>> takeLost(String userId);
 }

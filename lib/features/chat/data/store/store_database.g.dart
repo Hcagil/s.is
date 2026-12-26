@@ -3629,6 +3629,322 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
   }
 }
 
+class $DraftsTable extends Drafts with TableInfo<$DraftsTable, StoredDraftRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DraftsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _conversationIdMeta = const VerificationMeta(
+    'conversationId',
+  );
+  @override
+  late final GeneratedColumn<String> conversationId = GeneratedColumn<String>(
+    'conversation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  @override
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+    'body',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _replyToMeta = const VerificationMeta(
+    'replyTo',
+  );
+  @override
+  late final GeneratedColumn<String> replyTo = GeneratedColumn<String>(
+    'reply_to',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [userId, conversationId, body, replyTo];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'drafts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StoredDraftRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('conversation_id')) {
+      context.handle(
+        _conversationIdMeta,
+        conversationId.isAcceptableOrUnknown(
+          data['conversation_id']!,
+          _conversationIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_conversationIdMeta);
+    }
+    if (data.containsKey('body')) {
+      context.handle(
+        _bodyMeta,
+        body.isAcceptableOrUnknown(data['body']!, _bodyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bodyMeta);
+    }
+    if (data.containsKey('reply_to')) {
+      context.handle(
+        _replyToMeta,
+        replyTo.isAcceptableOrUnknown(data['reply_to']!, _replyToMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, conversationId};
+  @override
+  StoredDraftRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StoredDraftRow(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      conversationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversation_id'],
+      )!,
+      body: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body'],
+      )!,
+      replyTo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reply_to'],
+      ),
+    );
+  }
+
+  @override
+  $DraftsTable createAlias(String alias) {
+    return $DraftsTable(attachedDatabase, alias);
+  }
+}
+
+class StoredDraftRow extends DataClass implements Insertable<StoredDraftRow> {
+  final String userId;
+  final String conversationId;
+  final String body;
+  final String? replyTo;
+  const StoredDraftRow({
+    required this.userId,
+    required this.conversationId,
+    required this.body,
+    this.replyTo,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['conversation_id'] = Variable<String>(conversationId);
+    map['body'] = Variable<String>(body);
+    if (!nullToAbsent || replyTo != null) {
+      map['reply_to'] = Variable<String>(replyTo);
+    }
+    return map;
+  }
+
+  DraftsCompanion toCompanion(bool nullToAbsent) {
+    return DraftsCompanion(
+      userId: Value(userId),
+      conversationId: Value(conversationId),
+      body: Value(body),
+      replyTo: replyTo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(replyTo),
+    );
+  }
+
+  factory StoredDraftRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StoredDraftRow(
+      userId: serializer.fromJson<String>(json['userId']),
+      conversationId: serializer.fromJson<String>(json['conversationId']),
+      body: serializer.fromJson<String>(json['body']),
+      replyTo: serializer.fromJson<String?>(json['replyTo']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'conversationId': serializer.toJson<String>(conversationId),
+      'body': serializer.toJson<String>(body),
+      'replyTo': serializer.toJson<String?>(replyTo),
+    };
+  }
+
+  StoredDraftRow copyWith({
+    String? userId,
+    String? conversationId,
+    String? body,
+    Value<String?> replyTo = const Value.absent(),
+  }) => StoredDraftRow(
+    userId: userId ?? this.userId,
+    conversationId: conversationId ?? this.conversationId,
+    body: body ?? this.body,
+    replyTo: replyTo.present ? replyTo.value : this.replyTo,
+  );
+  StoredDraftRow copyWithCompanion(DraftsCompanion data) {
+    return StoredDraftRow(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      conversationId: data.conversationId.present
+          ? data.conversationId.value
+          : this.conversationId,
+      body: data.body.present ? data.body.value : this.body,
+      replyTo: data.replyTo.present ? data.replyTo.value : this.replyTo,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StoredDraftRow(')
+          ..write('userId: $userId, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('body: $body, ')
+          ..write('replyTo: $replyTo')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(userId, conversationId, body, replyTo);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StoredDraftRow &&
+          other.userId == this.userId &&
+          other.conversationId == this.conversationId &&
+          other.body == this.body &&
+          other.replyTo == this.replyTo);
+}
+
+class DraftsCompanion extends UpdateCompanion<StoredDraftRow> {
+  final Value<String> userId;
+  final Value<String> conversationId;
+  final Value<String> body;
+  final Value<String?> replyTo;
+  final Value<int> rowid;
+  const DraftsCompanion({
+    this.userId = const Value.absent(),
+    this.conversationId = const Value.absent(),
+    this.body = const Value.absent(),
+    this.replyTo = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DraftsCompanion.insert({
+    required String userId,
+    required String conversationId,
+    required String body,
+    this.replyTo = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       conversationId = Value(conversationId),
+       body = Value(body);
+  static Insertable<StoredDraftRow> custom({
+    Expression<String>? userId,
+    Expression<String>? conversationId,
+    Expression<String>? body,
+    Expression<String>? replyTo,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (conversationId != null) 'conversation_id': conversationId,
+      if (body != null) 'body': body,
+      if (replyTo != null) 'reply_to': replyTo,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DraftsCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? conversationId,
+    Value<String>? body,
+    Value<String?>? replyTo,
+    Value<int>? rowid,
+  }) {
+    return DraftsCompanion(
+      userId: userId ?? this.userId,
+      conversationId: conversationId ?? this.conversationId,
+      body: body ?? this.body,
+      replyTo: replyTo ?? this.replyTo,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (conversationId.present) {
+      map['conversation_id'] = Variable<String>(conversationId.value);
+    }
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (replyTo.present) {
+      map['reply_to'] = Variable<String>(replyTo.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DraftsCompanion(')
+          ..write('userId: $userId, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('body: $body, ')
+          ..write('replyTo: $replyTo, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$StoreDatabase extends GeneratedDatabase {
   _$StoreDatabase(QueryExecutor e) : super(e);
   $StoreDatabaseManager get managers => $StoreDatabaseManager(this);
@@ -3641,6 +3957,7 @@ abstract class _$StoreDatabase extends GeneratedDatabase {
   late final $SendQueueRowsTable sendQueueRows = $SendQueueRowsTable(this);
   late final $ReactionPlainsTable reactionPlains = $ReactionPlainsTable(this);
   late final $PushInboxTable pushInbox = $PushInboxTable(this);
+  late final $DraftsTable drafts = $DraftsTable(this);
   late final Index messagesConversationCreated = Index(
     'messages_conversation_created',
     'CREATE INDEX messages_conversation_created ON messages (conversation_id, created_at)',
@@ -3659,6 +3976,7 @@ abstract class _$StoreDatabase extends GeneratedDatabase {
     sendQueueRows,
     reactionPlains,
     pushInbox,
+    drafts,
     messagesConversationCreated,
   ];
 }
@@ -5705,6 +6023,196 @@ typedef $$PushInboxTableProcessedTableManager =
       StoredPushInboxRow,
       PrefetchHooks Function()
     >;
+typedef $$DraftsTableCreateCompanionBuilder = DraftsCompanion Function({
+  required String userId,
+  required String conversationId,
+  required String body,
+  Value<String?> replyTo,
+  Value<int> rowid,
+});
+typedef $$DraftsTableUpdateCompanionBuilder = DraftsCompanion Function({
+  Value<String> userId,
+  Value<String> conversationId,
+  Value<String> body,
+  Value<String?> replyTo,
+  Value<int> rowid,
+});
+
+class $$DraftsTableFilterComposer
+    extends Composer<_$StoreDatabase, $DraftsTable> {
+  $$DraftsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get conversationId => $composableBuilder(
+    column: $table.conversationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get replyTo => $composableBuilder(
+    column: $table.replyTo,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DraftsTableOrderingComposer
+    extends Composer<_$StoreDatabase, $DraftsTable> {
+  $$DraftsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get conversationId => $composableBuilder(
+    column: $table.conversationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get replyTo => $composableBuilder(
+    column: $table.replyTo,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DraftsTableAnnotationComposer
+    extends Composer<_$StoreDatabase, $DraftsTable> {
+  $$DraftsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get conversationId => $composableBuilder(
+    column: $table.conversationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<String> get replyTo =>
+      $composableBuilder(column: $table.replyTo, builder: (column) => column);
+}
+
+class $$DraftsTableTableManager
+    extends
+        RootTableManager<
+          _$StoreDatabase,
+          $DraftsTable,
+          StoredDraftRow,
+          $$DraftsTableFilterComposer,
+          $$DraftsTableOrderingComposer,
+          $$DraftsTableAnnotationComposer,
+          $$DraftsTableCreateCompanionBuilder,
+          $$DraftsTableUpdateCompanionBuilder,
+          (
+            StoredDraftRow,
+            BaseReferences<_$StoreDatabase, $DraftsTable, StoredDraftRow>,
+          ),
+          StoredDraftRow,
+          PrefetchHooks Function()
+        > {
+  $$DraftsTableTableManager(_$StoreDatabase db, $DraftsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DraftsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DraftsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DraftsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> conversationId = const Value.absent(),
+                Value<String> body = const Value.absent(),
+                Value<String?> replyTo = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DraftsCompanion(
+                userId: userId,
+                conversationId: conversationId,
+                body: body,
+                replyTo: replyTo,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String conversationId,
+                required String body,
+                Value<String?> replyTo = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DraftsCompanion.insert(
+                userId: userId,
+                conversationId: conversationId,
+                body: body,
+                replyTo: replyTo,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DraftsTable, StoredDraftRow>(table),
+                  BaseReferences<_$StoreDatabase, $DraftsTable, StoredDraftRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DraftsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$StoreDatabase,
+      $DraftsTable,
+      StoredDraftRow,
+      $$DraftsTableFilterComposer,
+      $$DraftsTableOrderingComposer,
+      $$DraftsTableAnnotationComposer,
+      $$DraftsTableCreateCompanionBuilder,
+      $$DraftsTableUpdateCompanionBuilder,
+      (
+        StoredDraftRow,
+        BaseReferences<_$StoreDatabase, $DraftsTable, StoredDraftRow>,
+      ),
+      StoredDraftRow,
+      PrefetchHooks Function()
+    >;
 
 class $StoreDatabaseManager {
   final _$StoreDatabase _db;
@@ -5726,4 +6234,6 @@ class $StoreDatabaseManager {
       $$ReactionPlainsTableTableManager(_db, _db.reactionPlains);
   $$PushInboxTableTableManager get pushInbox =>
       $$PushInboxTableTableManager(_db, _db.pushInbox);
+  $$DraftsTableTableManager get drafts =>
+      $$DraftsTableTableManager(_db, _db.drafts);
 }

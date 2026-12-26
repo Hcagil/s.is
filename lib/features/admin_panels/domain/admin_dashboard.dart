@@ -1,4 +1,16 @@
+import 'dart:math' as math;
+
 import 'admin_file_rules.dart';
+
+/// One open task row. name/about/waits/waitsFor are new and empty from an old computer.
+typedef AdminTaskRow = ({
+  String state,
+  String goal,
+  String name,
+  String about,
+  String waits,
+  String waitsFor,
+});
 
 /// Session data for one desk session.
 final class AdminSession {
@@ -28,9 +40,9 @@ final class AdminSession {
     }
 
     final rowsRaw = f['rows'];
-    final List<({String state, String goal})> rows;
+    final List<AdminTaskRow> rows;
     if (rowsRaw is List) {
-      rows = <({String state, String goal})>[
+      rows = <AdminTaskRow>[
         for (final element in rowsRaw)
           if (element is Map) _parseRow(Map<String, Object?>.from(element)),
       ];
@@ -69,15 +81,21 @@ final class AdminSession {
   final Map<String, int> counts;
 
   /// Open rows with state and goal.
-  final List<({String state, String goal})> rows;
+  final List<AdminTaskRow> rows;
 
   /// Open to-do lines.
   final List<String> todo;
 
-  static ({String state, String goal}) _parseRow(Map<String, Object?> m) {
-    final state = m['state']?.toString() ?? '';
-    final goal = m['goal']?.toString() ?? '';
-    return (state: state, goal: goal);
+  static AdminTaskRow _parseRow(Map<String, Object?> m) {
+    String text(String key) => m[key] is String ? m[key] as String : '';
+    return (
+      state: m['state']?.toString() ?? '',
+      goal: m['goal']?.toString() ?? '',
+      name: text('name'),
+      about: text('about'),
+      waits: text('waits'),
+      waitsFor: text('waits_for'),
+    );
   }
 
   static String _parseTodoItem(Map<String, Object?> m) {
@@ -305,4 +323,52 @@ final class AdminDashboard {
 
   /// Mocks whose approval the computer took back: mock number -> newest version.
   final Map<int, int> mockTakenBack;
+
+  /// True when this status is too old to show; [nowSec] is seconds since
+  /// epoch, 300 s is the computer's own limit.
+  bool isStale(int nowSec) => stale || (at != null && nowSec - at! > 300);
+}
+
+/// Not started tasks the computer counted but did not send.
+int adminHiddenTasks(List<AdminSession> sessions) {
+  var hidden = 0;
+  for (final s in sessions) {
+    final sent = s.rows.where((r) => r.state == 'pending').length;
+    hidden += math.max(0, (s.counts['pending'] ?? 0) - sent);
+  }
+  return hidden;
+}
+
+/// All task rows of all sessions plus the tasks the computer did not send.
+int adminTaskTotal(List<AdminSession> sessions) {
+  final rows = sessions.fold<int>(0, (n, s) => n + s.rows.length);
+  return rows + adminHiddenTasks(sessions);
+}
+
+/// The groups of the task list, in the order they are shown.
+enum AdminTaskGroup {
+  waitsYou,
+  testers,
+  designer,
+  working,
+  release,
+  notStarted,
+  later,
+}
+
+/// The group of [row]: who it waits for wins over its state. A value this
+/// app does not know counts as none, so the state decides.
+AdminTaskGroup adminTaskGroup(AdminTaskRow row) {
+  return switch (row.waits) {
+    'you' => AdminTaskGroup.waitsYou,
+    'testers' => AdminTaskGroup.testers,
+    'designer' => AdminTaskGroup.designer,
+    'release' => AdminTaskGroup.release,
+    // 'others' comes from an older computer and means the same as 'later'.
+    'later' || 'others' => AdminTaskGroup.later,
+    _ =>
+      row.state == 'pending'
+          ? AdminTaskGroup.notStarted
+          : AdminTaskGroup.working,
+  };
 }

@@ -198,3 +198,21 @@ class PushInbox extends Table {
   @override
   String get tableName => 'push_inbox';
 }
+
+/// The unsent text and reply target of one chat of one account, never synced.
+@DataClassName('StoredDraftRow')
+class Drafts extends Table {
+  TextColumn get userId => text()();
+
+  TextColumn get conversationId => text()();
+
+  TextColumn get body => text()();
+
+  TextColumn get replyTo => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {userId, conversationId};
+
+  @override
+  String get tableName => 'drafts';
+}

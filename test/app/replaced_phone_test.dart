@@ -163,9 +163,14 @@ class QueueFake implements SendQueueStore {
   bool? forgottenAtClear;
   int? signOutsAtClear;
 
+  /// The phone's store cannot be read.
+  bool unreadable = false;
+
   @override
-  Future<List<QueuedRecord>> load(String userId) async =>
-      List.of(saved[userId] ?? const []);
+  Future<List<QueuedRecord>> load(String userId) async {
+    if (unreadable) throw Exception('disk read failed');
+    return List.of(saved[userId] ?? const []);
+  }
 
   @override
   Future<void> save(String userId, List<QueuedRecord> records) async {
@@ -648,6 +653,19 @@ void main() {
         find.text('3 unsent messages were deleted from this phone.'),
         findsOneWidget,
       );
+      expectQueueGoneFirst(w);
+    });
+
+    testWidgets('V4: a replaced phone clears the waiting line even when it '
+        'cannot be read', (t) async {
+      final w = World(unsent: {'u1': 3});
+      w.queue.unreadable = true;
+      await t.pumpWidget(w.app());
+      await turns(t);
+      w.auth.last.deny();
+      await frames(t);
+      expectReplacedScreen('store unreadable');
+      expect(unsentLine, findsNothing, reason: 'no number is known');
       expectQueueGoneFirst(w);
     });
 

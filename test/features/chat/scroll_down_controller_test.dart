@@ -14,9 +14,9 @@
 //   isJumped false, then a background re-read. A second jump keeps the
 //   first stash.
 // - Sending while jumped (send queue, or sendImage) returns to live first.
-// - A failed resume catch-up keeps the shown list, retries every 5 s up to 5
-//   times in a row, then errors; a success resets the count. A first open
-//   that fails is still an error.
+// - A failed resume catch-up keeps the shown list and never errors: 5 retries
+//   5 s apart, then one every 30 s until the chat closes; a success resets the
+//   count. A first open that fails with nothing to show is still an error.
 // - verifyNewest(): re-reads and merges the newest page; a no-op when
 //   jumped, loading, without a value or without an open chat; throttled to
 //   once per 20 s.
@@ -479,8 +479,8 @@ void main() {
       chat.history['c1'] = _history('c1', 10);
     });
 
-    testWidgets('a failed read keeps the list, retries every 5 s up to 5 '
-        'times, then errors', (t) async {
+    testWidgets('a failed read keeps the list, retries 5 times 5 s apart, '
+        'then every 30 s until the chat closes', (t) async {
       await openFake(t);
       final live = shown();
       failReads();
@@ -496,14 +496,22 @@ void main() {
         expect(reads(), mark + retry, reason: 'not before 5 s');
         await elapse(t, const Duration(milliseconds: 300));
         expect(reads(), mark + 1 + retry, reason: 'retry $retry');
-        if (retry < 5) {
-          expect(c.read(messagesProvider).hasError, isFalse);
-          expect(shown(), live);
-        }
+        expect(c.read(messagesProvider).hasError, isFalse);
+        expect(shown(), live);
       }
-      expect(c.read(messagesProvider).hasError, isTrue);
-      await elapse(t, const Duration(seconds: 30));
-      expect(reads(), mark + 6, reason: 'no retry after giving up');
+      for (var slow = 1; slow <= 2; slow++) {
+        await elapse(t, const Duration(milliseconds: 29700));
+        expect(reads(), mark + 5 + slow, reason: 'not before 30 s');
+        await elapse(t, const Duration(milliseconds: 300));
+        expect(reads(), mark + 6 + slow, reason: 'slow retry $slow');
+        expect(c.read(messagesProvider).hasError, isFalse);
+        expect(shown(), live);
+      }
+      c.read(openConversationProvider.notifier).close();
+      await elapse(t, const Duration(milliseconds: 100));
+      final closed = reads();
+      await elapse(t, const Duration(seconds: 90));
+      expect(reads(), closed, reason: 'no retry after the chat is closed');
     });
 
     testWidgets('a failed join keeps the list too, and retries', (t) async {
@@ -521,6 +529,40 @@ void main() {
       expect(c.read(messagesProvider).hasError, isFalse);
     });
 
+    for (final readFirst in [false, true]) {
+      testWidgets(
+        'the join fails and the read is denied (${readFirst ? 'control: read answers first' : 'join answers first'}): an error, never retried',
+        (t) async {
+          await openFake(t);
+          chat.history.remove('c1');
+          chat.messagesResult = const Err(DeniedFailure());
+          chat.incomingResult = const Err(_offline);
+          if (readFirst) {
+            chat.holdSubscription();
+          } else {
+            chat.holdMessages();
+          }
+          messages().catchUp();
+          await elapse(t, const Duration(milliseconds: 100));
+          if (readFirst) {
+            chat.confirmSubscription();
+          } else {
+            chat.releaseMessages();
+          }
+          await elapse(t, const Duration(milliseconds: 100));
+          expect(
+            c.read(messagesProvider).error,
+            isA<DeniedFailure>(),
+            reason: 'denied wins',
+          );
+          final asked = chat.calls.length;
+          await elapse(t, const Duration(seconds: 90));
+          expect(chat.calls.sublist(asked), isEmpty, reason: 'no retry');
+          c.read(openConversationProvider.notifier).close();
+          await elapse(t, const Duration(milliseconds: 100));
+        },
+      );
+    }
     testWidgets('a success resets the count', (t) async {
       await openFake(t);
       failReads();
@@ -534,14 +576,17 @@ void main() {
       messages().catchUp();
       await elapse(t, const Duration(milliseconds: 100));
       await elapse(t, const Duration(seconds: 20)); // four retries fail
-      expect(
-        c.read(messagesProvider).hasError,
-        isFalse,
-        reason: 'five failures since the success, not nine',
-      );
+      final four = reads();
+      await elapse(t, const Duration(seconds: 5)); // the fifth: still 5 s
+      expect(reads(), four + 1, reason: 'five failures since the success');
+      await elapse(t, const Duration(seconds: 6));
+      expect(reads(), four + 1, reason: 'now 30 s apart');
+      await elapse(t, const Duration(seconds: 25));
+      expect(reads(), four + 2);
+      expect(c.read(messagesProvider).hasError, isFalse);
       expect(shown().last, 'c1-10');
-      await elapse(t, const Duration(seconds: 5)); // the fifth fails
-      expect(c.read(messagesProvider).hasError, isTrue);
+      c.read(openConversationProvider.notifier).close();
+      await elapse(t, const Duration(milliseconds: 100));
     });
 
     // 0.30.16: a refusal is not a blip. With messages on screen, a
@@ -668,9 +713,9 @@ void main() {
       c.read(openConversationProvider.notifier).open('c1');
       await elapse(t, const Duration(milliseconds: 200));
       chat.history.remove('c1');
-      chat.messagesResult = const Err(_offline);
-      messages().catchUp(); // fails, then five retries fail: an error
-      await elapse(t, const Duration(seconds: 27));
+      chat.messagesResult = const Err(DeniedFailure());
+      messages().catchUp(); // a refusal: an error at once
+      await elapse(t, const Duration(milliseconds: 200));
       expect(c.read(messagesProvider).hasError, isTrue, reason: 'fixture');
       chat.history['c1'] = _history('c1', 11);
       chat.messagesResult = const Ok(<Message>[]);

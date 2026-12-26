@@ -93,7 +93,7 @@ m("notification takes a private message in a group", "dart", PK,
   ("dart", PEEKT, None))
 m("compared keys not held against a new phone", "dart", GL,
   "    final guard = _ref.read(sendGuardProvider);\n    if (guard == null) return const Ok(null);",
-  "    final guard = null as Object? == null ? null : _ref.read(sendGuardProvider);\n    if (guard == null) return const Ok(null);",
+  "    final guard = identical(1, 2) ? _ref.read(sendGuardProvider) : null;\n    if (guard == null) return const Ok(null);",
   ("dart", EXPL, "ben compares codes with ana/ana has a new phone/ben sends in g1", "3"))
 m("two group sends not taken one at a time", "dart", GL,
   "  }) => _serial(() async {\n    switch (await locks(conversationId)) {",

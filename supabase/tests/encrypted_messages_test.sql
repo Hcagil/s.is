@@ -208,7 +208,7 @@ select is(try(format($q$insert into public.messages(id, conversation_id, sender_
   'ok', 'ann sends a plain row in AB before it is encrypted');
 select is(try(ins(g('AB'), mid('c1'), ph(), ct(10), null)), '23514', 'ciphertext without olm_type -> 23514');
 select is(try(ins(g('AB'), mid('c2'), ph(), null, 0)), '23514', 'olm_type without ciphertext -> 23514');
-select is(try(ins(g('AB'), mid('c3'), ph(), ct(10), 2)), '23514', 'olm_type 2 -> 23514');
+select is(try(ins(g('AB'), mid('c3'), ph(), ct(10), 2)), '42501', 'olm_type 2 (a group''s) in a private chat -> 42501');
 select is(try(ins(g('AB'), mid('c4'), ph(), ct(10), -1)), '23514', 'olm_type -1 -> 23514');
 select is(try(ins(g('AB'), mid('c5'), ph(), '', 0)), '23514', 'empty ciphertext -> 23514');
 select is(try(ins(g('AB'), mid('c6'), ph(), ct(65537), 0)), '23514', '65537 chars -> 23514');

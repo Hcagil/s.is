@@ -202,43 +202,52 @@ class ReactionsController extends AsyncNotifier<ReactionsByMessage> {
     return result;
   }
 
-  /// Sends the change. A clear is always the plain call. A set is locked first ([TextLocker.lockReaction]); the locked bytes are saved on the phone once the server accepted them, and a retryable network failure is retried once with the same bytes. Ok(null) from the locker (a group, a bot chat, a person with no published keys) sends the plain call, which the server refuses in a chat that is already private. A locking failure is returned as it is: never a fallback to plain.
+  /// Sends the change. A clear is always the plain call. A set is locked first ([TextLocker.lockReaction]); the locked bytes are saved on the phone once the server accepted them, and a retryable network failure is retried once with the same bytes. Ok(null) from the locker (a group that is not locked, a bot chat, a person with no published keys) sends the plain call, which the server refuses in a chat that is already private. A locking failure is returned as it is: never a fallback to plain.
   Future<Result<void>> _send(String messageId, String? emoji, String me) async {
     final repo = ref.read(reactionRepositoryProvider);
     final conversationId = ref.read(openConversationProvider);
     if (emoji == null || conversationId == null) {
       return repo.setReaction(messageId, emoji);
     }
-    final locked = await ref
-        .read(textLockerProvider)
-        .lockReaction(
-          conversationId: conversationId,
-          messageId: messageId,
-          emoji: emoji,
-        );
+    Future<Result<QueuedCiphertext?>> seal([GroupKeysStaleFailure? after]) =>
+        ref
+            .read(textLockerProvider)
+            .lockReaction(
+              conversationId: conversationId,
+              messageId: messageId,
+              emoji: emoji,
+              after: after,
+            );
+    final locked = await seal();
     switch (locked) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: null):
         return repo.setReaction(messageId, emoji);
       case Ok(:final value?):
-        var result = await repo.setLockedReaction(
-          messageId,
-          value.ciphertext,
-          value.olmType,
+        var sentAs = value;
+        final result = await sendWithFreshKeys<void>(
+          value,
+          send: (now) async {
+            sentAs = now;
+            final sent = await repo.setLockedReaction(
+              messageId,
+              now.ciphertext,
+              now.olmType,
+            );
+            return sent is Err<void> &&
+                    sent.failure is NetworkFailure &&
+                    (sent.failure as NetworkFailure).offline
+                ? repo.setLockedReaction(messageId, now.ciphertext, now.olmType)
+                : sent;
+          },
+          again: seal,
         );
-        if (result case Err(failure: NetworkFailure(offline: true))) {
-          result = await repo.setLockedReaction(
-            messageId,
-            value.ciphertext,
-            value.olmType,
-          );
-        }
         // Saved only once the server accepted these bytes: a failed try must not replace the earlier good copy or count as used.
         if (result is Ok<void>) {
           await ref
               .read(reactionOpenerProvider)
-              .rememberOwn(messageId, me, value.ciphertext, emoji);
+              .rememberOwn(messageId, me, sentAs.ciphertext, emoji);
         }
         return result;
     }

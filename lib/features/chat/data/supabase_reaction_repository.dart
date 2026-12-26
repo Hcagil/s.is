@@ -32,12 +32,13 @@ final class SupabaseReactionRepository implements ReactionRepository {
     _ => readableFailure(e),
   };
 
-  Reaction _row(Map<String, dynamic> r) => Reaction(
+  Reaction _row(Map<String, dynamic> r, String conversationId) => Reaction(
     messageId: r['message_id'] as String,
     userId: r['user_id'] as String,
     emoji: r['emoji'] as String?,
     ciphertext: r['ciphertext'] as String?,
     olmType: (r['olm_type'] as num?)?.toInt(),
+    conversationId: conversationId,
     updatedAt: DateTime.tryParse('${r['updated_at'] ?? ''}'),
   );
 
@@ -72,7 +73,9 @@ final class SupabaseReactionRepository implements ReactionRepository {
           .order('updated_at', ascending: false)
           .limit(1000)
           .retriedOnce();
-      final opened = await _opened([for (final r in rows) _row(r)]);
+      final opened = await _opened([
+        for (final r in rows) _row(r, conversationId),
+      ]);
       return Ok([
         for (final r in opened)
           if (r.emoji != null) r,
@@ -192,7 +195,7 @@ final class SupabaseReactionRepository implements ReactionRepository {
         // publication carries no deletes); it is passed on as such. A locked
         // row is opened first; one that cannot be opened arrives as a removal.
         unawaited(
-          _opened([_row(row)]).then((opened) {
+          _opened([_row(row, conversationId)]).then((opened) {
             if (controller.isClosed) return;
             opened.forEach(controller.add);
           }),

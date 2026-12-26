@@ -16,6 +16,8 @@ import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/reaction_opener.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
+import 'package:sis/features/crypto/domain/key_directory.dart';
+import 'package:sis/features/crypto/domain/session_engine.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
 import 'package:sis/features/chat/domain/poll_ballot.dart';
@@ -47,6 +49,7 @@ class _Locker implements TextLocker {
     required String conversationId,
     required String messageId,
     required String emoji,
+    GroupKeysStaleFailure? after,
   }) async {
     calls.add(messageId);
     final p = pending;
@@ -56,11 +59,15 @@ class _Locker implements TextLocker {
   }
 
   @override
+  Future<Result<bool>> mayLock(String conversationId) async => const Ok(true);
+
+  @override
   Future<Result<QueuedCiphertext?>> lockContent({
     required String conversationId,
     required String messageId,
     required LockedContent content,
     bool queued = false,
+    GroupKeysStaleFailure? after,
   }) => throw StateError('a reaction must never lock as a message');
 
   @override
@@ -76,7 +83,16 @@ class _Locker implements TextLocker {
     required String text,
     LinkPreview? card,
     bool queued = false,
+    GroupKeysStaleFailure? after,
   }) => throw StateError('a reaction must never lock as a message');
+
+  @override
+  Future<Result<LockedText>> lockForPhone(
+    String peer,
+    ClaimedKeys known,
+    String text, {
+    bool fresh = false,
+  }) => throw UnimplementedError();
 }
 
 class _Opener implements ReactionOpener {

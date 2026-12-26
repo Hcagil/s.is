@@ -132,6 +132,9 @@ class _WaitSpy implements MessageOpener {
   final bool fail;
   final calls = <(String, int)>[];
   @override
+  Future<void> openGroups() async {}
+
+  @override
   Future<void> openWaiting(String peerUserId) async {
     calls.add((peerUserId, engine().outbound.length));
     await Future<void>.delayed(const Duration(milliseconds: 2));

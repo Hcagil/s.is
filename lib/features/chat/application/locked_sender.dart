@@ -38,6 +38,12 @@ class LockedSender {
 
   final Ref _ref;
 
+  /// False: [send] would answer null whatever the message is, so nothing has to be made ready for it.
+  Future<Result<bool>> mayLock(String conversationId) async =>
+      _ref.read(encryptedMessageRepositoryProvider) == null
+      ? const Ok(false)
+      : await _ref.read(textLockerProvider).mayLock(conversationId);
+
   /// Sends [message] (its own id, no attachmentPath) with its [file] locked. Null: this chat is not a private one, and the caller sends it the ordinary way. Err: nothing readable left the phone and nothing may be sent another way.
   ///
   /// [fileOf] is a message sent on: its file is read on this phone. It is locked before the file goes up, so a refusal costs no upload. [fileKey] is the key an earlier try used (a retry finds the same file on the server); [queued] keeps the locked message on the queue's own row, so a retry sends the same bytes; [kept] is one an earlier try got through [onLocked], for a queue without a row.
@@ -68,16 +74,23 @@ class LockedSender {
             fileKey ?? newFileKey(),
           );
     final content = LockedContent.of(message.withAttachment(at?.toString()));
-    final lock = kept != null
-        ? Ok<QueuedCiphertext?>(kept)
-        : await _ref
-              .read(textLockerProvider)
-              .lockContent(
-                conversationId: message.conversationId,
-                messageId: message.id,
-                content: content,
-                queued: queued,
-              );
+    Future<Result<QueuedCiphertext?>> seal([
+      GroupKeysStaleFailure? after,
+    ]) async {
+      final sealed = await _ref
+          .read(textLockerProvider)
+          .lockContent(
+            conversationId: message.conversationId,
+            messageId: message.id,
+            content: content,
+            queued: queued,
+            after: after,
+          );
+      if (sealed case Ok(:final value?)) onLocked?.call(value);
+      return sealed;
+    }
+
+    final lock = kept != null ? Ok<QueuedCiphertext?>(kept) : await seal();
     final QueuedCiphertext sealed;
     switch (lock) {
       case Err(:final failure):
@@ -86,7 +99,6 @@ class LockedSender {
         return null;
       case Ok(:final value?):
         sealed = value;
-        onLocked?.call(value);
     }
     if (hasFile) {
       if (files == null) return const Err(DeniedFailure());
@@ -113,14 +125,18 @@ class LockedSender {
       final stored = await files.upload(at!, ready, onProgress: onProgress);
       if (stored case Err(:final failure)) return Err(failure);
     }
-    final sent = await messages.send(
-      id: message.id,
-      conversationId: message.conversationId,
-      ciphertext: sealed.ciphertext,
-      olmType: sealed.olmType,
-      replyTo: message.replyTo,
-      forwarded: message.forwarded,
-      attachmentPath: at?.path,
+    final sent = await sendWithFreshKeys(
+      sealed,
+      send: (locked) => messages.send(
+        id: message.id,
+        conversationId: message.conversationId,
+        ciphertext: locked.ciphertext,
+        olmType: locked.olmType,
+        replyTo: message.replyTo,
+        forwarded: message.forwarded,
+        attachmentPath: at?.path,
+      ),
+      again: seal,
     );
     return switch (sent) {
       Ok(:final value) => Ok(

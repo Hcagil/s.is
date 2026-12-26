@@ -58,6 +58,13 @@ m("notification ignores the chat (Rust)", "rust", CA,
   ("rust", "peek_checks"))
 
 # Layer 3: the app's Dart decisions
+MISPLACED = "test/features/chat/locked_misplaced_copy_test.dart"
+m("a copy for another row uses up the message", "dart", OP,
+  "            if (env == null) throw const MisplacedPlaintext();", "            if (env == null) return;",
+  ("dart", MISPLACED, None))
+m("a failure remembered without its sender", "dart", OP,
+  "final slot = '${m.conversationId}:${m.id}:${m.senderId}:$hash';", "final slot = '${m.conversationId}:${m.id}:$hash';",
+  ("dart", MISPLACED, None))
 m("key kept from a phone not its maker", "dart", GL,
   "          w.fromUser != w.senderId ||\n", "", ("dart", PLAYED, None))
 m("key handed to someone outside the roster", "dart", GL,
@@ -68,7 +75,7 @@ m("a locked group opens a private message", "dart", OP,
   "    if (false &&\n        await _memory()?.heldSince(groupHeldSlot(m.conversationId)) != null) {",
   ("dart", PLAYED, None))
 m("opened text kept without its chat", "dart", OP,
-  "final slot = '${m.conversationId}:${m.id}:$hash';", "final slot = '${m.id}:$hash';",
+  "final slot = '${m.conversationId}:${m.id}:${m.senderId}:$hash';", "final slot = '${m.id}:${m.senderId}:$hash';",
   ("dart", PLAYED, None))
 m("a locked chat changes kind", "dart", TL,
   "    if (!same) return const Err(PeerKeysMissingFailure());", "", ("dart", PLAYED, None))

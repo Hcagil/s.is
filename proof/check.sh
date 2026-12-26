@@ -71,6 +71,7 @@ fi
 step "Layer 3: the app's Dart decisions on a played server"
 ( cd rust && CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/rust/target}" timeout 1500 nice cargo build --release -j 2 2>&1 | tail -1 )
 for f in proof/dart/explore_test.dart test/features/chat/locked_played_server_test.dart \
+         test/features/chat/locked_misplaced_copy_test.dart \
          test/features/crypto/data/peek_played_server_test.dart; do
   if ( ulimit -v 12000000; PROOF_DEPTH="${PROOF_DEPTH:-2}" timeout 900 flutter test --no-pub -j 1 "$f" ) > "$OUT/dart.out" 2>&1; then
     note "ok   $f $(grep -o 'explored.*invariant' "$OUT/dart.out" || true)"

@@ -1,6 +1,7 @@
 package com.esd.sis
 
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -101,7 +102,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
             return
         }
 
-        if (!done) return
+        if (!done) {
+            // Same id: the lines and buttons stay, one short line says the tap did nothing.
+            addLine(context, id, context.getString(R.string.action_mark_read_failed))
+            return
+        }
 
         val inbox = PushInbox.remove(raw, conversationId)
         prefs.edit().putString(key, inbox).commit()
@@ -111,6 +116,26 @@ class NotificationActionReceiver : BroadcastReceiver() {
         if (reply && chat != null) {
             showLine(context, chat, id, conversationId, text!!, failed = false)
         }
+    }
+
+    /** Posts the chat's notification that is up now again, under the same id, with one more line. Recovered from what is posted, so its lock-screen version and buttons stay as they are. */
+    private fun addLine(context: Context, id: Int, line: String) {
+        val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val posted = system.activeNotifications.firstOrNull { it.id == id }?.notification ?: return
+        val old = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted) ?: return
+        val style = NotificationCompat.MessagingStyle(old.user)
+        style.setConversationTitle(old.conversationTitle)
+        style.setGroupConversation(old.isGroupConversation)
+        // A second failed tap keeps one line, not two.
+        old.messages.filter { it.text.toString() != line }.forEach { style.addMessage(it) }
+        style.addMessage(line, System.currentTimeMillis(), null as Person?)
+        val notification = NotificationCompat.Builder(context, posted)
+            .setStyle(style)
+            .setContentText(line)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(id, notification)
     }
 
     private fun showLine(context: Context, chat: JSONObject, id: Int, conversationId: String, line: String, failed: Boolean) {

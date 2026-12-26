@@ -15,6 +15,20 @@ import '../../support/secure_channel_fake.dart';
 String _hex(Uint8List bytes) =>
     bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
+/// The server takes the start, but its answer never arrives.
+class LostAnswerRemote extends FakeRemote {
+  bool lose = true;
+  @override
+  Future<int> start(Uint8List keyId, int? seen) async {
+    final v = await super.start(keyId, seen);
+    if (lose) {
+      lose = false;
+      throw const BackupServerException(BackupServerError.offline);
+    }
+    return v;
+  }
+}
+
 void main() {
   late FakeRemote remote;
   late FakeSource source;
@@ -171,4 +185,17 @@ void main() {
       expect(entries(), 1);
     },
   );
+  test('a start whose answer was lost: after a restart the phone finds its '
+      'version by its key', () async {
+    remote = LostAnswerRemote();
+    source.items.add(item(1));
+    await make().run();
+    expect(remote.versions.length, 1);
+    expect(remote.puts, isEmpty);
+    await make().run();
+    expect(remote.startCalls, 1);
+    expect(remote.versions.length, 1);
+    expect(entries(), 1);
+    expect(remote.puts.length, 1);
+  });
 }

@@ -10,7 +10,7 @@
 --    owner, so a retraction is not a DELETE (the publication carries none).
 --  * Clients have no insert/update/delete grant. The only write path is
 --    set_poll_vote_encrypted(), with the gate of set_reaction_encrypted
---    (check_locked, 20261228130000_group_locking.sql), and only on a message
+--    (check_locked, 20261230130000_group_locking.sql), and only on a message
 --    that is locked itself, the same way.
 --  * The server sees who said something about which locked message and when.
 --  * polls, poll_options, poll_votes and their functions are unchanged.

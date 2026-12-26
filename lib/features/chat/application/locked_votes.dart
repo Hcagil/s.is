@@ -196,7 +196,7 @@ class LockedVotes {
       if (await store.accept(row.messageId, me, hash)) _changed(row.messageId);
       return true;
     }
-    final slot = '${row.messageId}:${row.userId}:$hash';
+    final slot = '${row.conversationId}:${row.messageId}:${row.userId}:$hash';
     bool done() {
       _readAt.remove(slot);
       _held.remove(slot);

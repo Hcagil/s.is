@@ -1,7 +1,7 @@
 begin;
 select plan(12);
 
--- Push targets of a locked group message (20261228140000_group_push.sql).
+-- Push targets of a locked group message (20261230140000_group_push.sql).
 --   Every member with preview full gets the ciphertext, olm_type 2 and the
 --   sender's id, under the title an ordinary group message has. While the
 --   session's key waits for that phone it comes too (key_ciphertext,

@@ -54,11 +54,11 @@ final class SupabaseLockedVoteRepository implements LockedVoteRepository {
     required int limit,
   }) async {
     try {
-      var query = _client.from('locked_poll_votes').select(_columns);
-      if (from != null) {
-        query = query.gte('updated_at', from.toUtc().toIso8601String());
-      }
-      final rows = await query
+      final since = from ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final rows = await _client
+          .from('locked_poll_votes')
+          .select(_columns)
+          .gte('updated_at', since.toUtc().toIso8601String())
           .order('updated_at', ascending: true)
           .limit(limit)
           .retriedOnce();

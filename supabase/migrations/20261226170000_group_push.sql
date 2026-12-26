@@ -4,8 +4,8 @@
 -- session can be shown too. Only the sender's own hand-out is sent: what another
 -- member hands on is checked in the app.
 --
--- Two new columns need a new function; the rest is 20261224110000's (and
--- 20261128130000's) as it was. sender_key now also comes with a key that starts
+-- Two new columns need a new function; the rest is 20261128130000's (and
+-- 20261103120000's) as it was. sender_key now also comes with a key that starts
 -- an Olm session.
 drop function public.push_targets(uuid);
 drop function app_private.push_targets_for_message(uuid);

@@ -142,7 +142,11 @@ class RealPhone {
     this.dir,
     this.server,
     this.folder,
+    this.chat,
   );
+
+  /// The server's list of chats as this phone reads it.
+  final ChatFake chat;
 
   /// Where the store file is.
   final Directory folder;
@@ -174,9 +178,10 @@ class RealPhone {
     required List<Conversation> chats,
     PlayedDirectory? dir,
     PlayedKeyServer? server,
+    bool cleanUp = true,
   }) async {
     final folder = await Directory.systemTemp.createTemp('pf-');
-    addTearDown(() => folder.delete(recursive: true));
+    if (cleanUp) addTearDown(() => folder.delete(recursive: true));
     final store = driftStore(id, folder, 'ab' * 32);
     final olm = OlmKeyEngine();
     final account = await olm.create()
@@ -226,10 +231,12 @@ class RealPhone {
         storeSyncProvider.overrideWith((ref) => _QuietSync(ref, mark)),
       ],
     );
-    addTearDown(() async {
-      await store.close();
-      c.dispose();
-    });
+    if (cleanUp) {
+      addTearDown(() async {
+        await store.close();
+        c.dispose();
+      });
+    }
     await c.read(sessionControllerProvider.future);
     c.listen(currentUserIdProvider, (_, _) {});
     final phone = RealPhone._(
@@ -240,6 +247,7 @@ class RealPhone {
       directory,
       keyServer,
       folder,
+      chat,
     );
     phone.freeKeys.addAll(free);
     return phone;

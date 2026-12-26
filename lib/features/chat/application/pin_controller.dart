@@ -65,16 +65,17 @@ class PinController {
   /// Makes [message] its conversation's pinned message (replacing any
   /// earlier one). On success the "X pinned a message" line is re-read.
   Future<Result<void>> pinMessage(Message message) async {
+    final account = ref.read(currentUserIdProvider);
     final id = message.conversationId;
     final list = ref.read(conversationListProvider.notifier);
     final before = list.pinnedMessageOf(id);
-    list.applyPinnedMessage(id, message.id);
+    list.applyPinnedMessage(id, message.id, account: account);
     final result = await ref
         .read(chatPinRepositoryProvider)
         .setPinnedMessage(id, message.id);
     if (!ref.mounted) return result;
     if (result is Err) {
-      list.applyPinnedMessage(id, before);
+      list.applyPinnedMessage(id, before, account: account);
     } else {
       ref.invalidate(pinEventsProvider(id));
     }
@@ -83,14 +84,15 @@ class PinController {
 
   /// Clears [conversationId]'s pinned message. Leaves no line in the chat.
   Future<Result<void>> unpinMessage(String conversationId) async {
+    final account = ref.read(currentUserIdProvider);
     final list = ref.read(conversationListProvider.notifier);
     final before = list.pinnedMessageOf(conversationId);
-    list.applyPinnedMessage(conversationId, null);
+    list.applyPinnedMessage(conversationId, null, account: account);
     final result = await ref
         .read(chatPinRepositoryProvider)
         .setPinnedMessage(conversationId, null);
     if (result is Err && ref.mounted) {
-      list.applyPinnedMessage(conversationId, before);
+      list.applyPinnedMessage(conversationId, before, account: account);
     }
     return result;
   }
@@ -101,10 +103,15 @@ class PinController {
     String conversationId,
     bool allowed,
   ) async {
+    final account = ref.read(currentUserIdProvider);
     final list = ref.read(conversationListProvider.notifier);
     final before = list.settingsOf(conversationId);
     if (before == null) return const Err(DeniedFailure());
-    list.applySettings(conversationId, before.copyWith(membersCanPin: allowed));
+    list.applySettings(
+      conversationId,
+      before.copyWith(membersCanPin: allowed),
+      account: account,
+    );
     final result = await ref
         .read(chatPinRepositoryProvider)
         .setMembersCanPin(conversationId, allowed);
@@ -114,6 +121,7 @@ class PinController {
         (list.settingsOf(conversationId) ?? before).copyWith(
           membersCanPin: before.membersCanPin,
         ),
+        account: account,
       );
     }
     return result;

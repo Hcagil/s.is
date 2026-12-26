@@ -133,7 +133,10 @@ class StoreSyncController {
       if (last == null) return true;
       await _write(store, r.value.messages);
       // The list shows the new previews and unread counts at once, not after its own server read.
-      if (_ref.mounted && _ref.exists(conversationListProvider)) {
+      // The store is one per account: another account's rows never reach the list.
+      if (_ref.mounted &&
+          identical(_storeOf(_ref), store) &&
+          _ref.exists(conversationListProvider)) {
         _ref
             .read(conversationListProvider.notifier)
             .applyFromStore(r.value.messages);

@@ -105,14 +105,19 @@ class _ConversationListState extends ConsumerState<ConversationList> {
                 ? switch (conversations) {
                     AsyncData(:final value) when value.isEmpty =>
                       const _Empty(),
-                    AsyncData(:final value) => _visibleList(
-                      context,
-                      ref,
-                      value,
-                      hasArchived,
-                      groupsOnly,
-                      reserve,
-                    ),
+                    // A refresh keeps the previous rows; a first load or account
+                    // change holds none.
+                    AsyncData(:final List<Conversation> value) ||
+                    AsyncLoading(:final List<Conversation> value?)
+                        when value.isNotEmpty && !conversations.hasError =>
+                      _visibleList(
+                        context,
+                        ref,
+                        value,
+                        hasArchived,
+                        groupsOnly,
+                        reserve,
+                      ),
                     AsyncError(:final error) => _Failed(
                       reason: failureReason(error),
                       onRetry: () =>
@@ -201,10 +206,16 @@ Widget _visibleList(
         text,
         key: ValueKey('list-header-$i'),
       ),
-      final Conversation c => ConversationTile(c),
+      final Conversation c => ConversationTile(c, key: ValueKey(c.id)),
       _ => const SizedBox.shrink(),
     },
     onRefresh: () => ref.read(conversationListProvider.notifier).refresh(),
+    findItemIndexCallback: (key) {
+      final i = rows.indexWhere(
+        (r) => r is Conversation && ValueKey(r.id) == key,
+      );
+      return i < 0 ? null : i;
+    },
     bottomPadding: bottomPadding,
   );
 }

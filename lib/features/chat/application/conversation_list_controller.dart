@@ -36,6 +36,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     _hidden
         .clear(); // a new build is a new owner: nothing of theirs stays hidden
     _pushCounted.clear();
+    _changes.clear();
     ref.onDispose(() => unawaited(_live?.cancel()));
     // Riverpod 3 ALWAYS carries a previous value into a new AsyncLoading (or
     // a later AsyncError) via copyWithPrevious -- including one assigned
@@ -132,6 +133,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
               }
               final sub = value.listen(
                 (message) {
+                  if (!_isCurrent(ownerId)) return;
                   if (!loaded) {
                     _persist(message);
                     buffered.add(message);
@@ -288,6 +290,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// the server's [list] any more: their stored messages are erased from the
   /// phone. A group the member left is still in the server list, so it stays.
   void _purgeGone(List<Conversation> list, Set<String>? hidden) {
+    final account = ref.read(currentUserIdProvider);
     final store = _storeOf(ref);
     if (store == null) return;
     final now = {for (final c in list) c.id};
@@ -308,7 +311,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       store.conversationIds().then((stored) {
         for (final id in {...before, ...stored}.difference(now)) {
           storeWrite(store.deleteConversation(id));
-          if (!ref.mounted) continue;
+          if (!_isCurrent(account)) continue;
           // Unsent text goes only with a chat gone for good; one the member
           // deleted and can still write in keeps it.
           if (_gone.contains(id) || (hidden != null && !hidden.contains(id))) {
@@ -320,7 +323,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   }
 
   /// This member's own just-sent message as the preview (its readable text; the server row of a locked message only holds the placeholder).
-  void showSent(Message message) => _apply(message);
+  void showSent(Message message) {
+    if (message.senderId == ref.read(currentUserIdProvider)) _apply(message);
+  }
 
   /// Rows the change feed just wrote to the phone: previews and unread counts move at once, without waiting for the server list. Deleted or edited rows and chats the list does not know are left to the next full read.
   void applyFromStore(List<Message> rows) {
@@ -330,13 +335,13 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       for (final m in rows)
         if (!m.isDeleted && m.editedAt == null) m,
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    var next = current;
-    for (final m in fresh) {
-      next = _withMessage(next, m) ?? next;
-    }
-    if (identical(next, current)) return;
-    state = AsyncData(next);
-    _scheduleSnapshotSave();
+    _change((rows) {
+      var next = rows;
+      for (final m in fresh) {
+        next = _withMessage(next, m) ?? next;
+      }
+      return next;
+    });
   }
 
   /// Moves [message] into its conversation's preview. A message for a
@@ -353,19 +358,16 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       return;
     }
     if (message.editedAt != null) {
-      final index = current.indexWhere((c) => c.id == message.conversationId);
       // Only when the edited message is still the previewed one -- an edit
       // to an older message further up the conversation changes nothing
       // shown in the list.
-      final previewedAt = index >= 0 ? current[index].lastMessageAt : null;
-      if (index >= 0 &&
-          (previewedAt?.isAtSameMomentAs(message.createdAt) ?? false)) {
-        state = AsyncData([
-          for (var i = 0; i < current.length; i++)
-            if (i == index) current[i].withPreview(message) else current[i],
-        ]);
-        _scheduleSnapshotSave();
-      }
+      _changeRow(
+        ref.read(currentUserIdProvider),
+        message.conversationId,
+        (c) => (c.lastMessageAt?.isAtSameMomentAs(message.createdAt) ?? false)
+            ? c.withPreview(message)
+            : c,
+      );
       return;
     }
     final me = switch (ref.read(sessionControllerProvider).value) {
@@ -379,17 +381,22 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
         .where((c) => c.id == message.conversationId)
         .firstOrNull
         ?.lastMessageAt;
-    final next = _withMessage(current, message);
-    if (next == null) {
+    List<Conversation>? next;
+    var unknown = false;
+    _change((rows) {
+      final applied = _withMessage(rows, message);
+      unknown = applied == null;
+      next = applied;
+      return applied ?? rows;
+    });
+    if (unknown) {
       reloadQuietly();
-    } else {
-      state = AsyncData(next);
-      _scheduleSnapshotSave();
+    } else if (next case final shown?) {
       // A really newer message of someone else: the top card for a member who
-      // is inside another chat. next.first is that chat (moved up above).
+      // is inside another chat. shown.first is that chat (moved up above).
       if (message.senderId != me &&
           (before == null || message.createdAt.isAfter(before))) {
-        ref.read(messageNoticeProvider.notifier).consider(next.first, message);
+        ref.read(messageNoticeProvider.notifier).consider(shown.first, message);
       }
     }
   }
@@ -445,52 +452,104 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// A failure leaves the count as it was: better a stale badge than a
   /// conversation that looks read and is not.
   ///
-  /// Skips the local update (and therefore the debounced save) when state is
-  /// still loading -- i.e. carrying over a value from a previous build/owner.
+  /// Applied during a re-read too, so the badge goes at once and an older
+  /// answer cannot bring it back.
   Future<void> markRead(String conversationId) async {
+    final ownerId = ref.read(currentUserIdProvider);
     final result = await ref
         .read(chatRepositoryProvider)
         .markRead(conversationId);
     // Checked before touching state: the list can be disposed while the call
     // is in flight, and reading state then throws.
-    if (result is! Ok || !ref.mounted || state.isLoading) return;
-    final current = state.value;
-    if (current == null) return;
-    state = AsyncData([
-      for (final c in current) c.id == conversationId ? c.read() : c,
-    ]);
-    _scheduleSnapshotSave();
+    if (result is! Ok) return;
+    _changeRow(ownerId, conversationId, (c) => c.read());
   }
 
   /// Loads are numbered, so a late older answer deletes nothing.
   int _asked = 0;
   int _answered = 0;
 
+  /// Reads now out.
+  int _reading = 0;
+
+  /// What the person did or what arrived while a read was out, with the number
+  /// of the last read asked before it: put over every answer asked before.
+  final _changes = <(int, List<Conversation> Function(List<Conversation>))>[];
+
+  /// The one way a row changes here: shown at once, and kept from an older
+  /// answer still out.
+  void _change(List<Conversation> Function(List<Conversation> rows) change) {
+    if (_reading > 0) _changes.add((_asked, change));
+    final rows = state.value;
+    if (rows == null) return;
+    final next = change(rows);
+    if (rows.isEmpty || identical(next, rows)) return;
+    state = AsyncData(next);
+    _scheduleSnapshotSave();
+  }
+
+  /// Nothing of one account touches another's list: work that waited or was
+  /// sent in is compared with the account it was made under.
+  bool _isCurrent(String? account) =>
+      ref.mounted && ref.read(currentUserIdProvider) == account;
+
+  void _changeRow(
+    String? account,
+    String id,
+    Conversation Function(Conversation c) change,
+  ) {
+    if (!_isCurrent(account)) return;
+    _change((rows) {
+      final index = rows.indexWhere((c) => c.id == id);
+      if (index < 0) return rows;
+      final old = rows[index];
+      final next = change(old);
+      if (identical(next, old)) return rows;
+      return [...rows]..[index] = next;
+    });
+  }
+
   Future<List<Conversation>> _load() async {
+    final account = ref.read(currentUserIdProvider);
     final asked = ++_asked;
-    final result = await ref.read(chatRepositoryProvider).conversations();
-    // Out of date: a load asked later has already answered. It changes nothing.
-    if (asked < _answered) {
-      final current = state;
-      if (current is AsyncData<List<Conversation>> && !current.isLoading) {
-        return current.value;
+    _reading++;
+    try {
+      final result = await ref.read(chatRepositoryProvider).conversations();
+      // Another account's answer: nothing of it is used (every caller drops it).
+      // Null is no account (the session is still loading), so nothing to mix.
+      if (account != null && !_isCurrent(account)) {
+        throw const NetworkFailure('account changed', retryable: true);
       }
-      return _load(); // nothing to show yet: ask again
+      // Out of date: a load asked later has already answered. It changes nothing.
+      if (asked < _answered) {
+        final current = state;
+        if (current is AsyncData<List<Conversation>> && !current.isLoading) {
+          return current.value;
+        }
+        return await _load(); // nothing to show yet: ask again
+      }
+      final list = switch (result) {
+        Ok(:final value) => value,
+        Err(:final failure) => throw failure,
+      };
+      // Only a list counts: after a newer failure an older answer still shows.
+      _answered = asked;
+      final Object repo = ref.read(chatRepositoryProvider);
+      _purgeGone(list, repo is HiddenChatRepository ? repo.hiddenChats : null);
+      // A chat the member just deleted (undo still possible, or the delete is
+      // on its way to the server) stays off the list until [forget].
+      var shown = await _unlock([
+        for (final c in list)
+          if (!_hidden.contains(c.id)) c,
+      ]);
+      // What was done or arrived after this read was asked wins over it.
+      for (final (mark, change) in _changes) {
+        if (mark >= asked) shown = change(shown);
+      }
+      return shown;
+    } finally {
+      if (--_reading == 0) _changes.clear();
     }
-    final list = switch (result) {
-      Ok(:final value) => value,
-      Err(:final failure) => throw failure,
-    };
-    // Only a list counts: after a newer failure an older answer still shows.
-    _answered = asked;
-    final Object repo = ref.read(chatRepositoryProvider);
-    _purgeGone(list, repo is HiddenChatRepository ? repo.hiddenChats : null);
-    // A chat the member just deleted (undo still possible, or the delete is
-    // on its way to the server) stays off the list until [forget].
-    return _unlock([
-      for (final c in list)
-        if (!_hidden.contains(c.id)) c,
-    ]);
   }
 
   /// [list] where a preview that is only the locked placeholder shows the readable text this phone holds for that message (own sent text, or a received one already opened). The placeholder stays when the phone has no readable copy. Local reads only; never throws.
@@ -567,7 +626,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     // A list already on screen stays on every failure but a refusal; the small
     // notice says it is old. With nothing on screen the error box reports it.
     if (next is AsyncError && shown != null && next.error is! DeniedFailure) {
-      state = AsyncData(shown);
+      // What changed on the rows while the read was out (they stay usable) is
+      // kept; [shown] only when nothing holds a value.
+      state = AsyncData(state.value ?? shown);
       return;
     }
     if (next case AsyncData(:final value)) _reportUnreadDelivered(value);
@@ -581,6 +642,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// the join leaves. Skipped while a build is still loading (it is fresh).
   Future<void> catchUp() async {
     if (state.isLoading || !ref.mounted) return;
+    final account = ref.read(currentUserIdProvider);
     final gen = ++_gen;
     final old = _live;
     _live = null;
@@ -593,7 +655,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       unawaited(opened.value.listen((_) {}).cancel());
       return;
     }
-    _live = opened.value.listen(_apply, onError: (Object _) {});
+    _live = opened.value.listen((message) {
+      if (_isCurrent(account)) _apply(message);
+    }, onError: (Object _) {});
     // ponytail: a message inserted during this last read can be missed; the
     // next resume or returning from a chat reads again.
     await reloadQuietly();
@@ -693,7 +757,19 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
 
   /// Stops keeping [ids] off the list: their delete reached the server (or
   /// failed), so the next read tells the truth.
-  void forget(Iterable<String> ids) => _hidden.removeAll(ids);
+  void forget(Iterable<String> ids) {
+    _hidden.removeAll(ids);
+    // An older answer still out holds them; it must not bring them back.
+    if (_reading > 0) {
+      final gone = ids.toSet();
+      _change((rows) {
+        if (rows.any((c) => gone.contains(c.id))) {
+          return rows.where((c) => !gone.contains(c.id)).toList();
+        }
+        return rows;
+      });
+    }
+  }
 
   /// Opens the 1:1 conversation with [otherUserId], creating it if needed.
   Future<Result<String>> startWith(String otherUserId) async {
@@ -754,20 +830,13 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// flag. Archiving also unpins the chat (the server does the same), and a
   /// refusal restores both.
   Future<Result<void>> setArchived(String conversationId, bool archived) async {
+    final account = ref.read(currentUserIdProvider);
     final before = state.value
         ?.where((c) => c.id == conversationId)
         .firstOrNull;
-    void put(Conversation Function(Conversation c) change) {
-      final list = state.value;
-      if (list == null) return;
-      state = AsyncData([
-        for (final c in list)
-          if (c.id == conversationId) change(c) else c,
-      ]);
-      _scheduleSnapshotSave();
-    }
-
-    put(
+    _changeRow(
+      account,
+      conversationId,
       (c) => archived
           ? c.withArchived(true).withPinned(false)
           : c.withArchived(false),
@@ -775,7 +844,13 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     final result = await ref
         .read(chatArchiveRepositoryProvider)
         .setArchived(conversationId, archived);
-    if (result is Err && ref.mounted && before != null) put((_) => before);
+    if (result is Err && ref.mounted && before != null) {
+      _changeRow(
+        account,
+        conversationId,
+        (c) => c.withArchived(before.archived).withPinned(before.pinned),
+      );
+    }
     return result;
   }
 
@@ -784,6 +859,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// refused before anything changes, with [PinLimitFailure], and a refusal
   /// from the server puts the chat back and returns the [Err].
   Future<Result<void>> setPinned(String conversationId, bool pinned) async {
+    final account = ref.read(currentUserIdProvider);
     final current = state.value;
     if (pinned &&
         current != null &&
@@ -792,15 +868,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       return const Err(PinLimitFailure());
     }
 
-    void mark(bool value) {
-      final list = state.value;
-      if (list == null) return;
-      state = AsyncData([
-        for (final c in list)
-          if (c.id == conversationId) c.withPinned(value) else c,
-      ]);
-      _scheduleSnapshotSave();
-    }
+    void mark(bool value) =>
+        _changeRow(account, conversationId, (c) => c.withPinned(value));
 
     mark(pinned);
     final result = await ref
@@ -812,15 +881,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
 
   /// Marks [conversationId] unread by hand for the signed-in member. The list shows it at once (and saves it); a refusal from the server puts the chat back and returns the [Err]. Opening the chat later clears the mark ([markRead]). The unread count is not touched.
   Future<Result<void>> markUnread(String conversationId) async {
-    void mark(bool value) {
-      final list = state.value;
-      if (list == null) return;
-      state = AsyncData([
-        for (final c in list)
-          if (c.id == conversationId) c.withMarkedUnread(value) else c,
-      ]);
-      _scheduleSnapshotSave();
-    }
+    final account = ref.read(currentUserIdProvider);
+    void mark(bool value) =>
+        _changeRow(account, conversationId, (c) => c.withMarkedUnread(value));
 
     mark(true);
     final result = await ref
@@ -832,15 +895,15 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
 
   /// Shows [messageId] (null: none) as [conversationId]'s pinned message at
   /// once, without a server call; the usual refreshes re-read the list.
-  void applyPinnedMessage(String conversationId, String? messageId) {
-    final list = state.value;
-    if (list == null) return;
-    state = AsyncData([
-      for (final c in list)
-        if (c.id == conversationId) c.withPinnedMessage(messageId) else c,
-    ]);
-    _scheduleSnapshotSave();
-  }
+  void applyPinnedMessage(
+    String conversationId,
+    String? messageId, {
+    required String? account,
+  }) => _changeRow(
+    account,
+    conversationId,
+    (c) => c.withPinnedMessage(messageId),
+  );
 
   /// [conversationId]'s pinned message id as the list shows it now, or null.
   String? pinnedMessageOf(String conversationId) =>
@@ -852,13 +915,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// Shows [next] as [conversationId]'s settings at once, without a server
   /// call: a switch flips the same frame. The list is re-read from the
   /// server by the usual refreshes.
-  void applySettings(String conversationId, GroupSettings next) {
-    final list = state.value;
-    if (list == null) return;
-    state = AsyncData([
-      for (final c in list)
-        if (c.id == conversationId) c.withSettings(next) else c,
-    ]);
-    _scheduleSnapshotSave();
-  }
+  void applySettings(
+    String conversationId,
+    GroupSettings next, {
+    required String? account,
+  }) => _changeRow(account, conversationId, (c) => c.withSettings(next));
 }

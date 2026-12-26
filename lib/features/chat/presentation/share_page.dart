@@ -8,6 +8,7 @@ import '../../../app/notice.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/share_controller.dart';
+import '../domain/external_picker.dart';
 import '../domain/shared_content.dart';
 import 'forward_page.dart';
 
@@ -139,7 +140,7 @@ class _ShareHostState extends ConsumerState<ShareHost> {
     // One notice at most, shown after the page so that it lies on top.
     final notice = content.failed > 0
         ? l.shareSomeFailed
-        : content.total > 10
+        : content.total > ExternalPicker.maxAttachments
         ? l.shareFirstTen
         : null;
     if (notice != null) showSisNotice(context, notice, isError: true);

@@ -3,7 +3,7 @@
 //! session a push names against the ones the message and key were made for.
 use crate::api::megolm::GroupOutbound;
 use crate::api::olm::OlmAccount;
-use crate::c_api::{sis_peek_group, sis_peek_group_key, sis_peek_session};
+use crate::c_api::{sis_peek_group, sis_peek_group_key, sis_peek_inbound, sis_peek_session};
 use serde_json::json;
 use std::ffi::CString;
 use std::ptr;
@@ -103,7 +103,7 @@ fn a_group_key_in_a_push_is_taken_only_for_what_it_names() {
 }
 
 #[test]
-fn a_private_message_opens_only_under_its_id() {
+fn a_private_message_opens_only_under_its_id_and_chat() {
     let alice = OlmAccount::new();
     let mut bob = OlmAccount::new();
     let otk = bob.generate_one_time_key().unwrap();
@@ -111,17 +111,55 @@ fn a_private_message_opens_only_under_its_id() {
     let first = a.encrypt(b"x".to_vec()).unwrap();
     let mut b = bob.create_inbound_session(alice.identity_key(), first).unwrap().session;
     let _ = b.encrypt(b"y".to_vec()).unwrap();
+    let mut tried = 0;
     for made in IDS {
-        let m = a.encrypt(envelope(made, CHATS[0], "hi")).unwrap();
-        let pickle = b.pickle(KEY.to_vec()).unwrap();
-        for id in IDS {
+        for made_chat in CHATS {
+            let m = a.encrypt(envelope(made, made_chat, "hi")).unwrap();
+            let pickle = b.pickle(KEY.to_vec()).unwrap();
             let body = vodozemac::base64_encode(&m.body);
-            let got = out(|o, cap, len| unsafe {
-                sis_peek_session(KEY.as_ptr(), 32, c(&pickle).as_ptr(), c(id).as_ptr(), c(&body).as_ptr(), m.message_type as i32, o, cap, len)
-            });
-            assert_eq!(got.is_ok(), id == made, "{made} {id}");
+            for id in IDS {
+                for chat in [Some(CHATS[0]), Some(CHATS[1]), None] {
+                    let chat_c = chat.map(c);
+                    let chat_p = chat_c.as_ref().map_or(ptr::null(), |x| x.as_ptr());
+                    let got = out(|o, cap, len| unsafe {
+                        sis_peek_session(KEY.as_ptr(), 32, c(&pickle).as_ptr(), c(id).as_ptr(), chat_p, c(&body).as_ptr(), m.message_type as i32, o, cap, len)
+                    });
+                    let right = id == made && chat.is_none_or(|x| x == made_chat);
+                    assert_eq!(got.is_ok(), right, "{made} {made_chat} {id} {chat:?}");
+                    tried += 1;
+                }
+            }
+            // the app itself then opens it once
+            assert!(b.decrypt(m).is_ok());
         }
-        // the app itself then opens it once
-        assert!(b.decrypt(m).is_ok());
     }
+    assert_eq!(tried, 2 * 2 * 2 * 3);
+}
+
+#[test]
+fn a_first_message_opens_only_under_its_id_and_chat() {
+    let mut tried = 0;
+    for made_chat in CHATS {
+        for id in IDS {
+            for chat in [Some(CHATS[0]), Some(CHATS[1]), None] {
+                let alice = OlmAccount::new();
+                let mut bob = OlmAccount::new();
+                let otk = bob.generate_one_time_key().unwrap();
+                let mut a = alice.create_outbound_session(bob.identity_key(), otk).unwrap();
+                let m = a.encrypt(envelope(IDS[0], made_chat, "hi")).unwrap();
+                assert_eq!(m.message_type, 0);
+                let account = bob.pickle(KEY.to_vec()).unwrap();
+                let body = vodozemac::base64_encode(&m.body);
+                let chat_c = chat.map(c);
+                let chat_p = chat_c.as_ref().map_or(ptr::null(), |x| x.as_ptr());
+                let got = out(|o, cap, len| unsafe {
+                    sis_peek_inbound(KEY.as_ptr(), 32, c(&account).as_ptr(), c(&alice.identity_key()).as_ptr(), c(id).as_ptr(), chat_p, c(&body).as_ptr(), 0, o, cap, len)
+                });
+                let right = id == IDS[0] && chat.is_none_or(|x| x == made_chat);
+                assert_eq!(got.is_ok(), right, "{made_chat} {id} {chat:?}");
+                tried += 1;
+            }
+        }
+    }
+    assert_eq!(tried, 2 * 2 * 3);
 }

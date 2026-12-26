@@ -211,7 +211,7 @@ void main() {
     final key = AttachmentRef.parse(photo.attachmentPath!).key!;
     expect(jsonEncode(before), contains(key));
     expect(jsonEncode(after), contains(key));
-    expect(after.keys, unorderedEquals(before.keys));
+    expect(after.keys, unorderedEquals([...before.keys, 'e']));
     final shown = a.shown().singleWhere((m) => m.id == photo.id);
     expect(shown.body, 'better words');
     expect(shown.isPhoto, isTrue);

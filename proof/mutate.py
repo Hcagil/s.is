@@ -65,8 +65,9 @@ m("a copy for another row uses up the message", "dart", OP,
 m("a failure remembered without its sender", "dart", OP,
   "final slot = '${m.conversationId}:${m.id}:${m.senderId}:$hash';", "final slot = '${m.conversationId}:${m.id}:$hash';",
   ("dart", MISPLACED, None))
-m("key kept from a phone not its maker", "dart", GL,
-  "          w.fromUser != w.senderId ||\n", "", ("dart", PLAYED, None))
+m("key kept from a phone not its maker (both places that check it)", "dart", GL,
+  ["          w.fromUser != w.senderId ||\n", "    if (w.fromUser != w.senderId) return false;\n"], ["", ""],
+  ("dart", PLAYED, None))
 m("key handed to someone outside the roster", "dart", GL,
   "        roster is! Ok<GroupRoster> ||\n        !roster.value.members.any(",
   "        roster is! Ok<GroupRoster> ||\n        false && !roster.value.members.any(", ("dart", PLAYED, None))
@@ -120,7 +121,7 @@ def pv_result(copy, model, switches):
 
 
 def main():
-    copy = tempfile.mkdtemp(prefix="sis-mutants-")
+    copy = tempfile.mkdtemp(prefix="sis-mutants-", dir=os.environ.get("PROOF_TMP"))
     print(f"copy: {copy}")
     skip = {os.path.join(ROOT, x) for x in ("rust/target", "proof/rust/target", "build", ".git", "proof/local")}
     shutil.copytree(ROOT, copy, dirs_exist_ok=True, symlinks=True,
@@ -141,11 +142,16 @@ def main():
             f = os.path.join(copy, path)
             src = open(f).read()
             t = time.time()
-            if layer != "baseline" and src.count(old) != 1:
+            olds = old if isinstance(old, list) else [old]
+            news = new if isinstance(new, list) else [new]
+            if layer != "baseline" and any(src.count(o) != 1 for o in olds):
                 rows.append((name, layer, path, "NOT APPLIED", 0))
                 continue
             if layer != "baseline":
-                open(f, "w").write(src.replace(old, new))
+                changed = src
+                for o, n in zip(olds, news):
+                    changed = changed.replace(o, n)
+                open(f, "w").write(changed)
             try:
                 if check[0] == "pv":
                     got, out = pv_result(copy, check[1], check[2])
@@ -155,7 +161,7 @@ def main():
                 elif check[0] == "rust":
                     code, out = run(f"timeout 1500 nice cargo test --release -j 2 {check[1]}",
                                     os.path.join(copy, "proof/rust"), env=env, mem_kb=8000000)
-                    if re.search(r"^error(\[|:)", out, re.M):
+                    if re.search(r"^error\[E|^error: could not compile", out, re.M):
                         verdict, detail = "COMPILE ERROR", ""
                     else:
                         failed = re.findall(r"^test (\S+) \.\.\. FAILED", out, re.M)
@@ -175,14 +181,16 @@ def main():
                         detail = (broke[:1] or failed[:1] or [""])[0][:90]
             finally:
                 open(f, "w").write(src)
+            if layer == "baseline":
+                verdict = "passes" if verdict == "missed" else "FAILS UNCHANGED"
             rows.append((name, layer, path, verdict, int(time.time() - t), detail))
             print(f"{verdict:14} {name} ({int(time.time() - t)} s) {detail}", flush=True)
     finally:
         shutil.rmtree(copy, ignore_errors=True)
     print("\n| # | planted change | layer | caught by | result |\n|---|---|---|---|---|")
-    for i, r in enumerate(rows, 1):
+    for i, r in enumerate([r for r in rows if r[1] != "baseline"], 1):
         print(f"| {i} | {r[0]} | {r[1]} | {r[5] if len(r) > 5 else ''} | {r[3]} |")
-    base_bad = [r for r in rows if r[1] == "baseline" and r[3] != "missed"]
+    base_bad = [r for r in rows if r[1] == "baseline" and r[3] != "passes"]
     planted = [r for r in rows if r[1] != "baseline"]
     caught = sum(1 for r in planted if r[3] == "caught")
     print(f"\n{caught} of {len(planted)} caught; unchanged checks that fail: {len(base_bad)}")

@@ -65,35 +65,35 @@ enum PushPeek {
     peek(for: userInfo, decryptor: decryptor).text
   }
 
-  /// The text of an encrypted push (nil when it cannot be opened) and the chat partner's name from the phone's own copy of the chat (nil when the phone has none).
-  static func peek(for userInfo: [AnyHashable: Any], decryptor: PeekDecryptor = RustPeekDecryptor()) -> (text: String?, name: String?) {
-    guard let push = PeekPush(userInfo: userInfo) else { return (nil, nil) }
+  /// The text of an encrypted push (nil when it cannot be opened), the chat partner's name from the phone's own copy of the chat (nil when the phone has none), and for a message that is not a text its content (see PeekOpened.content), in memory only.
+  static func peek(for userInfo: [AnyHashable: Any], decryptor: PeekDecryptor = RustPeekDecryptor()) -> (text: String?, name: String?, content: String?) {
+    guard let push = PeekPush(userInfo: userInfo) else { return (nil, nil, nil) }
 
-    guard let store = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent(storeFileName) else { return (nil, nil) }
-    guard FileManager.default.fileExists(atPath: store.path) else { return (nil, nil) }
+    guard let store = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent(storeFileName) else { return (nil, nil, nil) }
+    guard FileManager.default.fileExists(atPath: store.path) else { return (nil, nil, nil) }
 
-    guard let group = PeekKeychain.cryptoGroup() else { return (nil, nil) }
+    guard let group = PeekKeychain.cryptoGroup() else { return (nil, nil, nil) }
 
     guard let storeKeyHex = PeekKeychain.value(account: "sis.store.key", group: group),
           let pickleHex = PeekKeychain.value(account: "sis.olm.pickle.key", group: group),
           isHex64(storeKeyHex),
           isHex64(pickleHex) else {
-      return (nil, nil)
+      return (nil, nil, nil)
     }
 
     var pickleKey = bytes(fromHex: pickleHex)
     defer { pickleKey.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } }
 
     guard let data = PeekStoreReader.read(path: store.path, keyHex: storeKeyHex, conversationId: push.conversationId, messageId: push.messageId, senderKey: push.senderKey, senderId: push.senderId) else {
-      return (nil, nil)
+      return (nil, nil, nil)
     }
 
     let opened = PeekCore.opened(push: push, data: data, pickleKey: pickleKey, decryptor: decryptor)
     // Save only a text a STORED session or key opened, for the chat partner the store knows (never the push's own sender key or id). Runs here, before the extension hands its content to the system, so the store connection is already closed.
     if let row = PeekCore.saveRow(push: push, data: data, opened: opened) {
-      _ = PeekStoreReader.save(path: store.path, keyHex: storeKeyHex, conversationId: push.conversationId, messageId: push.messageId, peerUserId: row.peerUserId, body: row.body, sealed: row.sealed, receivedAtMicros: Int64(Date().timeIntervalSince1970 * 1_000_000))
+      _ = PeekStoreReader.save(path: store.path, keyHex: storeKeyHex, conversationId: push.conversationId, messageId: push.messageId, peerUserId: row.peerUserId, body: row.body, content: opened?.content, sealed: row.sealed, receivedAtMicros: Int64(Date().timeIntervalSince1970 * 1_000_000))
     }
-    return (opened?.text, data.peerName)
+    return (opened?.text, data.peerName, opened?.content)
   }
 
   /// Saves a plain push's line into push_inbox (see PeekCore.plainSave) so the app shows the real text when it opens. Only when the store's owner is the push's user_id. Best effort: any failure just saves nothing. Runs before the extension hands its content to the system.

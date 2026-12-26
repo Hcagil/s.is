@@ -2,17 +2,23 @@ import CryptoKit
 import Foundation
 
 /// The three Olm steps the extension needs; the real one calls the Rust C API, tests use a fake.
-/// Every method returns the envelope text or nil. Nothing is ever saved.
+/// Every method returns the envelope text (for a message that is not a text its notification words, see content) or nil. Nothing is ever saved.
 protocol PeekDecryptor {
   func prekeySessionId(ct: String) -> String?
   func decrypt(sessionPickle: String, pickleKey: [UInt8], messageId: String, ct: String, olmType: Int32) -> String?
   func decryptInbound(accountPickle: String, pickleKey: [UInt8], identityKey: String, messageId: String, ct: String) -> String?
   func decryptReaction(sessionPickle: String, pickleKey: [UInt8], messageId: String, reactorId: String, ct: String, olmType: Int32) -> String?
+  /// The whole envelope of the message the last decrypt or decryptInbound opened when it was not a text (those return its notification words then), else nil.
+  var content: String? { get }
+  /// The notification words of [content], an envelope or a stored row in its shape (PeekData.storedContent); nil when it is not one of [messageId].
+  func words(content: String, messageId: String) -> String?
 }
 
 extension PeekDecryptor {
   /// Default so older fakes still conform; the real decryptor overrides it.
   func decryptReaction(sessionPickle: String, pickleKey: [UInt8], messageId: String, reactorId: String, ct: String, olmType: Int32) -> String? { nil }
+  var content: String? { nil }
+  func words(content: String, messageId: String) -> String? { nil }
 }
 
 /// The data of an encrypted push that carries its ciphertext (FCM data keys, all strings).
@@ -78,12 +84,16 @@ struct PeekData: Equatable {
   var storedSenderId: String? = nil
   /// True when the stored row is a poll, a contact or a shared place: its body holds a phone number or address, so a reaction alert never quotes it.
   var storedSpecial = false
+  /// The stored row in the shape of its envelope when it is not a text (a photo, a place...), or nil.
+  var storedContent: String? = nil
 }
 
 /// A text a push opened, and whether it may be saved into push_inbox: opened by a stored session, or by an inbound session built with a stored peer key or with the push's own sender key after the shape, peer and key checks (first contact). Only an already stored body never qualifies.
 struct PeekOpened: Equatable {
   let text: String
   let storedKey: Bool
+  /// The whole envelope of a message that is not a text ([text] holds its notification words); it has the key of its picture. Nil for a text.
+  var content: String? = nil
 }
 
 enum PeekCore {
@@ -92,21 +102,24 @@ enum PeekCore {
 
   /// The real text of a locked push, or nil (then the notification keeps today's locked text). Rules in this order:
   /// 1. data.ownerId must equal push.userId, else nil.
-  /// 2. A stored body that is not the placeholder is returned as is (no Olm) only when data.storedSenderId == data.peerUserId (non-nil); otherwise rules 3-5 apply.
+  /// 2. A stored body that is not the placeholder is returned as is (no Olm; for a row that is not a text its notification words) only when data.storedSenderId == data.peerUserId (non-nil); otherwise rules 3-5 apply.
   /// 3. data.peerUserId must be non-nil, else nil; for olmType 0 it falls back to push.senderId. A push senderId that differs from a known peer => nil.
   /// 4. olmType 1: try each session whose peerUserId == the peer, in order; the first non-nil decrypt wins; none => nil.
   /// 5. olmType 0: id = decryptor.prekeySessionId(ct) (nil => nil). If a session has sessionId == id: it must have peerUserId == the peer (else nil); return decryptor.decrypt for it. Otherwise data.account must be non-nil and the result is decryptor.decryptInbound with the newest session's identity key; with no session, push.senderKey is used only if it and senderId are well-formed, senderId == peer and data.keyElsewhere is false.
   static func opened(push: PeekPush, data: PeekData, pickleKey: [UInt8], decryptor: PeekDecryptor) -> PeekOpened? {
     guard data.ownerId == push.userId else { return nil }
     // A stored text is the peer's preview only when the peer sent it; else go on to decrypt.
-    if let body = data.storedBody, body != lockedPlaceholder, let known = data.peerUserId, data.storedSenderId == known { return PeekOpened(text: body, storedKey: false) }
+    if let body = data.storedBody, body != lockedPlaceholder, let known = data.peerUserId, data.storedSenderId == known {
+      guard let content = data.storedContent else { return PeekOpened(text: body, storedKey: false) }
+      return decryptor.words(content: content, messageId: push.messageId).map { PeekOpened(text: $0, storedKey: false, content: content) }
+    }
     guard let peer = data.peerUserId ?? (push.olmType == 0 ? push.senderId : nil) else { return nil }
     if let si = push.senderId, let known = data.peerUserId, si != known { return nil }
 
     if push.olmType == 1 {
       for session in data.sessions where session.peerUserId == peer {
         if let text = decryptor.decrypt(sessionPickle: session.pickle, pickleKey: pickleKey, messageId: push.messageId, ct: push.ct, olmType: 1) {
-          return PeekOpened(text: text, storedKey: true)
+          return PeekOpened(text: text, storedKey: true, content: decryptor.content)
         }
       }
       return nil
@@ -116,7 +129,7 @@ enum PeekCore {
     if let session = data.sessions.first(where: { $0.sessionId == id }) {
       guard session.peerUserId == peer else { return nil }
       guard let text = decryptor.decrypt(sessionPickle: session.pickle, pickleKey: pickleKey, messageId: push.messageId, ct: push.ct, olmType: 0) else { return nil }
-      return PeekOpened(text: text, storedKey: true)
+      return PeekOpened(text: text, storedKey: true, content: decryptor.content)
     }
     guard let account = data.account else { return nil }
     let identityKey: String
@@ -130,7 +143,7 @@ enum PeekCore {
     }
     let storedKey = true  // the push's own sk passed the shape, peer and key checks above; the app re-opens the message itself and replaces the saved text
     guard let text = decryptor.decryptInbound(accountPickle: account, pickleKey: pickleKey, identityKey: identityKey, messageId: push.messageId, ct: push.ct) else { return nil }
-    return PeekOpened(text: text, storedKey: storedKey)
+    return PeekOpened(text: text, storedKey: storedKey, content: decryptor.content)
   }
 
   /// What the extension may save into push_inbox, or nil. Only a text that was opened (opened.storedKey, which also covers the first-contact sk path) for a chat partner the store knows (data.peerUserId non-nil) is saved; the sender is that store peer, never the push's senderId.

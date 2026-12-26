@@ -33,6 +33,7 @@ void sis_peek_free(SisPeekRows *rows) {
   wipe_free(rows->stored_special);
   wipe_free(rows->account);
   wipe_free(rows->key_elsewhere);
+  wipe_free(rows->stored_content);
   memset(rows, 0, sizeof *rows);
 }
 
@@ -146,6 +147,13 @@ static int read_all(sqlite3 *db, const char *conversation_id, const char *messag
   if (rc == SQLITE_OK) rc = query_text(db, "SELECT body FROM messages WHERE id = ?1 AND conversation_id = ?2 AND deleted IS NULL", message_id, conversation_id, &out->stored_body);
   if (rc == SQLITE_OK) rc = query_text(db, "SELECT sender_id FROM messages WHERE id = ?1 AND conversation_id = ?2 AND deleted IS NULL", message_id, conversation_id, &out->stored_sender);
   if (rc == SQLITE_OK) rc = query_text(db, "SELECT '1' FROM messages WHERE id = ?1 AND conversation_id = ?2 AND deleted IS NULL AND (poll <> 0 OR contact <> 0 OR json_extract(extra, '$.lat') IS NOT NULL)", message_id, conversation_id, &out->stored_special);
+  /* A photo, file, place, contact, sticker, album card or poll, in the shape of its envelope (encodeContent in message_envelope.dart); the names in extra are those of message_row_mapper.dart. No row for a text. */
+  if (rc == SQLITE_OK) rc = query_text(db, "SELECT json_object('v', 2, 'i', id, 't', body,"
+      " 'k', CASE WHEN instr(json_extract(extra, '$.ap'), '#k=') > 0 THEN substr(json_extract(extra, '$.ap'), instr(json_extract(extra, '$.ap'), '#k=') + 3) END,"
+      " 'f', json_extract(extra, '$.f'), 'st', json_extract(extra, '$.st'),"
+      " 'al', CASE WHEN json_extract(extra, '$.ac') THEN 1 END, 'loc', CASE WHEN json_extract(extra, '$.lat') IS NOT NULL THEN 1 END,"
+      " 'c', CASE WHEN contact <> 0 THEN 1 END, 'p', CASE WHEN poll <> 0 THEN 1 END)"
+      " FROM messages WHERE id = ?1 AND conversation_id = ?2 AND deleted IS NULL AND (poll <> 0 OR contact <> 0 OR json_extract(extra, '$.ap') IS NOT NULL OR json_extract(extra, '$.st') IS NOT NULL OR json_extract(extra, '$.ac') OR json_extract(extra, '$.lat') IS NOT NULL)", message_id, conversation_id, &out->stored_content);
   const char *peer = out->peer_user_id != NULL ? out->peer_user_id : sender_id;
   if (rc == SQLITE_OK && peer != NULL) rc = read_sessions(db, peer, out);
   if (rc == SQLITE_OK && sender_key != NULL && sender_id != NULL) rc = query_text(db, "SELECT '1' WHERE EXISTS (SELECT 1 FROM olm_sessions WHERE peer_identity_key = ?1 AND peer_user_id <> ?2)", sender_key, sender_id, &out->key_elsewhere);
@@ -162,12 +170,15 @@ static int valid_key_hex(const char *s) {
 }
 
 /* One INSERT in one BEGIN IMMEDIATE transaction; *result is 0 saved, 3 skipped, 4 other (only meaningful when SQLITE_OK is returned). */
-static int save_once(sqlite3 *db, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros, int *result) {
+static int save_once(sqlite3 *db, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *content, const char *sealed, long long received_at_micros, int *result) {
   sqlite3_stmt *stmt;
   *result = 4;
   int rc = sqlite3_exec(db, "BEGIN IMMEDIATE;", 0, 0, 0);
   if (rc != SQLITE_OK) return rc;
-  rc = sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO push_inbox(message_id, conversation_id, sender_id, body, sealed, received_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = ?7) AND EXISTS (SELECT 1 FROM conversations WHERE id = ?8);", -1, &stmt, NULL);
+  /* The column content is there from schema 7 on: named only when there is one to save. */
+  rc = sqlite3_prepare_v2(db, content == NULL
+      ? "INSERT OR IGNORE INTO push_inbox(message_id, conversation_id, sender_id, body, sealed, received_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = ?7) AND EXISTS (SELECT 1 FROM conversations WHERE id = ?8);"
+      : "INSERT OR IGNORE INTO push_inbox(message_id, conversation_id, sender_id, body, sealed, received_at, content) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?9 WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = ?7) AND EXISTS (SELECT 1 FROM conversations WHERE id = ?8);", -1, &stmt, NULL);
   if (rc != SQLITE_OK) {
     sqlite3_exec(db, "ROLLBACK;", 0, 0, 0);
     return rc;
@@ -180,6 +191,7 @@ static int save_once(sqlite3 *db, const char *conversation_id, const char *messa
   if (rc == SQLITE_OK) rc = sqlite3_bind_int64(stmt, 6, received_at_micros);
   if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 7, message_id, -1, SQLITE_TRANSIENT);
   if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 8, conversation_id, -1, SQLITE_TRANSIENT);
+  if (rc == SQLITE_OK && content != NULL) rc = sqlite3_bind_text(stmt, 9, content, -1, SQLITE_TRANSIENT);
   if (rc == SQLITE_OK) rc = sqlite3_step(stmt);
   sqlite3_finalize(stmt);
   if (rc != SQLITE_DONE) {
@@ -197,7 +209,7 @@ static int save_once(sqlite3 *db, const char *conversation_id, const char *messa
 }
 
 /* Open, cipher check, schema check, then the insert; *result as in sis_peek_save. The connection is closed before this returns. */
-static int save_try(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros, int *result) {
+static int save_try(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *content, const char *sealed, long long received_at_micros, int *result) {
   sqlite3 *db = NULL;
   *result = 4;
   int rc = open_keyed(path, key_hex, &db, 1);
@@ -212,24 +224,24 @@ static int save_try(const char *path, const char *key_hex, const char *conversat
     rc = sqlite3_step(stmt);
     int version = rc == SQLITE_ROW ? sqlite3_column_int(stmt, 0) : 0;
     sqlite3_finalize(stmt);
-    if (rc == SQLITE_ROW && version < 5) {
+    if (rc == SQLITE_ROW && version < (content == NULL ? 5 : 7)) {
       sqlite3_close(db);
       *result = 1;  /* the app has not migrated yet: never create or migrate a table here */
       return SQLITE_OK;
     }
-    rc = rc == SQLITE_ROW ? save_once(db, conversation_id, message_id, peer_user_id, body, sealed, received_at_micros, result) : rc;
+    rc = rc == SQLITE_ROW ? save_once(db, conversation_id, message_id, peer_user_id, body, content, sealed, received_at_micros, result) : rc;
   }
   sqlite3_close(db);
   return rc;
 }
 
-int sis_peek_save(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros) {
+int sis_peek_save(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *content, const char *sealed, long long received_at_micros) {
   struct timespec start, now;
   if (!path || !key_hex || !conversation_id || !message_id || !peer_user_id || !body || !sealed || !valid_key_hex(key_hex)) return 4;
   clock_gettime(CLOCK_MONOTONIC, &start);
   for (;;) {
     int result;
-    int rc = save_try(path, key_hex, conversation_id, message_id, peer_user_id, body, sealed, received_at_micros, &result);
+    int rc = save_try(path, key_hex, conversation_id, message_id, peer_user_id, body, content, sealed, received_at_micros, &result);
     if (rc == SQLITE_OK) return result;
     if (rc != SQLITE_BUSY && rc != SQLITE_LOCKED) return 4;
     clock_gettime(CLOCK_MONOTONIC, &now);

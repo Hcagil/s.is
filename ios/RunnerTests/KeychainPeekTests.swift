@@ -230,6 +230,11 @@ final class FakeDecryptor: PeekDecryptor {
     seenKeys.append(pickleKey)
     return reactionTexts[sessionPickle]
   }
+
+  /// The envelope the next decrypt opened (a message that is not a text).
+  var content: String?
+
+  func words(content: String, messageId: String) -> String? { "words of \(content) for \(messageId)" }
 }
 
 final class PeekCoreTests: XCTestCase {
@@ -255,6 +260,25 @@ final class PeekCoreTests: XCTestCase {
 
   func text(_ p: PeekPush, _ d: PeekData, _ dec: FakeDecryptor) -> String? {
     PeekCore.text(push: p, data: d, pickleKey: key, decryptor: dec)
+  }
+
+  // MARK: a message that is not a text
+
+  func testAnOpenedPhotoComesWithItsEnvelope() {
+    let dec = FakeDecryptor()
+    dec.sessionTexts = ["P-s1": "Photo"]
+    dec.content = "ENVELOPE"
+    let opened = PeekCore.opened(push: push(), data: data(sessions: [row("s1")]), pickleKey: key, decryptor: dec)
+    XCTAssertEqual(opened, PeekOpened(text: "Photo", storedKey: true, content: "ENVELOPE"))
+  }
+
+  func testAStoredPhotoIsWordedFromItsRowWithoutOlm() {
+    let dec = FakeDecryptor()
+    var d = data(body: "", sessions: [row("s1")], sender: "peer")
+    d.storedContent = "ROW"
+    let opened = PeekCore.opened(push: push(), data: d, pickleKey: key, decryptor: dec)
+    XCTAssertEqual(opened, PeekOpened(text: "words of ROW for m1", storedKey: false, content: "ROW"))
+    XCTAssertEqual(dec.log, [])
   }
 
   // MARK: PeekPush(userInfo:)

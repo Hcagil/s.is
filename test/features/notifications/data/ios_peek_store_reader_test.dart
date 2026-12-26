@@ -40,6 +40,8 @@ final class SisPeekRows extends Struct {
   external Pointer<Pointer<Uint8>> sessionIdentityKeys;
   external Pointer<Pointer<Uint8>> sessionPickles;
   external Pointer<Uint8> storedSender;
+  external Pointer<Uint8> storedSpecial;
+  external Pointer<Uint8> storedContent;
 }
 
 typedef _ReadC = Int32 Function(
@@ -99,6 +101,7 @@ class Rows {
       account = _s(r.account),
       keyElsewhere = _s(r.keyElsewhere),
       storedSender = _s(r.storedSender),
+      storedContent = _s(r.storedContent),
       sessionPeers = [
         for (var i = 0; i < r.sessionCount; i++) _s(r.sessionPeerIds[i]),
       ],
@@ -107,7 +110,7 @@ class Rows {
       ];
   final int rc;
   final String? ownerId, peerUserId, peerName, storedBody, account;
-  final String? keyElsewhere, storedSender;
+  final String? keyElsewhere, storedSender, storedContent;
   final List<String?> sessionPeers, sessionKeys;
 }
 
@@ -264,6 +267,49 @@ void main() {
       expect(gone.storedBody, isNull);
       expect(gone.storedSender, isNull);
     });
+  });
+
+  // A stored row that is not a text comes back in the shape of its envelope, so the Rust notice functions word it like a pushed one.
+  group('stored_content', () {
+    const id = '33333333-3333-4333-8333-333333333333';
+    final vectors = (jsonDecode(
+      File('test/fixtures/locked_notice_vectors.json').readAsStringSync(),
+    ) as List).cast<Map<String, dynamic>>();
+
+    test('is NULL for a text and for no row', () {
+      expect(peek().storedContent, isNull);
+      expect(peek(id: 'none').storedContent, isNull);
+    });
+
+    for (final v in vectors) {
+      test('of a stored row: ${v['name']}', () async {
+        final content = decodeEnvelope(jsonEncode(v['envelope']), id)!;
+        bob.reopen();
+        await bob.store.upsertAll([
+          content.onOwnPath(msg(id, conv: 'c1', sender: 'alice', body: '')),
+        ]);
+        await bob.store.close();
+        final stored = peek(id: id).storedContent;
+        if (!content.rich) {
+          expect(stored, isNull);
+          return;
+        }
+        final j = (jsonDecode(stored!) as Map<String, dynamic>)
+          ..removeWhere((_, value) => value == null);
+        final e = v['envelope'] as Map<String, dynamic>;
+        expect(j['i'], id);
+        expect(j['t'], e['t']);
+        expect(j['k'], e['k']);
+        expect(j['st'], e['st']);
+        for (final kind in ['al', 'loc', 'c', 'p', 'f']) {
+          expect(j.containsKey(kind), e.containsKey(kind), reason: kind);
+        }
+        if (e['f'] case final Map<String, dynamic> f) {
+          final got = j['f'] as Map<String, dynamic>;
+          expect((got['m'], got['n'], got['d']), (f['m'], f['n'], f['d']));
+        }
+      });
+    }
   });
 
   group('key_elsewhere', () {

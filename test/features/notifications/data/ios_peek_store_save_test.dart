@@ -5,7 +5,7 @@
 // tables.dart must break these tests. Mirrors the Android writer tests
 // (test/features/crypto/data/push_inbox_writer_test.dart).
 // Written from the header and the contract (t_176cbd956f), never from the
-// implementation. Codes: 0 saved, 1 user_version < 5 (nothing written),
+// implementation. Codes: 0 saved, 1 user_version < 5, or < 7 with a content (nothing written),
 // 2 busy after about 500 ms, 3 skipped (messages row exists or no
 // conversations row), 4 any other error / not readable. Never creates a file
 // or table; the connection is closed before it returns.
@@ -40,9 +40,11 @@ typedef _SaveC = Int32 Function(
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
+  Pointer<Uint8>,
   Int64,
 );
 typedef _Save = int Function(
+  Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
@@ -107,6 +109,7 @@ void main() {
     String id = 'n1',
     String peer = 'alice',
     String body = 'merhaba',
+    String? content,
     String? sealed,
   }) {
     String? n(String s) => s == _null ? null : s;
@@ -117,6 +120,7 @@ void main() {
       _c(n(id)),
       _c(n(peer)),
       _c(n(body)),
+      _c(content),
       _c(n(sealed ?? _sealed)),
     ];
     try {
@@ -128,6 +132,7 @@ void main() {
         args[4],
         args[5],
         args[6],
+        args[7],
         _rx,
       );
     } finally {
@@ -219,6 +224,7 @@ void main() {
       'conversation_id': 'c1',
       'sender_id': 'alice',
       'body': 'merhaba',
+      'content': null,
       'sealed': _sealed,
       'received_at': _rx,
     });
@@ -228,6 +234,28 @@ void main() {
       ('n1', 'c1', 'alice', 'merhaba'),
     );
     expect(m.createdAt.microsecondsSinceEpoch, _rx);
+  });
+
+  test('a photo is saved with its whole envelope and read back as a photo; '
+      'before schema 7 it is not saved (1) and a text still is', () async {
+    const id = '44444444-4444-4444-8444-444444444444';
+    final key = 'A' * 43;
+    final content = '{"v":2,"i":"$id","t":"","k":"$key="}';
+    final s = open();
+    await s.run<void>(null, (db) async {
+      await db.customStatement('ALTER TABLE push_inbox DROP COLUMN content');
+      await db.customStatement('PRAGMA user_version = 6');
+    }, write: true);
+    await s.close();
+    expect(write(id: id, body: 'Photo', content: content), 1);
+    expect(write(), 0);
+    final app = open(); // the app opens: schema 7
+    expect(ids(await (app as PushInboxStore).pushInbox()), ['n1']);
+    await app.close();
+    expect(write(id: id, body: 'Photo', content: content), 0);
+    final m = (await (open() as PushInboxStore).pushInbox()).last;
+    expect((m.id, m.body), (id, ''));
+    expect(m.attachmentPath, 'c1/$id.bin#k=$key=');
   });
 
   test('a body with non-ASCII text and quotes is stored as given', () {

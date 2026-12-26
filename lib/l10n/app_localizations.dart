@@ -6430,8 +6430,44 @@ abstract class AppLocalizations {
   /// Connection sheet
   ///
   /// In en, this message translates to:
-  /// **'Last try: {time}'**
-  String adminConnLastTry(String time);
+  /// **'Last try: {reason}, {time}'**
+  String adminConnLastTry(String reason, String time);
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'no key yet'**
+  String get adminConnTryNoKey;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'key expired'**
+  String get adminConnTryExpired;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'computer name not found'**
+  String get adminConnTryName;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'no answer in time'**
+  String get adminConnTryNoAnswer;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'security check failed'**
+  String get adminConnTrySecurity;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'refused by the computer'**
+  String get adminConnTryRefused;
 
   /// Chat sheet title over a mock
   ///

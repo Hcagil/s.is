@@ -22,11 +22,24 @@ Future<void> showAdminConnSheet(BuildContext context, AdminDirectMiss miss) {
             AdminDirectWhy.noAnswer => l.adminConnWhyNoAnswer,
             AdminDirectWhy.refused => l.adminConnWhyRefused,
           };
-          final at = adminQuestionTime(
-            l,
-            miss.at.millisecondsSinceEpoch ~/ 1000,
-            DateTime.now(),
-          );
+          final last = miss.lastTry;
+          final reason = switch (last?.step) {
+            null => null,
+            AdminTryStep.noKey => l.adminConnTryNoKey,
+            AdminTryStep.expired => l.adminConnTryExpired,
+            AdminTryStep.name => l.adminConnTryName,
+            AdminTryStep.connect ||
+            AdminTryStep.timeout => l.adminConnTryNoAnswer,
+            AdminTryStep.tls => l.adminConnTrySecurity,
+            AdminTryStep.refused => l.adminConnTryRefused,
+          };
+          final at = last == null
+              ? null
+              : adminQuestionTime(
+                  l,
+                  last.at.millisecondsSinceEpoch ~/ 1000,
+                  DateTime.now(),
+                );
           return SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -37,10 +50,9 @@ Future<void> showAdminConnSheet(BuildContext context, AdminDirectMiss miss) {
                   Text(l.adminConnNoDirect, style: text.titleMedium),
                   const SizedBox(height: 8),
                   Text(why, style: text.bodyMedium),
-                  // Without a key nothing was tried, so there is no time to show.
-                  if (miss.why != AdminDirectWhy.noKey && at != null) ...[
+                  if (reason != null && at != null) ...[
                     const SizedBox(height: 8),
-                    Text(l.adminConnLastTry(at), style: text.bodySmall),
+                    Text(l.adminConnLastTry(reason, at), style: text.bodySmall),
                   ],
                 ],
               ),

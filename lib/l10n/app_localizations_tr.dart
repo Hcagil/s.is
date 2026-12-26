@@ -3725,9 +3725,27 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bilgisayarınız anahtarı kabul etmedi. Telefon kendiliğinden yeni bir anahtar alır.';
 
   @override
-  String adminConnLastTry(String time) {
-    return 'Son deneme: $time';
+  String adminConnLastTry(String reason, String time) {
+    return 'Son deneme: $reason, $time';
   }
+
+  @override
+  String get adminConnTryNoKey => 'henüz anahtar yok';
+
+  @override
+  String get adminConnTryExpired => 'anahtarın süresi doldu';
+
+  @override
+  String get adminConnTryName => 'bilgisayarın adı bulunamadı';
+
+  @override
+  String get adminConnTryNoAnswer => 'zamanında yanıt gelmedi';
+
+  @override
+  String get adminConnTrySecurity => 'güvenlik kontrolü başarısız oldu';
+
+  @override
+  String get adminConnTryRefused => 'bilgisayar kabul etmedi';
 
   @override
   String adminMockSheetTitle(String name, String mockId) {

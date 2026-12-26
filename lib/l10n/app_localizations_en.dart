@@ -3778,9 +3778,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your computer did not accept the key. The phone gets a new one by itself.';
 
   @override
-  String adminConnLastTry(String time) {
-    return 'Last try: $time';
+  String adminConnLastTry(String reason, String time) {
+    return 'Last try: $reason, $time';
   }
+
+  @override
+  String get adminConnTryNoKey => 'no key yet';
+
+  @override
+  String get adminConnTryExpired => 'key expired';
+
+  @override
+  String get adminConnTryName => 'computer name not found';
+
+  @override
+  String get adminConnTryNoAnswer => 'no answer in time';
+
+  @override
+  String get adminConnTrySecurity => 'security check failed';
+
+  @override
+  String get adminConnTryRefused => 'refused by the computer';
 
   @override
   String adminMockSheetTitle(String name, String mockId) {

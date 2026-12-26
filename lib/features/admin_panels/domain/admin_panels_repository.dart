@@ -107,10 +107,26 @@ abstract interface class AdminRestable {
 /// Why the last direct try did not happen or failed. A kind only: no name, address or key.
 enum AdminDirectWhy { noKey, resting, name, noAnswer, refused }
 
+/// Where one direct try failed.
+enum AdminTryStep { noKey, expired, name, connect, tls, timeout, refused }
+
+/// One failed direct try. Never a message, an address or a key.
+final class AdminTry {
+  const AdminTry(this.step, this.at, {this.ms = 0, this.error, this.number});
+  final AdminTryStep step;
+  final DateTime at;
+  final int ms;
+  final String? error;
+  final int? number;
+}
+
 final class AdminDirectMiss {
-  const AdminDirectMiss(this.why, this.at);
+  const AdminDirectMiss(this.why, this.at, {this.lastTry});
   final AdminDirectWhy why;
   final DateTime at;
+
+  /// The last real try; a pause is not one.
+  final AdminTry? lastTry;
 }
 
 /// A road that keeps why it is not direct.

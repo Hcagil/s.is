@@ -202,7 +202,7 @@ final class BackupUploader {
       return;
     }
     if (_target == null) {
-      final f = await _starter.find(me);
+      final f = await _starter.find(me, still: () => !_gone(me));
       _target = f.target;
       _canStart = f.canStart;
       _seen = f.seen;
@@ -222,7 +222,12 @@ final class BackupUploader {
           // A new version only once there is something to put in it.
           if (_target == null) {
             if (_gone(me)) return;
-            _target = await _starter.start(me, _seen, broken: _broken);
+            _target = await _starter.start(
+              me,
+              _seen,
+              broken: _broken,
+              still: () => !_gone(me),
+            );
           }
           if (!await _send(me, ready)) return;
         }
@@ -517,7 +522,11 @@ final class BackupUploader {
   Future<bool> _replaceVersion(String me) async {
     if (_rekeyed || _gone(me)) return false;
     _rekeyed = true;
-    _target = await _starter.start(me, _target!.version);
+    _target = await _starter.start(
+      me,
+      _target!.version,
+      still: () => !_gone(me),
+    );
     _again = true;
     return false;
   }

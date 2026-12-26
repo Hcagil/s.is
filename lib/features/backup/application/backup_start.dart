@@ -28,6 +28,11 @@ final class BackupStarter {
   final BackupKeyStore _keys;
   final BackupCipher _cipher;
 
+  // The person may have changed while the key was read or made.
+  static void _check(bool Function()? still) {
+    if (still != null && !still()) throw const BackupException();
+  }
+
   Future<Uint8List?> _read(String me, Uint8List id) =>
       _keys.read(me, id).timeout(_keyWait);
 
@@ -36,7 +41,7 @@ final class BackupStarter {
   Future<
     ({BackupTarget? target, bool canStart, int? seen, BackupVersion? broken})
   >
-  find(String me) async {
+  find(String me, {bool Function()? still}) async {
     final versions = await _remote.state();
     final current = versions.where((v) => v.current).firstOrNull;
     // Switched off: this phone never replaces it.
@@ -67,6 +72,7 @@ final class BackupStarter {
       if (key == null) continue;
       // Back to an own older version. A refusal deletes nothing: the key was
       // not made now.
+      if (!v.current) _check(still);
       final number = v.current
           ? v.version
           : await _remote.start(v.keyId, current?.version);
@@ -91,6 +97,7 @@ final class BackupStarter {
     String me,
     int? seen, {
     BackupVersion? broken,
+    bool Function()? still,
   }) async {
     final key = await _cipher.makeKey();
     final id = await _cipher.keyId(key);
@@ -111,12 +118,14 @@ final class BackupStarter {
       if (old != null) {
         // Only the key made just now.
         await _keys.delete(me, id).timeout(_keyWait);
+        if (!broken.current) _check(still);
         final number = broken.current
             ? broken.version
             : await _remote.start(broken.keyId, seen);
         return BackupTarget(number, old);
       }
     }
+    _check(still);
     try {
       return BackupTarget(await _remote.start(id, seen), key);
     } on BackupServerException catch (e) {

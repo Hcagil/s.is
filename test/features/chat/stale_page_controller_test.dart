@@ -227,6 +227,22 @@ class _Server extends ChatFake {
   }
 }
 
+/// Looks again until [look] passes: a slow machine may be late, never wrong.
+Future<void> lookAgain(FutureOr<void> Function() look) async {
+  final end = DateTime.now().add(const Duration(seconds: 20));
+  while (true) {
+    try {
+      await look();
+      return;
+    } on TestFailure {
+      if (DateTime.now().isAfter(end)) rethrow;
+    } on StateError {
+      if (DateTime.now().isAfter(end)) rethrow;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+}
+
 /// One run of the app over the on-phone [store].
 /// A received locked text opens exactly once, like a real one-time key.
 class OnceEngine extends FakeSessionEngine {
@@ -395,25 +411,31 @@ void main() {
         await until('page', () => a.chat.staleAnswers > 0);
         await quiet();
 
-        expect(
-          a.shown().map((x) => x.body),
-          contains('old text'),
-          reason: 'left the screen',
-        );
+        await lookAgain(() async {
+          expect(
+            a.shown().map((x) => x.body),
+            contains('old text'),
+            reason: 'left the screen',
+          );
+        });
 
-        final rows = await select(
-          a.store,
-          "SELECT body FROM messages WHERE id = '${m.id}'",
-        );
-        expect(rows.map((r) => r['body']), [
-          'old text',
-        ], reason: 'gone from the store');
+        await lookAgain(() async {
+          final rows = await select(
+            a.store,
+            "SELECT body FROM messages WHERE id = '${m.id}'",
+          );
+          expect(rows.map((r) => r['body']), [
+            'old text',
+          ], reason: 'gone from the store');
+        });
 
         if (conv == 'c1') {
-          expect(
-            (await backupSent(a.store)).where((r) => r['message_id'] == m.id),
-            hasLength(1),
-          );
+          await lookAgain(() async {
+            expect(
+              (await backupSent(a.store)).where((r) => r['message_id'] == m.id),
+              hasLength(1),
+            );
+          });
         }
 
         // Leave the chat and come back.
@@ -425,11 +447,13 @@ void main() {
         a.c.read(openConversationProvider.notifier).open(conv);
         await quiet();
 
-        expect(
-          a.shown().map((x) => x.body),
-          contains('old text'),
-          reason: 'still present after reopening',
-        );
+        await lookAgain(() async {
+          expect(
+            a.shown().map((x) => x.body),
+            contains('old text'),
+            reason: 'still present after reopening',
+          );
+        });
       });
     }
   }

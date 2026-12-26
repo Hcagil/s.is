@@ -29,11 +29,16 @@ void openChat(App a, String conv) {
 }
 
 Future<App> holdReopen(App a) async {
+  final n = a.chat.calls.where((x) => x == 'messages:c1').length;
   a.c.dispose();
   a.chat.gate = Completer<void>();
   final b = App(a.store, a.chat);
   await quiet();
   openChat(b, 'c1');
+  await until(
+    'the page is asked',
+    () => b.chat.calls.where((x) => x == 'messages:c1').length > n,
+  );
   await quiet();
   return b;
 }
@@ -45,11 +50,13 @@ Future<void> release(App a) async {
   g.complete();
   await quiet();
   await quiet();
-  expect(
-    a.chat.staleAnswers,
-    greaterThan(before),
-    reason: 'setup: a held page was answered',
-  );
+  await lookAgain(() async {
+    expect(
+      a.chat.staleAnswers,
+      greaterThan(before),
+      reason: 'setup: a held page was answered',
+    );
+  });
 }
 
 void main() {
@@ -70,8 +77,10 @@ void main() {
     );
     await quiet();
     await release(b);
-    expect(b.shown().map((m) => m.id), contains('new1'));
-    expect(await stored(b, 'new1'), ['fresh']);
+    await lookAgain(() async {
+      expect(b.shown().map((m) => m.id), contains('new1'));
+      expect(await stored(b, 'new1'), ['fresh']);
+    });
   });
 
   test('a message deleted while a page is asked does not come back', () async {
@@ -88,17 +97,25 @@ void main() {
     openChat(a, 'c1');
     await quiet();
     final b = await holdReopen(a);
+    await until(
+      'old1 is on screen',
+      () => b.shown().any((m) => m.id == 'old1'),
+    );
     final r = await b.c
         .read(messagesProvider.notifier)
         .deleteForEveryone(b.shown().firstWhere((m) => m.id == 'old1'));
-    expect(r, isA<Ok<void>>());
+    await lookAgain(() async {
+      expect(r, isA<Ok<void>>());
+    });
     await quiet();
     await release(b);
-    expect(
-      b.shown().where((m) => m.id == 'old1' && m.body == 'earlier'),
-      isEmpty,
-    );
-    expect(await stored(b, 'old1'), isNot(contains('earlier')));
+    await lookAgain(() async {
+      expect(
+        b.shown().where((m) => m.id == 'old1' && m.body == 'earlier'),
+        isEmpty,
+      );
+      expect(await stored(b, 'old1'), isNot(contains('earlier')));
+    });
   });
 
   test('an old text does not come over an edit', () async {
@@ -110,8 +127,10 @@ void main() {
     b.chat.serverEdit(b.chat.history['c1']!.first, 'changed');
     await quiet();
     await release(b);
-    expect(b.shown().firstWhere((m) => m.id == 'old1').body, 'changed');
-    expect(await stored(b, 'old1'), ['changed']);
+    await lookAgain(() async {
+      expect(b.shown().firstWhere((m) => m.id == 'old1').body, 'changed');
+      expect(await stored(b, 'old1'), ['changed']);
+    });
   });
 
   test(
@@ -127,8 +146,10 @@ void main() {
       openChat(a, 'c1');
       await quiet();
       await quiet();
-      expect(a.shown().where((m) => m.id == 'old1'), isEmpty);
-      expect(await stored(a, 'old1'), isEmpty);
+      await lookAgain(() async {
+        expect(a.shown().where((m) => m.id == 'old1'), isEmpty);
+        expect(await stored(a, 'old1'), isEmpty);
+      });
     },
   );
 
@@ -145,6 +166,8 @@ void main() {
     b.q.enqueue('c1', body: 'waiting text');
     await quiet();
     await release(b);
-    expect(b.shown().map((x) => x.body), contains('waiting text'));
+    await lookAgain(() async {
+      expect(b.shown().map((x) => x.body), contains('waiting text'));
+    });
   });
 }

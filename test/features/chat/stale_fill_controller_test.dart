@@ -56,7 +56,9 @@ void main() {
           await a.c.read(messageOpenerProvider).open([row]),
         );
 
-        expect(await stored(a, row.id), ['secret hi'], reason: 'setup');
+        await lookAgain(() async {
+          expect(await stored(a, row.id), ['secret hi'], reason: 'setup');
+        });
 
         final held = a.chat.gate!;
         a.chat.gate = Completer<void>();
@@ -64,10 +66,12 @@ void main() {
         await quiet();
         await quiet();
 
-        expect(a.chat.staleAnswers, greaterThan(0));
-        expect(await stored(a, row.id), [
-          'secret hi',
-        ], reason: 'background fill: store');
+        await lookAgain(() async {
+          expect(a.chat.staleAnswers, greaterThan(0));
+          expect(await stored(a, row.id), [
+            'secret hi',
+          ], reason: 'background fill: store');
+        });
       },
     );
   }

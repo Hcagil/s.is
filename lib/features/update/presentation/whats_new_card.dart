@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../core/upper_case.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/update_controller.dart';
 import '../domain/update_state.dart';
@@ -46,6 +47,7 @@ class WhatsNewCard extends ConsumerWidget {
         isNewerVersion(note.version!, installedName);
     final accent = isNewest && (newer || _updateWaiting(state));
     final t = SisBrand.of(context);
+    final l = AppLocalizations.of(context);
     return Container(
       key: ValueKey(accent ? 'whats-new-card-new' : 'whats-new-card-old'),
       margin: const EdgeInsets.fromLTRB(14, 6, 14, 6),
@@ -63,9 +65,7 @@ class WhatsNewCard extends ConsumerWidget {
             children: [
               if (note.isStructured)
                 Text(
-                  AppLocalizations.of(context)
-                      .whatsNewVersion(note.version!)
-                      .toUpperCase(),
+                  upperCaseIn(l.localeName, l.whatsNewVersion(note.version!)),
                   style: TextStyle(
                     color: isNewest ? t.brand : t.muted,
                     fontSize: 12,

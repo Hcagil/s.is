@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../core/upper_case.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/chat_controllers.dart';
 import '../application/video_refused.dart';
@@ -120,7 +121,9 @@ class _VideoPlayerSheetState extends ConsumerState<VideoPlayerSheet> {
                 key: const ValueKey('video-player-close'),
                 onPressed: () => Navigator.of(context).pop(),
                 child: Text(
-                  ios ? l.videoPlayerDone : l.videoPlayerClose.toUpperCase(),
+                  ios
+                      ? l.videoPlayerDone
+                      : upperCaseIn(l.localeName, l.videoPlayerClose),
                 ),
               ),
               const Spacer(),
@@ -133,6 +136,7 @@ class _VideoPlayerSheetState extends ConsumerState<VideoPlayerSheet> {
               TextButton(
                 key: const ValueKey('video-player-open'),
                 onPressed: _open,
+                // Not upperCaseIn: the only i here is in a brand name (TikTok).
                 child: Text(ios ? open : open.toUpperCase()),
               ),
             ],

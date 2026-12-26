@@ -7,6 +7,7 @@ import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../core/failure.dart';
 import '../../../core/startup_marks.dart';
+import '../../../core/upper_case.dart';
 import '../application/archive_providers.dart';
 import 'archive_reveal_list.dart';
 import 'archived_chats_page.dart';
@@ -273,7 +274,7 @@ class _SectionHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
       child: Text(
-        text.toUpperCase(),
+        upperCaseIn(AppLocalizations.of(context).localeName, text),
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
           color: scheme.onSurfaceVariant,
           fontWeight: FontWeight.w800,

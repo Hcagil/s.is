@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/controls.dart';
+import '../../../core/upper_case.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/poll.dart';
 
@@ -105,7 +106,7 @@ class _PollCreatePageState extends State<PollCreatePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          l.pollQuestionLabel.toUpperCase(),
+                          upperCaseIn(l.localeName, l.pollQuestionLabel),
                           style: TextStyle(
                             fontSize: 12,
                             color: scheme.onSurfaceVariant,
@@ -133,7 +134,7 @@ class _PollCreatePageState extends State<PollCreatePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          l.pollOptionsLabel.toUpperCase(),
+                          upperCaseIn(l.localeName, l.pollOptionsLabel),
                           style: TextStyle(
                             fontSize: 12,
                             color: scheme.onSurfaceVariant,

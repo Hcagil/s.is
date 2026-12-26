@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/grey_option.dart';
 import '../../../app/theme.dart';
+import '../../../core/upper_case.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../auth/domain/member.dart';
 import '../application/chat_controllers.dart';
@@ -81,10 +82,10 @@ class FindResultView extends StatelessWidget {
   final FindResult result;
   final void Function(Member) onMessage;
 
-  Widget _header(SisBrand t, String text) => Padding(
+  Widget _header(SisBrand t, AppLocalizations l, String text) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
     child: Text(
-      text.toUpperCase(),
+      upperCaseIn(l.localeName, text),
       style: TextStyle(
         color: t.muted,
         fontSize: 11.5,
@@ -149,7 +150,7 @@ class FindResultView extends StatelessWidget {
             padding: const EdgeInsets.all(24),
             child: Center(child: Text(l.findEmpty)),
           ),
-        if (result.onSis.isNotEmpty) _header(t, l.findOnSis),
+        if (result.onSis.isNotEmpty) _header(t, l, l.findOnSis),
         for (final c in result.onSis)
           _row(
             key: ValueKey('find-on-${c.member.userId}'),
@@ -167,7 +168,7 @@ class FindResultView extends StatelessWidget {
               child: Text(l.findMessage),
             ),
           ),
-        if (result.notOnSis.isNotEmpty) _header(t, l.findNotOnSis),
+        if (result.notOnSis.isNotEmpty) _header(t, l, l.findNotOnSis),
         for (var i = 0; i < result.notOnSis.length; i++)
           _row(
             key: ValueKey('find-off-$i'),

@@ -140,6 +140,7 @@ void main() {
     });
     expect(version, 7);
     expect(before, equals(after));
+    expect(await tables(s3), containsAll(['backup_sent', 'backup_saved']));
     expect(await q(s3, 'SELECT * FROM backup_sent'), isEmpty);
     expect(await q(s3, 'SELECT * FROM backup_saved'), isEmpty);
   });

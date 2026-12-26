@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../data/postgrest_retry.dart';
 import '../domain/backup_server.dart';
 
 /// [BackupRemote] over the backup_* functions. No error detail leaves here.
@@ -117,7 +118,8 @@ final class SupabaseBackupRepository implements BackupRemote {
             .select(
               'id, sender_id, conversation_id, edited_at, deleted, ciphertext',
             )
-            .inFilter('id', messageIds);
+            .inFilter('id', messageIds)
+            .retriedOnce();
         return [
           for (final row in rows)
             BackupLockedRow(

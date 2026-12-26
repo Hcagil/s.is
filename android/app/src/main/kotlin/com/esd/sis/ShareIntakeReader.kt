@@ -125,7 +125,5 @@ class ShareIntakeReader(private val context: Context) {
         File(context.cacheDir, "shared").listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
         // The raw copy PickedImageProcessor leaves when the app is killed mid-copy; a day old is never in use.
         context.cacheDir.listFiles()?.forEach { if (it.name.startsWith("picked_raw_") && it.lastModified() < cutoff) it.delete() }
-        // The camera's file, left when Android removed the app behind the camera. It is deleted once processed, so a day old is never in use.
-        File(context.cacheDir, "captures").listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
     }
 }

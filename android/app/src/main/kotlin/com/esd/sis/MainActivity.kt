@@ -31,6 +31,7 @@ private const val REPLY_CHANNEL = "sis/encrypted_reply"
 private const val LAUNCH_TAP_CHANNEL = "sis/launch_tap"
 private const val DEVICE_FACTS_CHANNEL = "sis/device_facts"
 private const val DOWNLOADS_CHANNEL = "sis/downloads"
+private const val STORE_CHANNEL = "sis/store"
 private const val REQUEST_TONE = 9103
 private const val REQUEST_ATTACHMENTS = 9101
 private const val REQUEST_PICTURE = 9102
@@ -192,6 +193,18 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LAUNCH_TAP_CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method == "take") result.success(takeLaunchTap()) else result.notImplemented()
+            }
+        // The package is named so no other app can be offered.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openPlayListing") return@setMethodCallHandler result.notImplemented()
+                try {
+                    val uri = android.net.Uri.parse("market://details?id=com.esd.sis")
+                    startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(true)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    result.success(false)
+                }
             }
         shareReader.cleanStale()
         handleShare(intent)

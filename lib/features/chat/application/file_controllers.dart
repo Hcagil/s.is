@@ -85,8 +85,10 @@ class FileDownloads extends Notifier<Map<String, double>> {
 
   Future<void> _autoStart(Message message, MediaKind? kind) async {
     if (kind != null) {
+      final user = ref.read(currentUserIdProvider);
       final network = await ref.read(networkProbeProvider).current();
-      if (!ref.mounted) return;
+      // Signed out, or someone else, during the wait: not their download.
+      if (!ref.mounted || ref.read(currentUserIdProvider) != user) return;
       if (network == null ||
           !ref.read(autoDownloadProvider).allows(network, kind)) {
         // Not now; a later ask may allow it.

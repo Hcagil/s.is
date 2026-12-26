@@ -1,6 +1,6 @@
+import 'package:flutter/services.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/failure.dart';
 import '../../../data/failures.dart';
@@ -15,8 +15,6 @@ final class PlayUpdateRepository
 
   @override
   final SupabaseClient client;
-
-  static const _package = 'com.esd.sis';
 
   @override
   Future<Result<PlayUpdateCheck>> checkForUpdate() async {
@@ -68,23 +66,12 @@ final class PlayUpdateRepository
     }
   }
 
+  // Play is named natively so no other app can be offered.
   @override
   Future<bool> openStoreListing() async {
-    const web = 'https://play.google.com/store/apps/details?id=$_package';
+    const channel = MethodChannel('sis/store');
     try {
-      final opened = await launchUrl(
-        Uri.parse('market://details?id=$_package'),
-        mode: LaunchMode.externalApplication,
-      );
-      if (opened) return true;
-    } catch (_) {
-      // No Play app to handle market://; fall through to the web listing.
-    }
-    try {
-      return await launchUrl(
-        Uri.parse(web),
-        mode: LaunchMode.externalApplication,
-      );
+      return await channel.invokeMethod<bool>('openPlayListing') ?? false;
     } catch (_) {
       return false;
     }

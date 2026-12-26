@@ -46,7 +46,9 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
 
   Future<void> retry() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(build);
+    final next = await AsyncValue.guard(build);
+    // Signed out during the load: the provider is gone.
+    if (ref.mounted) state = next;
   }
 
   /// Loads again if the last load failed (offline start).

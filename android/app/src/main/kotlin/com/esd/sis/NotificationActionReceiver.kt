@@ -56,17 +56,15 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val seen = linesNow(context, conversationId)
 
         // Below API 31 the system cannot hold a Reply behind the unlock; a notification drawn by an older build (or before a lock was set) still has the button. Refused while the phone is locked: nothing is sent, the chat shows the "not sent" line.
-        if (reply && Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+        val refused = reply && Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
             (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
-        ) {
-            afterAction(context, conversationId, true, text, false, seen)
-            return
-        }
 
         val pending = goAsync()
         Thread {
             try {
-                work(context, conversationId, token, url, reply, text, seen)
+                // Off the main thread also when refused: afterAction waits for the draw lock, and a draw may be waiting for the main thread.
+                if (refused) afterAction(context, conversationId, true, text, false, seen)
+                else work(context, conversationId, token, url, reply, text, seen)
             } catch (e: Exception) {
                 Log.w("NotificationAction", "failed: ${e.javaClass.simpleName}")
             } finally {
@@ -146,8 +144,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val style = NotificationCompat.MessagingStyle(old.user)
         style.setConversationTitle(old.conversationTitle)
         style.setGroupConversation(old.isGroupConversation)
-        // A second failed tap keeps one line, not two.
-        old.messages.filter { (keep == null || it.timestamp in keep) && it.text.toString() != line }.forEach { style.addMessage(it) }
+        // With `keep` the tap worked and the seen lines go. Without it `line` is our own failure line: a second failed tap keeps one, not two.
+        old.messages.filter { if (keep != null) it.timestamp in keep else it.text.toString() != line }.forEach { style.addMessage(it) }
         if (line != null) style.addMessage(line, System.currentTimeMillis(), null as Person?)
         val notification = NotificationCompat.Builder(context, posted)
             .setStyle(style)

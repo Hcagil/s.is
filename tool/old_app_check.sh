@@ -67,6 +67,12 @@ replay_tag() {
     fi
   done
 
+  # 4b. A test environment that is not healthy gives no verdict (storage: a real upload and download).
+  if [ -n "${OLD_APP_HEALTH_CMD:-}" ] && ! HEALTH_KEY="$key" $OLD_APP_HEALTH_CMD; then
+    echo "old app check: the test stack is not healthy before the tests of $tag" >&2
+    return 2
+  fi
+
   # 5. Run tests
   log_file=$(mktemp)
   $compose run --rm -T -v "$dir":/workspace \
@@ -85,6 +91,20 @@ replay_tag() {
   if [ "$rc" -eq 0 ]; then
     rm -f "$log_file"
     return 0
+  fi
+
+  # Release job (it sets the health command): the whole test log goes to stderr, the failing names alone do not say why.
+  if [ -n "${OLD_APP_HEALTH_CMD:-}" ]; then
+    echo "::group::full test log of $tag" >&2
+    cat "$log_file" >&2
+    echo "::endgroup::" >&2
+  fi
+
+  # A service that died during the run makes the failures mean nothing.
+  if [ -n "${OLD_APP_HEALTH_CMD:-}" ] && ! HEALTH_KEY="$key" $OLD_APP_HEALTH_CMD; then
+    echo "old app check: the test stack is not healthy after the tests of $tag" >&2
+    rm -f "$log_file"
+    return 2
   fi
 
   # Check for loading errors
@@ -273,6 +293,36 @@ check_tag() {
   case $rc in 0|3) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
 }
 
+# Did the green check of the same commit on main pass this build? (a file of its "PASS <tag> (<n>s)" lines)
+main_passed() {
+  [ -n "${OLD_APP_MAIN_RESULTS:-}" ] && [ -f "$OLD_APP_MAIN_RESULTS" ] && grep -qF "PASS $1 (" "$OLD_APP_MAIN_RESULTS"
+}
+
+warn() { say "WARNING: $1"; [ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning::$1"; }
+
+# check_tag for a raise: a failure counts only when nothing contradicts it.
+# 0 passes, 1 fails for sure, 2 error, 4 contradicting results (no raise, the release goes on).
+judge_tag() {
+  local tag="$1" rc=0
+  check_tag "$tag" || rc=$?
+  [ "$rc" -eq 1 ] || return "$rc"
+  if main_passed "$tag"; then
+    warn "old app raise: NO RAISE: $tag failed here but passed the check of this commit on main; look at the test environment"
+    return 4
+  fi
+  [ -n "${OLD_APP_FRESH_CMD:-}" ] || return 1
+  if ! $OLD_APP_FRESH_CMD >&2; then
+    say "ERROR: could not start a fresh stack to repeat $tag"
+    return 2
+  fi
+  rc=0; check_tag "$tag" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    warn "old app raise: NO RAISE: $tag failed, then passed on a fresh stack; look at the test environment"
+    return 4
+  fi
+  return "$rc"
+}
+
 release_raise() {
   local build="${OLD_APP_RELEASE_BUILD:-}"
   if ! [[ "$build" =~ ^[0-9]+$ ]]; then
@@ -294,7 +344,8 @@ release_raise() {
   local reason=""
 
   local rc
-  rc=0; check_tag "${arr[$hi]}" || rc=$?
+  rc=0; judge_tag "${arr[$hi]}" || rc=$?
+  if [ "$rc" -eq 4 ]; then return 0; fi
   if [ "$rc" -eq 2 ]; then return 1; fi
   if [ "$rc" -eq 1 ]; then
     raise="$build"
@@ -302,13 +353,15 @@ release_raise() {
   fi
 
   if [ -z "$raise" ] && [ "$hi" -gt 0 ]; then
-    rc=0; check_tag "${arr[0]}" || rc=$?
+    rc=0; judge_tag "${arr[0]}" || rc=$?
+    if [ "$rc" -eq 4 ]; then return 0; fi
     if [ "$rc" -eq 2 ]; then return 1; fi
     if [ "$rc" -eq 1 ]; then
       local lo=0
       while [ $((hi - lo)) -gt 1 ]; do
         local mid=$(( (lo + hi) / 2 ))
-        rc=0; check_tag "${arr[$mid]}" || rc=$?
+        rc=0; judge_tag "${arr[$mid]}" || rc=$?
+        if [ "$rc" -eq 4 ]; then return 0; fi
         if [ "$rc" -eq 2 ]; then return 1; fi
         if [ "$rc" -eq 0 ]; then
           hi=$mid

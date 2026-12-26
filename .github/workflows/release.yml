@@ -156,6 +156,7 @@ jobs:
     environment: play-internal
     permissions:
       contents: read
+      actions: read
       packages: read
     outputs:
       raise_to: ${{ steps.force.outputs.raise_to || steps.replay.outputs.raise_to }}
@@ -198,6 +199,31 @@ jobs:
           min=$(supabase db query --linked -o csv "select min_supported_build from public.app_config where id = 1" 2>/dev/null | tail -n 1)
           [[ "$min" =~ ^[0-9]+$ ]] || { echo "::error::could not read the production minimum supported build"; exit 1; }
           echo "min=$min" >> "$GITHUB_OUTPUT"
+          # The link files would make the local CLI use production's service versions at the next database reset.
+          rm -rf supabase/.temp
+      # What main's check of this same commit said. Missing is fine: the health check and the repeat still hold.
+      - name: Read the result of the main check of this commit
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.scope.outputs.sha }}
+        run: |
+          : > "$RUNNER_TEMP/main_results.txt"
+          for id in $(gh run list --workflow ci.yml --branch main --event push --commit "$SHA" --json databaseId --jq '.[].databaseId'); do
+            job=$(gh run view "$id" --json jobs --jq '.jobs[] | select(.name == "Old app builds still work" and .conclusion == "success") | .databaseId')
+            [ -z "$job" ] || gh run view --job "$job" --log | { grep -oE 'PASS v[^ ]+ \([0-9]+s\)' || true; } >> "$RUNNER_TEMP/main_results.txt"
+          done
+          cat "$RUNNER_TEMP/main_results.txt"
+      # A failed old build is run once more on a stack started from nothing (tool/old_app_check.sh, OLD_APP_FRESH_CMD).
+      - name: Prepare the fresh stack command
+        env:
+          REGISTRY: ghcr.io/${{ github.repository_owner }}
+        run: |
+          cat > "$RUNNER_TEMP/fresh_stack.sh" <<EOF
+          set -euo pipefail
+          docker compose run --rm -T supabase stop --no-backup
+          docker compose run --rm -T -e SUPABASE_INTERNAL_IMAGE_REGISTRY=$REGISTRY -e DOCKER_CONFIG=/docker-config -v "\$HOME/.docker:/docker-config:ro" supabase start -x imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          EOF
       - name: Find the lowest safe build
         id: replay
         env:
@@ -208,7 +234,7 @@ jobs:
           export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
           prev=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')
           compose="docker compose -f compose.yaml -f .github/compose.ci.yaml"
-          OLD_APP_MODE=release OLD_APP_BASE="$prev" OLD_APP_COMPOSE="$compose" OLD_APP_DB_CONTAINER=supabase_db_s.is OLD_APP_RESET_CMD="$compose run --rm -T supabase db reset" tool/old_app_check.sh
+          OLD_APP_MODE=release OLD_APP_BASE="$prev" OLD_APP_COMPOSE="$compose" OLD_APP_DB_CONTAINER=supabase_db_s.is OLD_APP_RESET_CMD="$compose run --rm -T supabase db reset" OLD_APP_HEALTH_CMD="bash tool/stack_health.sh" OLD_APP_FRESH_CMD="bash $RUNNER_TEMP/fresh_stack.sh" OLD_APP_MAIN_RESULTS="$RUNNER_TEMP/main_results.txt" tool/old_app_check.sh
       # A migration added since the last release can ask for the minimum to go to this release's own build (docs/DELIVERY.md, "Raise the minimum supported build", way 4). The raise itself waits for the iOS build (job raise_own).
       - name: Raise on request of a new migration
         id: force

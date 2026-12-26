@@ -10,8 +10,6 @@ import 'package:sis/features/update/data/play_update_repository.dart';
 
 import '../../support/url_launcher_platform.dart';
 
-const _packageName = 'com.esd.sis';
-
 class _SlowUrls extends FakeUrlLauncherPlatform {
   Duration delay = Duration.zero;
   @override

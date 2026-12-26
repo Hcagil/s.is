@@ -58,7 +58,7 @@ Future<void> settle() async {
   }
 }
 
-Future<ProviderContainer> scope(
+Future<ProviderContainer> _scope(
   DeviceFilesFake devices,
   FileRepoFake repo,
   _HeldProbe probe,
@@ -91,7 +91,7 @@ void main() {
     final devices = DeviceFilesFake();
     final repo = FileRepoFake(devices: devices);
     final probe = _HeldProbe(NetworkKind.wifi);
-    final c = await scope(devices, repo, probe);
+    final c = await _scope(devices, repo, probe);
 
     final hold = Completer<void>();
     probe.hold = hold;
@@ -114,7 +114,7 @@ void main() {
     final devices = DeviceFilesFake();
     final repo = FileRepoFake(devices: devices);
     final probe = _HeldProbe(NetworkKind.wifi);
-    final c = await scope(devices, repo, probe);
+    final c = await _scope(devices, repo, probe);
 
     final hold = Completer<void>();
     probe.hold = hold;

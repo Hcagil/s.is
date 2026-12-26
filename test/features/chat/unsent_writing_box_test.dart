@@ -12,6 +12,7 @@ import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
 import 'package:sis/features/chat/application/share_controller.dart';
+import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/data/store/store_key.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
@@ -172,12 +173,27 @@ void main() {
     }
   }
 
+  Future<bool> onPhone(WidgetTester t, String id) {
+    final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
+    final store = c.read(messageStoreProvider) as DriftMessageStore;
+    return store.run<bool>(false, (db) async {
+      final rows = await db
+          .customSelect("SELECT id FROM messages WHERE id = '$id'")
+          .get();
+      return rows.isNotEmpty;
+    });
+  }
+
   for (final gone in [false, true]) {
     testWidgets(
       gone
           ? 'the replied-to message is gone: the unsent text is still there, no error'
           : 'control: the replied-to message exists: text and reply bar come back',
       (WidgetTester t) async {
+        await start(t, Net());
+        await open(t);
+        await until(t, 'the message h2 on the phone', () => onPhone(t, 'h2'));
+        await close(t);
         await start(t, Net());
         final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
         final store = c.read(draftStoreProvider);

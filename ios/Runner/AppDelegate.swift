@@ -75,22 +75,25 @@ import UserNotifications
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = data
     NotificationActionRun.run(time: ApplicationBackgroundTime(), work: { done in
+      var idsAtTap: [String] = []
       func finish(_ ok: Bool) {
-        if ok {
-          // Reading from here clears the chat's other delivered pushes too (matched by thread id, as the clearThread channel does).
-          let center = UNUserNotificationCenter.current()
-          center.getDeliveredNotifications { delivered in
-            let ids = delivered.filter { $0.request.content.threadIdentifier == conversation }.map { $0.request.identifier }
-            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
-          }
-        } else if let reply = reply {
-          // The system dismissed the notification when the reply was sent; say so if it did not go through.
+        let turkish = Locale.preferredLanguages.first?.hasPrefix("tr") ?? false
+        let out = NotificationActionResult.after(ok: ok, reply: reply, idsAtTap: idsAtTap, turkish: turkish)
+        let center = UNUserNotificationCenter.current()
+        if !out.remove.isEmpty { center.removeDeliveredNotifications(withIdentifiers: out.remove) }
+        if let line = out.post {
+          // The system dismissed the notification at the tap; say what did not go through.
           let note = UNMutableNotificationContent()
           note.title = content.title
-          note.body = (Locale.preferredLanguages.first?.hasPrefix("tr") ?? false ? "Gönderilemedi: " : "Not sent: ") + reply
+          note.body = line
           note.threadIdentifier = conversation
           note.userInfo = ["conversation_id": conversation]
-          UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: note, trigger: nil))
+          // A failed Mark as read keeps its buttons for another try.
+          if reply == nil {
+            note.categoryIdentifier = content.categoryIdentifier
+            note.userInfo = content.userInfo
+          }
+          center.add(UNNotificationRequest(identifier: UUID().uuidString, content: note, trigger: nil))
         }
         done(ok)
       }
@@ -103,7 +106,11 @@ import UserNotifications
           finish(false)
         }.resume()
       }
-      send(retry: true)
+      // Reading from here clears the chat's other delivered pushes too (matched by thread id), but only those there at the tap.
+      UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
+        idsAtTap = delivered.filter { $0.request.content.threadIdentifier == conversation }.map { $0.request.identifier }
+        send(retry: true)
+      }
     }, completion: completion)
     return true
   }

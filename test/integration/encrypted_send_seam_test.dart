@@ -350,6 +350,27 @@ void main() {
       }, id);
     });
 
+    test('locked again for a new phone, while the earlier one had arrived: '
+        'Ok, the stored row', () async {
+      final id = _newId();
+      Future<Result<Message>> send(String ciphertext, {String? earlier}) =>
+          asAna.send(
+            id: id,
+            conversationId: ab,
+            ciphertext: ciphertext,
+            olmType: 0,
+            earlier: earlier,
+          );
+      expect(await send('RWFybHk'), isA<Ok<Message>>());
+      final again = await send('TGF0ZXI', earlier: 'RWFybHk');
+      expect((again as Ok<Message>).value.id, id);
+      expect((await _row(ben, id))!['ciphertext'], 'RWFybHk');
+      expect(
+        _failure(await send('TGF0ZXI', earlier: 'T3RoZXI')),
+        isA<DeniedFailure>(),
+      );
+    });
+
     test('a retry with ANOTHER ciphertext: Denied', () async {
       final id = _newId();
       await asAna.send(

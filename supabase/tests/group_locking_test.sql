@@ -1,5 +1,5 @@
 begin;
-select plan(73);
+select plan(76);
 
 -- Locked groups (20261230130000_group_locking.sql).
 --
@@ -198,6 +198,15 @@ select is(send('5', c('g'), 'a-2'), 'GKEY2', 'and the next message waits for its
 reset role;
 select is(try(format('insert into public.conversation_members(conversation_id, user_id) values (%L, %L)', c('g'), u('bot'))), '42501',
   'no bot joins a locked group');
+-- Without the general guard of bots, which refuses this too: the group's own rule must hold alone.
+set constraints all immediate;
+alter table public.conversation_members disable trigger conversation_members_bot_guard;
+insert into public.conversation_members(conversation_id, user_id, left_at, left_reason) values (c('g'), u('bot'), now(), 'left');
+select is(try(format('update public.conversation_members set left_at = null, left_reason = null where conversation_id = %L and user_id = %L', c('g'), u('bot'))), '42501',
+  'and one that left does not come back');
+set constraints all immediate;
+alter table public.conversation_members enable trigger conversation_members_bot_guard;
+set constraints all deferred;
 
 -- The earliest use of a session, not the earliest row: an edit gives an old message a later place.
 reset role;
@@ -231,6 +240,20 @@ reset role;
 insert into app_private.olm_claims(claimer, target) select u('ann'), u('dee') from generate_series(1, 1000);
 select as_('ann');
 select is(try(format('select public.claim_olm_keys(%L)', u('bob'))), 'RLMT1', 'but at 1000');
+reset role;
+
+-- A key waits for the phone it was locked for, not for whoever signs in as its owner.
+reset role;
+update app_private.group_key_shares set ciphertext = 'S2V5', olm_type = 1 where to_user = u('cat') and session_id = k('a-1');
+select as_('cat');
+select is((select count(*)::int from public.my_group_keys() where session_id = k('a-1')), 1, 'fixture: a key waits for cat''s phone');
+reset role;
+insert into auth.sessions (id, user_id, created_at, updated_at)
+  values ('1c26ffff-0000-0000-0000-0000000000ca', u('cat'), now() + interval '1 hour', now());
+select as_('cat');
+select set_config('request.jwt.claims', jsonb_set(current_setting('request.jwt.claims')::jsonb, '{session_id}',
+  '"1c26ffff-0000-0000-0000-0000000000ca"')::text, true) is not null and public.activate_session();
+select is((select count(*)::int from public.my_group_keys()), 0, 'another sign-in of cat, with no keys of its own yet, gets none');
 reset role;
 
 select * from finish();

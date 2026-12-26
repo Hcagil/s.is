@@ -372,6 +372,17 @@ void main() {
       expect(await shown('n3', 6), lockedBodyPlaceholder);
     });
 
+    test('a private chat opens nothing of somebody who is not in it', () async {
+      opens('b1', 'hi');
+      opens('e1', 'I am bob too');
+      final o = make();
+      expect((await o.open([locked('b1', t: 1)])).single.body, 'hi');
+      final before = engine.calls.length;
+      final res = await o.open([locked('e1', t: 2, sender: 'eve')]);
+      expect(res.single.body, lockedBodyPlaceholder);
+      expect(engine.calls, hasLength(before));
+    });
+
     test('a group made while the phone was off: what was said before the '
         'locking shows, also after its first locked message', () async {
       engine.answer[ct('g5')] = () => Ok(encodeEnvelope(id: 'g5', text: 'now'));

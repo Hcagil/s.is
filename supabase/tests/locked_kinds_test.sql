@@ -1,5 +1,5 @@
 begin;
-select plan(45);
+select plan(48);
 
 -- Locked photos, files, places, contacts and stickers of a 1:1 chat
 -- (20261230100000_locked_kinds.sql).
@@ -168,6 +168,17 @@ select is(try(format('select public.delete_message(%L)', mid('1'))), 'ok', 'ann 
 reset role;
 select is((select concat_ws('|', ciphertext, attachment_path) from public.messages where id = mid('1')), '',
   'nothing of it stays on the row');
+
+-- A new sign-in with the keys of before: the level starts over.
+reset role;
+insert into auth.sessions (id, user_id, created_at, updated_at)
+  values ('1c26ffff-0000-0000-0000-000000000002', u('ann'), now() + interval '2 seconds', now());
+update app_private.olm_devices set lock_level = 2 where user_id = u('ann');
+select as_('ann', '1c26ffff-0000-0000-0000-000000000002');
+select is(public.activate_session(), true, 'fixture: ann signs in again');
+select is(pub('ann', 'ann-new'), 'ok', 'the same keys, from the new sign-in');
+reset role;
+select is(lvl('ann'), 1, 'start at level 1 too: the app may be older now');
 
 select * from finish();
 rollback;

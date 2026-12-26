@@ -178,7 +178,7 @@ void main() {
     expect(pending.length, 1);
 
     await backupSource.markSaved(1, [
-      (message: 'm6', actor: 'owner-1', hash: hex64('a')),
+      (message: 'm6', actor: pending.first.actor, hash: hex64('a')),
     ]);
 
     pending = await backupSource.pending(

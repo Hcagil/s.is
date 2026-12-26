@@ -5,4 +5,7 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    - linux/**
+    - macos/**
+    - windows/**
     - rust_builder/cargokit/**

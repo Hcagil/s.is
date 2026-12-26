@@ -49,6 +49,7 @@ Future<void> toV6(DriftMessageStore s) async {
   }
   await sql(s, 'DROP TABLE IF EXISTS backup_sent');
   await sql(s, 'DROP TABLE IF EXISTS backup_saved');
+  await sql(s, 'DROP TABLE IF EXISTS backup_skipped');
   await sql(s, 'PRAGMA user_version = 6');
 }
 
@@ -58,7 +59,8 @@ Future<List<String>> kinds(DriftMessageStore s) async => (await tables(s))
           !n.startsWith('sqlite_') &&
           !n.contains('fts') &&
           n != 'backup_sent' &&
-          n != 'backup_saved',
+          n != 'backup_saved' &&
+          n != 'backup_skipped',
     )
     .toList();
 
@@ -106,7 +108,10 @@ void main() {
     for (final n in names) {
       expect(await q(s2, 'SELECT * FROM "$n"'), before[n], reason: n);
     }
-    expect(await tables(s2), containsAll(['backup_sent', 'backup_saved']));
+    expect(
+      await tables(s2),
+      containsAll(['backup_sent', 'backup_saved', 'backup_skipped']),
+    );
     expect(await q(s2, 'PRAGMA user_version'), ['{user_version: 7}']);
   });
 

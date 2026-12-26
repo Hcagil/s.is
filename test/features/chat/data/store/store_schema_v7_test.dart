@@ -58,6 +58,7 @@ Future<void> toV6(DriftMessageStore s) async {
   }
   await sql(s, 'DROP TABLE IF EXISTS backup_sent');
   await sql(s, 'DROP TABLE IF EXISTS backup_saved');
+  await sql(s, 'DROP TABLE IF EXISTS backup_skipped');
   await sql(s, 'PRAGMA user_version = 6');
 }
 
@@ -118,7 +119,8 @@ void main() {
           (n) =>
               !n.startsWith('sqlite_') &&
               n != 'backup_sent' &&
-              n != 'backup_saved',
+              n != 'backup_saved' &&
+              n != 'backup_skipped',
         )
         .toList();
     final Map<String, List<String>> before = {};
@@ -140,7 +142,10 @@ void main() {
     });
     expect(version, 7);
     expect(before, equals(after));
-    expect(await tables(s3), containsAll(['backup_sent', 'backup_saved']));
+    expect(
+      await tables(s3),
+      containsAll(['backup_sent', 'backup_saved', 'backup_skipped']),
+    );
     expect(await q(s3, 'SELECT * FROM backup_sent'), isEmpty);
     expect(await q(s3, 'SELECT * FROM backup_saved'), isEmpty);
   });
@@ -178,6 +183,7 @@ void main() {
       await sql(s, 'DROP TRIGGER IF EXISTS "$t"');
     }
     await sql(s, 'DROP TABLE IF EXISTS backup_saved');
+    await sql(s, 'DROP TABLE IF EXISTS backup_skipped');
     await sql(s, 'PRAGMA user_version = 6');
     await s.close();
 

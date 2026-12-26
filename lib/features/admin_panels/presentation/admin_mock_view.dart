@@ -398,34 +398,32 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            // One line; too wide (large letters): swipe sideways.
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                spacing: 8,
-                children: [
-                  chip(
-                    'admin-mock-filter-open',
-                    AdminMockState.toCheck,
-                    l.adminMockToCheckCount,
-                  ),
-                  chip(
-                    'admin-mock-filter-changing',
-                    AdminMockState.changing,
-                    l.adminMockChangingCount,
-                  ),
-                  chip(
-                    'admin-mock-filter-approved',
-                    AdminMockState.approved,
-                    l.adminMockApprovedCount,
-                  ),
-                  chip('admin-mock-filter-all', null, l.adminQuestionsAll),
-                ],
-              ),
+        Align(
+          alignment: Alignment.centerLeft,
+          // One line; too wide (large letters): swipe sideways.
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              spacing: 8,
+              children: [
+                chip(
+                  'admin-mock-filter-open',
+                  AdminMockState.toCheck,
+                  l.adminMockToCheckCount,
+                ),
+                chip(
+                  'admin-mock-filter-changing',
+                  AdminMockState.changing,
+                  l.adminMockChangingCount,
+                ),
+                chip(
+                  'admin-mock-filter-approved',
+                  AdminMockState.approved,
+                  l.adminMockApprovedCount,
+                ),
+                chip('admin-mock-filter-all', null, l.adminQuestionsAll),
+              ],
             ),
           ),
         ),

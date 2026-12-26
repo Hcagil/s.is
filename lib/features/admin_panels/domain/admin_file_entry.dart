@@ -50,6 +50,7 @@ final class AdminFileEntry {
     this.takeBack = AdminTakeBack.none,
     this.seq,
     this.waiting = false,
+    this.mime,
   });
 
   /// Up: client-made id; down: the item id.
@@ -109,6 +110,9 @@ final class AdminFileEntry {
   /// True while an own file waits on the phone for a way out.
   final bool waiting;
 
+  /// Up only: the type name, kept for a send that waits over a restart.
+  final String? mime;
+
   /// A picture from the computer: its content check read a real image header (w and h).
   bool get isReceivedPhoto {
     final m = pointer?.meta ?? meta;
@@ -143,6 +147,7 @@ final class AdminFileEntry {
     AdminTakeBack? takeBack,
     AdminFileMeta? meta,
     bool? waiting,
+    String? mime,
   }) {
     return AdminFileEntry(
       id: id,
@@ -166,6 +171,7 @@ final class AdminFileEntry {
       takeBack: takeBack ?? this.takeBack,
       seq: seq,
       waiting: waiting ?? this.waiting,
+      mime: mime ?? this.mime,
     );
   }
 
@@ -195,6 +201,7 @@ final class AdminFileEntry {
     if (takeBack != AdminTakeBack.none) map['takeBack'] = takeBack.name;
     if (seq != null) map['seq'] = seq;
     if (waiting) map['waiting'] = true;
+    if (mime != null) map['mime'] = mime;
     return map;
   }
 
@@ -293,6 +300,7 @@ final class AdminFileEntry {
           : AdminTakeBack.none,
       seq: j['seq'] is int ? j['seq'] as int : null,
       waiting: waiting,
+      mime: j['mime'] is String ? j['mime'] as String : null,
     );
   }
 }

@@ -158,6 +158,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   bool _flushing = false;
   final _retryAfter = <String, DateTime>{};
   final _delay = <String, Duration>{};
+  DateTime? _silentUntil;
+  Timer? _retryTimer;
 
   /// Results that matched no answer, as 'epoch:upSeq:ok:code'.
   final _early = <String>{};
@@ -455,6 +457,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _pendingRead.clear();
     _retryAfter.clear();
     _delay.clear();
+    _retryTimer?.cancel();
+    _silentUntil = null;
     _assembler.reset();
     state = const AdminPanelsState();
     unawaited(ref.read(adminDraftsProvider).forget());
@@ -1308,7 +1312,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _inFlight.add(message['answer_id']);
     final Result<AdminSentRef?> r;
     try {
-      r = await repo.send(message);
+      // A retry after the direct road gave no answer takes the other one.
+      final silent =
+          _silentUntil?.isAfter(ref.read(adminClockProvider)()) ?? false;
+      r = await (flush && silent && repo is AdminOtherRoad
+          ? (repo as AdminOtherRoad).sendByCloud(message)
+          : repo.send(message));
     } finally {
       _inFlight.remove(message['answer_id']);
     }
@@ -1342,6 +1351,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           // Not stored on the phone: the text stays in its box.
           if (await drafts.hasOut(answerId)) {
             if (!flush) {
+              if (failure.reason == 'silent') {
+                _silentUntil = ref
+                    .read(adminClockProvider)()
+                    .add(const Duration(minutes: 1));
+              }
               // Stored as waiting again, also after an earlier accepted send.
               unawaited(drafts.updateOut(answerId, (_) => record(epoch, 0)));
               _backOff(_laneOf(message), failure.retryAfter);
@@ -1487,14 +1501,28 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     if (message['kind'] == 'question') unawaited(drafts.unmarkSent('$id'));
   }
 
-  /// Sets the wait of a lane: 30 s, doubled up to 5 min, or the server's longer wait.
+  /// Sets the wait of a lane: 2, 5, 10, 30 s, then doubled up to 5 min, or the server's longer wait.
   void _backOff(String lane, Duration? server) {
     final last = _delay[lane];
-    var next = last == null ? const Duration(seconds: 30) : last * 2;
+    // The first retries come quickly: the road may only have blinked.
+    var next = switch (last?.inSeconds) {
+      null => const Duration(seconds: 2),
+      2 => const Duration(seconds: 5),
+      5 => const Duration(seconds: 10),
+      10 => const Duration(seconds: 30),
+      _ => last! * 2,
+    };
     if (next > const Duration(minutes: 5)) next = const Duration(minutes: 5);
     _delay[lane] = next;
     final wait = server != null && server > next ? server : next;
     _retryAfter[lane] = ref.read(adminClockProvider)().add(wait);
+    // The retry does not depend on a read: on a silent road the reads hang too.
+    _retryTimer?.cancel();
+    _retryTimer = Timer(wait, () {
+      if (!ref.mounted) return;
+      _retryAfter.remove(lane);
+      unawaited(_flushWaiting());
+    });
   }
 
   /// Sends what waits, oldest first; a conversation that fails waits, the others go on.
@@ -1510,7 +1538,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         for (final a in state.answers)
           if (waits(a) && !_inFlight.contains(a.message['answer_id'])) a,
       ]..sort((a, b) => a.sentAt.compareTo(b.sentAt));
-      final stuck = <String>{};
+      // Order: nothing overtakes a send of the same conversation that is still out.
+      final stuck = <String>{
+        for (final a in state.answers)
+          if (waits(a) && _inFlight.contains(a.message['answer_id']))
+            _laneOf(a.message),
+      };
       for (final a in waiting) {
         if (!ref.mounted || _lockCount != lockedAt) return;
         final lane = _laneOf(a.message);
@@ -2083,6 +2116,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _foreground = false;
     _screen = false;
     _bg = false;
+    _retryTimer?.cancel();
+    _silentUntil = null;
     for (final t in _histTimers.values) {
       t.cancel();
     }

@@ -67,6 +67,12 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
           f is NetworkFailure &&
           f.busy == ServerBusy.signInExpired
       ? NetworkFailure.localized((s) => s.failServer, reason: 'door')
+      : _rail == AdminRail.direct && f is NetworkFailure && f.offline
+      ? NetworkFailure.localized(
+          (s) => s.failOffline,
+          retryable: true,
+          reason: 'silent',
+        )
       : f;
 
   /// A rate limit is no fault of the road.

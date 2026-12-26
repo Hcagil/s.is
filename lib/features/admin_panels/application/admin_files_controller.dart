@@ -616,7 +616,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final r = await transfer.upload(
       srcPath: entry.srcPath!,
       name: entry.name,
-      mime: _mime[id] ?? 'application/octet-stream',
+      mime: _mime[id] ?? entry.mime ?? 'application/octet-stream',
       conv: entry.conv,
       onProgress: (f) {
         _set(id, (e) => e.copyWith(progress: f));
@@ -642,6 +642,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             state: forNow ? null : AdminFileState.failed,
             waiting: forNow,
             clearProgress: true,
+            mime: _mime[id],
           ),
         );
         await _persist();
@@ -654,20 +655,26 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           return const NotAllowedFailure();
         }
         final f = await ref.read(adminPanelsProvider.notifier).sendFilePointer({
+          // The same id on every try, also after a restart.
+          'answer_id': 'a${id.substring(1)}-999999999',
           ...value.toJson(),
           ...?entry.meta?.toJson(),
           // The id after the 'u' is digits only: valid hex, so the computer's line can name this file.
           'fileId': id.substring(1),
         });
         if (f != null && !_arrived.contains(id.substring(1))) {
-          await _quiet(() => transfer.deleteObject(value.path), 'delete');
           final forNow = _forNow(f);
+          // The computer may have the first pointer: its file stays while this one waits.
+          if (!forNow) {
+            await _quiet(() => transfer.deleteObject(value.path), 'delete');
+          }
           _set(
             id,
             (e) => e.copyWith(
               state: forNow ? null : AdminFileState.failed,
               waiting: forNow,
               clearProgress: forNow,
+              mime: _mime[id],
             ),
           );
           await _persist();

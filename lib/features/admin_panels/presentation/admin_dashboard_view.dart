@@ -104,7 +104,12 @@ class AdminDashboardView extends ConsumerWidget {
           ),
         if (d.working.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            padding: EdgeInsets.fromLTRB(
+              0,
+              d.ecoOn != null || d.focusMode != null ? 16 : 0,
+              0,
+              4,
+            ),
             child: Text(
               l.adminDashWorking,
               style: Theme.of(context).textTheme.titleMedium,

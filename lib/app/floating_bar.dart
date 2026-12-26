@@ -1,0 +1,169 @@
+import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
+/// Colours of the floating bottom bar; a theme may supply them. Without one
+/// they come from [SisBrand].
+class SisFloatingBarColors extends ThemeExtension<SisFloatingBarColors> {
+  const SisFloatingBarColors({
+    required this.bar,
+    required this.stroke,
+    required this.shadow,
+    required this.muted,
+    required this.onSelected,
+    required this.badge,
+    required this.onBadge,
+    required this.selected,
+    required this.selectedStroke,
+  });
+
+  final Color bar, stroke, shadow, muted, onSelected, badge, onBadge;
+
+  /// One colour is a flat fill, two are a gradient.
+  final List<Color> selected;
+  final Color selectedStroke;
+
+  @override
+  SisFloatingBarColors copyWith() => this;
+
+  @override
+  SisFloatingBarColors lerp(SisFloatingBarColors? other, double t) =>
+      t < 0.5 ? this : other ?? this;
+
+  static SisFloatingBarColors of(BuildContext context) {
+    final own = Theme.of(context).extension<SisFloatingBarColors>();
+    if (own != null) return own;
+    final b = SisBrand.of(context);
+    return SisFloatingBarColors(
+      bar: b.surface,
+      stroke: b.line,
+      shadow: const Color(0x33000000),
+      muted: b.muted,
+      onSelected: b.text,
+      selected: [b.surfaceHigh],
+      selectedStroke: const Color(0x00000000),
+      badge: b.danger,
+      // Dark mode's light red needs a dark number.
+      onBadge:
+          ThemeData.estimateBrightnessForColor(b.danger) == Brightness.light
+          ? Colors.black
+          : Colors.white,
+    );
+  }
+}
+
+/// A bar with fully round ends, a gap to the screen edges and a soft shadow.
+class SisFloatingBar extends StatelessWidget {
+  const SisFloatingBar({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SisFloatingBarColors.of(context);
+    final radius = BorderRadius.circular(34);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: c.shadow,
+              offset: const Offset(0, 4),
+              blurRadius: 16,
+            ),
+          ],
+        ),
+        child: Material(
+          color: c.bar,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: c.stroke),
+          ),
+          child: SizedBox(
+            height: 68,
+            child: Padding(padding: const EdgeInsets.all(6), child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A button of [SisFloatingBar]: one filled round shape around icon and name
+/// while chosen. Its text does not grow with the system's letter size.
+class SisFloatingBarTab extends StatelessWidget {
+  const SisFloatingBarTab({
+    super.key,
+    required this.selected,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final Widget icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SisFloatingBarColors.of(context);
+    final color = selected ? c.onSelected : c.muted;
+    final radius = BorderRadius.circular(28);
+    return MediaQuery.withNoTextScaling(
+      child: InkWell(
+        borderRadius: radius,
+        // The filled shape alone shows the choice.
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        onTap: onTap,
+        child: Container(
+          decoration: selected
+              ? BoxDecoration(
+                  borderRadius: radius,
+                  color: c.selected.length == 1 ? c.selected.first : null,
+                  gradient: c.selected.length > 1
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: c.selected,
+                        )
+                      : null,
+                  border: Border.all(color: c.selectedStroke),
+                )
+              : null,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              BadgeTheme(
+                data: BadgeThemeData(
+                  backgroundColor: c.badge,
+                  textColor: c.onBadge,
+                ),
+                child: IconTheme.merge(
+                  data: IconThemeData(color: color),
+                  child: icon,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: color),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

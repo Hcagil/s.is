@@ -17,13 +17,14 @@ part 'store_database.g.dart';
     ReactionPlains,
     PushInbox,
     Drafts,
+    PollBallots,
   ],
 )
 class StoreDatabase extends _$StoreDatabase {
   StoreDatabase(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -32,7 +33,7 @@ class StoreDatabase extends _$StoreDatabase {
       for (final sql in _ftsStatements) {
         await customStatement(sql);
       }
-      for (final sql in _pushInboxTriggers) {
+      for (final sql in [..._pushInboxTriggers, ..._pollBallotTriggers]) {
         await customStatement(sql);
       }
     },
@@ -55,6 +56,13 @@ class StoreDatabase extends _$StoreDatabase {
       }
       // v6 added drafts (the unsent text and reply target of one chat of one account).
       if (from < 6) await m.createTable(drafts);
+      // v7 added poll_ballots (what each member said about a locked poll) and the triggers that remove it with its message.
+      if (from < 7) {
+        await m.createTable(pollBallots);
+        for (final sql in _pollBallotTriggers) {
+          await customStatement(sql);
+        }
+      }
     },
   );
 }
@@ -68,6 +76,11 @@ const _pushInboxTriggers = <String>[
 /// Full-text index over the folded body: FTS5 with the trigram tokenizer, so a
 /// query of 3+ characters matches anywhere inside a word. External-content table
 /// kept in sync by triggers.
+const _pollBallotTriggers = <String>[
+  'CREATE TRIGGER IF NOT EXISTS poll_ballots_ad AFTER DELETE ON messages BEGIN DELETE FROM poll_ballots WHERE message_id = old.id; END',
+  'CREATE TRIGGER IF NOT EXISTS poll_ballots_au AFTER UPDATE ON messages WHEN new.deleted IS NOT NULL BEGIN DELETE FROM poll_ballots WHERE message_id = new.id; END',
+];
+
 const _ftsStatements = <String>[
   "CREATE VIRTUAL TABLE messages_fts USING fts5(body_folded, content='messages', content_rowid='rowid', tokenize='trigram')",
   'CREATE TRIGGER messages_fts_ai AFTER INSERT ON messages BEGIN INSERT INTO messages_fts(rowid, body_folded) VALUES (new.rowid, new.body_folded); END',

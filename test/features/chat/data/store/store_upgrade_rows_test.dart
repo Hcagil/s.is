@@ -4,6 +4,7 @@ import 'package:sis/features/chat/domain/message.dart';
 
 import 'store_harness.dart';
 import 'fill_rows.dart';
+import '../../../../support/store_asked.dart';
 
 Future<Set<String>> tables(DriftMessageStore s) =>
     s.run<Set<String>>({}, (db) async {
@@ -88,10 +89,12 @@ void main() {
 
   test('upgrade 6 to 7 keeps a row of every kind', () async {
     final s = messages();
-    await s.reconcilePage('c1', [
-      sent('m1', 'body1', 'hash1'),
-      sent('m2', 'body2', 'hash2'),
-    ], reachedStart: true);
+    await s.reconcilePage(
+      'c1',
+      [sent('m1', 'body1', 'hash1'), sent('m2', 'body2', 'hash2')],
+      asked: await s.heldIds('c1'),
+      reachedStart: true,
+    );
     final names = await kinds(s);
     await fillEmptyTables(s, names);
     final Map<String, List<String>> before = {};
@@ -117,10 +120,12 @@ void main() {
 
   test('upgrade 3 to 7', () async {
     final s = messages();
-    await s.reconcilePage('c1', [
-      sent('m1', 'body1', 'hash1'),
-      sent('m2', 'body2', 'hash2'),
-    ], reachedStart: true);
+    await s.reconcilePage(
+      'c1',
+      [sent('m1', 'body1', 'hash1'), sent('m2', 'body2', 'hash2')],
+      asked: await s.heldIds('c1'),
+      reachedStart: true,
+    );
     final names = await kinds(s);
     await fillEmptyTables(s, names);
     final Map<String, List<String>> before = {};

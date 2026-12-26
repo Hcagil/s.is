@@ -12,6 +12,7 @@ import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 void main() {
   late DriftMessageStore store;
@@ -119,9 +120,12 @@ void main() {
 
   group('extendOlder (background fill) keeps the same rule', () {
     setUp(() async {
-      await store.reconcilePage('c1', [
-        msg('newest', t: 100),
-      ], reachedStart: false);
+      await store.reconcilePage(
+        'c1',
+        [msg('newest', t: 100)],
+        asked: await store.heldIds('c1'),
+        reachedStart: false,
+      );
     });
 
     test('an older live row never replaces a stored deleted one', () async {

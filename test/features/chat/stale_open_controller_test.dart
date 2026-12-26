@@ -1,8 +1,12 @@
+import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/chat/domain/message_envelope.dart';
 
+import '../../support/opener_fakes.dart' show ct;
 import 'stale_page_controller_test.dart' hide main;
 
 List<Message> history(int n) => [
@@ -51,6 +55,51 @@ void openChat(App a, String conv) {
 }
 
 void main() {
+  for (final conv in ['c1', 'g1']) {
+    test(
+      'a locked text received through the change feed survives an empty first page ($conv)',
+      () async {
+        final a = await start();
+        a.chat.history[conv] = [];
+        await a.c.read(storeSyncProvider).run();
+        a.chat.gate = Completer<void>();
+        openChat(a, conv);
+        await quiet();
+        final row = Message(
+          id: '11111111-1111-4111-8111-111111111111',
+          conversationId: conv,
+          senderId: 'u2',
+          body: lockedBodyPlaceholder,
+          createdAt: DateTime.now(),
+          ciphertext: ct('received'),
+          olmType: 1,
+        );
+        a.engine.plain = encodeEnvelope(id: row.id, text: 'secret hi');
+        a.chat.history[conv] = [row];
+        a.chat.feed = [row];
+        await a.c.read(storeSyncProvider).run();
+        await quiet();
+        expect(await stored(a, row.id), [
+          'secret hi',
+        ], reason: 'setup: stored through the feed');
+        final held = a.chat.gate!;
+        a.chat.gate = Completer<void>();
+        held.complete();
+        await quiet();
+        await quiet();
+        expect(a.chat.staleAnswers, greaterThan(0));
+        expect(await stored(a, row.id), [
+          'secret hi',
+        ], reason: 'empty page: store');
+        expect(
+          a.shown().map((m) => m.body),
+          contains('secret hi'),
+          reason: 'empty page: screen',
+        );
+      },
+    );
+  }
+
   test('an edit received while an older page is on the way stays', () async {
     final b = await withOlderStored();
     final target = b.shown().first;

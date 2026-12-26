@@ -250,7 +250,8 @@ class OnceEngine extends FakeSessionEngine {
 }
 
 class App {
-  App(this.store, [_Server? server]) : chat = server ?? _Server() {
+  App(this.store, [_Server? server, MessageStore? seen])
+    : chat = server ?? _Server() {
     enc.server = chat;
     chat.opened = (rows) => c.read(messageOpenerProvider).open(rows);
     engine = OnceEngine(queue: queue)..sessions['u2'] = {'idk-bob'};
@@ -263,7 +264,7 @@ class App {
     c = ProviderContainer.test(
       overrides: [
         ...videoOverrides(store: queue),
-        messageStoreProvider.overrideWith((ref) => store),
+        messageStoreProvider.overrideWith((ref) => seen ?? store),
         chatRepositoryProvider.overrideWithValue(chat),
         presenceRepositoryProvider.overrideWithValue(PresenceFake()),
         attachmentCacheProvider.overrideWithValue(AttachmentCacheFake()),

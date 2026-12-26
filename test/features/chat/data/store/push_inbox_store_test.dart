@@ -28,6 +28,7 @@ import 'package:sis/features/crypto/data/olm_key_engine.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 final class _FixedPickleKey implements PickleKeyStore {
   @override
@@ -123,10 +124,15 @@ void main() {
 
     test('a real v4 file with rows upgrades to 5: rows intact, push_inbox '
         'and both triggers exist and work', () async {
-      await s.reconcilePage('c1', [
-        msg('m1', t: 1, body: 'kahvaltı hazır', sender: 'alice'),
-        msg('m2', t: 2, body: 'geliyorum', sender: 'bob'),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [
+          msg('m1', t: 1, body: 'kahvaltı hazır', sender: 'alice'),
+          msg('m2', t: 2, body: 'geliyorum', sender: 'bob'),
+        ],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       await s.saveCursor(ChangeCursor(at(2), 'm2'));
       // Make it a real v4 file: schema 5's additions removed.
       await s.run<void>(null, (db) async {
@@ -253,9 +259,12 @@ void main() {
     });
 
     test('insert through reconcilePage', () async {
-      await s.reconcilePage('c1', [
-        msg('n1', sender: 'alice'),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [msg('n1', sender: 'alice')],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       expect(await inboxIds(s), ['keep']);
     });
 
@@ -306,7 +315,12 @@ void main() {
     );
 
     test('extendOlder writing the row', () async {
-      await s.reconcilePage('c1', [msg('m5', t: 5)], reachedStart: false);
+      await s.reconcilePage(
+        'c1',
+        [msg('m5', t: 5)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
       await s.extendOlder('c1', [
         msg('n1', t: 1, sender: 'alice'),
       ], reachedStart: true);
@@ -399,14 +413,21 @@ void main() {
         'placeholder is kept, contiguousFrom stays, not complete', () async {
       await markHeld(s, 'c1');
       await putInbox(s, 'n9', body: 'push text', t: 9);
-      await s.reconcilePage('c1', [
-        msg('p1', t: 1, body: lockedBodyPlaceholder),
-        for (var i = 2; i <= 5; i++) msg('m$i', t: i),
-      ], reachedStart: false);
-      await s.reconcilePage('c1', [
-        msg('m4', t: 4),
-        msg('m5', t: 5),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [
+          msg('p1', t: 1, body: lockedBodyPlaceholder),
+          for (var i = 2; i <= 5; i++) msg('m$i', t: i),
+        ],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
+      await s.reconcilePage(
+        'c1',
+        [msg('m4', t: 4), msg('m5', t: 5)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       expect(ids(await s.newest('c1')), ['p1', 'm4', 'm5']);
       final sync = (await s.syncState('c1'))!;
       expect(sync.contiguousFrom?.isAtSameMomentAs(at(1)), isTrue);

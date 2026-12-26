@@ -162,14 +162,24 @@ class SlowStore implements MessageStore {
   }
 
   @override
+  Future<Set<String>> messageIds(String conversationId) async =>
+      await real.messageIds(conversationId);
+
+  @override
   Future<void> reconcilePage(
     String conversationId,
     List<Message> page, {
     required bool reachedStart,
+    required Set<String> asked,
   }) async {
     if (!await _write()) return;
     upserted.addAll(page.map((m) => m.id));
-    await real.reconcilePage(conversationId, page, reachedStart: reachedStart);
+    await real.reconcilePage(
+      conversationId,
+      page,
+      reachedStart: reachedStart,
+      asked: asked,
+    );
   }
 
   @override

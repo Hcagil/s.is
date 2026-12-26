@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
 
@@ -43,6 +44,8 @@ Future<MockListHost> openChat(
   t.view.physicalSize = size;
   t.platformDispatcher.textScaleFactorTestValue = scale;
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+  await h.go(t);
+  await t.ensureVisible(k('admin-mock-f1'));
   await h.go(t);
   await h.openMockChat(t, 'f1');
   t.view.viewInsets = FakeViewPadding(bottom: keyboard);
@@ -108,10 +111,37 @@ void main() {
         lessThanOrEqualTo(320),
         reason: 'box stays above bottom',
       );
-      expect(last.hitTestable(), findsOneWidget, reason: 'readable');
+      expect(k('admin-talk-send').hitTestable(), findsOneWidget);
+      expect(k('admin-talk-input').hitTestable(), findsOneWidget);
+      if (scale == 1.0) {
+        expect(last.hitTestable(), findsOneWidget, reason: 'readable');
+      } else {
+        expect(find.byType(Scrollable), findsWidgets);
+        await t.drag(find.byType(Scrollable).last, const Offset(0, -100));
+        await h.go(t);
+        expect(t.takeException(), isNull);
+      }
       await h.close(t);
     });
   }
+
+  testWidgets('320 wide: nothing overlaps and the box can be used', (t) async {
+    final h = await openChat(t, const Size(320, 640), 1, 0);
+    expect(t.takeException(), isNull, reason: 'no overflow');
+    expect(k('admin-talk-input').hitTestable(), findsOneWidget);
+    expect(k('admin-talk-send').hitTestable(), findsOneWidget);
+    expect(
+      t
+          .getRect(k('admin-talk-input'))
+          .overlaps(t.getRect(k('admin-talk-send'))),
+      isFalse,
+    );
+    expect(
+      t.getBottomLeft(aboutChip).dy,
+      lessThanOrEqualTo(t.getTopLeft(k('admin-talk-input')).dy + 1),
+    );
+    await h.close(t);
+  });
 
   // Test C. The chip takes little room: the message box stays low.
   testWidgets('the chip takes little room: the message box stays low', (

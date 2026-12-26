@@ -55,26 +55,23 @@ final class BackupException implements Exception {
   String toString() => 'BackupException';
 }
 
-/// The backup keys on this phone, one per person.
+/// The backup keys on this phone, one per person and key id (16 bytes).
 abstract interface class BackupKeyStore {
-  /// The key this phone holds for [userId]; null when it holds none. A stored
-  /// value that cannot be read throws: never none.
-  Future<Uint8List?> read(String userId);
+  /// The key of [userId] named [keyId]; null when this phone holds none. A
+  /// stored value that cannot be read or does not match throws: never none.
+  Future<Uint8List?> read(String userId, Uint8List keyId);
 
-  /// Keeps [key] for [userId]. Never replaces a different key of the same
-  /// person (throws [BackupException]); other people's entries stay.
+  /// Keeps [key] for [userId] under its own id. Never replaces a different
+  /// value (throws [BackupException]).
   Future<void> save(String userId, Uint8List key);
 
-  /// Removes [userId]'s entry (account deletion); an unreadable or newer entry
-  /// stays and throws.
-  Future<void> delete(String userId);
+  /// Removes exactly that entry, readable or not (a key the server refused,
+  /// account deletion).
+  Future<void> delete(String userId, Uint8List keyId);
 
-  /// Removes [userId]'s entry only if it holds exactly [key] (a made key the
-  /// server refused).
-  Future<void> discard(String userId, Uint8List key);
-
-  /// Removes every person's entry, readable or not. It lists the phone's whole
-  /// secure storage first, and throws when that listing fails.
+  /// Removes every person's entry, readable or not. When listing the secure
+  /// storage fails, the entries this phone noted are still removed, then it
+  /// throws.
   Future<void> eraseAnyPersonsKey();
 }
 

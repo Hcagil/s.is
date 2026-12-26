@@ -12,6 +12,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/chat_controllers.dart';
 import '../domain/attachment.dart';
+import 'crop_back_swipe_guard.dart';
 import 'crop_dock.dart';
 import 'crop_frame.dart';
 import 'crop_painters.dart';
@@ -63,10 +64,15 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
     duration: const Duration(milliseconds: 250),
     value: 1,
   );
-  late final AnimationController _enter = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 250),
-  )..forward();
+  late final AnimationController _enter =
+      AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 250),
+        )
+        ..forward().whenComplete(() {
+          // Rebuild once the photo has stopped growing: the guard measures it.
+          if (mounted) setState(() {});
+        });
 
   /// The frame as drawn now: glides from [_from] to [_frame] in 250 ms.
   Rect get _shown => Rect.lerp(
@@ -286,6 +292,7 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
+                    CropBackSwipeGuard(frame: px),
                     AnimatedBuilder(
                       animation: _spin,
                       builder: (context, _) => CustomPaint(

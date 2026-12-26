@@ -59,6 +59,34 @@ FrameGrab grabAt(Offset p, Rect frame, {double slop = 24}) {
   return FrameGrab.none;
 }
 
+/// The finger areas at the left and right of [frame] that the phone's back swipe
+/// must leave alone: per side the two corners, then the middle of the side with
+/// what is left of [budget] (Android honours at most 200 dp of height per side).
+List<Rect> backSwipeAreas(Rect frame, {double slop = 24, double budget = 200}) {
+  final innerX = math.min(slop, frame.width / 3);
+  final innerY = math.min(slop, frame.height / 3);
+  final middle = math.min(
+    budget - 2 * (slop + innerY),
+    frame.height - 2 * innerY,
+  );
+  return [
+    for (final (x0, x1) in [
+      (frame.left - slop, frame.left + innerX),
+      (frame.right - innerX, frame.right + slop),
+    ]) ...[
+      Rect.fromLTRB(x0, frame.top - slop, x1, frame.top + innerY),
+      Rect.fromLTRB(x0, frame.bottom - innerY, x1, frame.bottom + slop),
+      if (middle > 0)
+        Rect.fromLTRB(
+          x0,
+          frame.center.dy - middle / 2,
+          x1,
+          frame.center.dy + middle / 2,
+        ),
+    ],
+  ];
+}
+
 /// [frame] (fractions) after dragging [grab] by [delta] pixels on a photo
 /// shown [photo] pixels big. [minSide] is the smallest side in pixels; with a
 /// [ratio] (width / height) only corners resize and the ratio is kept.

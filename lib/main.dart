@@ -50,6 +50,7 @@ import 'features/auth/application/session_controller.dart';
 import 'features/auth/data/file_last_session_store.dart';
 import 'features/auth/data/secure_session_storage.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
+import 'features/chat/application/back_swipe_exclusion.dart';
 import 'features/chat/application/chat_controllers.dart';
 import 'features/chat/application/chat_drafts.dart';
 import 'features/chat/application/invite_link_controller.dart';
@@ -62,6 +63,7 @@ import 'features/chat/application/message_opener.dart';
 import 'features/chat/application/security_code_controller.dart';
 import 'features/chat/application/reaction_opener.dart';
 import 'features/chat/application/text_locker.dart';
+import 'features/chat/data/method_channel_back_swipe.dart';
 import 'features/chat/data/external_picker_channel.dart';
 import 'features/chat/data/file_video_importer.dart';
 import 'features/chat/data/method_channel_encrypted_reply.dart';
@@ -618,6 +620,7 @@ Future<void> main() async {
           sharedVideoImporterProvider.overrideWithValue(
             FileVideoImporter(deviceFiles),
           ),
+          backSwipeExclusionProvider.overrideWithValue(keepFromBackSwipe),
           pictureCropperProvider.overrideWithValue(
             const NativePictureCropper(),
           ),

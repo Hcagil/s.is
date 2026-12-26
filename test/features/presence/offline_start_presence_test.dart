@@ -23,6 +23,7 @@ import '../../support/file_fakes.dart';
 class _Network extends ProbeFake {
   _Network(super.kind);
   final _c = StreamController<void>.broadcast();
+  @override
   Stream<void> get changes => _c.stream;
   void switchTo(NetworkKind? n) {
     kind = n;

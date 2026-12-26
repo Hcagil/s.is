@@ -47,12 +47,12 @@ noraise() { [[ "$out" != *"raise_to="* ]] || fail "$1: stdout has raise_to= (out
 
 cat > "$tmp/compose_ok.sh" <<'EOF'
 #!/usr/bin/env bash
-case "$*" in *"supabase status"*) echo 'SECRET_KEY="kq7marker"' ;; esac
+case "$*" in *"supabase status"*) echo 'SECRET_KEY="kq7marker"' ;; *"flutter test"*) echo '00:00 +1: All tests passed!' ;; esac
 exit 0
 EOF
 cat > "$tmp/compose_fail.sh" <<'EOF'
 #!/usr/bin/env bash
-case "$*" in *"supabase status"*) echo 'SECRET_KEY="kq7marker"' ;; *"flutter test"*) echo "00:05 +3 -1: /work/test/integration/a_test.dart: t [E]"; exit 1 ;; esac
+case "$*" in *"supabase status"*) echo 'SECRET_KEY="kq7marker"' ;; *"flutter test"*) echo "00:05 +3 -1: /work/test/integration/a_test.dart: t [E]"; echo "00:05 +3 -1: Some tests failed."; echo; echo "Failing tests:"; echo "  /work/test/integration/a_test.dart: t"; exit 1 ;; esac
 exit 0
 EOF
 chmod +x "$tmp/compose_ok.sh" "$tmp/compose_fail.sh"

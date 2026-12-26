@@ -137,8 +137,12 @@ run_step killed
 if [[ $rc -ne 137 ]]; then
   fail "t-killed: rc=$rc, o=$o"
 fi
-if ! grep -qxF "$line" <<<"$o"; then
+killed_line='::error::RELEASE STOPPED, nothing raised: the old app check was killed (exit 137: out of memory, or still running after the 330 minute limit).'
+if ! grep -qxF "$killed_line" <<<"$o"; then
   fail "t-killed: missing expected line"
+fi
+if grep -qF raise_to "$ot/go"; then
+  fail "t-killed: raise_to should not be set"
 fi
 
 run_step broken

@@ -263,33 +263,10 @@ class AdminDrafts {
     return wipes == _wipes ? out : [];
   }
 
-  /// The id of a send of the same content whose call failed; null when none or nothing is loaded.
-  String? failedOutId(Map<String, Object?> message) {
-    for (final r in _outs(_cache ?? const {}).values) {
-      if (r.failed && r.sameSend(message)) return r.answerId;
-    }
-    return null;
-  }
-
-  /// He changed the box of [conv]: a failed send of other text is forgotten.
-  Future<void> dropFailedTalk(String? conv, String text) async {
-    if (!_outs(_cache ?? const {}).values.any((r) => r.failed)) return;
-    final trimmed = text.trim();
-    await _change((m) {
-      final dead = [
-        for (final e in _outs(m).entries)
-          if (e.value.failed &&
-              e.value.sent.message['kind'] == 'talk' &&
-              e.value.sent.message['conv'] == conv &&
-              e.value.sent.message['text'] != trimmed)
-            e.key,
-      ];
-      for (final k in dead) {
-        _removed.add(k);
-        m.remove(k);
-      }
-      return dead.isNotEmpty;
-    });
+  /// True when the record of [answerId] really is on the phone (a save that failed is silent).
+  Future<bool> hasOut(String answerId) async {
+    await flush();
+    return (await _store.load()).containsKey('$adminOutPrefix$answerId');
   }
 
   /// The readable records of [m] by key.
@@ -299,17 +276,18 @@ class AdminDrafts {
         e.key: ?AdminOutRecord.tryParse(e.value),
   };
 
-  /// Removes records older than [adminOutKeep] and, past [adminOutMax], the oldest.
+  /// Removes records older than [adminOutKeep] and, past [adminOutMax] taken
+  /// ones, the oldest of those. A waiting one is never dropped by the count.
   bool _dropOld(Map<String, String> m, DateTime now) {
     final limit = now.subtract(adminOutKeep).millisecondsSinceEpoch;
     final alive =
         _outs(m).entries.where((e) => e.value.sent.at >= limit).toList()
           ..sort((a, b) => a.value.sent.at.compareTo(b.value.sent.at));
-    final kept = {
-      for (final e in alive.skip(
-        alive.length > adminOutMax ? alive.length - adminOutMax : 0,
-      ))
-        e.key,
+    final taken = alive.where((e) => e.value.sent.upSeq > 0).length;
+    var over = taken > adminOutMax ? taken - adminOutMax : 0;
+    final kept = <String>{
+      for (final e in alive)
+        if (e.value.sent.upSeq == 0 || over-- <= 0) e.key,
     };
     final dead = [
       for (final k in m.keys)

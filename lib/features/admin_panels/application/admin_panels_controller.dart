@@ -153,6 +153,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// answer_id of messages whose send has not returned yet: they do not expire.
   final _inFlight = <Object?>{};
 
+  bool _flushing = false;
+  final _retryAfter = <String, DateTime>{};
+
   /// Results that matched no answer, as 'epoch:upSeq:ok:code'.
   final _early = <String>{};
 
@@ -447,6 +450,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _awaiting = false;
     _resyncDue = false;
     _pendingRead.clear();
+    _retryAfter.clear();
     _assembler.reset();
     state = const AdminPanelsState();
     unawaited(ref.read(adminDraftsProvider).forget());
@@ -770,6 +774,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     await _ensureSeen();
     if (!ref.mounted || _lockCount != lockedAt) return;
     if (_early.isNotEmpty) _keepEarly();
+    _settleByRows();
+    unawaited(_flushWaiting());
     if (!has || gap || (_awaiting && _resyncDue)) await _resync(road);
   }
 
@@ -920,6 +926,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     for (var i = 0; i < answers.length; i++) {
       final a = answers[i];
       if (a.status != AdminAnswerStatus.sending) continue;
+      // Waiting for the computer: it keeps its clock.
+      if (a.upSeq == 0) continue;
       if (now.difference(a.sentAt) < adminAnswerWait) continue;
       if (_inFlight.contains(a.message['answer_id'])) continue;
       answers[i] = a.copyWith(status: AdminAnswerStatus.notSentYet);
@@ -966,6 +974,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     };
     final answers = [...state.answers];
     var questions = state.sentQuestions;
+    var tasks = state.decidedTasks;
     for (final e in stored.entries) {
       if (live[e.key] != e.value.fingerprint) {
         unawaited(drafts.removeQuestion(e.key));
@@ -990,11 +999,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     final codes = AdminAnswerCode.values.asNameMap();
     for (final r in out) {
-      if (r.failed ||
-          r.sent.message['kind'] != 'talk' ||
+      final kind = r.sent.message['kind'];
+      // Questions come back from their own records above.
+      if (kind == 'question' ||
+          (kind == 'task' && r.sent.upSeq != 0) ||
           answers.any((a) => a.message['answer_id'] == r.answerId)) {
         continue;
       }
+      if (kind == 'task') tasks = {...tasks, r.sent.message['id'] as String};
       final refused = r.code;
       answers.add(
         AdminAnswer(
@@ -1011,7 +1023,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         ),
       );
     }
-    state = state.copyWith(answers: answers, sentQuestions: questions);
+    state = state.copyWith(
+      answers: answers,
+      sentQuestions: questions,
+      decidedTasks: tasks,
+    );
     _applyResults([
       for (final r in {...?state.seen?['results'], ..._early})
         if (r.split(':') case [final e, final u, final ok, final code])
@@ -1023,6 +1039,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           ),
     ]);
     _expireAnswers();
+    unawaited(_flushWaiting());
   }
 
   /// Forgets everything fetched so far (the link changed).
@@ -1181,16 +1198,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   String _newAnswerId() =>
       'a${ref.read(adminClockProvider)().microsecondsSinceEpoch}-${_answerCounter++}';
 
-  /// A send like one whose call failed keeps that send's answer id, so it arrives once.
-  Map<String, Object?> _reusingId(Map<String, Object?> message) {
-    final id = ref.read(adminDraftsProvider).failedOutId(message);
-    return id == null ? message : {...message, 'answer_id': id};
-  }
-
   /// Sends one up message; null = sent, else why not.
   Future<Failure?> _send(
     Map<String, Object?> message, {
     bool track = true,
+    bool flush = false,
   }) async {
     final repo = ref.read(adminPanelsRepositoryProvider);
     final lockedAt = _lockCount;
@@ -1205,7 +1217,6 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         : null;
     final epoch = _epoch ?? state.link?.epoch;
     final tapped = ref.read(adminClockProvider)();
-    final had = state.sentQuestions.contains(question);
     void mark(int epoch, int upSeq) => unawaited(
       ref.read(adminDraftsProvider).markSent(question!, (
         epoch: epoch,
@@ -1224,22 +1235,55 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       at: tapped.millisecondsSinceEpoch,
       message: message,
     ));
+    final had = flush || state.sentQuestions.contains(question);
+    final hadTask = flush || state.decidedTasks.contains(message['id']);
+    Future<void>? stored;
     // Written at the tap: a lock during the send loses nothing.
-    if (kept && epoch != null) {
-      // Loaded first: the record stays in memory, so a failed send is found again.
-      unawaited(drafts.read(''));
-      unawaited(drafts.putOut(record(epoch, 0), tapped));
-    }
-    if (question != null && epoch != null) {
+    if (kept && epoch != null && !flush) {
+      stored = drafts.putOut(record(epoch, 0), tapped);
+      // The newest wish per question or task counts: an older waiting one goes.
+      final answers = <AdminAnswer>[];
+      for (final a in state.answers) {
+        // A Resend of the same message replaces its line.
+        if (a.upSeq == 0 && a.message['answer_id'] == message['answer_id']) {
+          continue;
+        }
+        if (kind != 'talk' &&
+            a.upSeq == 0 &&
+            a.kind == kind &&
+            a.targetId == message['id'] &&
+            !_inFlight.contains(a.message['answer_id'])) {
+          unawaited(drafts.updateOut('${a.message['answer_id']}', (_) => null));
+        } else {
+          answers.add(a);
+        }
+      }
       // Sending from the tap, on screen and in the stored record (row 0 = not taken yet).
       state = state.copyWith(
         answers: [
-          ...state.answers,
+          ...answers,
           AdminAnswer(epoch: epoch, upSeq: 0, message: message, sentAt: tapped),
         ],
-        sentQuestions: {...state.sentQuestions, question},
+        sentQuestions: question == null
+            ? state.sentQuestions
+            : {...state.sentQuestions, question},
       );
-      mark(epoch, 0);
+      if (question != null) mark(epoch, 0);
+    }
+    // One conversation sends one after the other, the oldest first.
+    if (kind == 'talk' &&
+        !flush &&
+        epoch != null &&
+        state.answers.any(
+          (a) =>
+              a.upSeq == 0 &&
+              a.status == AdminAnswerStatus.sending &&
+              a.kind == 'talk' &&
+              a.conv == message['conv'] &&
+              a.message['answer_id'] != message['answer_id'],
+        )) {
+      unawaited(Future(_flushWaiting));
+      return null;
     }
     _inFlight.add(message['answer_id']);
     final Result<AdminSentRef?> r;
@@ -1264,18 +1308,63 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     switch (r) {
       case Err(:final failure):
-        // The text is still in its box: no line, but the same id when sent again.
-        if (kept) {
-          unawaited(
-            drafts.updateOut(
-              answerId,
-              (r) =>
-                  r.sent.upSeq == 0 ? AdminOutRecord(r.sent, failed: true) : r,
-            ),
-          );
+        // No connection, time-out or a busy server: it waits and goes again by itself.
+        if (kept &&
+            epoch != null &&
+            failure is NetworkFailure &&
+            failure.retryable &&
+            ref.mounted &&
+            _wipeCount == wipedAt) {
+          await stored;
+          // Not stored on the phone: the text stays in its box.
+          if (await drafts.hasOut(answerId)) {
+            if (ref.mounted && _lockCount == lockedAt) {
+              if (kind == 'task') {
+                state = state.copyWith(
+                  decidedTasks: {
+                    ...state.decidedTasks,
+                    message['id'] as String,
+                  },
+                );
+              }
+              _schedule();
+            }
+            return null;
+          }
         }
-        if (ref.mounted && kind == 'talk' && _wipeCount == wipedAt) {
-          _dropPending(message['answer_id']);
+        if (flush && kind == 'talk' && ref.mounted) {
+          final answers = [...state.answers];
+          final i = answers.indexWhere(
+            (a) => a.message['answer_id'] == message['answer_id'],
+          );
+          if (i >= 0) {
+            answers[i] = answers[i].copyWith(
+              status: AdminAnswerStatus.notSent,
+              code: AdminAnswerCode.badRequest,
+            );
+            state = state.copyWith(answers: answers);
+            unawaited(
+              drafts.updateOut(
+                answerId,
+                (r) => AdminOutRecord(
+                  r.sent,
+                  code: AdminAnswerCode.badRequest.name,
+                ),
+              ),
+            );
+          }
+        } else {
+          unawaited(
+            drafts.updateOut(answerId, (r) => r.sent.upSeq == 0 ? null : r),
+          );
+          if (ref.mounted && kept && _wipeCount == wipedAt) {
+            _dropPending(message['answer_id']);
+          }
+          if (kind == 'task' && !hadTask && ref.mounted) {
+            state = state.copyWith(
+              decidedTasks: {...state.decidedTasks}..remove(message['id']),
+            );
+          }
         }
         if (ref.mounted && question != null && _wipeCount == wipedAt) {
           unawaited(ref.read(adminDraftsProvider).unmarkSent(question));
@@ -1299,7 +1388,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             ),
           );
         }
-        if (ref.mounted && kind == 'talk' && _wipeCount == wipedAt) {
+        if (ref.mounted &&
+            (kind == 'talk' || kind == 'task') &&
+            _wipeCount == wipedAt) {
           _dropPending(message['answer_id']);
         }
         if (sent != null && (!track || message['kind'] == 'read')) {
@@ -1329,6 +1420,66 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           _schedule();
         }
         return null;
+    }
+  }
+
+  /// Sends what waits, oldest first; a conversation that fails stops for half a minute, the others go on.
+  Future<void> _flushWaiting() async {
+    if (_flushing || !_unlocked || state.gate != AdminGate.ready) return;
+    _flushing = true;
+    try {
+      final lockedAt = _lockCount;
+      bool waits(AdminAnswer a) =>
+          a.upSeq == 0 && a.status == AdminAnswerStatus.sending;
+      final waiting = [
+        for (final a in state.answers)
+          if (waits(a) && !_inFlight.contains(a.message['answer_id'])) a,
+      ]..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+      final stuck = <String>{};
+      for (final a in waiting) {
+        if (!ref.mounted || _lockCount != lockedAt) return;
+        final lane = a.conv ?? a.targetId ?? '';
+        final now = ref.read(adminClockProvider)();
+        if (stuck.contains(lane) ||
+            (_retryAfter[lane]?.isAfter(now) ?? false) ||
+            !state.answers.contains(a)) {
+          continue;
+        }
+        await _send(a.message, flush: true);
+        if (!ref.mounted || _lockCount != lockedAt) return;
+        if (state.answers.any(
+          (x) => waits(x) && x.message['answer_id'] == a.message['answer_id'],
+        )) {
+          stuck.add(lane);
+          _retryAfter[lane] = now.add(const Duration(seconds: 30));
+        }
+      }
+    } finally {
+      _flushing = false;
+    }
+  }
+
+  /// A message whose own row the computer now shows (its aid) has arrived: the kept record and the waiting line go.
+  void _settleByRows() {
+    final seen = {for (final m in state.snapshot.messages) ?m.aid};
+    if (seen.isEmpty) return;
+    final done = [
+      for (final a in state.answers)
+        if (a.kind == 'talk' && seen.contains(a.message['answer_id'])) a,
+    ];
+    if (done.isEmpty) return;
+    state = state.copyWith(
+      answers: [
+        for (final a in state.answers)
+          if (!done.contains(a)) a,
+      ],
+    );
+    for (final a in done) {
+      unawaited(
+        ref
+            .read(adminDraftsProvider)
+            .updateOut('${a.message['answer_id']}', (_) => null),
+      );
     }
   }
 
@@ -1480,26 +1631,22 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// Sends the owner's answer to one question; the card then shows as waiting.
   Future<Failure?> answerQuestion(String id, String answer) {
-    return _send(
-      _reusingId({
-        'answer_id': _newAnswerId(),
-        'kind': 'question',
-        'id': id,
-        'answer': answer,
-      }),
-    );
+    return _send({
+      'answer_id': _newAnswerId(),
+      'kind': 'question',
+      'id': id,
+      'answer': answer,
+    });
   }
 
   /// Go (true) or Discard (false) for one task; the task then leaves the list.
   Future<Failure?> decideTask(String id, {required bool go}) {
-    return _send(
-      _reusingId({
-        'answer_id': _newAnswerId(),
-        'kind': 'task',
-        'id': id,
-        'decision': go ? 'go' : 'discard',
-      }),
-    );
+    return _send({
+      'answer_id': _newAnswerId(),
+      'kind': 'task',
+      'id': id,
+      'decision': go ? 'go' : 'discard',
+    });
   }
 
   /// Asks the computer for the whole history of [conv]: not while one request is pending, not when the computer already answered (hist_at set) and this phone holds at least the hist_n messages it sent. The conversation shows a loading line until the answer arrives or [adminHistWait] passes. Null = sent or nothing to ask, else why not.
@@ -1590,15 +1737,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     String text, {
     String? conv,
     AdminMockAbout? about,
-  }) => _send(
-    _reusingId({
-      'answer_id': _newAnswerId(),
-      'kind': 'talk',
-      'text': text,
-      'conv': ?conv,
-      'about': ?about?.toJson(),
-    }),
-  );
+  }) => _send({
+    'answer_id': _newAnswerId(),
+    'kind': 'talk',
+    'text': text,
+    'conv': ?conv,
+    'about': ?about?.toJson(),
+  });
 
   /// Sends one file pointer sealed like any up message. Never tracked in the answers list: the pointer holds the file key, and a retry must seal a NEW pointer (new key, new path).
   Future<Failure?> sendFilePointer(Map<String, Object?> pointer) =>
@@ -1629,7 +1774,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           for (final a in state.answers)
             if (!(a.epoch == old.epoch &&
                 a.upSeq == old.upSeq &&
-                a.message['answer_id'] == old.message['answer_id']))
+                a.message['answer_id'] == old.message['answer_id'] &&
+                !(a.upSeq == 0 && a.status == AdminAnswerStatus.sending)))
               a,
         ],
       );

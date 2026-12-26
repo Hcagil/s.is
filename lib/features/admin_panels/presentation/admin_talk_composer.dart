@@ -173,10 +173,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                   key: const ValueKey('admin-talk-input'),
                   controller: _c,
                   focusNode: _focus,
-                  onChanged: (t) {
-                    unawaited(_drafts.write(_key, t));
-                    unawaited(_drafts.dropFailedTalk(widget.conv, t));
-                  },
+                  onChanged: (t) => unawaited(_drafts.write(_key, t)),
                   inputFormatters: [
                     LengthLimitingTextInputFormatter(adminDraftMax),
                   ],

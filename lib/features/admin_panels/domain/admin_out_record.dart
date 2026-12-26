@@ -13,13 +13,10 @@ const adminOutMax = 50;
 
 /// One send kept on the phone until it is confirmed.
 final class AdminOutRecord {
-  const AdminOutRecord(this.sent, {this.failed = false, this.code});
+  const AdminOutRecord(this.sent, {this.code});
 
-  /// upSeq 0 = the server has not taken it.
+  /// upSeq 0 = the server has not taken it: it waits.
   final AdminSentMark sent;
-
-  /// The send call failed: its text is still in the box.
-  final bool failed;
 
   /// Why the computer refused it, else null.
   final String? code;
@@ -31,7 +28,6 @@ final class AdminOutRecord {
     'u': sent.upSeq,
     't': sent.at,
     'm': sent.message,
-    if (failed) 'x': true,
     'c': ?code,
   });
 
@@ -47,20 +43,14 @@ final class AdminOutRecord {
         return null;
       }
       final code = parsed['c'];
-      return AdminOutRecord(
-        (epoch: e, upSeq: u, at: t, message: Map<String, Object?>.from(m)),
-        failed: parsed['x'] == true,
-        code: code is String ? code : null,
-      );
+      return AdminOutRecord((
+        epoch: e,
+        upSeq: u,
+        at: t,
+        message: Map<String, Object?>.from(m),
+      ), code: code is String ? code : null);
     } catch (_) {
       return null;
     }
-  }
-
-  /// The same content as [message], whatever its answer id.
-  bool sameSend(Map<String, Object?> message) {
-    String body(Map<String, Object?> m) =>
-        jsonEncode({...m}..remove('answer_id'));
-    return body(sent.message) == body(message);
   }
 }

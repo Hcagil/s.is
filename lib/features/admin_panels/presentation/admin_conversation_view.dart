@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/delivery_tick.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../chat/domain/delivery.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_talk_composer.dart';
@@ -15,7 +17,6 @@ import '../domain/admin_answer.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_mock_about.dart';
-import '../domain/admin_mock_approval.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
 import '../domain/admin_talk_feed.dart';
@@ -142,7 +143,7 @@ class AdminConversationView extends ConsumerWidget {
         rows.add(row);
       } else if (m != null) {
         final bubble = _Bubble(
-          key: ValueKey('admin-msg-${m.id}'),
+          key: ValueKey('admin-msg-${m.aid ?? m.id}'),
           text: m.text,
           mine: m.from == 'owner',
           about: m.about,
@@ -173,6 +174,26 @@ class AdminConversationView extends ConsumerWidget {
         if (f != null) rowOf[f.id] = rows.length;
         rows.add(bubble);
       }
+    }
+
+    // What is on its way stands here at once, until the computer's own row (its aid) takes its place.
+    for (final a in s.unconfirmedTalk(conv)) {
+      final id = '${a.message['answer_id']}';
+      if (a.status != AdminAnswerStatus.sending ||
+          msgs.any((m) => m.aid == id)) {
+        continue;
+      }
+      rows.add(
+        _Bubble(
+          key: ValueKey('admin-msg-$id'),
+          text: '${a.message['text']}',
+          mine: true,
+          about: AdminMockAbout.tryParse(a.message['about']),
+          time: clockTime(a.sentAt.toLocal()),
+          pending: true,
+          linkable: linkable,
+        ),
+      );
     }
 
     // Keyboard up with very little height (phone on its side): what is not needed for writing gives way.
@@ -301,9 +322,7 @@ class AdminConversationView extends ConsumerWidget {
               AdminUnconfirmedTalk(
                 answers: [
                   for (final a in s.unconfirmedTalk(conv))
-                    if (!(a.status == AdminAnswerStatus.sending &&
-                        adminIsMockLine('${a.message['text']}')))
-                      a,
+                    if (a.status != AdminAnswerStatus.sending) a,
                 ],
               ),
             AdminTalkComposer(
@@ -371,6 +390,7 @@ class _Bubble extends ConsumerWidget {
     this.card,
     this.onWords,
     this.replaced = false,
+    this.pending = false,
     required this.linkable,
   });
 
@@ -396,6 +416,9 @@ class _Bubble extends ConsumerWidget {
   /// Ids that may be tapped (open questions and mocks).
   final Set<String> linkable;
 
+  /// On its way: the clock stands after the time.
+  final bool pending;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = SisBrand.of(context);
@@ -410,7 +433,16 @@ class _Bubble extends ConsumerWidget {
           );
     final small = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: fg.withValues(alpha: SisTokens.timeOpacity));
-    final clock = Text(time, style: small);
+    final clock = pending
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(time, style: small),
+              const SizedBox(width: 4),
+              DeliveryTick(delivery: Delivery.pending, color: small?.color),
+            ],
+          )
+        : Text(time, style: small);
 
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,

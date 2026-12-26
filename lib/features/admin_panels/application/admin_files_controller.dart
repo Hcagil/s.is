@@ -82,6 +82,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<int, Future<void>> _mergeTail = {};
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
+  bool _flushingWaiting = false;
+  DateTime? _nextTry;
+  Duration _retryDelay = const Duration(seconds: 30);
   int get wipes => _gen;
   // Video rows whose source folder is still on the phone.
   final Map<String, VideoSource> _videos = {};
@@ -597,7 +600,14 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (entry == null) return const NotAllowedFailure();
     if (entry.srcPath == null) return const NotAllowedFailure();
 
-    _set(id, (e) => e.copyWith(state: AdminFileState.sending, progress: 0));
+    _set(
+      id,
+      (e) => e.copyWith(
+        state: AdminFileState.sending,
+        progress: 0,
+        waiting: false,
+      ),
+    );
 
     final gen = _gen;
     final transfer = ref.read(adminFileTransferProvider);
@@ -624,12 +634,18 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
     switch (r) {
       case Err(:final failure):
+        // No way out is not the file's fault: it waits and goes again.
+        final forNow = _forNow(failure);
         _set(
           id,
-          (e) => e.copyWith(state: AdminFileState.failed, clearProgress: true),
+          (e) => e.copyWith(
+            state: forNow ? null : AdminFileState.failed,
+            waiting: forNow,
+            clearProgress: true,
+          ),
         );
         await _persist();
-        return failure;
+        return forNow ? null : failure;
       case Ok(:final value):
         await turn;
         // A wipe ran while waiting for the files chosen before.
@@ -645,12 +661,69 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         });
         if (f != null && !_arrived.contains(id.substring(1))) {
           await _quiet(() => transfer.deleteObject(value.path), 'delete');
-          _set(id, (e) => e.copyWith(state: AdminFileState.failed));
+          final forNow = _forNow(f);
+          _set(
+            id,
+            (e) => e.copyWith(
+              state: forNow ? null : AdminFileState.failed,
+              waiting: forNow,
+              clearProgress: forNow,
+            ),
+          );
           await _persist();
-          return f;
+          return forNow ? null : f;
         }
         await _markSent(id, entry.srcPath, video: entry.meta?.media == 'video');
         return null;
+    }
+  }
+
+  /// True when nothing refused the send: only the way out is missing for now.
+  bool _forNow(Failure f) =>
+      f is NetworkFailure &&
+      (f.retryable || f.reason == 'door' || f.reason == 'rate');
+
+  /// Sends the own files that wait, oldest first; a failed try waits 30 s, doubled up to 5 min.
+  Future<void> flushWaiting() async {
+    final next = _nextTry;
+    if (_flushingWaiting ||
+        (next != null && ref.read(adminClockProvider)().isBefore(next))) {
+      return;
+    }
+    _flushingWaiting = true;
+    final gen = _gen;
+    try {
+      final waiting = [
+        for (final e in state)
+          if (e.dir == AdminFileDir.up && e.waiting && e.srcPath != null) e,
+      ]..sort((a, b) => a.at.compareTo(b.at));
+      for (final e in waiting) {
+        if (_gen != gen || !ref.mounted) return;
+        final now = ref.read(adminClockProvider)();
+        if (now.millisecondsSinceEpoch - e.at >
+            const Duration(days: 29).inMilliseconds) {
+          _set(
+            e.id,
+            (x) => x.copyWith(state: AdminFileState.failed, waiting: false),
+          );
+          await _persist();
+          continue;
+        }
+        await _upload(e.id);
+        if (_gen != gen || !ref.mounted) return;
+        if (state.any((x) => x.id == e.id && x.waiting)) {
+          _nextTry = ref.read(adminClockProvider)().add(_retryDelay);
+          final doubled = _retryDelay * 2;
+          _retryDelay = doubled > const Duration(minutes: 5)
+              ? const Duration(minutes: 5)
+              : doubled;
+          return;
+        }
+        _retryDelay = const Duration(seconds: 30);
+        _nextTry = null;
+      }
+    } finally {
+      _flushingWaiting = false;
     }
   }
 

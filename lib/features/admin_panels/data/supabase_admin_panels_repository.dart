@@ -61,13 +61,12 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     _ => readableFailure(e, typeOnly: _rail == AdminRail.direct),
   };
 
-  /// A send the direct road's door did not take is not sent again by itself; one already waiting keeps waiting ('door').
+  /// A door that refuses the sign-in is final for a new send (the app cannot renew it); a waiting one keeps waiting ('door').
   Failure _sendFailure(Failure f) =>
-      _rail == AdminRail.direct && f is NetworkFailure && f.retryable
-      ? NetworkFailure.localized(
-          (s) => f.busy == null ? s.failOffline : s.failServer,
-          reason: 'door',
-        )
+      _rail == AdminRail.direct &&
+          f is NetworkFailure &&
+          f.busy == ServerBusy.signInExpired
+      ? NetworkFailure.localized((s) => s.failServer, reason: 'door')
       : f;
 
   /// A rate limit is no fault of the road.

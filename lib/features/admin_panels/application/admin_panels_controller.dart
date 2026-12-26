@@ -1331,8 +1331,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             failure is NetworkFailure &&
             // Already waiting: a sleeping computer or a rate limit refuses nothing.
             (failure.retryable ||
-                (flush &&
-                    (failure.reason == 'door' || failure.reason == 'rate'))) &&
+                failure.reason == 'rate' ||
+                (flush && failure.reason == 'door')) &&
             ref.mounted &&
             _wipeCount == wipedAt) {
           await stored;
@@ -1497,6 +1497,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Sends what waits, oldest first; a conversation that fails waits, the others go on.
   Future<void> _flushWaiting() async {
     if (_flushing || !_unlocked || state.gate != AdminGate.ready) return;
+    unawaited(ref.read(adminFilesProvider.notifier).flushWaiting());
     _flushing = true;
     try {
       final lockedAt = _lockCount;

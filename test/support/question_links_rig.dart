@@ -21,6 +21,7 @@ import '../features/admin_panels/application/admin_fakes.dart';
 import '../features/admin_panels/application/admin_file_fakes.dart';
 import 'admin_questions_rig.dart';
 import 'file_fakes.dart';
+import 'shown_ids.dart';
 import 'talk_picker_host.dart' show TalkSession;
 import 'video_fakes.dart';
 
@@ -200,7 +201,7 @@ List<String> linksOnScreen(WidgetTester t) {
             s.recognizer != null &&
             s.style.decoration == TextDecoration.underline,
       )
-      .map((s) => s.text)
+      .map((s) => plainId(s.text))
       .toList();
 }
 
@@ -349,7 +350,10 @@ class LinksRig {
   }) async {
     await t.tapOnText(
       find.textRange
-          .ofSubstring(text, descendentOf: within == null ? null : byK(within))
+          .ofSubstring(
+            shownId(text),
+            descendentOf: within == null ? null : byK(within),
+          )
           .at(nth),
     );
     await go(t);

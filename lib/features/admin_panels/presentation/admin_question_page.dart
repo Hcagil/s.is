@@ -4,32 +4,44 @@ import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_plain_title.dart';
+import 'admin_talk_time.dart';
 import 'admin_answer_area.dart';
+import 'admin_block.dart';
 
 /// The number and text of a question, as the question page draws them.
 class AdminQuestionHead extends StatelessWidget {
-  const AdminQuestionHead({super.key, required this.id, required this.text});
+  const AdminQuestionHead({
+    super.key,
+    required this.id,
+    required this.text,
+    this.at = 0,
+  });
 
   final String id;
   final String text;
 
+  /// Seconds since the epoch; 0 = unknown.
+  final int at;
+
   @override
   Widget build(BuildContext context) {
-    final t = SisBrand.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(id, style: TextStyle(color: t.muted, fontSize: 12)),
+        Text(id, style: Theme.of(context).textTheme.bodySmall),
+        if (adminQuestionTime(AppLocalizations.of(context), at, DateTime.now())
+            case final time?)
+          Text(
+            time,
+            key: ValueKey('admin-question-head-time-$id'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         const SizedBox(height: 8),
         Theme(
           data: Theme.of(context).copyWith(
-            textTheme: Theme.of(context).textTheme.copyWith(
-              bodyMedium: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontSize: 18,
-                height: 1.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            textTheme: Theme.of(context).textTheme
+                .copyWith(bodyMedium: Theme.of(context).textTheme.titleLarge),
           ),
           child: SisMarkdown(text),
         ),
@@ -69,7 +81,7 @@ class AdminQuestionTalkLine extends StatelessWidget {
               child: Text(
                 convTitle == null
                     ? l.adminQuestionTalkDeleted
-                    : '${l.adminTalk}: $convTitle',
+                    : '${l.adminTalk}: ${adminPlainTitle(convTitle!)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -80,8 +92,7 @@ class AdminQuestionTalkLine extends StatelessWidget {
                 ),
               ),
             ),
-            if (onOpenConv != null)
-              Icon(Icons.chevron_right, size: 18, color: t.brand),
+            if (onOpenConv != null) Icon(Icons.chevron_right, color: t.brand),
           ],
         ),
       ),
@@ -123,7 +134,6 @@ class AdminQuestionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);
     return Column(
       children: [
@@ -134,7 +144,11 @@ class AdminQuestionPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AdminQuestionHead(id: question.id, text: question.text),
+                AdminQuestionHead(
+                  id: question.id,
+                  text: question.text,
+                  at: question.at,
+                ),
                 if (onTalk != null)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -152,24 +166,9 @@ class AdminQuestionPage extends StatelessWidget {
                     onOpenConv: onOpenConv,
                   ),
                 if (question.ctx.isNotEmpty)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: t.surface,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l.adminQuestionWhy,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 8),
-                        SisMarkdown(question.ctx, color: t.muted),
-                      ],
-                    ),
+                  AdminBlock(
+                    heading: l.adminQuestionWhy,
+                    child: SisMarkdown(question.ctx),
                   ),
                 const SizedBox(height: 16),
                 AdminAnswerOptions(

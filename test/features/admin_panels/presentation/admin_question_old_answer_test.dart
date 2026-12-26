@@ -174,4 +174,38 @@ void main() {
     await r.tapKey(t, 'admin-end-send-other|');
     expect(r.q.repo.sent.last['answer'], 'b', reason: 'Send sends b');
   }, semantics: false);
+  linksScene(r, 'picked: Send sends the newer answer', (t) async {
+    r.load([
+      convOf('c1'),
+      says('c1', 'm1', 'Please decide $id'),
+      r.q.q(id, conv: 'c1'),
+    ]);
+    await r.open(t, size: const Size(411, 1400));
+
+    // Open first page and pick 'a'
+    await r.q.openRow(t, id);
+    await r.q.pick(t, 'a');
+
+    // Back to list and reopen
+    await t.fling(find.byType(PageView), const Offset(400, 0), 1000);
+    await r.go(t);
+
+    // Go to conversation
+    await r.tapKey(t, 'admin-question-conv-$id');
+    // From conversation open same question by number
+    await r.tapLink(t, id, within: 'admin-msg-m1');
+
+    // Pick 'b' on second page
+    await r.q.pick(t, 'b');
+
+    // Back to conversation then to question page
+    await r.back(t);
+    await r.back(t);
+
+    // Send from question page
+    await t.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+    await r.go(t);
+    await r.tapKey(t, 'admin-end-send-other|');
+    expect(r.q.repo.sent.last['answer'], 'b', reason: 'Send sends b');
+  }, semantics: false);
 }

@@ -24,6 +24,7 @@ import '../application/admin_talk_sending.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
+import '../domain/admin_plain_title.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({
@@ -72,6 +73,17 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   }
 
   bool _covered = false;
+
+  String _aboutText(AppLocalizations l, AdminMockAbout a) => a.version == null
+      ? l.adminTalkAboutChipNoVersion(
+          l.adminMockLabel(adminMockNumber(a.mock)),
+          adminPlainTitle(a.name),
+        )
+      : l.adminTalkAboutChip(
+          l.adminMockLabel(adminMockNumber(a.mock)),
+          adminPlainTitle(a.name),
+          a.version!,
+        );
 
   @override
   void didChangeDependencies() {
@@ -132,6 +144,8 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         (s) => s.snapshot.dashboard?.bridgeUid != null,
       ),
     );
+    // The chip's 48 px tap area reaches down to the box: no gap of its own then.
+    final chip = _about != null && widget.showChip;
     final box = Material(
       color: t.surface,
       child: SafeArea(
@@ -139,7 +153,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             12,
-            widget.compact ? 4 : 8,
+            chip ? 0 : (widget.compact ? 4 : 8),
             8,
             widget.compact ? 4 : 8,
           ),
@@ -194,28 +208,63 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 8, 0),
-                child: InputChip(
-                  key: const ValueKey('admin-talk-about'),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                  label: Text(
-                    a.version == null
-                        ? l.adminTalkAboutChipNoVersion(
-                            l.adminMockLabel(adminMockNumber(a.mock)),
-                            a.name,
-                          )
-                        : l.adminTalkAboutChip(
-                            l.adminMockLabel(adminMockNumber(a.mock)),
-                            a.name,
-                            a.version!,
+                padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+                // The chip's own remove button is 32 x 32: a 48 x 48 one lies over it.
+                child: Stack(
+                  alignment: Alignment.centerRight,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Align(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Semantics(
+                          container: true,
+                          label: _aboutText(l, a),
+                          child: ExcludeSemantics(
+                            child: InputChip(
+                              key: const ValueKey('admin-talk-about'),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                _aboutText(l, a),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onDeleted: () =>
+                                  setState(() => _aboutRemoved = true),
+                              deleteButtonTooltipMessage: '',
+                            ),
                           ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onDeleted: () => setState(() => _aboutRemoved = true),
-                  deleteButtonTooltipMessage: l.adminTalkAboutRemove(
-                    l.adminMockLabel(adminMockNumber(a.mock)),
-                  ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 0,
+                      width: 48,
+                      height: 48,
+                      child: Tooltip(
+                        message: l.adminTalkAboutRemove(
+                          l.adminMockLabel(adminMockNumber(a.mock)),
+                        ),
+                        excludeFromSemantics: true,
+                        child: Semantics(
+                          container: true,
+                          button: true,
+                          label: l.adminTalkAboutRemove(
+                            l.adminMockLabel(adminMockNumber(a.mock)),
+                          ),
+                          onTap: () => setState(() => _aboutRemoved = true),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            excludeFromSemantics: true,
+                            onTap: () => setState(() => _aboutRemoved = true),
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

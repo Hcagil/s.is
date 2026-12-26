@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
 
 import '../../../support/mock_list_host.dart';
+import '../../../support/shown_ids.dart' as ids;
 import '../application/admin_file_fakes.dart' show testNowSeconds;
 
 const longName = 'The longest name a mock can have, sixty characters in total.';
@@ -151,7 +152,7 @@ void main() {
       expect(
         find.descendant(
           of: toCheck,
-          matching: find.text('To check · 200'),
+          matching: find.text(ids.toCheck(200)),
           matchRoot: true,
         ),
         findsOneWidget,
@@ -173,7 +174,7 @@ void main() {
       expect(
         find.descendant(
           of: toCheck,
-          matching: find.text('To check · 1'),
+          matching: find.text(ids.toCheck(1)),
           matchRoot: true,
         ),
         findsOneWidget,

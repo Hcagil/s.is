@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/notice.dart';
-import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_answer.dart';
@@ -75,8 +74,7 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
       return const SizedBox.shrink();
     }
     final l = AppLocalizations.of(context);
-    final muted = SisBrand.of(context).muted;
-    final TextStyle mutedStyle = TextStyle(color: muted);
+    final mutedStyle = Theme.of(context).textTheme.bodySmall;
 
     final List<Widget> body = switch (answer.status) {
       AdminAnswerStatus.sent => const <Widget>[],

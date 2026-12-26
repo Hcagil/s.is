@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/l10n.dart';
+import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_leave_frames.dart';
 import '../../../support/mock_list_host.dart';
 
@@ -121,7 +122,7 @@ void main() {
         expect(
           find.descendant(
             of: toCheck,
-            matching: find.text('To check · 1'),
+            matching: find.text(ids.toCheck(1)),
             matchRoot: true,
           ),
           findsOneWidget,

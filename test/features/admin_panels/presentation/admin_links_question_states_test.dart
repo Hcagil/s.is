@@ -4,6 +4,7 @@ import 'package:sis/features/admin_panels/domain/admin_item.dart';
 
 import '../../../support/question_links_rig.dart';
 import '../../../support/question_links_scene.dart';
+import '../../../support/shown_ids.dart';
 
 void main() {
   final r = LinksRig();
@@ -169,7 +170,7 @@ void main() {
       await r.change(t, items: [gone('d:$id', 'decided')]);
       expect(linksOnScreen(t), isEmpty);
       expect(
-        find.textContaining('Decide $id', findRichText: true),
+        find.textContaining(shownId('Decide $id'), findRichText: true),
         findsOneWidget,
       );
     },

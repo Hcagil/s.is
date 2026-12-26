@@ -16,7 +16,7 @@ void main() {
   // Scene 1
   linksScene(
     r,
-    'the last page of a number page counts right and has Send, also after a send',
+    'number page before Send: counts right, Send for the saved answer',
     (t) async {
       r.load([
         convOf('c1'),
@@ -38,6 +38,24 @@ void main() {
         findsOneWidget,
         reason: 'Send for the saved answer',
       );
+    },
+  );
+
+  // Scene 1b
+  linksScene(
+    r,
+    'number page after Send: counts right and nothing is left to send',
+    (t) async {
+      r.load([
+        convOf('c1'),
+        says('c1', 'm1', 'Please decide $b'),
+        r.q.q(a, conv: 'c1', at: 3),
+        r.q.q(b, at: 2),
+      ]);
+      await r.open(t, size: const Size(411, 1400));
+      await r.talk(t, 'c1');
+      await r.tapLink(t, b, within: 'admin-msg-m1');
+      await r.q.pick(t, 'a');
       await t.tap(find.text('Send (1)'));
       await r.go(t);
       expect(
@@ -57,9 +75,9 @@ void main() {
         reason: 'counts after send',
       );
       expect(
-        find.textContaining('Nothing sent'),
+        find.textContaining('Send ('),
         findsNothing,
-        reason: 'it says something was sent',
+        reason: 'nothing left to send',
       );
     },
   );

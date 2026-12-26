@@ -19,6 +19,7 @@ import '../domain/admin_question_draft.dart';
 import '../domain/admin_snapshot_store.dart';
 import 'admin_drafts.dart';
 import 'admin_files_controller.dart';
+import 'admin_conn_watch.dart';
 import 'admin_panels_state.dart';
 import 'admin_send_log.dart';
 
@@ -89,6 +90,25 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Background count mode: the owner is in the app, no unlock yet.
   bool _bg = false;
   bool _busy = false;
+
+  late final AdminConnWatch _conn = AdminConnWatch(
+    now: () => ref.read(adminClockProvider)(),
+    show: (c) {
+      if (ref.mounted) state = state.copyWith(conn: c);
+    },
+  );
+
+  /// Counts the rounds: a round that another replaced applies nothing.
+  int _round = 0;
+
+  /// Counts the schedules: a tick that another schedule replaced starts nothing.
+  int _schedules = 0;
+
+  /// Reads whose answer is still out, replaced ones too: a tap adds none beyond 3.
+  int _openReads = 0;
+
+  /// A round is waiting for the road: a tap may replace it.
+  bool _asking = false;
 
   /// The id of the newest down row fetched so far (this screen session).
   int _lastId = 0;
@@ -347,7 +367,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     if (_foreground) {
       _schedule();
+      if (on && state.gate == AdminGate.ready && _conn.stale) {
+        scheduleMicrotask(() {
+          if (ref.mounted && _foreground) unawaited(_readNow());
+        });
+      }
     } else {
+      _conn.pause();
       _timer?.cancel();
       _timer = null;
       _syncPush();
@@ -368,6 +394,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _bg = false;
     _foreground = _screen;
     if (!_foreground) {
+      _conn.pause();
       _timer?.cancel();
       _timer = null;
       _syncPush();
@@ -406,6 +433,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   void _dropAll() {
     _lockCount++;
+    _round++;
+    _busy = false;
+    _asking = false;
     _unlocked = false;
     _stop();
     _lastId = 0;
@@ -426,15 +456,21 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   Future<void> refresh() async {
     if (_busy) return;
     _busy = true;
+    _asking = true;
+    final round = ++_round;
+    _openReads++;
+    final started = ref.read(adminClockProvider)();
     final lockedAt = _lockCount;
+    bool dead() => !ref.mounted || _lockCount != lockedAt || round != _round;
     try {
       final repo = ref.read(adminPanelsRepositoryProvider);
       final st = await repo.status();
-      if (!ref.mounted || _lockCount != lockedAt) return;
+      if (dead()) return;
       switch (st) {
         case Err(:final failure):
           // Keep showing what is there.
-          state = state.copyWith(failure: failure, conn: AdminConn.offline);
+          state = state.copyWith(failure: failure);
+          _conn.failed(started);
           return;
         case Ok(value: final s):
           // Background count mode never changes the gate: the screen does.
@@ -457,6 +493,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             if (!ref.mounted || _lockCount != lockedAt) return;
           }
           _epoch = s.epoch;
+          _conn.hold();
           if (state.gate == AdminGate.checking) {
             await _loadSaved(s.epoch, s.rail);
             if (!ref.mounted || _lockCount != lockedAt) return;
@@ -513,20 +550,39 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           }
           final clears = _clears;
           final fetched = await road.fetch(_lastId);
-          if (!ref.mounted || _lockCount != lockedAt || _clears != clears) {
-            return;
-          }
+          if (dead() || _clears != clears) return;
+          _asking = false;
           switch (fetched) {
             case Err(:final failure):
-              state = state.copyWith(failure: failure, conn: AdminConn.offline);
+              state = state.copyWith(failure: failure);
+              _conn.failed(started);
               return;
             case Ok(value: final rows):
-              state = state.copyWith(conn: AdminConn.connected);
               await _applyRows(rows, s.epoch, lockedAt, road, clears);
+              if (dead()) return;
+              final direct = s.rail == AdminRail.direct;
+              final gone = _conn.gone(
+                direct: direct,
+                oldAge: s.computerGone,
+                dashboard: state.snapshot.dashboard,
+              );
+              // Old data while a fresh copy is on its way says nothing yet: orange, red after 20 s.
+              if (!direct &&
+                  gone &&
+                  (_awaiting || state.syncing) &&
+                  state.conn == AdminConn.connecting) {
+                _conn.failed(started);
+              } else {
+                _conn.read(state.conn, direct: direct, gone: gone);
+              }
           }
       }
     } finally {
-      _busy = false;
+      _openReads--;
+      if (round == _round) {
+        _busy = false;
+        _asking = false;
+      }
     }
   }
 
@@ -1592,6 +1648,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   void _schedule() {
+    _schedules++;
     _syncPush();
     _timer?.cancel();
     if (!_foreground) return;
@@ -1614,6 +1671,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   Future<void> _tick() async {
     if (!ref.mounted || !_foreground) return;
+    final mine = _schedules;
     await _retryRead();
     // The panels may have closed during the wait.
     if (!ref.mounted) return;
@@ -1623,7 +1681,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         (_bg && state.gate == AdminGate.checking && !_unlocking)) {
       await refresh();
     }
-    if (ref.mounted) _schedule();
+    if (ref.mounted && mine == _schedules) _schedule();
   }
 
   /// Re-sends one pending read mark per poll tick, never within 5 s of another send (the server's limit).
@@ -1639,14 +1697,27 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     await _sendRead(e.key, e.value);
   }
 
-  /// The owner tapped the connection icon: fetch now (the icon turns to connecting first). Never starts a second fetch while one runs.
+  /// The owner tapped the connection icon: the running try ends, the direct road's rest too, and one round starts.
   Future<void> reconnect() async {
-    if (_busy) return;
+    final repo = ref.read(adminPanelsRepositoryProvider);
+    if (repo case final AdminRestable r) r.endRest();
+    await _readNow();
+  }
+
+  /// One round now, in place of one that is still waiting. One that already applies its rows is left to finish.
+  Future<void> _readNow() async {
+    if (_busy && !_asking) return;
+    if (_openReads >= 3) return;
     state = state.copyWith(conn: AdminConn.connecting);
+    _round++;
+    _busy = false;
     await refresh();
+    // The tick that waits for the replaced read schedules nothing: the rhythm goes on from here.
+    if (ref.mounted) _schedule();
   }
 
   void _stop() {
+    _conn.reset();
     _holdTimer?.cancel();
     _holdTimer = null;
     // A later holdForPicker(false) must not lock again (also after dispose).

@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+
+import 'shown_ids.dart' as ids;
+
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
 
 import 'mock_list_host.dart';
@@ -116,7 +119,7 @@ class TakeBackHost extends MockListHost {
     expect(
       find.descendant(
         of: toCheck,
-        matching: find.text('To check · ${open.length}'),
+        matching: find.text(ids.toCheck(open.length)),
         matchRoot: true,
       ),
       open.isEmpty ? anything : findsOneWidget,

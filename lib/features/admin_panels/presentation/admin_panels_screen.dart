@@ -15,7 +15,10 @@ import '../application/admin_mock_undo.dart';
 import '../domain/admin_marks.dart';
 import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
+import 'admin_conn_icon.dart';
 import 'admin_dashboard_view.dart';
+import 'admin_english.dart';
+import 'admin_kept_pages.dart';
 import 'admin_link_view.dart';
 import 'admin_mock_view.dart';
 import 'admin_preview_page.dart';
@@ -26,14 +29,10 @@ import 'admin_undo_bar.dart';
 
 /// Opens Admin Panels. Everything inside is English whatever the app language
 /// is (owner Q-M-00509); sheets and dialogs opened from inside re-apply it.
-Future<void> showAdminPanels(BuildContext context) =>
-    Navigator.of(context).push<void>(
+Future<void> showAdminPanels(BuildContext context) => Navigator.of(context)
+    .push<void>(
       MaterialPageRoute(
-        builder: (ctx) => Localizations.override(
-          context: ctx,
-          locale: const Locale('en'),
-          child: const AdminPanelsScreen(),
-        ),
+        builder: (ctx) => adminEnglish(ctx, const AdminPanelsScreen()),
       ),
     );
 
@@ -60,6 +59,8 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
   late String? _pendingConv = widget.initialConversation;
   bool _questionPage = false; // a question page hides the bars
   bool _locked = false;
+  // what stays open in each panel; a lock forgets it
+  AdminKeptPages _kept = AdminKeptPages();
   late final AdminPanelsController _panels;
 
   @override
@@ -134,6 +135,10 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       ref.read(adminMockRequestProvider.notifier).clear();
       unawaited(showAdminPreview(context, id));
     });
+    // a new link or a wipe drops the snapshot: nothing of the old one is reopened
+    ref.listen(adminPanelsProvider.select((s) => s.hasSnapshot), (was, now) {
+      if (was == true && !now) _kept = AdminKeptPages();
+    });
     // A take-back hides the computer's "approved" until the computer drops it.
     ref.listen(
       adminPanelsProvider.select(
@@ -187,6 +192,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     );
     // An open question page dies with its view (a lock, another tab).
     if (gate != AdminGate.ready || _index != 2) _questionPage = false;
+    if (gate != AdminGate.ready) _kept = AdminKeptPages();
     final full = _questionPage;
     return Scaffold(
       backgroundColor: t.background,
@@ -196,9 +202,8 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
               title: Text(l.adminTitle),
               actions: [
                 if (gate == AdminGate.ready)
-                  _ConnIcon(
+                  AdminConnIcon(
                     panels.conn,
-                    t.muted,
                     () => unawaited(
                       ref.read(adminPanelsProvider.notifier).reconnect(),
                     ),
@@ -225,15 +230,28 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
             onPressed: _reopen,
           ),
           AdminGate.ready => switch (_index) {
-            1 => const AdminTalkView(key: ValueKey('admin-panel-0')),
+            1 => AdminTalkView(
+              key: const ValueKey('admin-panel-0'),
+              kept: _kept,
+            ),
             2 => AdminQuestionsView(
               key: const ValueKey('admin-panel-1'),
+              kept: _kept,
               onOpenTalk: () => setState(() => _index = 1),
               onQuestionPage: (on) => setState(() => _questionPage = on),
             ),
-            3 => const AdminTasksView(key: ValueKey('admin-panel-2')),
-            4 => const AdminCardsView(key: ValueKey('admin-panel-4')),
-            5 => const AdminMockView(key: ValueKey('admin-panel-5')),
+            3 => AdminTasksView(
+              key: const ValueKey('admin-panel-2'),
+              kept: _kept,
+            ),
+            4 => AdminCardsView(
+              key: const ValueKey('admin-panel-4'),
+              kept: _kept,
+            ),
+            5 => AdminMockView(
+              key: const ValueKey('admin-panel-5'),
+              kept: _kept,
+            ),
             _ => const AdminDashboardView(key: ValueKey('admin-panel-3')),
           },
         },
@@ -254,7 +272,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                     selected: _index,
                     onSelected: (i) {
                       ref.read(adminMockUndoProvider.notifier).clear();
-                      setState(() => _index = i);
+                      _onBar(i);
                     },
                     onReorder: ref
                         .read(adminPanelsProvider.notifier)
@@ -316,6 +334,19 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     );
   }
 
+  void _onBar(int i) {
+    if (i != _index) {
+      setState(() => _index = i);
+      return;
+    }
+    // The panel's own button closes its open page the way the page's back
+    // arrow does. On the list nothing holds this route back: no pop.
+    if (ModalRoute.of(context)?.popDisposition ==
+        RoutePopDisposition.doNotPop) {
+      unawaited(Navigator.of(context).maybePop());
+    }
+  }
+
   void _reopen() => ref
       .read(adminPanelsProvider.notifier)
       .open(AppLocalizations.of(context).adminUnlockReason);
@@ -351,62 +382,28 @@ class _Message extends StatelessWidget {
               const SizedBox(height: 24),
               FilledButton(
                 key: const ValueKey('admin-message-button'),
+                // The brand gradient, darkened until white reads at 4.5.
+                style: FilledButton.styleFrom(
+                  backgroundBuilder: (context, states, child) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          SisBrand.forWhiteText(t.brandDeep),
+                          SisBrand.forWhiteText(t.brand),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: child,
+                  ),
+                ),
                 onPressed: onPressed,
                 child: Text(buttonLabel!),
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The connection icon in the top bar: exactly one state at a time.
-class _ConnIcon extends StatelessWidget {
-  const _ConnIcon(this.conn, this.mutedColor, this.onTap);
-
-  final AdminConn conn;
-  final Color mutedColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final (key, icon, color, label) = switch (conn) {
-      AdminConn.connected => (
-        'connected',
-        Icons.cloud_done_rounded,
-        Colors.green,
-        l.adminConnConnected,
-      ),
-      AdminConn.connecting => (
-        'connecting',
-        Icons.cloud_sync_rounded,
-        Colors.orange,
-        l.adminConnConnecting,
-      ),
-      AdminConn.offline => (
-        'offline',
-        Icons.cloud_off_rounded,
-        mutedColor,
-        l.adminConnOffline,
-      ),
-    };
-    return Padding(
-      padding: const EdgeInsets.only(right: 16),
-      child: Semantics(
-        label: label,
-        button: true,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: InkResponse(
-          onTap: onTap,
-          radius: 24,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Icon(icon, key: ValueKey('admin-conn-$key'), color: color),
-          ),
         ),
       ),
     );

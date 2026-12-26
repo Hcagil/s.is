@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/l10n.dart';
+import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_list_host.dart';
 
 Finder label(Finder chip, String text) =>
@@ -32,7 +33,7 @@ void main() {
     'point 1: two chips, To check with its number and Approved; opens on To check',
     (t) async {
       final h = await two(t);
-      expect(label(toCheck, 'To check · 2'), findsOneWidget);
+      expect(label(toCheck, ids.toCheck(2)), findsOneWidget);
       expect(label(approvedChip, 'Approved'), findsOneWidget);
       expect(mockRow('f1'), findsOneWidget);
       expect(mockRow('f2'), findsOneWidget);
@@ -69,7 +70,7 @@ void main() {
     expect(mockRow('f3'), findsOneWidget);
     expect(mockRow('f1'), findsNothing);
     expect(mockRow('f2'), findsNothing);
-    expect(label(toCheck, 'To check · 1'), findsOneWidget);
+    expect(label(toCheck, ids.toCheck(1)), findsOneWidget);
     await press(t, h, approvedChip);
     expect(mockRow('f3'), findsNothing);
     expect(
@@ -119,7 +120,7 @@ void main() {
     final h = MockListHost();
     await h.openPanels(t);
     await h.openTab(t, 'Mock');
-    expect(label(toCheck, 'To check · 0'), findsOneWidget);
+    expect(label(toCheck, ids.toCheck(0)), findsOneWidget);
     expect(find.text('Nothing to check'), findsOneWidget);
     expect(find.text('No mocks yet'), findsNothing);
     await press(t, h, approvedChip);

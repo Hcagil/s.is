@@ -18,11 +18,13 @@ import '../domain/admin_write_option.dart';
 import 'admin_end_summary.dart';
 import 'admin_question_group_header.dart';
 import 'admin_question_page.dart';
+import 'admin_question_filters.dart';
 import 'admin_conversation_page.dart';
 import 'admin_question_row.dart';
 import 'admin_questions_pager.dart';
 import 'admin_send_button.dart';
 import 'admin_answer_status.dart';
+import 'admin_kept_pages.dart';
 
 class AdminQuestionsView extends ConsumerStatefulWidget {
   const AdminQuestionsView({
@@ -31,10 +33,14 @@ class AdminQuestionsView extends ConsumerStatefulWidget {
     this.onQuestionPage,
     this.onlyQuestionId,
     this.onShown,
+    this.kept,
   });
 
   /// Told the number on screen in the question pages, null on the last page.
   final ValueChanged<String?>? onShown;
+
+  /// What stays open while another panel is shown; null = nothing is kept.
+  final AdminKeptPages? kept;
 
   /// Set when this view is a pushed page for one question (an id link in Talk): it opens that question's page at once and closing the page pops the route.
   final String? onlyQuestionId;
@@ -74,6 +80,14 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   int? _page;
   int _pagerGen = 0; // new value = the pager restarts on _page
   bool _onlyTried = false; // onlyQuestionId was looked up once
+  String? _draftId; // the first question shown with an answer not sent yet
+  final _draftKey = GlobalKey();
+  late final AdminKeptPages _kept = widget.kept ?? AdminKeptPages();
+  AdminQuestionGroup? get _filter => _kept.group; // null = All
+  set _filter(AdminQuestionGroup? group) => _kept.group = group;
+  bool get _filterChosen =>
+      _kept.groupChosen; // chosen once, never switched alone
+  set _filterChosen(bool chosen) => _kept.groupChosen = chosen;
   bool _covered = false; // a page above covered this one last time
 
   @override
@@ -214,6 +228,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     ref.listen(adminPanelsProvider.select((s) => s.hasSnapshot), (was, now) {
       if (was != true || now) return;
       _forgetDrafts();
+      _filterChosen = false;
     });
 
     if (!s.hasSnapshot) {
@@ -244,11 +259,21 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       _restore(q);
     }
 
+    bool isOpen(AdminQuestion q) =>
+        !q.waiting && !s.sentQuestions.contains(q.id);
+    if (!_filterChosen && list.isNotEmpty) {
+      _filterChosen = true;
+      _filter = adminOpeningGroup(list.where(isOpen));
+    }
+    // A page opened for one question number is never filtered.
+    final shown = widget.onlyQuestionId != null || _filter == null
+        ? list
+        : list.where((q) => q.group == _filter).toList();
+
     _pageable = [
-      for (final t in groupAdminQuestions(list))
-        for (final sub in t.subs)
-          for (final q in sub.questions)
-            if (!q.waiting && !s.sentQuestions.contains(q.id)) q,
+      for (final (_, sub) in adminQuestionCards(shown))
+        for (final q in sub.questions)
+          if (isOpen(q)) q,
     ];
 
     final only = widget.onlyQuestionId;
@@ -334,31 +359,74 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       );
     }
 
+    final counts = {
+      for (final g in AdminQuestionGroup.values)
+        g: list.where((q) => q.group == g && isOpen(q)).length,
+    };
+    // Chosen answers not sent yet, per group.
+    final drafts = {
+      for (final g in AdminQuestionGroup.values)
+        g: list
+            .where((q) => q.group == g && isOpen(q) && _answerOf(q) != null)
+            .length,
+    };
+    _draftId = _pageable.where((q) => _answerOf(q) != null).firstOrNull?.id;
+    final emptyText = switch (_filter) {
+      AdminQuestionGroup.urgent => l.adminQuestionsUrgentEmpty,
+      AdminQuestionGroup.job => l.adminQuestionsJobEmpty,
+      AdminQuestionGroup.noRush => l.adminQuestionsNoRushEmpty,
+      null => l.adminQuestionsEmpty,
+    };
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l.adminQuestionNewestFirst,
-                  style: TextStyle(color: SisBrand.of(context).muted),
-                ),
-              ),
-            ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AdminQuestionFilters(
+            selected: _filter,
+            counts: counts,
+            drafts: drafts,
+            onSelected: (g) {
+              setState(() => _filter = g);
+              _showDraft();
+            },
           ),
         ),
         Expanded(
-          child: ListView(
-            key: const PageStorageKey('admin-questions-list'),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            children: _groups(list, s),
-          ),
+          child: shown.isEmpty
+              ? Center(child: Text(emptyText, textAlign: TextAlign.center))
+              : SingleChildScrollView(
+                  key: const PageStorageKey('admin-questions-list'),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!shown.any(isOpen))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Center(
+                            child: Text(emptyText, textAlign: TextAlign.center),
+                          ),
+                        ),
+                      ..._groups(shown, s),
+                    ],
+                  ),
+                ),
         ),
       ],
     );
   }
+
+  /// Brings the first answer not sent yet into view; does nothing when it is.
+  void _showDraft() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final c = _draftKey.currentContext;
+    if (c == null) return;
+    for (final policy in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      unawaited(Scrollable.ensureVisible(c, alignmentPolicy: policy));
+    }
+  });
 
   /// The Send button of one group (a sub, or the no-sub group of a topic): it
   /// sends only the saved answers of [qs]. List: tappable when one is saved.
@@ -391,63 +459,59 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     final l = AppLocalizations.of(context);
     final out = <Widget>[];
     final done = <Widget>[]; // fully sent groups go to the bottom
-    for (final topic in groupAdminQuestions(list)) {
-      for (final sub in topic.subs) {
-        final gKey = adminSubKey(topic.name, sub.name);
-        final sendKey = sub.name.isEmpty
-            ? ValueKey('admin-send-topic-${topic.name}')
-            : ValueKey('admin-send-sub-$gKey');
-        final open = sub.questions
-            .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
-            .toList();
-        final unanswered = open.where((q) => _answerOf(q) == null).length;
-        final children = <Widget>[
-          AdminQuestionGroupHeader(
-            key: ValueKey('admin-question-group-$gKey'),
-            title: sub.name.isEmpty
-                ? cap(topic.name)
-                : '${cap(topic.name)} · ${sub.name}',
-            line: open.isEmpty
-                ? l.adminQuestionsSent
-                : unanswered > 0
-                ? l.adminQuestionCountText(unanswered)
-                : l.adminQuestionsReadyToSend,
-            send: open.isEmpty
-                ? null
-                : _sendFor(sub.questions, s, needAll: false, key: sendKey),
-          ),
-          Divider(height: 1, thickness: 1, color: t.line),
-        ];
-        for (var i = 0; i < sub.questions.length; i++) {
-          if (i > 0) {
-            children.add(
-              Divider(
-                height: 1,
-                thickness: 1,
-                indent: 16,
-                endIndent: 16,
-                color: t.line,
-              ),
-            );
-          }
-          children.addAll(_rows(sub.questions[i], s));
+    for (final (name, sub) in adminQuestionCards(list)) {
+      final gKey = adminSubKey(name, sub.name);
+      final sendKey = sub.name.isEmpty
+          ? ValueKey('admin-send-topic-$name')
+          : ValueKey('admin-send-sub-$gKey');
+      final open = sub.questions
+          .where((q) => !q.waiting && !s.sentQuestions.contains(q.id))
+          .toList();
+      final unanswered = open.where((q) => _answerOf(q) == null).length;
+      final children = <Widget>[
+        AdminQuestionGroupHeader(
+          key: ValueKey('admin-question-group-$gKey'),
+          title: sub.name.isEmpty ? cap(name) : '${cap(name)} · ${sub.name}',
+          line: open.isEmpty
+              ? l.adminQuestionsSent
+              : unanswered > 0
+              ? l.adminQuestionCountText(unanswered)
+              : l.adminQuestionsReadyToSend,
+          send: open.isEmpty
+              ? null
+              : _sendFor(sub.questions, s, needAll: false, key: sendKey),
+        ),
+        Divider(height: 1, thickness: 1, color: t.line),
+      ];
+      for (var i = 0; i < sub.questions.length; i++) {
+        if (i > 0) {
+          children.add(
+            Divider(
+              height: 1,
+              thickness: 1,
+              indent: 16,
+              endIndent: 16,
+              color: t.line,
+            ),
+          );
         }
-        (open.isEmpty ? done : out).add(
-          Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: t.surface,
-              border: Border.all(color: t.line),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
-          ),
-        );
+        children.addAll(_rows(sub.questions[i], s));
       }
+      (open.isEmpty ? done : out).add(
+        Container(
+          margin: const EdgeInsets.only(bottom: 16),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: t.surface,
+            border: Border.all(color: t.line),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      );
     }
     return [...out, ...done];
   }
@@ -485,32 +549,28 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     final text = Theme.of(context).textTheme;
     String cap(String x) => x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
     final rows = <Widget>[];
-    for (final topic in groupAdminQuestions(round)) {
-      for (final sub in topic.subs) {
-        final open = sub.questions.where(
-          (q) => !q.waiting && !s.sentQuestions.contains(q.id),
-        );
-        if (!open.any((q) => _answerOf(q) != null)) continue;
-        final gKey = adminSubKey(topic.name, sub.name);
-        rows.addAll([
-          Text(
-            sub.name.isEmpty
-                ? cap(topic.name)
-                : '${cap(topic.name)} · ${sub.name}',
-            textAlign: TextAlign.center,
-            style: text.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          _sendFor(
-            sub.questions,
-            s,
-            needAll: false,
-            fromEnd: true,
-            key: ValueKey('admin-end-send-$gKey'),
-          ),
-          const SizedBox(height: 16),
-        ]);
-      }
+    for (final (name, sub) in adminQuestionCards(round)) {
+      final open = sub.questions.where(
+        (q) => !q.waiting && !s.sentQuestions.contains(q.id),
+      );
+      if (!open.any((q) => _answerOf(q) != null)) continue;
+      final gKey = adminSubKey(name, sub.name);
+      rows.addAll([
+        Text(
+          sub.name.isEmpty ? cap(name) : '${cap(name)} · ${sub.name}',
+          textAlign: TextAlign.center,
+          style: text.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        _sendFor(
+          sub.questions,
+          s,
+          needAll: false,
+          fromEnd: true,
+          key: ValueKey('admin-end-send-$gKey'),
+        ),
+        const SizedBox(height: 16),
+      ]);
     }
     return Column(
       children: [
@@ -532,15 +592,18 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     final sending =
         a != null && a.status == AdminAnswerStatus.sending && !q.waiting;
     return [
-      AdminQuestionRow(
-        key: ValueKey('admin-question-${q.id}'),
-        question: q,
-        waiting: !sending && (q.waiting || s.sentQuestions.contains(q.id)),
-        answerText: (q.waiting || s.sentQuestions.contains(q.id))
-            ? null
-            : _answerOf(q),
-        onTap: () => _openPage(q),
-        onOpenConv: q.conv == null ? null : () => _openConv(q.conv!),
+      KeyedSubtree(
+        key: q.id == _draftId ? _draftKey : null,
+        child: AdminQuestionRow(
+          key: ValueKey('admin-question-${q.id}'),
+          question: q,
+          waiting: !sending && (q.waiting || s.sentQuestions.contains(q.id)),
+          answerText: (q.waiting || s.sentQuestions.contains(q.id))
+              ? null
+              : _answerOf(q),
+          onTap: () => _openPage(q),
+          onOpenConv: q.conv == null ? null : () => _openConv(q.conv!),
+        ),
       ),
       if (a != null && (a.status != AdminAnswerStatus.sending || !q.waiting))
         AdminAnswerStatusLine(key: ValueKey('admin-answer-${q.id}'), answer: a),

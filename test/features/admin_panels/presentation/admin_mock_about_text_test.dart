@@ -95,6 +95,56 @@ void main() {
     await h.close(t);
   });
 
+  testWidgets(
+    'RAW the About chip and the About line show the mock name in plain words',
+    (t) async {
+      final h = await chatOf(
+        t,
+        mockItem('f1', 5, name: 'Tag **back** `x`', version: 3),
+      );
+      await h.send(t, 'hello');
+      expect(
+        find.text('About Mock-M-00005 Tag back x v3'),
+        findsOneWidget,
+        reason: 'chip',
+      );
+      expect(h.texts.single['about'], {
+        'mock': 5,
+        'name': 'Tag **back** `x`',
+        'version': 3,
+      });
+      await h.computer(
+        t,
+        (seq) => [
+          ownMessage(
+            seq,
+            'm1',
+            'hello',
+            about: {'mock': 5, 'name': 'Tag **back** `x`', 'version': 3},
+          ),
+        ],
+      );
+      expect(
+        find.textContaining('**', findRichText: true),
+        findsNothing,
+        reason: 'line',
+      );
+      expect(
+        find.textContaining('`', findRichText: true),
+        findsNothing,
+        reason: 'line',
+      );
+      expect(
+        find.textContaining(
+          'About Mock-M-00005 Tag back x',
+          findRichText: true,
+        ),
+        findsNWidgets(2),
+      );
+      await h.close(t);
+    },
+  );
+
   // Test E
   testWidgets('a name with quotes goes unchanged', (t) async {
     final h = await chatOf(

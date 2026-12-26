@@ -95,14 +95,12 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
                   onPressed: widget.onBack,
                 ),
                 Expanded(
-                  child: Center(
-                    child: Text(
-                      _page < count
-                          ? l.adminQuestionPosition(_page + 1, count)
-                          : '',
-                      key: const ValueKey('admin-questions-position'),
-                      style: text.titleMedium,
-                    ),
+                  child: Text(
+                    _page < count
+                        ? l.adminQuestionPosition(_page + 1, count)
+                        : '',
+                    key: const ValueKey('admin-questions-position'),
+                    style: text.titleLarge,
                   ),
                 ),
                 if (_page < count)

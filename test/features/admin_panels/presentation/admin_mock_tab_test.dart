@@ -257,7 +257,10 @@ void main() {
       isTrue,
     );
     expect(
-      find.descendant(of: row('f2'), matching: find.text('Mock-M-00007')),
+      find.descendant(
+        of: row('f2'),
+        matching: find.textContaining('Mock-M-00007'),
+      ),
       findsOneWidget,
     );
     expect(
@@ -265,17 +268,11 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: row('f2'),
-        matching: find.textContaining('Dec 18, 2026'),
-      ),
+      find.descendant(of: row('f2'), matching: find.textContaining('18 Dec')),
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: row('f1'),
-        matching: find.textContaining('Dec 17, 2026'),
-      ),
+      find.descendant(of: row('f1'), matching: find.textContaining('17 Dec')),
       findsOneWidget,
     );
     expect(find.text(l.adminMockEmpty), findsNothing);
@@ -300,7 +297,7 @@ void main() {
       tester.getTopLeft(row('f3')).dy < tester.getTopLeft(row('f2')).dy,
       isTrue,
     );
-    expect(find.text('Mock-M-00005'), findsOneWidget);
+    expect(find.textContaining('Mock-M-00005'), findsOneWidget);
   });
 
   testWidgets('tapping a row opens it full screen', (tester) async {

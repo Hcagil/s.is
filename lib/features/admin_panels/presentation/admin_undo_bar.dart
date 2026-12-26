@@ -117,7 +117,10 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
       AdminMockNoticeKind.takenBack => false,
       AdminMockNoticeKind.failed => room < 343,
     };
-    final words = Text(message, style: TextStyle(color: t.text, fontSize: 16));
+    final words = Text(
+      message,
+      style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: t.text),
+    );
     final buttons = <Widget>[
       if (label != null) ...[
         TextButton(
@@ -138,14 +141,7 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
                 ),
               ),
           onPressed: () => _undo.takeBack(n.entryId),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: action,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          child: Text(label, style: TextStyle(color: action)),
         ),
         const SizedBox(width: 8),
       ],

@@ -8,6 +8,7 @@ import 'package:sis/features/chat/domain/attachment.dart';
 import '../../../support/attach_flow.dart' show previewCaption;
 import '../../../support/fakes.dart' show photoPng, pngBytes;
 import '../../../support/mock_list_host.dart';
+import '../../../support/shown_ids.dart';
 import '../application/admin_file_fakes.dart' show testNowSeconds;
 
 const ask = 'Q-M-00001';
@@ -85,7 +86,7 @@ Future<MockListHost> openTwice(WidgetTester t, {int? cursor}) async {
     );
   }
   await t.tapOnText(
-    find.textRange.ofSubstring(ask, descendentOf: k('admin-msg-m1')),
+    find.textRange.ofSubstring(shownId(ask), descendentOf: k('admin-msg-m1')),
   );
   await h.go(t);
   await h.tap(t, 'admin-question-conv-$ask');

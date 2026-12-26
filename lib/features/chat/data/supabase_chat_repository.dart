@@ -38,7 +38,11 @@ import 'link_image_shrink.dart';
 /// Row-level security decides what any of these queries return; nothing here
 /// filters for authorisation. A refusal arrives as a [PostgrestException] with
 /// SQLSTATE 42501 and is reported as [DeniedFailure].
-final class SupabaseChatRepository implements ChatRepository, JoinCancellable {
+final class SupabaseChatRepository
+    implements ChatRepository, JoinCancellable, HiddenChatRepository {
+  @override
+  Set<String> hiddenChats = const {};
+
   SupabaseChatRepository(
     this._client, {
     AttachmentCache? cache,
@@ -244,7 +248,10 @@ final class SupabaseChatRepository implements ChatRepository, JoinCancellable {
       // A group is listed by its title, so it needs no "other" member; only
       // 1:1 conversations do.
       final conversationIds = {...titleById.keys, ...otherByConversation.keys};
-      if (conversationIds.isEmpty) return const Ok([]);
+      if (conversationIds.isEmpty) {
+        hiddenChats = const {};
+        return const Ok([]);
+      }
 
       final profileRows = rows('profiles');
       // One preview row per conversation, from a view that does the DISTINCT
@@ -349,6 +356,11 @@ final class SupabaseChatRepository implements ChatRepository, JoinCancellable {
       ];
       // A chat the member deleted for themselves stays off the list until
       // something readable arrives in it again.
+      hiddenChats = {
+        for (final c in conversations)
+          if (hiddenIds.contains(c.id) && c.lastMessageAt == null && !c.hasLeft)
+            c.id,
+      };
       conversations.removeWhere(
         (c) => hiddenIds.contains(c.id) && c.lastMessageAt == null,
       );

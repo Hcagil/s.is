@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/admin_questions_rig.dart';
@@ -24,16 +25,23 @@ void main() {
     expect(chatGroup, findsOneWidget);
   });
 
-  // item 7: the row text shows at most 2 lines
-  rig.scene('item 7: the row text shows at most 2 lines', (tester) async {
+  // item 7: the row text shows at most 3 lines, the rest is cut
+  rig.scene('item 7: the row text shows at most 3 lines, the rest is cut', (
+    tester,
+  ) async {
     final longText = List.filled(80, 'word').join(' ');
     rig.load([rig.q('Q-1', question: longText)]);
     await rig.open(tester, size: const Size(412, 2000));
 
-    // Find the first two words to locate the text widget
     final textFinder = find.textContaining('word word').first;
-    final height = tester.getSize(textFinder).height;
-    expect(height, lessThan(70));
+    final paragraph = tester.renderObject<RenderParagraph>(textFinder);
+    final style = paragraph.text.style!;
+    expect(paragraph.maxLines, 3);
+    expect(paragraph.didExceedMaxLines, isTrue);
+    expect(
+      tester.getSize(textFinder).height,
+      closeTo(3 * style.fontSize! * style.height!, 1),
+    );
   });
 
   // item 8: From link opens the conversation, none without conv

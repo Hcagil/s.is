@@ -147,11 +147,19 @@ void main() {
       await expectLater(s.cursor().timeout(_bound), completes);
       await expectLater(s.syncState('c1').timeout(_bound), completes);
       await expectLater(s.search('hello').timeout(_bound), completes);
-      await expectLater(
-        DriftSendQueueStore(s).load('owner-1').timeout(_bound),
-        completes,
-      );
     });
+
+    test(
+      'the waiting line under the same lock: the read fails, never "empty"',
+      () async {
+        final s = await seeded();
+        lockFile();
+        await expectLater(
+          DriftSendQueueStore(s).load('owner-1').timeout(_bound),
+          _throwsWrite,
+        );
+      },
+    );
 
     test('once the lock is gone the same store writes again', () async {
       final s = await seeded();

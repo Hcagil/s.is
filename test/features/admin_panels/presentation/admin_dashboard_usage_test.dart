@@ -120,10 +120,14 @@ void main() {
 
     final fiveReset = DateFormat.Hm('en')
         .format(DateTime.parse('2026-11-15T14:30:00Z').toLocal());
-    final sevenReset = DateFormat.MMMd('en')
-        .format(DateTime.parse('2026-11-20T10:00:00Z').toLocal());
-    final spendReset = DateFormat.MMMd('en')
-        .format(DateTime.parse('2026-12-01T00:00:00Z').toLocal());
+    final sevenReset = DateFormat(
+      'd MMM',
+      'en',
+    ).format(DateTime.parse('2026-11-20T10:00:00Z').toLocal());
+    final spendReset = DateFormat(
+      'd MMM',
+      'en',
+    ).format(DateTime.parse('2026-12-01T00:00:00Z').toLocal());
 
     expect(
       find.descendant(

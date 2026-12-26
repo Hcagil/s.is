@@ -98,19 +98,18 @@ void main() {
     });
   });
 
-  test('a cloud status error leaves the direct road at once', () async {
+  test('a cloud status error keeps the proven direct road', () async {
     await fast(() async {
       final rig = await direct();
       rig.cloudHttp.failing.add('admin_view_state');
       await rig.repo.status();
-      expect(rig.tunnel.rail, AdminRail.cloud);
-      expect(rig.tunnel.client, isNull);
-      rig.cloudHttp.failing.clear();
-      expect(
-        await road(rig),
-        AdminRail.direct,
-        reason: 'no fetch timed out, so there is no wait',
-      );
+      expect(rig.tunnel.rail, AdminRail.direct);
+      expect(rig.tunnel.client, isNotNull);
+      final atDoor = rig.doorHttp.count(fetch);
+      final atCloud = rig.cloudHttp.count(fetch);
+      expect(await rig.repo.fetch(0), isA<Ok<Object?>>());
+      expect(rig.doorHttp.count(fetch), atDoor + 1);
+      expect(rig.cloudHttp.count(fetch), atCloud);
     });
   });
 

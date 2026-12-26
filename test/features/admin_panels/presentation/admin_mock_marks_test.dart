@@ -248,6 +248,56 @@ void main() {
     },
   );
 
+  testWidgets(
+    'RAW a mock name shows plain words on the list, the preview and its chat',
+    (tester) async {
+      const raw = 'Big **Login** `v2` snake_case 3 * 4';
+      const plain = 'Big Login v2 snake_case 3 * 4';
+      void check(String where) {
+        expect(
+          find.textContaining(plain, findRichText: true),
+          findsWidgets,
+          reason: where,
+        );
+        expect(
+          find.textContaining('**', findRichText: true),
+          findsNothing,
+          reason: where,
+        );
+        expect(
+          find.textContaining('`', findRichText: true),
+          findsNothing,
+          reason: where,
+        );
+      }
+
+      final h = _Host();
+      await mount(tester, h);
+      await addMock(tester, h, mockItem('f1', 12, raw, hex1), '/tmp/in/a.zip');
+      await showMockButton(tester);
+      await tester.tap(find.byKey(const ValueKey('admin-bar-5')));
+      await tester.pumpAndSettle();
+      check('list');
+      await tester.tap(row('f1'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('admin-preview-chat')), findsOneWidget);
+      expect(
+        find.textContaining('**', findRichText: true),
+        findsNothing,
+        reason: 'preview',
+      );
+      expect(
+        find.textContaining('`', findRichText: true),
+        findsNothing,
+        reason: 'preview',
+      );
+      await tester.tap(find.byKey(const ValueKey('admin-preview-chat')));
+      await tester.pumpAndSettle();
+      check('preview chat sheet');
+    },
+  );
+
   testWidgets('MARKS 3: a not-seen row shows a dot', (tester) async {
     final h = _Host();
     await mount(tester, h);
@@ -365,7 +415,7 @@ void main() {
       '/tmp/in/a.zip',
     );
     await tapTab(tester, l.adminMockTab);
-    expect(find.text('Mock-M-00012'), findsOneWidget);
+    expect(find.textContaining('Mock-M-00012'), findsOneWidget);
   });
 
   testWidgets(

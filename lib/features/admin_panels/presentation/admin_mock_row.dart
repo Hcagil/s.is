@@ -8,6 +8,7 @@ import '../application/admin_mock_request.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
+import '../domain/admin_plain_title.dart';
 
 /// Opens the mock of a card; a replaced card opens the newest version.
 void openAdminMockCard(WidgetRef ref, AdminFileEntry entry) {
@@ -63,7 +64,8 @@ class _ApprovedMarkState extends State<_ApprovedMark> {
               child: Text(
                 l.adminMockApproved,
                 key: ValueKey('admin-mock-approved-${widget.entryId}'),
-                style: TextStyle(color: t.onTheirs.withValues(alpha: 0.7)),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: t.onTheirs.withValues(alpha: 0.7)),
               ),
             ),
     );
@@ -116,7 +118,9 @@ class AdminMockRow extends ConsumerWidget {
         if (titled) ...[
           Semantics(
             button: true,
-            label: replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
+            label: adminPlainTitle(
+              replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
+            ),
             excludeSemantics: true,
             onTap: onTap,
             child: InkWell(
@@ -128,20 +132,16 @@ class AdminMockRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    text,
-                    style: TextStyle(
-                      color: t.onTheirs,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    adminPlainTitle(text),
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(color: t.onTheirs),
                   ),
                   // Inside a message its bubble says it, beside the time.
                   if (replaced && messageText == null)
                     Text(
                       l.adminFileReplaced,
-                      style: TextStyle(
-                        color: t.onTheirs.withValues(alpha: 0.7),
-                        fontSize: 12,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: t.onTheirs.withValues(alpha: 0.7)),
                     ),
                 ],
               ),
@@ -158,7 +158,7 @@ class AdminMockRow extends ConsumerWidget {
               excluding: replaced && titled,
               child: Semantics(
                 label: replaced
-                    ? l.adminFileReplacedA11y(entry.mockName!)
+                    ? l.adminFileReplacedA11y(adminPlainTitle(entry.mockName!))
                     : l.adminMockOpenA11y(
                         l.adminMockLabel(adminMockNumber(entry.mock!)),
                       ),
@@ -176,22 +176,34 @@ class AdminMockRow extends ConsumerWidget {
       ],
     );
     final key = ValueKey('admin-mock-row-${entry.id}');
-    if (messageText != null) return KeyedSubtree(key: key, child: content);
+    // The whole card opens the mock; its own buttons win over this.
+    Widget tapAll(Widget child) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: onTap,
+      onLongPress: replaced ? () {} : null,
+      child: child,
+    );
+    if (messageText != null) {
+      return KeyedSubtree(key: key, child: tapAll(content));
+    }
 
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
-        key: key,
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        constraints: BoxConstraints(
-          maxWidth: 0.78 * MediaQuery.sizeOf(context).width,
+      child: tapAll(
+        Container(
+          key: key,
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          constraints: BoxConstraints(
+            maxWidth: 0.78 * MediaQuery.sizeOf(context).width,
+          ),
+          decoration: BoxDecoration(
+            color: t.theirs,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: content,
         ),
-        decoration: BoxDecoration(
-          color: t.theirs,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: content,
       ),
     );
   }

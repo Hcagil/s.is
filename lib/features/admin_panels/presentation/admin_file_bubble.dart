@@ -21,6 +21,7 @@ import '../domain/admin_file_rules.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_plain_title.dart';
 import 'admin_id_link_open.dart';
 import 'admin_file_flow.dart';
 import 'admin_photo_viewer.dart';
@@ -100,8 +101,9 @@ class AdminFileBubble extends ConsumerWidget {
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
+    final timeStyle = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: fg.withValues(alpha: 0.7));
     final words = captionAbove ? '' : m.body;
-    final timeStyle = TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.7));
     final clock = Text(clockTime(at ?? m.createdAt), style: timeStyle);
     // Like the normal chat: the pending tick while our file goes up.
     final time = mine && entry.state == AdminFileState.sending
@@ -113,7 +115,7 @@ class AdminFileBubble extends ConsumerWidget {
               DeliveryTick(
                 key: ValueKey('tick-${entry.id}'),
                 delivery: Delivery.pending,
-                color: timeStyle.color,
+                color: timeStyle?.color,
                 size: 14,
               ),
             ],
@@ -186,10 +188,8 @@ class AdminFileBubble extends ConsumerWidget {
                                   child: Text(
                                     AppLocalizations.of(context)
                                         .adminTalkFileNotSent,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                    ),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: Colors.white),
                                   ),
                                 ),
                               ],
@@ -211,10 +211,18 @@ class AdminFileBubble extends ConsumerWidget {
             time: time,
             canCancel: false,
           )
-        : FileCard(message: m, ink: fg, accent: fg, time: time);
+        : FileCard(
+            message: m,
+            ink: fg,
+            accent: fg,
+            time: time,
+            nameStyle: Theme.of(context).textTheme.bodyLarge,
+            noteStyle: Theme.of(context).textTheme.bodySmall,
+          );
 
-    final linked = mine ? words : linkifyAdminIds(words, linkable);
-    final hasLink = linked != words;
+    final plain = linkifyAdminIds(words);
+    final linked = mine ? plain : linkifyAdminIds(words, linkable);
+    final hasLink = linked != plain;
     final inner = words.isNotEmpty && !hasLink
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -222,7 +230,7 @@ class AdminFileBubble extends ConsumerWidget {
             children: [
               card,
               const SizedBox(height: 6),
-              Text(words, style: TextStyle(color: fg)),
+              Text(plain, style: TextStyle(color: fg)),
             ],
           )
         : card;
@@ -310,12 +318,10 @@ class AdminAboutLine extends StatelessWidget {
     return Text(
       l.adminTalkAboutLine(
         l.adminMockLabel(adminMockNumber(about.mock)),
-        about.name,
+        adminPlainTitle(about.name),
       ),
-      style: TextStyle(
-        fontSize: SisTokens.timeFontSize,
-        color: color.withValues(alpha: SisTokens.timeOpacity),
-      ),
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: color.withValues(alpha: SisTokens.timeOpacity)),
     );
   }
 }

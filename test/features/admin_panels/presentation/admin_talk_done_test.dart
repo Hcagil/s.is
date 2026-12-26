@@ -220,8 +220,10 @@ void main() {
       matching: find.text('3'),
     );
     expect(waitingText, findsOneWidget);
-    final textWidget = tester.widget<Text>(waitingText);
-    final color = textWidget.style?.color;
+    final badge = tester.widget<Badge>(
+      find.ancestor(of: waitingText, matching: find.byType(Badge)).first,
+    );
+    final color = badge.backgroundColor;
     final hsv = HSVColor.fromColor(color!);
     expect(hsv.hue, inInclusiveRange(35, 65));
     expect(hsv.saturation, greaterThan(0.5));

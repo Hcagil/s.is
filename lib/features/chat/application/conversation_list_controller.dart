@@ -281,10 +281,13 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     );
   }
 
+  /// Chats the server dropped: their draft goes, also when typed again.
+  final _gone = <String>{};
+
   /// Chats that were on the list (or taken off it for a delete) but are not in
   /// the server's [list] any more: their stored messages are erased from the
   /// phone. A group the member left is still in the server list, so it stays.
-  void _purgeGone(List<Conversation> list) {
+  void _purgeGone(List<Conversation> list, Set<String>? hidden) {
     final store = _storeOf(ref);
     if (store == null) return;
     final now = {for (final c in list) c.id};
@@ -292,11 +295,25 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       for (final c in state.value ?? const <Conversation>[]) c.id,
       ..._hidden,
     };
+    // On the last list, not taken off by us, and no longer there.
+    _gone
+      ..addAll(
+        {for (final c in state.value ?? const <Conversation>[]) c.id}
+            .difference(_hidden)
+            .difference(now),
+      )
+      ..removeAll(now);
     // Stored chats too: one deleted on the server while the app was closed was never in memory.
     unawaited(
       store.conversationIds().then((stored) {
         for (final id in {...before, ...stored}.difference(now)) {
           storeWrite(store.deleteConversation(id));
+          if (!ref.mounted) continue;
+          // Unsent text goes only with a chat gone for good; one the member
+          // deleted and can still write in keeps it.
+          if (_gone.contains(id) || (hidden != null && !hidden.contains(id))) {
+            ref.read(draftsProvider.notifier).forget(id);
+          }
         }
       }),
     );
@@ -445,14 +462,29 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     _scheduleSnapshotSave();
   }
 
+  /// Loads are numbered, so a late older answer deletes nothing.
+  int _asked = 0;
+  int _answered = 0;
+
   Future<List<Conversation>> _load() async {
-    final list = switch (await ref
-        .read(chatRepositoryProvider)
-        .conversations()) {
+    final asked = ++_asked;
+    final result = await ref.read(chatRepositoryProvider).conversations();
+    // Out of date: a load asked later has already answered. It changes nothing.
+    if (asked < _answered) {
+      final current = state;
+      if (current is AsyncData<List<Conversation>> && !current.isLoading) {
+        return current.value;
+      }
+      return _load(); // nothing to show yet: ask again
+    }
+    final list = switch (result) {
       Ok(:final value) => value,
       Err(:final failure) => throw failure,
     };
-    _purgeGone(list);
+    // Only a list counts: after a newer failure an older answer still shows.
+    _answered = asked;
+    final Object repo = ref.read(chatRepositoryProvider);
+    _purgeGone(list, repo is HiddenChatRepository ? repo.hiddenChats : null);
     // A chat the member just deleted (undo still possible, or the delete is
     // on its way to the server) stays off the list until [forget].
     return _unlock([

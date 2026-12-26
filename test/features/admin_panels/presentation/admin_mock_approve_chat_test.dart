@@ -3,6 +3,7 @@ import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 
 import '../../../support/l10n.dart';
+import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_in_chat.dart';
 import '../../../support/mock_leave_frames.dart' show noAnimations;
 import '../../../support/question_links_rig.dart';
@@ -159,7 +160,7 @@ void main() {
         await c.step(t);
         expect(byK('admin-mock-f1'), findsNothing, reason: 'no late movement');
       }
-      expect(find.text('To check · 0'), findsOneWidget);
+      expect(find.text(ids.toCheck(0)), findsOneWidget);
       await r.tapKey(t, 'admin-mock-filter-approved');
       expect(byK('admin-mock-f1'), findsOneWidget);
     },

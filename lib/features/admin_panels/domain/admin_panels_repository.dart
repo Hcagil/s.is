@@ -32,6 +32,7 @@ final class AdminStatus {
     this.rail = AdminRail.cloud,
     this.railChanged = false,
     this.road,
+    this.computerAgeSec,
   });
   final AdminLinkPhase phase;
 
@@ -49,6 +50,15 @@ final class AdminStatus {
 
   /// The server's key epoch (0 = none yet).
   final int epoch;
+
+  /// Seconds since the computer last worked, as its own server says on the direct road (that server's clock). null = unknown.
+  final int? computerAgeSec;
+
+  /// The computer says it is there about every 20 seconds; older than this, nobody there reads messages.
+  static const computerGoneAfterSec = 90;
+
+  /// Nobody at the computer reads messages. Unknown (an older computer program) is never gone. Says nothing about [rail].
+  bool get computerGone => (computerAgeSec ?? 0) > computerGoneAfterSec;
 }
 
 /// What one refresh pass does on one way, so that a change of way in the middle cannot mix the two.
@@ -89,6 +99,11 @@ abstract interface class AdminUnlock {
 }
 
 /// The owner-only panels on the server: linking status, down rows, up messages.
+/// A road that leaves a failed door alone for a while, and can be told to try it now.
+abstract interface class AdminRestable {
+  void endRest();
+}
+
 abstract interface class AdminPanelsRepository {
   /// null = this account is not the owner (the server returned no row).
   Future<Result<AdminStatus?>> status();

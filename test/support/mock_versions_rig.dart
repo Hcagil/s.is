@@ -11,6 +11,7 @@ import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 import '../features/admin_panels/application/admin_fakes.dart';
 import '../features/admin_panels/application/admin_file_fakes.dart';
 import 'question_links_rig.dart';
+import 'shown_ids.dart';
 
 /// 16 December 2026 is the day of the messages; 17 the day after. Local time.
 DateTime dec(int day, int h, int m) => DateTime(2026, 12, day, h, m);
@@ -138,7 +139,7 @@ class MockVersionsRig {
 
   /// How often the name of the mock is written on the page.
   int names() => find
-      .textContaining('Mock-M-00005: Login screen', findRichText: true)
+      .textContaining(shownId('Mock-M-00005: Login screen'), findRichText: true)
       .evaluate()
       .length;
 

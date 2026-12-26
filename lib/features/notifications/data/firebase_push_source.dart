@@ -12,7 +12,7 @@ import 'local_push_display.dart';
 import 'push_receipt_log.dart';
 
 // The Android receiver starts a second Flutter engine at this entry point (PeekRunner.kt); this export keeps its library in the release build, where only code reachable from main and marked vm:entry-point survives.
-export 'push_peek_entry.dart' show peekMain;
+export 'push_peek_entry.dart' show peekMain, peekPictureMain;
 export 'background_delivery.dart' show BackgroundDelivery;
 
 /// Reports a chat push as delivered from the background isolate (the saved session, no sign-in).

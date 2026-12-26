@@ -11,6 +11,7 @@ import 'package:sqlite3/sqlite3.dart' show Database, SqlError, SqliteException;
 import '../../../../core/startup_marks.dart';
 import '../../domain/encrypted_message_repository.dart';
 import '../../domain/message.dart';
+import '../../domain/message_envelope.dart';
 import '../../domain/message_store.dart';
 import '../../domain/push_inbox_store.dart';
 import '../../domain/vanished_store.dart';
@@ -912,21 +913,25 @@ bool _unusable(Object e) {
           e.resultCode == SqlError.SQLITE_CORRUPT);
 }
 
+/// The message a notification saved; null when its content cannot be read (the app opens the message itself then).
+Message? _savedMessage(StoredPushInboxRow r) {
+  final row = Message(
+    id: r.messageId,
+    conversationId: r.conversationId,
+    senderId: r.senderId,
+    body: r.body,
+    createdAt: DateTime.fromMicrosecondsSinceEpoch(r.receivedAt),
+  );
+  if (r.content == null) return row;
+  return decodeEnvelope(r.content!, r.messageId)?.onOwnPath(row);
+}
+
 /// Reads the notification-saved rows, oldest first. Shared by [DriftMessageStore.pushInbox] and the chat list snapshot's combined read.
 Future<List<Message>> readPushInbox(StoreDatabase db) async {
   final rows = await (db.select(
     db.pushInbox,
   )..orderBy([(t) => OrderingTerm.asc(t.receivedAt)])).get();
-  return [
-    for (final r in rows)
-      Message(
-        id: r.messageId,
-        conversationId: r.conversationId,
-        senderId: r.senderId,
-        body: r.body,
-        createdAt: DateTime.fromMicrosecondsSinceEpoch(r.receivedAt),
-      ),
-  ];
+  return [for (final r in rows) ?_savedMessage(r)];
 }
 
 /// An erase since an open began won against it (see [DriftMessageStore._lostToErase]).

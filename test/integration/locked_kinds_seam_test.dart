@@ -104,7 +104,7 @@ void main() {
 
     final got = await ben.read(chat, id);
     expect(got.body, '$mark caption');
-    expect(utf8.decode(got.attachmentPreview!), '$mark-blur');
+    expect(utf8.decode(got.attachmentPreview!), '$mark-blur!');
     expect(got.file, isNull);
     final bytes = await ben.c
         .read(chatRepositoryProvider)
@@ -233,7 +233,8 @@ void main() {
     final text = latin1.decode(all).replaceAll('$mark sticker picture', '');
     expect(text, isNot(contains(mark)));
     expect(text, isNot(contains('41.0128')));
-    expect(text, isNot(contains('#k=')));
+    // With the file's name before it: three bytes alone also turn up by chance in 370 KB of locked bytes.
+    expect(text, isNot(contains('.bin#k=')));
     expect(ana.wire.urls.join(), isNot(contains('%23k')));
   });
 

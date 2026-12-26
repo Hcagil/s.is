@@ -309,7 +309,7 @@ class StoreMessageOpener implements MessageOpener {
   ) async {
     final cipher = m.ciphertext!;
     final hash = sha256.convert(utf8.encode(cipher)).toString();
-    final slot = '${m.id}:$hash';
+    final slot = '${m.conversationId}:${m.id}:$hash';
     final store = _store();
     Message? stored;
     if (store != null) {

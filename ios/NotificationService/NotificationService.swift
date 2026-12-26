@@ -8,6 +8,10 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
   private var content: UNMutableNotificationContent?
   private var task: URLSessionDownloadTask?
   private var video = false
+  // A locked message: only its opened content has the key of its picture.
+  private var locked = false
+  private var lockedContent: String?
+  private var messageId = ""
   private let caller = URLSessionDeliveryCaller()
   private var pending = 2 // picture part and delivery call; guarded by lock
 
@@ -26,6 +30,7 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
     // A plain push with the real text is saved too (PushPeek.savePlain), so the app has it when it opens; the notification itself is unchanged.
     PushPeek.savePlain(for: mutable.userInfo)
     let peek = PushPeek.peek(for: mutable.userInfo)
+    lockedContent = peek.content
     // The name comes from this phone's own copy of the chat when it has one, not from the push.
     if let name = peek.name { mutable.title = name }
     if let text = peek.text {
@@ -44,6 +49,12 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
       return
     }
     video = (mutable.userInfo["thumb_kind"] as? String) == "video"
+    locked = (mutable.userInfo["encrypted"] as? String) == "true"
+    messageId = (mutable.userInfo["message_id"] as? String) ?? ""
+    if locked && lockedContent == nil {
+      partDone()
+      return
+    }
     let config = URLSessionConfiguration.ephemeral
     config.timeoutIntervalForRequest = 10
     // The link is a short-lived signed link: it is never logged.
@@ -113,9 +124,15 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
   func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
     guard let response = downloadTask.response as? HTTPURLResponse,
           response.statusCode == 200,
-          let data = try? Data(contentsOf: location),
-          data.count <= 262_144,
-          let image = UIImage(data: data) else { return }
+          var data = try? Data(contentsOf: location),
+          data.count <= 262_144 else { return }
+    if locked {
+      // Locked bytes: opened in memory, the file on disk stays as it came and goes with this call. When they do not open, the notification has its words and no picture.
+      guard let content = lockedContent, let opened = RustPeekDecryptor.picture(content: content, messageId: messageId, sealed: data) else { return }
+      data = opened.picture
+      video = opened.video
+    }
+    guard let image = UIImage(data: data) else { return }
     let shown = video ? NotificationService.withPlayMark(image) : image
     guard let jpeg = shown.jpegData(compressionQuality: 0.85) else { return }
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")

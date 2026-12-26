@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:ui' show Locale;
 
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -23,6 +24,7 @@ import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/chat/domain/message.dart' show MessageDeletion;
 import 'package:sis/features/chat/domain/message_envelope.dart';
+import 'package:sis/features/chat/domain/notice_text.dart';
 import 'package:sis/features/chat/domain/push_inbox_store.dart';
 import 'package:sis/features/crypto/data/drift_olm_pickle_store.dart';
 import 'package:sis/features/crypto/data/drift_session_engine.dart';
@@ -31,6 +33,7 @@ import 'package:sis/features/crypto/data/olm_peek.dart';
 import 'package:sis/features/crypto/data/olm_peek_store.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
 import 'package:sis/features/crypto/domain/session_engine.dart';
+import 'package:sis/l10n/app_localizations.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../chat/data/store/store_harness.dart';
@@ -523,6 +526,85 @@ void main() {
       budgetLeftMs: () => budget,
       onInbox: codes?.add,
     );
+
+    // A message that is not a text: the notification says its words, the key of its small picture comes back, and the inbox gets the whole message.
+    group('every other kind', () {
+      const id = '33333333-3333-4333-8333-333333333333';
+      final vectors = (jsonDecode(
+        File('test/fixtures/locked_notice_vectors.json').readAsStringSync(),
+      ) as List).cast<Map<String, dynamic>>();
+
+      for (final v in vectors) {
+        test(
+          '${v['name']}: words, picture key and the saved message',
+          () async {
+            await normalMessage();
+            final envelope = jsonEncode(v['envelope']);
+            final m = ok(
+              await alice.engine.encrypt(
+                'bob',
+                envelope,
+                peerIdentityKey: bob.identityKey,
+              ),
+            );
+            await bob.store.close();
+            final pictures = <({String key, bool video})>[];
+            Future<String?> open({bool turkish = false}) => peekEncryptedText(
+              storePath: bob.h.file.path,
+              storeKeyHex: bob.keyHex,
+              pickleKey: bob.pk,
+              ownerId: 'bob',
+              conversationId: 'c1',
+              messageId: id,
+              ciphertext: m.ciphertext,
+              olmType: m.olmType,
+              budgetLeftMs: () => 3000,
+              turkish: turkish,
+              onPicture: pictures.add,
+            );
+            expect(await open(), v['en']);
+            expect(await open(turkish: true), v['tr']);
+            final picture = v['picture'] as String?;
+            final e = v['envelope'] as Map<String, dynamic>;
+            expect(pictures, [
+              if (picture != null)
+                for (var i = 0; i < 2; i++)
+                  (key: e['k'] as String, video: picture == 'video'),
+            ]);
+
+            bob.reopen();
+            final saved =
+                (await (bob.store as PushInboxStore).pushInbox()).single;
+            final content = decodeEnvelope(envelope, id)!;
+            expect(saved.body, content.text);
+            expect(
+              encodeContent(id, LockedContent.of(saved)),
+              encodeContent(id, content),
+            );
+
+            // The app has opened it itself: the same words from its own row.
+            await bob.store.upsertAll([saved]);
+            await bob.store.close();
+            pictures.clear();
+            expect(await open(), v['en']);
+            expect(pictures, hasLength(picture == null ? 0 : 1));
+            // And as an older line of a later push.
+            expect(
+              readPeekRows(
+                path: bob.h.file.path,
+                keyHex: bob.keyHex,
+                conversationId: 'c1',
+                messageId: 'later',
+                olderIds: [id],
+                words: (m) =>
+                    noticeText(m, lookupAppLocalizations(const Locale('tr'))),
+              )!.older,
+              {id: v['tr']},
+            );
+          },
+        );
+      }
+    });
 
     /// normalMessage, but the push came before any sync: no messages row.
     Future<LockedText> pushedFirst({String conv = 'c1'}) async {

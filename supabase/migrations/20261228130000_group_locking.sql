@@ -69,6 +69,10 @@ revoke all on function app_private.group_session_of(text, smallint) from public,
 grant execute on function app_private.group_session_of(text, smallint) to authenticated;
 create index messages_group_session_idx on public.messages
   (app_private.group_session_of(ciphertext, olm_type), created_at) where olm_type = 2;
+create index message_reactions_group_session_idx on public.message_reactions
+  (app_private.group_session_of(ciphertext, olm_type)) where olm_type = 2;
+create index locked_poll_votes_group_session_idx on public.locked_poll_votes
+  (app_private.group_session_of(ciphertext, olm_type)) where olm_type = 2;
 
 alter table public.messages drop constraint messages_ciphertext_check;
 alter table public.messages add constraint messages_ciphertext_check check (
@@ -388,8 +392,42 @@ end $$;
 revoke all on function public.group_keys_done(jsonb) from public, anon;
 grant execute on function public.group_keys_done(jsonb) to authenticated;
 
+-- The place of a message in its session: every phone reads it from the message
+-- the same way (version byte, field tag, number). Null for anything else.
+create function app_private.group_message_index(ciphertext text) returns int
+language plpgsql immutable set search_path = '' as $$
+declare
+  b bytea := decode(substr(ciphertext, 45, 8), 'base64');
+  n int := get_byte(b, 2);
+begin
+  return case when n < 128 then n else n - 128 + get_byte(b, 3) * 128 end;
+exception when others then
+  return null;
+end $$;
+revoke all on function app_private.group_message_index(text) from public, anon, authenticated;
+
+-- What was locked with a session and [who] may read: messages, reactions, poll votes.
+create function app_private.group_session_uses(session text, conv uuid, who uuid)
+returns table (ciphertext text)
+language sql stable security definer set search_path = '' as $$
+  select u.ciphertext from (
+    select m.id as message_id, m.ciphertext from public.messages m
+     where m.olm_type = 2 and app_private.group_session_of(m.ciphertext, m.olm_type) = session
+    union all
+    select x.message_id, x.ciphertext from public.message_reactions x
+     where x.olm_type = 2 and app_private.group_session_of(x.ciphertext, x.olm_type) = session
+    union all
+    select v.message_id, v.ciphertext from public.locked_poll_votes v
+     where v.olm_type = 2 and app_private.group_session_of(v.ciphertext, v.olm_type) = session) u
+    join public.messages m on m.id = u.message_id and m.conversation_id = conv and m.deleted is null
+    join public.conversation_members cm
+      on cm.conversation_id = conv and cm.user_id = who and cm.left_at is null
+     and m.created_at >= cm.history_from
+$$;
+revoke all on function app_private.group_session_uses(text, uuid, uuid) from public, anon, authenticated;
+
 -- Asks for the keys of sessions this phone cannot open. Only for sessions of a
--- message the caller may read; anything else is left out silently.
+-- message, reaction or vote the caller may read; anything else is left out silently.
 create function public.want_group_keys(sessions text[]) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -411,10 +449,7 @@ begin
   for g in select * from app_private.group_sessions s
             where s.session_id = any(sessions) and s.sender_id <> me
               and app_private.is_member(s.conversation_id) loop
-    if not exists (select 1 from public.messages m
-                    where m.conversation_id = g.conversation_id and m.olm_type = 2
-                      and app_private.group_session_of(m.ciphertext, m.olm_type) = g.session_id
-                      and app_private.message_readable(m)) then
+    if not exists (select 1 from app_private.group_session_uses(g.session_id, g.conversation_id, me)) then
       continue;
     end if;
     insert into app_private.group_key_wants(session_id, user_id, identity_key) values (g.session_id, me, key)
@@ -429,7 +464,7 @@ revoke all on function public.want_group_keys(text[]) from public, anon;
 grant execute on function public.want_group_keys(text[]) to authenticated;
 
 -- What others ask of this phone, for the sessions it made. [first] is
--- the earliest message of the session the asker may read: its index is where the
+-- the earliest thing locked with it that the asker may read: its index is where the
 -- handed key starts. A member gets a key once: a new phone reads what comes from now
 -- on (its backup has the rest), so nobody gets old messages by claiming to be one.
 create function public.group_key_requests()
@@ -447,13 +482,9 @@ begin
       join app_private.group_sessions g on g.session_id = w.session_id
       cross join lateral app_private.group_phones(g.conversation_id) p
       cross join lateral (
-        select m.ciphertext from public.messages m
-          join public.conversation_members cm
-            on cm.conversation_id = m.conversation_id and cm.user_id = w.user_id and cm.left_at is null
-         where m.olm_type = 2 and app_private.group_session_of(m.ciphertext, m.olm_type) = g.session_id
-           and m.conversation_id = g.conversation_id
-           and m.created_at >= cm.history_from
-         order by m.created_at limit 1) f
+        select u.ciphertext from app_private.group_session_uses(g.session_id, g.conversation_id, w.user_id) u
+         where app_private.group_message_index(u.ciphertext) is not null
+         order by app_private.group_message_index(u.ciphertext) limit 1) f
      where w.user_id <> auth.uid() and g.sender_id = auth.uid()
        and not exists (select 1 from app_private.group_key_shares k
                         where k.session_id = g.session_id and k.to_user = w.user_id and k.to_identity <> w.identity_key)

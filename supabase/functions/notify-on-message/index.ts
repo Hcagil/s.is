@@ -38,9 +38,12 @@ type Target = {
   // Ciphertext and olm_type of an encrypted message; null unless the recipient preview is full (decided in SQL). Absent from an old schema.
   ciphertext?: string | null;
   olm_type?: number | null;
-  // Public identity key and id of the sender of a pre-key message; null otherwise (decided in SQL). Absent from an old schema.
+  // Public identity key and id of the sender of a pre-key message (or pre-key session key, below); a group message (olm_type 2) always has the id. Null otherwise (decided in SQL). Absent from an old schema.
   sender_key?: string | null;
   sender_id?: string | null;
+  // The key of a group message's session while it waits for this phone, locked for it alone. Absent from an old schema.
+  key_ciphertext?: string | null;
+  key_olm_type?: number | null;
 };
 
 type ServiceAccount = { client_email: string; private_key: string };
@@ -268,7 +271,9 @@ async function send(id: string): Promise<void> {
       const shown = group
         ? { title: t.chat!, body: `${t.sender}: ${t.body}` }
         : { title: t.title, body: t.body };
-      const build = (withCt: boolean) => JSON.stringify({
+      const hasKey = t.olm_type === 2 && !!t.key_ciphertext && t.key_olm_type != null;
+      // The link of a locked message's picture (withThumb) goes only with ct: the key that opens the picture is inside it.
+      const build = (withCt: boolean, withThumb = !!thumbUrl && (withCt || !t.encrypted), withKey = withCt && hasKey) => JSON.stringify({
           message: {
             token: t.token,
             // Data only where the app shows pushes itself (0.12+), grouped
@@ -294,9 +299,17 @@ async function send(id: string): Promise<void> {
               ...(group ? { sender: t.sender!, chat: t.chat! } : {}),
               ...(t.encrypted ? { encrypted: 'true' } : {}), // FCM data values are strings
               // sk/si (pre-key sender key and id) ride only with ct, checked by shape; never logged (as ct).
-              ...(withCt ? { ct: t.ciphertext!, ot: String(t.olm_type), ...(t.sender_key && t.sender_id && SENDER_KEY_RE.test(t.sender_key) && UUID_RE.test(t.sender_id) ? { sk: t.sender_key, si: t.sender_id } : {}) } : {}),
+              // A group message goes with its sender's id, and with its session's key (gk, gt) while the phone has not fetched that.
+              ...(withCt ? { ct: t.ciphertext!, ot: String(t.olm_type) } : {}),
+              ...(withCt && t.sender_id && UUID_RE.test(t.sender_id)
+                ? {
+                    ...((t.olm_type !== 2 || withKey) && t.sender_key && SENDER_KEY_RE.test(t.sender_key) ? { sk: t.sender_key, si: t.sender_id } : {}),
+                    ...(t.olm_type === 2 ? { si: t.sender_id } : {}),
+                  }
+                : {}),
+              ...(withKey ? { gk: t.key_ciphertext!, gt: String(t.key_olm_type) } : {}),
               ...actionData,
-              ...(thumbUrl ? { thumb_url: thumbUrl, thumb_kind: t.thumb_video ? 'video' : 'photo' } : {}),
+              ...(withThumb ? { thumb_url: thumbUrl!, thumb_kind: t.thumb_video ? 'video' : 'photo' } : {}),
               // Resolved sound / vibration for this chat ('1' / '0'); an older build ignores them.
               alert_sound: alert.sound ? '1' : '0',
               alert_vibration: alert.vibration ? '1' : '0',
@@ -316,7 +329,7 @@ async function send(id: string): Promise<void> {
                         category: apnsCategory(!!t.encrypted, chatEncrypted),
                         ...(alert.sound ? { sound: 'default' } : {}), // no sound field = a silent notification
                         // Runs the iPhone's notification service extension: it fetches the picture, decrypts ct into the real text, sets the one locked text of an encrypted chat, or marks a plain 1:1 message delivered (1:1 only, decided from conversations.direct_key).
-                        ...(thumbUrl || withCt || t.encrypted || oneToOne ? { 'mutable-content': 1 } : {}),
+                        ...(withThumb || withCt || t.encrypted || oneToOne ? { 'mutable-content': 1 } : {}),
                         ...(badge != null ? { badge } : {}),
                       },
                     },
@@ -325,16 +338,21 @@ async function send(id: string): Promise<void> {
               : { android: { priority: 'high' } }),
           },
       });
-      // ct rides only for a recipient the SQL gave it to (preview full), and only if the whole message fits.
+      // ct rides only for a recipient the SQL gave it to (preview full), and only if the message then fits; the picture's link stays behind first: the words matter more.
       const hasCt = !!t.encrypted && !!t.ciphertext && t.olm_type != null;
-      const fits = hasCt && new TextEncoder().encode(build(true)).length <= CT_BUDGET_BYTES;
+      const small = (body: string) => new TextEncoder().encode(body).length <= CT_BUDGET_BYTES;
+      // [picture link, session key]: without the key a new session's message would not open at all, so the link goes first.
+      const parts = !hasCt ? undefined : [[true, true], [false, true], [true, false], [false, false]]
+        .map(([link, key]) => [link && !!thumbUrl, key && hasKey] as const)
+        .find(([link, key]) => small(build(true, link, key)));
+      const fits = !!parts;
       const post = (bearer: string, ct: boolean) => fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
         method: 'POST',
         headers: {
           authorization: `Bearer ${bearer}`,
           'content-type': 'application/json',
         },
-        body: build(ct),
+        body: ct && parts ? build(true, ...parts) : build(false),
       });
       return post(token, fits).then(async (r) => {
         // 401: the cached token was refused (revoked, or the clock drifted).

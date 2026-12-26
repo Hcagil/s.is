@@ -112,7 +112,7 @@ void main() {
     test(
       'a fresh store is version 5 with push_inbox and both triggers',
       () async {
-        expect(await userVersion(s), 6);
+        expect(await userVersion(s), 7);
         expect(await schemaNames(s, 'table'), contains('push_inbox'));
         expect(
           await schemaNames(s, 'trigger'),
@@ -139,7 +139,7 @@ void main() {
       await s.close();
 
       final v5 = open();
-      expect(await userVersion(v5), 6);
+      expect(await userVersion(v5), 7);
       expect(ids(await v5.newest('c1')), ['m1', 'm2'], reason: 'rows lost');
       expect(ids(await v5.search('kahvaltı')), ['m1'], reason: 'FTS lost');
       expect((await v5.cursor())?.id, 'm2', reason: 'meta lost');
@@ -171,7 +171,7 @@ void main() {
       await s.close();
 
       final again = open();
-      expect(await userVersion(again), 6);
+      expect(await userVersion(again), 7);
       expect(ids(await again.newest('c1')), ['m1']);
       expect(await inboxIds(again), ['n1']);
     });
@@ -193,7 +193,7 @@ void main() {
         await s.close();
 
         final v5 = open();
-        expect(await userVersion(v5), 6);
+        expect(await userVersion(v5), 7);
         expect(ids(await v5.newest('c1')), ['m1']);
         expect(
           await schemaNames(v5, 'trigger'),

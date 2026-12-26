@@ -14,13 +14,13 @@ import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/sticker_repository.dart';
 
+import '../support/locked_phone.dart';
 import '../support/reach.dart';
-import 'locked_kinds_seam_test.dart' hide main;
 
 /// Stickers and sticker albums of a locked chat between two real phones over
 /// the real server: ben keeps and passes on a sticker ana sent, and opens an
 /// album she shared; dan, who is in no chat with that card, may do neither.
-/// The apps are those of locked_kinds_seam_test.dart; the accounts are others,
+/// The apps are those of test/support/locked_phone.dart; the accounts are others,
 /// because one phone may ask for another's keys only a few times an hour.
 T _ok<T>(Result<T> r) => switch (r) {
   Ok(:final value) => value,

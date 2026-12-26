@@ -328,6 +328,24 @@ void main() {
         });
       });
     }
+    test('opened once, a message is not shown in another chat', () async {
+      engine.answer[ct('p1')] = () =>
+          Ok(encodeEnvelope(id: 'p1', text: 'just us', chat: 'c1'));
+      final o = make();
+      final row = locked('p1', t: 3);
+      expect((await o.open([row])).single.body, 'just us');
+      final moved = Message(
+        id: row.id,
+        conversationId: 'c2',
+        senderId: row.senderId,
+        body: lockedBodyPlaceholder,
+        createdAt: row.createdAt,
+        ciphertext: row.ciphertext,
+        olmType: row.olmType,
+      );
+      expect((await o.open([moved])).single.body, lockedBodyPlaceholder);
+    });
+
     test('a locked group opens nothing locked for a private chat', () async {
       memory.held['c1'] = at(1);
       memory.held[groupHeldSlot('c1')] = at(1);

@@ -1734,6 +1734,14 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     void Function(double) onProgress,
   ) async {
     final sender = ref.read(lockedSenderProvider);
+    switch (await sender.mayLock(run.conversationId)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: false):
+        return null;
+      case Ok():
+    }
+    if (_over(run)) return const Err(DeniedFailure());
     final photo = item.photo;
     final file = item.file;
     final LockedFile? locked;

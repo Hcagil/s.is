@@ -65,6 +65,15 @@ class TextLocker {
     return const Err(DeniedFailure());
   }
 
+  /// False: a chat whose messages are never locked (a group, system, admin or bot chat, or locking is not wired), so a send there needs nothing from here. True says only that it may be a private one: [lock] decides.
+  Future<Result<bool>> mayLock(String conversationId) async {
+    if (_ref.read(sessionEngineProvider) == null) return const Ok(false);
+    return switch (await _peerOf(conversationId)) {
+      Ok(:final value) => Ok(value != null),
+      Err(:final failure) => Err(failure),
+    };
+  }
+
   /// Ok(null): send the text plain (a group, system or admin chat, a bot, a person with no published keys whose chat never held a locked text, or locking is not wired). Ok(locked): send this ciphertext (the envelope of [messageId], [text] and [card] locked for the other member). Err: do NOT send at all (never fall back to plain): keys that fail their signature check, a locked chat whose member has no keys now (PeerKeysMissingFailure), a verified member with new keys (PeerKeysChangedFailure), no secure session, a store error, offline.
   /// [queued] true: the send_queue row [messageId] of the member exists; a ciphertext already saved on it by an earlier attempt is returned as it is (a retry sends the same bytes) and a new one is saved on the row in the same transaction as the session. false (a forward): nothing is stored.
   Future<Result<QueuedCiphertext?>> lock({

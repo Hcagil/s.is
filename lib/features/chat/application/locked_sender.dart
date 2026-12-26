@@ -38,6 +38,12 @@ class LockedSender {
 
   final Ref _ref;
 
+  /// False: [send] would answer null whatever the message is, so nothing has to be made ready for it.
+  Future<Result<bool>> mayLock(String conversationId) async =>
+      _ref.read(encryptedMessageRepositoryProvider) == null
+      ? const Ok(false)
+      : await _ref.read(textLockerProvider).mayLock(conversationId);
+
   /// Sends [message] (its own id, no attachmentPath) with its [file] locked. Null: this chat is not a private one, and the caller sends it the ordinary way. Err: nothing readable left the phone and nothing may be sent another way.
   ///
   /// [fileOf] is a message sent on: its file is read on this phone. It is locked before the file goes up, so a refusal costs no upload. [fileKey] is the key an earlier try used (a retry finds the same file on the server); [queued] keeps the locked message on the queue's own row, so a retry sends the same bytes; [kept] is one an earlier try got through [onLocked], for a queue without a row.

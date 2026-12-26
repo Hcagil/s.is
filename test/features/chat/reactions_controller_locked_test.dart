@@ -69,6 +69,9 @@ class _Locker implements TextLocker {
   }
 
   @override
+  Future<Result<bool>> mayLock(String conversationId) async => const Ok(true);
+
+  @override
   Future<Result<QueuedCiphertext?>> lockContent({
     required String conversationId,
     required String messageId,

@@ -2413,5 +2413,9 @@
   "adminMockTryAgain": "Try again",
   "@adminMockTryAgain": {"description": "Bar button to send the take-back again"},
   "adminMockMoreA11y": "More options",
-  "@adminMockMoreA11y": {"description": "Screen reader label of the row menu button of an approved mock"}
+  "@adminMockMoreA11y": {"description": "Screen reader label of the row menu button of an approved mock"},
+  "desktopNoChat": "Pick a chat to open it here",
+  "@desktopNoChat": {
+    "description": "Computer only: the empty side beside the chat list while no chat is open"
+  }
 }

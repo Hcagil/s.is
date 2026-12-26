@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/notice.dart';
 import '../../../core/failure.dart';
+import '../../../core/platform_features.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/domain/session_state.dart';
 import '../domain/message.dart';
@@ -149,6 +150,12 @@ class ConversationTile extends ConsumerWidget {
     );
     void toggle() =>
         ref.read(chatSelectionProvider.notifier).toggle(conversation.id);
+    // On a computer the open chat stays marked in the list beside it.
+    final isOpen =
+        isDesktop &&
+        ref.watch(
+          openConversationProvider.select((id) => id == conversation.id),
+        );
     final previewStyle = unread
         ? TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w600)
         : left
@@ -163,6 +170,8 @@ class ConversationTile extends ConsumerWidget {
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
         tileColor: selected
             ? scheme.primary.withValues(alpha: 0.18)
+            : isOpen
+            ? scheme.primary.withValues(alpha: 0.13)
             : pinned
             ? scheme.primary.withValues(alpha: 0.07)
             : null,

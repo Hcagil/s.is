@@ -3778,4 +3778,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminMockMoreA11y => 'Daha fazla seçenek';
+
+  @override
+  String get desktopNoChat => 'Burada açmak için bir sohbet seç';
 }

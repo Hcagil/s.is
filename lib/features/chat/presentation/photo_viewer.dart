@@ -17,7 +17,7 @@ Future<void> openPhotoViewer(
   int index, {
   bool isAvatar = false,
   PhotoMenu? onMenu,
-}) => Navigator.of(context).push(
+}) => Navigator.of(context, rootNavigator: true).push(
   // Not opaque: the chat shows through while a swipe-down fades the black.
   PageRouteBuilder<void>(
     settings: fullScreenMedia,

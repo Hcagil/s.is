@@ -3838,4 +3838,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminMockMoreA11y => 'More options';
+
+  @override
+  String get desktopNoChat => 'Pick a chat to open it here';
 }

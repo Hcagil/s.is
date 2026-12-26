@@ -18,3 +18,13 @@ bool get inAppVideoGrid => switch (defaultTargetPlatform) {
   TargetPlatform.android => videoGridOnAndroid,
   _ => false,
 };
+
+/// True on a computer (Linux, macOS, Windows): two panes side by side, keyboard
+/// and mouse, and no phone-only features. The phone layouts never read the
+/// desktop code behind it.
+bool get isDesktop => switch (defaultTargetPlatform) {
+  TargetPlatform.linux ||
+  TargetPlatform.macOS ||
+  TargetPlatform.windows => true,
+  _ => false,
+};

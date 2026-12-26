@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/brand.dart';
 import '../../../app/delivery_tick.dart';
+import '../../../app/desktop/chat_pane.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
@@ -130,9 +131,22 @@ Future<void> openConversation(
   // while the chat is open); the container lives as long as the app.
   final container = ProviderScope.containerOf(context);
   final list = ref.read(conversationListProvider.notifier);
+  final pane = ref.read(chatPaneProvider);
+  final navigator = pane.navigatorFor(context);
+  // On a computer the list stays beside the chat: a chat picked there takes
+  // the place of the open one. (Never on a phone, which has no pane.)
+  final replaces = pane.navigator != null && !pane.holds(context);
+  if (replaces) {
+    if (ref.read(openConversationProvider) == conversationId &&
+        searchHitId == null) {
+      pane.toChat();
+      return;
+    }
+    pane.clear();
+  }
   // A conversation can be opened from inside another (a group member's page
   // -> Message); leaving it must hand the screen back to that one.
-  final previous = ref.read(openConversationProvider);
+  final previous = replaces ? null : ref.read(openConversationProvider);
   ref.read(openConversationProvider.notifier).open(conversationId);
   // The count the chat had when it opened, taken before it is marked read (the unread line needs it).
   final unread = _unreadCountAtOpen(ref, conversationId);
@@ -140,17 +154,18 @@ Future<void> openConversation(
   unawaited(unread.then((_) => list.markRead(conversationId)));
   // Its notification leaves the shade.
   unawaited(ref.read(pushSourceProvider).clearConversation(conversationId));
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => MessageScreen(
-        title: title,
-        otherUserId: otherUserId,
-        group: group,
-        initialSearchQuery: searchQuery,
-        initialSearchHitId: searchHitId,
-        initialUnread: unread,
-      ),
-    ),
+  Widget screen(BuildContext _) => MessageScreen(
+    title: title,
+    otherUserId: otherUserId,
+    group: group,
+    initialSearchQuery: searchQuery,
+    initialSearchHitId: searchHitId,
+    initialUnread: unread,
+  );
+  await navigator.push(
+    replaces
+        ? ChatPaneRoute<void>(builder: screen)
+        : MaterialPageRoute<void>(builder: screen),
   );
   // Again on leaving, so a message that landed while the screen was open is
   // read before the list below re-reads the counts.
@@ -822,9 +837,11 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
       for (var idx = 0; idx < (messages.value ?? const []).length; idx++)
         (messages.value ?? const [])[idx].id: idx,
     };
+    final besideList = ChatPaneScope.isRootBesideList(context, ref);
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 0,
+        automaticallyImplyLeading: !besideList,
+        titleSpacing: besideList ? 12 : 0,
         title: _searching
             ? ChatSearchBar(
                 initialQuery: widget.initialSearchQuery,

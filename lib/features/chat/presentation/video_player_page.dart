@@ -16,7 +16,7 @@ final videoSurfaceProvider = Provider<Widget Function(VideoPlayback)>(
 
 /// Opens the full-screen player for the video file at [path].
 Future<void> openVideoPlayer(BuildContext context, String path) =>
-    Navigator.of(context).push(
+    Navigator.of(context, rootNavigator: true).push(
       PageRouteBuilder<void>(
         settings: fullScreenMedia,
         transitionDuration: const Duration(milliseconds: 200),

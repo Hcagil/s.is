@@ -6547,6 +6547,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'More options'**
   String get adminMockMoreA11y;
+
+  /// Computer only: the empty side beside the chat list while no chat is open
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a chat to open it here'**
+  String get desktopNoChat;
 }
 
 class _AppLocalizationsDelegate

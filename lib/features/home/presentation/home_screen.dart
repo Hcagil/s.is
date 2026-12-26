@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/brand.dart';
+import '../../../app/desktop/chat_pane.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../admin_panels/application/admin_entry_provider.dart';
 import '../../admin_panels/presentation/admin_english.dart';
@@ -195,7 +196,7 @@ Future<void> _dropIfUnknown(
   }
   if (_listed(ref, id) != null) return;
   if (!context.mounted || ref.read(openConversationProvider) != id) return;
-  Navigator.of(context).pop();
+  ref.read(chatPaneProvider).navigatorFor(context).pop();
 }
 
 /// Reports "seen now" when the signed-in app opens, comes back to the

@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/failure.dart';
+import '../core/platform_features.dart';
 import '../core/startup_failure.dart';
 import '../features/admin_panels/application/admin_owner_wipe.dart';
 import '../features/appearance/application/appearance_controller.dart';
@@ -27,6 +28,7 @@ import '../features/chat/application/share_controller.dart';
 import '../features/chat/presentation/message_notice_host.dart';
 import '../features/chat/presentation/share_page.dart';
 import '../features/crypto/application/key_directory_controller.dart';
+import '../features/home/presentation/desktop_shell.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/notifications/application/badge_controller.dart';
 import '../features/notifications/application/push_controller.dart';
@@ -134,6 +136,14 @@ class SisApp extends ConsumerWidget {
   }
 }
 
+/// The chats: the home screen on a phone, beside the open chat on a computer.
+Widget _home(Member member) => isDesktop
+    ? DesktopShell(
+        key: ValueKey('desktop-shell-${member.userId}'),
+        list: HomeScreen(member: member),
+      )
+    : HomeScreen(member: member);
+
 /// An allowed member sees the name-and-tag screen once, then home.
 class _AllowedGate extends ConsumerWidget {
   const _AllowedGate({required this.member, required this.onboarded});
@@ -160,17 +170,15 @@ class _AllowedGate extends ConsumerWidget {
       AsyncData()
           when ref.watch(notificationExplainerShownProvider).value == false =>
         const NotificationExplainerScreen(),
-      AsyncData() => ShareHost(child: HomeScreen(member: member)),
+      AsyncData() => ShareHost(child: _home(member)),
       // The marker said the first-run screen is done, so Home shows while the
       // profile loads or fails to load; never an error screen.
-      AsyncError() when onboarded => ShareHost(
-        child: HomeScreen(member: member),
-      ),
+      AsyncError() when onboarded => ShareHost(child: _home(member)),
       AsyncError(:final error) => StatusScreen.error(
         failureReason(error),
         onRetry: () => ref.read(ownProfileProvider.notifier).retry(),
       ),
-      _ when onboarded => ShareHost(child: HomeScreen(member: member)),
+      _ when onboarded => ShareHost(child: _home(member)),
       _ => const SisFullScreenLoader(),
     };
   }

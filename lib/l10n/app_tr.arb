@@ -1106,5 +1106,6 @@
   "adminMockShippingStarted": "Yayınlama başladı",
   "adminMockTakeBackNotSent": "Gönderilemedi. Onay hâlâ geçerli.",
   "adminMockTryAgain": "Tekrar dene",
-  "adminMockMoreA11y": "Daha fazla seçenek"
+  "adminMockMoreA11y": "Daha fazla seçenek",
+  "desktopNoChat": "Burada açmak için bir sohbet seç"
 }

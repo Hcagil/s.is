@@ -338,12 +338,24 @@ class ShareIntakeReaderTest {
         assertEquals(3, got3["total"])
         assertEquals(1, got3["failed"])
         assertEquals(2, items(got3).size)
-        // 2nd and 12th refused: only the first ten count as failed
+    }
+
+    @Test
+    fun `with more than ten shared a refused file among the first ten counts as failed`() {
         val uris4 = (1..12).map { if (it == 2 || it == 12) photo("0@$other", "c$it.jpg") else photo(name = "c$it.jpg") }
         val got4 = ShareIntakeReader(context).read(send(*uris4.toTypedArray()))!!
         assertEquals(12, got4["total"])
-        assertEquals(1, got4["failed"])
+        assertEquals("items=" + items(got4).size, 1, got4["failed"])
         assertEquals(9, items(got4).size)
+    }
+
+    @Test
+    fun `with more than ten shared a too large photo among the first ten counts as failed`() {
+        val uris = (1..12).map { if (it == 2) sized(photoCap + 1) else photo(name = "d$it.jpg") }
+        val got = ShareIntakeReader(context).read(send(*uris.toTypedArray()))!!
+        assertEquals(12, got["total"])
+        assertEquals("items=" + items(got).size, 1, got["failed"])
+        assertEquals(9, items(got).size)
     }
 
     @Test

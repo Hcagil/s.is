@@ -28,6 +28,7 @@ import 'package:sis/features/chat/application/locked_votes.dart';
 import 'package:sis/features/chat/application/message_opener.dart';
 import 'package:sis/features/chat/application/security_code_controller.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
+import 'package:sis/features/chat/data/store/drift_chat_list_snapshot_store.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/locked_vote_repository.dart';
@@ -35,14 +36,18 @@ import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 import 'package:sis/features/chat/domain/poll_ballot.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
+import 'package:sis/features/crypto/data/olm_peek.dart';
 import 'package:sis/features/crypto/domain/group_engine.dart';
 import 'package:sis/features/crypto/domain/group_key_server.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
 import 'package:sis/features/crypto/domain/security_code_store.dart';
 
+import '../../test/support/key_directory_fakes.dart';
 import '../../test/support/real_phone.dart';
 
-const ben = 'ben', ana = 'ana', eve = 'eve';
+const ben = '0b0b0b0b-1111-4111-8111-111111111111',
+    ana = '0a0a0a0a-2222-4222-8222-222222222222',
+    eve = '0e0e0e0e-3333-4333-8333-333333333333';
 const c1 = 'c1', g1 = 'g1';
 const poll = '99999999-2222-4333-8444-555555555555';
 
@@ -96,8 +101,12 @@ class Run {
   final locked = <String>{};
   final wrote = <Wrote>[];
   final delivered = <Message>[];
+
+  /// Which of ana's phones wrote each of her rows.
+  final writer = <String, Phone>{};
   final anaShares = <WaitingGroupKey>[];
   GroupOutbound? anaGroup;
+  Phone? groupMaker;
   GroupOutbound? eveGroup;
   final sharedTo = <String, Set<String>>{}; // session -> users
   int seenStarts = 0, seenShares = 0, n = 0;
@@ -105,8 +114,10 @@ class Run {
 
   String nextId() => uid(++n);
 
+  final snapshots = <Future<void>>[];
+
   void list() {
-    b.chat.conversationsResult = Ok([
+    final chats = [
       Conversation(
         id: c1,
         title: c1AsGroup ? 'Now a group' : null,
@@ -117,7 +128,10 @@ class Run {
         title: g1AsDirect ? null : 'Hikers',
         other: const Member(userId: ana, displayName: ana),
       ),
-    ]);
+    ];
+    b.chat.conversationsResult = Ok(chats);
+    // the app keeps the list it was given; the notification reads it
+    snapshots.add(DriftChatListSnapshotStore(b.store).save(ben, chats));
     b.c.invalidate(conversationListProvider);
   }
 
@@ -130,13 +144,14 @@ class Run {
       lockable: true,
       locked: true,
       members: [
-        for (final u in inRoster)
+        // The server lists everyone but the asking phone.
+        for (final u in inRoster.where((u) => u != ben))
           (
             userId: u,
             keys: switch (u) {
               ben => b.keys(),
-              ana => anaNow.keys(),
-              _ => eve1.keys(),
+              ana => anaNow.keys(otk: true),
+              _ => eve1.keys(otk: true),
             },
           ),
       ],
@@ -169,6 +184,7 @@ class Run {
         if (!inRoster.contains(s.userId) || !mayGo(s.userId, s.identityKey)) {
           bad.add('key of $session to ${s.userId} on a phone not allowed');
         }
+        saw('key share to ${s.userId}');
         (sharedTo[session] ??= {}).add(s.userId);
       }
     }
@@ -177,7 +193,7 @@ class Run {
   }
 
   void checkShown(Message row, String body) {
-    if (body == lockedBodyPlaceholder || body == row.body) return;
+    if (body == lockedBodyPlaceholder) return;
     final ok = wrote.any(
       (w) =>
           w.sender == row.senderId &&
@@ -191,6 +207,7 @@ class Run {
         '${row.id}',
       );
     } else {
+      saw('opened');
       locked.add(row.conversationId);
       if (row.olmType == groupOlmType) knownGroup = true;
     }
@@ -209,6 +226,11 @@ class Run {
 }
 
 typedef Step = (String, Future<void> Function(Run));
+
+/// How often each kind of thing happened over the whole exploration, so that
+/// a run that checks nothing shows.
+final seen = <String, int>{};
+void saw(String what) => seen[what] = (seen[what] ?? 0) + 1;
 
 Message row(String chat, String sender, String id, String ct, int type) =>
     Message(
@@ -232,6 +254,9 @@ Future<void> benSends(Run r, String chat) async {
     case Ok(value: null):
       if (wasLocked) r.bad.add('sent readable in $chat after it was locked');
     case Ok(value: final QueuedCiphertext q):
+      saw(
+        q.olmType == groupOlmType ? 'locked for the group' : 'locked for ana',
+      );
       r.locked.add(chat);
       if (q.olmType == groupOlmType) {
         if (chat == c1 && wasLocked) {
@@ -254,18 +279,20 @@ Future<void> benSends(Run r, String chat) async {
         }
       }
     case Err():
+      saw('send held back: ${(got as Err).failure.runtimeType}');
   }
 }
 
-Future<void> anaWrites(Run r) async {
+Future<void> anaWrites(Run r, {bool open = true}) async {
   final id = r.nextId();
   final text = 'ana to ben $id';
   final env = encodeEnvelope(id: id, text: text, chat: c1);
   final m = r.anaNow.seal(r.b, env);
   r.wrote.add((sender: ana, chat: c1, id: id, text: text));
   final message = row(c1, ana, id, base64.encode(m.body), m.messageType);
+  r.writer[id] = r.anaNow;
   r.delivered.add(message);
-  await r.open(message);
+  if (open) await r.open(message);
 }
 
 WaitingGroupKey share(Run r, Phone from, GroupOutbound s) {
@@ -297,7 +324,8 @@ Future<void> anaWritesGroup(Run r) async {
   final first = r.anaGroup == null;
   final s = r.anaGroup ??= GroupOutbound();
   if (first) {
-    final k = share(r, r.ana1, s);
+    final k = share(r, r.anaNow, s);
+    r.groupMaker = r.anaNow;
     r.anaShares.add(k);
     r.b.server.waitingKeys.add(k);
     await r.b.c.read(groupLockerProvider).exchange();
@@ -367,6 +395,37 @@ Future<void> redirect(Run r, int how) async {
       m.olmType!,
     ),
   );
+}
+
+/// The notification of the last row, pushed under its own or the other chat.
+Future<void> notify(Run r, {required bool other}) async {
+  if (r.delivered.isEmpty) return;
+  await Future.wait(r.snapshots);
+  final m = r.delivered.last;
+  final chat = other ? (m.conversationId == c1 ? g1 : c1) : m.conversationId;
+  final text = await peekEncryptedText(
+    storePath: '${r.b.folder.path}/sis_store.sqlite',
+    storeKeyHex: 'ab' * 32,
+    pickleKey: FakePickleKeys.key,
+    ownerId: ben,
+    conversationId: chat,
+    messageId: m.id,
+    ciphertext: m.ciphertext!,
+    olmType: m.olmType!,
+    senderId: m.senderId,
+    senderKey: m.olmType == 0 ? r.writer[m.id]?.ik : null,
+    onFail: (why) => saw('notification refused: $why'),
+  );
+  if (text == null || text == lockedBodyPlaceholder) return;
+  final ok = r.wrote.any(
+    (w) =>
+        w.sender == m.senderId &&
+        w.chat == chat &&
+        w.id == m.id &&
+        w.text == text,
+  );
+  saw('notification shown');
+  if (!ok) r.bad.add('notification of $chat showed "$text"');
 }
 
 Future<void> eveAsks(Run r) async {
@@ -439,6 +498,7 @@ Future<void> vote(Run r, Phone who, {required bool olm}) async {
   await votes.open([v]);
   final counted = (await store.ofMessage(poll)).keys.toSet();
   if (!counted.contains(who.user) || before.contains(who.user)) return;
+  saw('ballot counted');
   // Promised: a chat held as a group takes ballots of its own sessions
   // only, and a group ballot counts only from someone in the roster.
   if (held && olm) r.bad.add('counted a ballot over Olm in a locked group');
@@ -471,6 +531,7 @@ final List<Step> steps = [
     },
   ),
   ('ana writes to ben', anaWrites),
+  ('ana writes to ben, the push comes first', (r) => anaWrites(r, open: false)),
   ('ana writes to the group', anaWritesGroup),
   (
     'eve writes to the group as herself',
@@ -480,6 +541,11 @@ final List<Step> steps = [
   ('server moves the last row to the other chat', (r) => redirect(r, 0)),
   ('server gives the last row another id', (r) => redirect(r, 1)),
   ('server gives the last row another sender', (r) => redirect(r, 2)),
+  ('notification of the last row', (r) => notify(r, other: false)),
+  (
+    'notification of the last row under the other chat',
+    (r) => notify(r, other: true),
+  ),
   (
     'server lists c1 as a group',
     (r) async {
@@ -541,15 +607,21 @@ final List<Step> steps = [
 /// The server turns honest: every key ana handed out comes again, and every
 /// row she wrote is delivered in its own chat. Each must open.
 Future<void> honestEnd(Run r) async {
-  r.anaNow = r.ana1;
-  r.server();
   r.c1AsGroup = false;
   r.g1AsDirect = false;
   r.list();
-  r.b.server.waitingKeys.addAll(r.anaShares);
-  await r.b.c.read(groupLockerProvider).exchange();
   for (final m in r.delivered) {
     if (m.senderId != ana) continue;
+    // the directory lists the phone that wrote it
+    final phone = m.olmType == groupOlmType ? r.groupMaker! : r.writer[m.id]!;
+    if (phone != r.anaNow) {
+      r.anaNow = phone;
+      r.server();
+    }
+    if (m.olmType == groupOlmType) {
+      r.b.server.waitingKeys.addAll(r.anaShares);
+      await r.b.c.read(groupLockerProvider).exchange();
+    }
     final body = await r.open(m);
     if (body == lockedBodyPlaceholder) {
       r.bad.add('lost ${m.conversationId} ${m.id}');
@@ -611,6 +683,8 @@ void main() {
       '($stepsRun steps) in ${watch.elapsed.inSeconds} s; '
       '${failures.length} broke an invariant',
     );
+    // ignore: avoid_print
+    print('seen: $seen');
     for (final f in failures.take(20)) {
       // ignore: avoid_print
       print('  $f');

@@ -41,13 +41,22 @@ final class PlayUpdateRepository
   }
 
   @override
-  Future<void> startFlexibleUpdate() => InAppUpdate.startFlexibleUpdate();
+  Future<void> startFlexibleUpdate() async =>
+      _requireSuccess(await InAppUpdate.startFlexibleUpdate());
 
   @override
   Future<void> completeFlexibleUpdate() => InAppUpdate.completeFlexibleUpdate();
 
   @override
-  Future<void> startImmediateUpdate() => InAppUpdate.performImmediateUpdate();
+  Future<void> startImmediateUpdate() async =>
+      _requireSuccess(await InAppUpdate.performImmediateUpdate());
+
+  /// Play answers a refusal or a failure with a value, not a throw.
+  static void _requireSuccess(AppUpdateResult result) {
+    if (result != AppUpdateResult.success) {
+      throw StateError('update ${result.name}');
+    }
+  }
 
   @override
   Future<bool> openStoreListing() async {

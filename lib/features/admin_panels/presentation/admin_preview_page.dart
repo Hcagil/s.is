@@ -545,10 +545,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                           ? l.adminMockNewerWaits(version)
                           : newer.state == AdminFileState.failed
                           ? l.adminMockNewerFailed(version)
-                          : newer.state == AdminFileState.updateNeeded
-                          ? '${l.adminMockNewer(version)} ${l.adminTalkFileUpdateNeeded}'
                           : newer.state == AdminFileState.expired
-                          ? '${l.adminMockNewer(version)} ${l.adminTalkFileExpired}'
+                          ? l.adminMockNewerExpired(version)
                           : l.adminMockNewer(version),
                     ),
                     if (newer.opensPreview)

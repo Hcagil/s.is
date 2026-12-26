@@ -94,6 +94,9 @@ class AdminBottomBar extends StatelessWidget {
                           children: [
                             Container(
                               width: 56,
+                              // Keeps the pill off the screen edge on a
+                              // narrow button.
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
                               height: 32,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(

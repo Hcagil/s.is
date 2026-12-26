@@ -3699,8 +3699,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'Doğrudan bağlantı bekleniyor. Dosya kendiliğinden indirilir.';
 
   @override
-  String get adminTalkFileWaitsTap =>
-      'Bilgisayarınızla henüz doğrudan bağlantı yok. Bağlantı kurulduğunda dosya kendiliğinden indirilir.';
+  String get adminTalkFileWaitsTap => 'Doğrudan bağlantı yok';
 
   @override
   String get adminTalkFileGone =>
@@ -3979,6 +3978,11 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String adminMockNewerWaits(String n) {
     return 'Daha yeni bir sürüm ($n) var. Doğrudan bağlantı bekleniyor.';
+  }
+
+  @override
+  String adminMockNewerExpired(String n) {
+    return 'Daha yeni bir sürüm ($n) var. Süresi doldu. Talk\'tan tekrar isteyin.';
   }
 
   @override

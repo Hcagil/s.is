@@ -6388,7 +6388,7 @@ abstract class AppLocalizations {
   /// Talk page
   ///
   /// In en, this message translates to:
-  /// **'No direct connection to your computer yet. The file downloads by itself when it is back.'**
+  /// **'No direct connection'**
   String get adminTalkFileWaitsTap;
 
   /// Talk page
@@ -6816,6 +6816,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Version {n} is newer. Waiting for the direct connection.'**
   String adminMockNewerWaits(String n);
+
+  /// Mock preview
+  ///
+  /// In en, this message translates to:
+  /// **'Version {n} is newer. It has expired. Ask for it again in Talk.'**
+  String adminMockNewerExpired(String n);
 
   /// Mock preview
   ///

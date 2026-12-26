@@ -1079,7 +1079,7 @@
   "adminMockFileWaits": "Doğrudan bağlantı bekleniyor",
   "adminMockFileGone": "Artık bilgisayarınızda değil",
   "adminTalkFileWaits": "Doğrudan bağlantı bekleniyor. Dosya kendiliğinden indirilir.",
-  "adminTalkFileWaitsTap": "Bilgisayarınızla henüz doğrudan bağlantı yok. Bağlantı kurulduğunda dosya kendiliğinden indirilir.",
+  "adminTalkFileWaitsTap": "Doğrudan bağlantı yok",
   "adminTalkFileGone": "Artık bilgisayarınızda değil. Talk'tan tekrar isteyin.",
   "adminConnNoDirect": "Doğrudan bağlantı yok",
   "adminConnWhyNoKey": "Bu telefonda henüz anahtar yok. Kendiliğinden alınır.",
@@ -1151,6 +1151,7 @@
   "adminPcA11yHeatOnly": "{part}, sıcaklık {n} derece",
   "adminMockNewer": "Daha yeni bir sürüm ({n}) var.",
   "adminMockNewerWaits": "Daha yeni bir sürüm ({n}) var. Doğrudan bağlantı bekleniyor.",
+  "adminMockNewerExpired": "Daha yeni bir sürüm ({n}) var. Süresi doldu. Talk'tan tekrar isteyin.",
   "adminMockNewerFailed": "Daha yeni bir sürüm ({n}) var. İndirilemedi. Mock'lar sayfasında tekrar deneyin.",
   "adminMockOpenNewer": "Yeni sürümü aç"
 }

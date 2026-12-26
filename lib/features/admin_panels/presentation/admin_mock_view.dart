@@ -16,6 +16,7 @@ import '../domain/admin_marks.dart';
 import '../domain/admin_mock_groups.dart';
 import '../domain/admin_plain_title.dart';
 import '../domain/admin_id_links.dart';
+import 'admin_dot_after.dart';
 import 'admin_english.dart';
 import 'admin_file_flow.dart';
 import 'admin_kept_pages.dart';
@@ -209,12 +210,33 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
           ? l.adminTalkFileDownloadFailed
           : l.adminMockFileWaits;
       // The row's title reads all of this out.
+      // Day and time stay together; the dot stays with what is before it.
+      final day = date.replaceAll(' ', '\u00a0');
       final note = ExcludeSemantics(
         child: Text(
-          _filter == null
-              ? l.adminMockRowState(stateName, date, adminWholeId(id))
-              : [date, adminWholeId(id)].where((s) => s.isNotEmpty).join(' · '),
+          (_filter == null
+                  ? l.adminMockRowState(stateName, day, adminWholeId(id))
+                  : [
+                      day,
+                      adminWholeId(id),
+                    ].where((s) => s.isNotEmpty).join(' · '))
+              .replaceAll(' · ', '\u00a0· '),
           style: Theme.of(context).textTheme.bodySmall,
+        ),
+      );
+      final name = Semantics(
+        label: l.adminMockRowA11y(
+          adminPlainTitle(m.mockName!),
+          stateName,
+          date,
+          id,
+        ),
+        child: ExcludeSemantics(
+          child: Text(
+            adminPlainTitle(m.mockName!),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       );
       final chevron = Icon(Icons.chevron_right, color: t.muted);
@@ -222,42 +244,26 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
         children: [
           ListTile(
             key: ValueKey('admin-mock-${m.id}'),
-            title: Row(
-              children: [
-                Flexible(
-                  child: Semantics(
-                    label: l.adminMockRowA11y(
-                      adminPlainTitle(m.mockName!),
-                      stateName,
-                      date,
-                      id,
-                    ),
-                    child: ExcludeSemantics(
-                      child: Text(
-                        adminPlainTitle(m.mockName!),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ),
-                if (m.opensPreview &&
+            title:
+                m.opensPreview &&
                     seen != null &&
                     !(seen['mock'] ?? const <String>{}).contains(
                       adminMockMark(m),
-                    ))
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: Icon(
-                      Icons.circle,
-                      key: ValueKey('admin-mock-dot-${m.id}'),
-                      size: 10,
-                      color: t.brand,
-                      semanticLabel: l.adminMockNewA11y,
+                    )
+                ? AdminDotAfter(
+                    name: name,
+                    dot: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Icon(
+                        Icons.circle,
+                        key: ValueKey('admin-mock-dot-${m.id}'),
+                        size: 10,
+                        color: t.brand,
+                        semanticLabel: l.adminMockNewA11y,
+                      ),
                     ),
-                  ),
-              ],
-            ),
+                  )
+                : name,
             subtitle:
                 (ships && state == AdminMockState.approved) || file != null
                 ? Column(
@@ -312,7 +318,7 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
               }
               // A tap says why it is not here; a failed one is tried again.
               final why = m.gone
-                  ? l.adminTalkFileGone
+                  ? l.adminMockFileGone
                   : m.state == AdminFileState.receiving
                   ? l.adminTalkFileDownloading
                   : !direct
@@ -321,7 +327,12 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
               if (why == null) {
                 unawaited(retryAdminFile(context, ref, m.id));
               } else {
-                showSisNoticeOn(Overlay.of(context, rootOverlay: true), why);
+                showSisNoticeOn(
+                  Overlay.of(context, rootOverlay: true),
+                  why,
+                  // No tick: nothing was done. "Downloading" keeps its own.
+                  isError: m.state != AdminFileState.receiving || m.gone,
+                );
               }
             },
             onLongPress: () => askDeleteAdminMock(context, ref, m),
@@ -397,6 +408,10 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
             // Large letters on a narrow phone: the chips wrap.
             child: Wrap(
               spacing: 8,
+              // At very large letters the chips fill their rows and touch.
+              runSpacing: MediaQuery.textScalerOf(context).scale(10) > 15
+                  ? 8
+                  : 0,
               children: [
                 chip(
                   'admin-mock-filter-open',

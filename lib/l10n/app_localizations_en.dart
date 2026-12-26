@@ -3759,8 +3759,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Waiting for the direct connection. Downloads by itself.';
 
   @override
-  String get adminTalkFileWaitsTap =>
-      'No direct connection to your computer yet. The file downloads by itself when it is back.';
+  String get adminTalkFileWaitsTap => 'No direct connection';
 
   @override
   String get adminTalkFileGone =>
@@ -4039,6 +4038,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String adminMockNewerWaits(String n) {
     return 'Version $n is newer. Waiting for the direct connection.';
+  }
+
+  @override
+  String adminMockNewerExpired(String n) {
+    return 'Version $n is newer. It has expired. Ask for it again in Talk.';
   }
 
   @override

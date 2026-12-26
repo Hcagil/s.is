@@ -17,6 +17,9 @@ class AdminCutName extends StatelessWidget {
     this.numberStyle,
   });
 
+  /// Fewer letters of the name than this beside the number: two lines.
+  static const _minLetters = 12;
+
   final String whole;
   final String name;
   final TextStyle? style;
@@ -38,7 +41,9 @@ class AdminCutName extends StatelessWidget {
     // From 1.4x letters the number has its own line, so it is never lost.
     final large = MediaQuery.textScalerOf(context).scale(10) > 13.9;
     final tail = whole.substring(at + name.length).replaceAll(' ', '\u00a0');
-    final number = tail.replaceFirst(RegExp(r'^[\s\u00a0]*·[\s\u00a0]*'), '');
+    final number = tail
+        .replaceFirst(RegExp(r'^[\s\u00a0]*·[\s\u00a0]*'), '')
+        .trimLeft();
     // Over an open keyboard there is no room for two lines: the number alone.
     if (large && View.of(context).viewInsets.bottom > 0) {
       return Semantics(
@@ -53,6 +58,21 @@ class AdminCutName extends StatelessWidget {
       );
     }
     final start = whole.substring(0, at + name.length);
+    double? min;
+    if (name.length > _minLetters) {
+      final p = TextPainter(
+        text: TextSpan(
+          text:
+              '${whole.substring(0, at)}${name.characters.take(_minLetters)}\u2026',
+          style: DefaultTextStyle.of(context).style.merge(style),
+        ),
+        textScaler: MediaQuery.textScalerOf(context),
+        textDirection: Directionality.of(context),
+        maxLines: 1,
+      )..layout();
+      min = p.width;
+      p.dispose();
+    }
     return Semantics(
       label: whole,
       excludeSemantics: true,
@@ -79,6 +99,7 @@ class AdminCutName extends StatelessWidget {
               ],
             )
           : _CutRow(
+              min: min,
               children: [
                 Text(
                   start,
@@ -87,6 +108,8 @@ class AdminCutName extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(adminWholeId(tail), style: numberStyle ?? style),
+                if (min != null)
+                  Text(adminWholeId(number), style: numberStyle ?? style),
               ],
             ),
     );
@@ -97,10 +120,18 @@ class AdminCutName extends StatelessWidget {
 /// (very large letters) the rest goes below. A render object, because the
 /// parents ask for sizes a LayoutBuilder cannot give.
 class _CutRow extends MultiChildRenderObjectWidget {
-  const _CutRow({required super.children});
+  const _CutRow({required super.children, this.min});
+
+  final double? min;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderCutRow();
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCutRow()..min = min;
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCutRow renderObject) {
+    renderObject.min = min;
+  }
 }
 
 class _CutData extends ContainerBoxParentData<RenderBox> {}
@@ -109,32 +140,52 @@ class _RenderCutRow extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _CutData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _CutData> {
+  double? _min;
+  set min(double? value) {
+    if (_min == value) return;
+    _min = value;
+    markNeedsLayout();
+  }
+
+  RenderBox? _shown;
+
   Size _layout(
     BoxConstraints c,
     ChildLayouter layoutChild, {
     bool place = false,
   }) {
     final name = firstChild!;
-    final end = lastChild!;
+    final end = childAfter(name)!;
+    final third = childAfter(end);
     final e = layoutChild(end, BoxConstraints(maxWidth: c.maxWidth));
     final room = c.maxWidth - e.width;
-    final beside = room >= 32;
+    final beside = room >= (_min ?? 32);
     final n = layoutChild(
       name,
       BoxConstraints(maxWidth: beside ? room : c.maxWidth),
     );
+    final t = third != null
+        ? layoutChild(third, BoxConstraints(maxWidth: c.maxWidth))
+        : null;
+    // Stacked, the number stands alone, without the dot before it.
+    final under = (!beside && third != null) ? third : end;
+    final u = under == end ? e : t!;
     final size = c.constrain(
       beside
           ? Size(n.width + e.width, math.max(n.height, e.height))
-          : Size(math.max(n.width, e.width), n.height + e.height),
+          : Size(math.max(n.width, u.width), n.height + u.height),
     );
     if (place) {
+      _shown = beside ? end : under;
       (name.parentData! as _CutData).offset = beside
           ? Offset(0, size.height - n.height)
           : Offset.zero;
       (end.parentData! as _CutData).offset = beside
           ? Offset(n.width, size.height - e.height)
           : Offset(0, n.height);
+      if (third != null) {
+        (third.parentData! as _CutData).offset = Offset(0, n.height);
+      }
     }
     return size;
   }
@@ -155,12 +206,12 @@ class _RenderCutRow extends RenderBox
 
   @override
   double computeMinIntrinsicWidth(double height) =>
-      lastChild!.getMinIntrinsicWidth(height);
+      childAfter(firstChild!)!.getMinIntrinsicWidth(height);
 
   @override
   double computeMaxIntrinsicWidth(double height) =>
       firstChild!.getMaxIntrinsicWidth(double.infinity) +
-      lastChild!.getMaxIntrinsicWidth(double.infinity);
+      childAfter(firstChild!)!.getMaxIntrinsicWidth(double.infinity);
 
   @override
   double computeMinIntrinsicHeight(double width) =>
@@ -171,10 +222,23 @@ class _RenderCutRow extends RenderBox
       computeDryLayout(BoxConstraints(maxWidth: width)).height;
 
   @override
-  void paint(PaintingContext context, Offset offset) =>
-      defaultPaint(context, offset);
+  void paint(PaintingContext context, Offset offset) {
+    for (final c in [firstChild!, _shown!]) {
+      context.paintChild(c, (c.parentData! as _CutData).offset + offset);
+    }
+  }
 
   @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      defaultHitTestChildren(result, position: position);
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final c in [_shown!, firstChild!]) {
+      if (result.addWithPaintOffset(
+        offset: (c.parentData! as _CutData).offset,
+        position: position,
+        hitTest: (r, t) => c.hitTest(r, position: t),
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
 }

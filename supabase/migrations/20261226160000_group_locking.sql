@@ -593,3 +593,89 @@ begin
   end if;
   return n = 1;
 end $function$;
+
+-- Whether two members are in one group of people now.
+create function app_private.shares_people_group(a uuid, b uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.conversation_members x
+      join public.conversation_members y on y.conversation_id = x.conversation_id
+     where x.user_id = a and y.user_id = b and a <> b
+       and x.left_at is null and y.left_at is null
+       and app_private.is_people_group(x.conversation_id))
+$$;
+revoke all on function app_private.shares_people_group(uuid, uuid) from public, anon, authenticated;
+
+-- As before, with 1000 an hour for members of a common group next to the 60 for everyone else; 5 an hour for one person stays.
+create or replace function public.claim_olm_keys(target uuid)
+returns table (identity_key text, signing_key text, device_signature text,
+               one_time_key text, is_fallback boolean)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  me     uuid := auth.uid();
+  dev    app_private.olm_devices%rowtype;
+  otk    text;
+  n      int;
+  n_pair int;
+  together boolean;
+begin
+  if app_private.is_bot(me) or not app_private.has_app_access() then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
+  if target is null or target = me or not app_private.is_allowed(target)
+     or not app_private.can_reach(target) then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('claim_olm_keys:' || me::text, 0));
+
+  -- Every call that passed the gates counts, even one that returns nothing.
+  delete from app_private.olm_claims c where c.claimer = me and c.called_at < now() - interval '1 hour';
+  insert into app_private.olm_claims(claimer, target) values (me, target);
+  -- A member of a group both are in counts apart: a phone hands its group key to everyone there at once.
+  together := app_private.shares_people_group(me, target);
+  select count(*) into n from app_private.olm_claims c
+   where c.claimer = me and app_private.shares_people_group(me, c.target) = together;
+  select count(*) into n_pair from app_private.olm_claims c
+   where c.claimer = me and c.target = claim_olm_keys.target;
+  if n > (case when together then 1000 else 60 end) or n_pair > 5 then
+    raise exception 'too many requests' using errcode = 'RLMT1';
+  end if;
+
+  if app_private.is_bot(target) then
+    return;
+  end if;
+
+  -- Only a device bound to the target's live session. No live session at all is
+  -- refused (42501); a stale device behind a live session hands out nothing.
+  select d.* into dev
+    from app_private.olm_devices d
+    join app_private.active_sessions s on s.user_id = d.user_id and s.session_id = d.session_id
+    join auth.sessions x on x.id = s.session_id and x.user_id = s.user_id
+   where d.user_id = target;
+  if not found then
+    if not exists (select 1 from app_private.active_sessions s
+                    join auth.sessions x on x.id = s.session_id and x.user_id = s.user_id
+                   where s.user_id = target) then
+      raise exception 'not permitted' using errcode = '42501';
+    end if;
+    return;
+  end if;
+
+  -- shortcut: if a parallel claim holds the first row, skip locked may fall
+  -- through to the fallback key; the pool is topped up on the next app start.
+  update app_private.olm_one_time_keys k set claimed_at = now()
+   where k.id = (select f.id from app_private.olm_one_time_keys f
+                  where f.user_id = target and f.claimed_at is null
+                  order by f.id limit 1 for update skip locked)
+  returning k.key into otk;
+  if otk is not null then
+    return query select dev.identity_key, dev.signing_key, dev.device_signature, otk, false;
+    return;
+  end if;
+
+  if dev.fallback_key is not null then
+    update app_private.olm_devices d set fallback_used = true where d.user_id = target;
+    return query select dev.identity_key, dev.signing_key, dev.device_signature, dev.fallback_key, true;
+  end if;
+end $$;

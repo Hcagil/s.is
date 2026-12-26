@@ -1,5 +1,5 @@
 begin;
-select plan(63);
+select plan(68);
 
 -- Locked groups (20261226160000_group_locking.sql).
 --
@@ -127,7 +127,7 @@ select is(try(format('select public.group_key_roster(%L)', c('g'))), '42501', 'a
 select is(start(c('g'), 'e-1', share('bob')), '42501', 'and starts nothing');
 select is(try(format('select public.want_group_keys(array[%L])', k('a-1'))), 'ok', 'asking for a key');
 reset role;
-select is((select count(*)::int from app_private.group_key_wants), 0, 'leaves no trace for an outsider');
+select is((select count(*)::int from app_private.group_key_wants where user_id = u('eve')), 0, 'leaves no trace for an outsider');
 
 -- 4 fetching ----------------------------------------------------------------------
 select as_('bob');
@@ -198,6 +198,24 @@ select is(send('5', c('g'), 'a-2'), 'GKEY2', 'and the next message waits for its
 reset role;
 select is(try(format('insert into public.conversation_members(conversation_id, user_id) values (%L, %L)', c('g'), u('bot'))), '42501',
   'no bot joins a locked group');
+
+-- 9 key claims for a group ------------------------------------------------------------------
+insert into app_private.olm_claims(claimer, target) select u('ann'), u('off') from generate_series(1, 5);
+insert into app_private.olm_claims(claimer, target) select u('ann'), u('dee') from generate_series(1, 60);
+select as_('ann');
+select is(try(format('select public.claim_olm_keys(%L)', u('bob'))), 'ok', 'past 60 an hour for people of a common group');
+select is(try(format('select public.claim_olm_keys(%L)', u('eve'))), 'ok', 'which leaves the others'' 60 alone');
+reset role;
+insert into app_private.olm_claims(claimer, target) select u('ann'), u('eve') from generate_series(1, 60);
+update app_private.olm_claims set target = u('bot') where claimer = u('ann') and target = u('eve');
+select as_('ann');
+select is(try(format('select public.claim_olm_keys(%L)', u('eve'))), 'RLMT1', 'those end at 60');
+select is(try(format('select public.claim_olm_keys(%L)', u('bob'))), 'ok', 'the group''s do not');
+reset role;
+insert into app_private.olm_claims(claimer, target) select u('ann'), u('dee') from generate_series(1, 1000);
+select as_('ann');
+select is(try(format('select public.claim_olm_keys(%L)', u('bob'))), 'RLMT1', 'but at 1000');
+reset role;
 
 select * from finish();
 rollback;

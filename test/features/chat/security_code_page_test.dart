@@ -285,8 +285,8 @@ void main() {
         expect(
           find.text(
             lang == 'tr'
-                ? 'Yazılı mesajlar uçtan uca şifrelidir. Doğrulamak için dokunun.'
-                : 'Text messages are end-to-end encrypted. Tap to verify.',
+                ? 'Mesajlar uçtan uca şifrelidir. Doğrulamak için dokunun.'
+                : 'Messages are end-to-end encrypted. Tap to verify.',
           ),
           findsOneWidget,
         );

@@ -69,7 +69,7 @@ void main() {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
       return row.read<int>('user_version');
     });
-    expect(v, 6);
+    expect(v, 7);
     await put(s2, 'owner-1', reply: 'm1');
     final d = await DriftDraftStore(s2).load('owner-1', 'c1');
     expect(d?.text, 'half typed');

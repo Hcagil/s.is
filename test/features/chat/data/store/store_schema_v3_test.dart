@@ -101,7 +101,7 @@ void main() {
       final r = await db.customSelect('PRAGMA user_version').getSingle();
       return r.read<int>('user_version');
     });
-    expect(version, 6); // the current schema
+    expect(version, 7); // the current schema
 
     final tableSet = await tables(v3);
     expect(tableSet.contains('olm_sessions'), isTrue);
@@ -174,7 +174,7 @@ void main() {
       final r = await db.customSelect('PRAGMA user_version').getSingle();
       return r.read<int>('user_version');
     });
-    expect(version2, 6);
+    expect(version2, 7);
 
     final tableSet2 = await tables(v3b);
     expect(tableSet2.contains('read_marks'), isTrue);
@@ -197,7 +197,7 @@ void main() {
         final r = await db.customSelect('PRAGMA user_version').getSingle();
         return r.read<int>('user_version');
       });
-      expect(version3, 6);
+      expect(version3, 7);
 
       final tableSet3 = await tables(fresh);
       expect(tableSet3.contains('reaction_plains'), isTrue);

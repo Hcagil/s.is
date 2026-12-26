@@ -265,7 +265,13 @@ void main() {
         Ok(:final value) => value,
         Err(:final failure) => fail('ben could not open it: $failure'),
       };
-      expect(jsonDecode(plain), {'v': 1, 'i': m.id, 't': text, 'lp': null});
+      expect(jsonDecode(plain), {
+        'v': 1,
+        'i': m.id,
+        'g': ab,
+        't': text,
+        'lp': null,
+      });
 
       // The queue row (and its ciphertext) left with the item.
       final q = DriftSendQueueStore(anaPhone.store);

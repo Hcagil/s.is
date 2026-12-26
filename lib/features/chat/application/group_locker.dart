@@ -125,9 +125,12 @@ class GroupLocker {
           return const Ok(true);
         case Ok():
       }
-      held ??= await _ref
-          .read(cipherChatMemoryProvider)
-          ?.heldSince(conversationId);
+      final memory = _ref.read(cipherChatMemoryProvider);
+      held ??=
+          await memory?.heldSince(conversationId) ??
+          await memory?.heldSince(
+            sentLockedSlot(groupHeldSlot(conversationId)),
+          );
       if (held == null) return const Ok(false);
       // The server's word alone never opens a locked chat, but it may have been locked since it was asked.
       if (again) return const Err(PeerKeysMissingFailure());
@@ -169,6 +172,15 @@ class GroupLocker {
       envelope(),
       queue: queued ? QueueTarget(me, messageId) : null,
     );
+    // From now on nothing readable goes there, whatever the server says of it.
+    if (!_disposed && locked is Ok<LockedText>) {
+      await _ref
+          .read(cipherChatMemoryProvider)
+          ?.markHeld(
+            sentLockedSlot(groupHeldSlot(conversationId)),
+            DateTime.now(),
+          );
+    }
     if (_disposed) return const Err(DeniedFailure());
     return switch (locked) {
       Ok(:final value) => Ok(QueuedCiphertext(value.ciphertext, value.olmType)),

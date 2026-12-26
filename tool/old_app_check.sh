@@ -321,6 +321,9 @@ judge_tag() {
     warn "old app raise: NO RAISE: $tag failed, then passed on a fresh stack; look at the test environment"
     return 4
   fi
+  if [ "$rc" -eq 2 ]; then
+    warn "old app raise: RELEASE STOPPED, nothing raised: the check of $tag could not finish twice, the second time on a fresh stack. Do: read the 'health:' lines and the storage log above in this job, fix that fault, then use 'Re-run failed jobs' on this release run."
+  fi
   return "$rc"
 }
 

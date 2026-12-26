@@ -254,7 +254,7 @@ jobs:
   publish:
     needs: [scope, old_app]
     # !failure() lets publish run when old_app was skipped; a failed old_app (or a cancelled run) still stops the release before the database changes.
-    if: needs.scope.outputs.ship == 'true' && !failure() && !cancelled()
+    if: needs.scope.outputs.ship == 'true' && !failure() && !cancelled() && needs.old_app.result != 'cancelled'
     runs-on: ubuntu-24.04
     environment: play-internal
     permissions:
@@ -609,7 +609,7 @@ jobs:
     # Waits for old_app only so that a failed old_app stops the iOS build too (!failure() lets it run when old_app was skipped).
     needs: [scope, old_app]
     # A quiet release (Admin Panels only) sends no TestFlight build: testers get no message.
-    if: needs.scope.outputs.ship == 'true' && vars.IOS_RELEASE != 'off' && needs.scope.outputs.quiet != 'true' && !failure() && !cancelled()
+    if: needs.scope.outputs.ship == 'true' && vars.IOS_RELEASE != 'off' && needs.scope.outputs.quiet != 'true' && !failure() && !cancelled() && needs.old_app.result != 'cancelled'
     uses: ./.github/workflows/ios-ipa.yml
     with:
       ref: ${{ needs.scope.outputs.sha }}

@@ -40,7 +40,7 @@ class _Attachment extends ConsumerWidget {
         within ??
         [
           for (final m in ref.read(messagesProvider).value ?? const <Message>[])
-            if (m.attachmentPath != null) m.attachmentPath!,
+            if (m.isPhoto && m.attachmentPath != null) m.attachmentPath!,
         ];
     final index = paths.indexOf(path);
     if (index < 0) return;
@@ -115,7 +115,10 @@ class _Attachment extends ConsumerWidget {
     final gated = gate?.value == false;
     final waiting = gate != null && !gate.hasValue && !gate.hasError;
     return GestureDetector(
-      key: ValueKey('attachment-${path ?? message.id}'),
+      key: ValueKey(
+        // The key of a locked file stays out of every name.
+        'attachment-${path == null ? message.id : AttachmentRef.parse(path).path}',
+      ),
       onTap: path == null
           ? null
           : gated

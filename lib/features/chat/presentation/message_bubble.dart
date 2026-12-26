@@ -80,7 +80,7 @@ class _Bubble extends StatelessWidget {
   /// A photo or video and nothing else: no box around it; the time and tick
   /// sit on the picture.
   bool get _boxless =>
-      (message.file == null ? message.hasAttachment : _isVideo) &&
+      (message.isPhoto || _isVideo) &&
       message.body.isEmpty &&
       message.replyTo == null &&
       !message.forwarded &&
@@ -311,7 +311,7 @@ class _Bubble extends StatelessWidget {
                   ),
                 ),
               if (message.deletion != MessageDeletion.placeholder) ?senderLine,
-              if (message.hasAttachment && message.file == null)
+              if (message.isPhoto)
                 album.length >= 2
                     ? _AlbumGrid(
                         album,
@@ -506,7 +506,7 @@ class _Bubble extends StatelessWidget {
                   message.body.isNotEmpty &&
                   !message.isDeleted) ...[
                 Padding(
-                  padding: EdgeInsets.only(top: message.hasAttachment ? 8 : 0),
+                  padding: EdgeInsets.only(top: message.isPhoto ? 8 : 0),
                   child: _LinkedText(
                     message.body,
                     key: ValueKey('body-${message.id}'),
@@ -557,7 +557,7 @@ class _Bubble extends StatelessWidget {
                       ? brand.onMine
                       : Theme.of(context).colorScheme.primary,
                   maxContentWidth: _contentWidth,
-                  topPadding: message.hasAttachment ? 8 : 0,
+                  topPadding: message.isPhoto ? 8 : 0,
                   timeText: message.isEdited
                       ? AppLocalizations.of(context)
                             .bubbleEdited(clockTime(message.createdAt))
@@ -574,9 +574,7 @@ class _Bubble extends StatelessWidget {
               else ...[
                 if (message.body.isNotEmpty)
                   Padding(
-                    padding: EdgeInsets.only(
-                      top: message.hasAttachment ? 8 : 0,
-                    ),
+                    padding: EdgeInsets.only(top: message.isPhoto ? 8 : 0),
                     child: _LinkedText(
                       message.body,
                       key: ValueKey('body-${message.id}'),

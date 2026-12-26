@@ -98,7 +98,7 @@ Future<bool> runMessageAction(
     case MessageAction.stickerFavourite:
       final added = await ref
           .read(stickerLibraryProvider.notifier)
-          .addFavourite(message.stickerId!);
+          .addFavouriteOf(message);
       if (context.mounted) {
         final l = AppLocalizations.of(context);
         showSisNotice(
@@ -111,7 +111,7 @@ Future<bool> runMessageAction(
       }
       return false;
     case MessageAction.stickerAlbum:
-      await addStickerToAlbumFlow(context, ref, message.stickerId!);
+      await addStickerToAlbumFlow(context, ref, message);
       return false;
     case MessageAction.deleteForMe:
       break;
@@ -157,7 +157,7 @@ Future<bool> runMessageAction(
               chatName ?? (chat == null ? '' : conversationLabel(l, chat)),
             ),
           ),
-    mediaNote: canAll && (message.hasAttachment || message.file != null),
+    mediaNote: canAll && (message.isPhoto || message.file != null),
     count: photos.length,
   );
   if (choice == DeleteChoice.cancel || !context.mounted) return false;

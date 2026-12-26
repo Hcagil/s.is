@@ -105,6 +105,7 @@ class VideoCard extends ConsumerWidget {
           value,
           fit: BoxFit.cover,
           gaplessPlayback: true,
+          errorBuilder: (_, _, _) => _dark,
         ),
         _ => _dark,
       };

@@ -557,7 +557,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (current == null) return;
     final ids = [
       for (final m in current)
-        if (m.attachmentPath != null &&
+        if (m.isPhoto &&
+            m.attachmentPath != null &&
+            // A locked photo's preview is in the message; the server has none to give.
+            AttachmentRef.parse(m.attachmentPath!).key == null &&
             m.attachmentPreview == null &&
             _previewAsked.add(m.id))
           m.id,
@@ -904,8 +907,29 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         .read(chatRepositoryProvider)
         .deleteForEveryone(message);
     if (result is Err && ref.mounted) _replace(message);
-    if (result is Ok) _persist([placeholder]);
+    if (result is Ok) {
+      _persist([placeholder]);
+      if (message.albumCard && ref.mounted) unawaited(_closeAlbum(message));
+    }
     return result;
+  }
+
+  /// When the last card of an album in this chat is gone, the other member may not read the album any more. Best effort: a refusal changes nothing here.
+  Future<void> _closeAlbum(Message card) async {
+    final album = card.albumId;
+    if (album == null || card.senderId != _me) return;
+    final store = _storeOf(ref);
+    final repository = ref.read(stickerRepositoryProvider);
+    // shortcut: reads the whole stored chat; deleting an album card is rare.
+    final stored = store == null
+        ? state.value ?? const <Message>[]
+        : await store.newest(card.conversationId, limit: 1 << 20);
+    if (stored.any(
+      (m) => m.id != card.id && m.albumId == album && !m.isDeleted,
+    )) {
+      return;
+    }
+    await repository.closeAlbumTo(card.conversationId, album);
   }
 
   /// Hides [message] from this member only (delete for me). It leaves the

@@ -101,10 +101,13 @@ final class LockedContent {
     senderId: row.senderId,
     body: text,
     createdAt: row.createdAt,
-    attachmentPath: fileKey == null || row.attachmentPath == null
+    // A row that lost its path still shows a photo or file, as one that is not available.
+    attachmentPath: fileKey == null
         ? null
         : AttachmentRef(
-            AttachmentRef.parse(row.attachmentPath!).path,
+            row.attachmentPath == null
+                ? AttachmentRef.pathOf(row.conversationId, row.id)
+                : AttachmentRef.parse(row.attachmentPath!).path,
             fileKey,
           ).toString(),
     attachmentPreview: preview,

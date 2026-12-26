@@ -52,10 +52,14 @@ final class FileAttachmentCache implements AttachmentCache {
 
   @override
   Future<void> remove(String path) async {
-    try {
-      await (await _file(path)).delete();
-    } on FileSystemException {
-      // Not cached here: nothing to forget.
+    final file = await _file(path);
+    // With its small copy and its notification picture or video cover.
+    for (final part in ['', '.s', '.t']) {
+      try {
+        await File('${file.path}$part').delete();
+      } on FileSystemException {
+        // Not cached here: nothing to forget.
+      }
     }
   }
 

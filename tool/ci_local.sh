@@ -158,6 +158,20 @@ private_hashes() {
   rm -f "$f"
 }
 
+# A local guard reads the test result. Its start file lives in the main checkout's .private/ops (like the private
+# pack). Without it the step only runs the tests; with the marker EXPECT_GUARD there, a missing guard fails.
+local_test() {
+  local ops guard rc=0
+  ops="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.private/ops"
+  guard="${SIS_LOCAL_GUARD:-$ops/local-guard.sh}"
+  rm -f .ci-cache/test-results.json
+  "${CI[@]}" run --rm -e TZ=JST-9 flutter flutter test --file-reporter json:.ci-cache/test-results.json || rc=$?
+  if [ -f "$guard" ]; then bash "$guard" . || rc=1
+  elif [ -f "$ops/EXPECT_GUARD" ]; then echo 'local guard expected but missing' >&2; rc=1
+  else echo 'local guard not on this machine: not checked'; fi
+  return "$rc"
+}
+
 job_android() {
   step "Migration versions are unique" tool/check_migration_versions.sh || return 1
   step "Build development image" "${CI[@]}" build || return 1
@@ -170,7 +184,7 @@ job_android() {
   step "Rust advisories" "${CI[@]}" run --rm flutter cargo deny --manifest-path rust/Cargo.toml check -W unmaintained advisories || return 1
   step "Rust licences" "${CI[@]}" run --rm flutter cargo deny --manifest-path rust/Cargo.toml check licenses || return 1
   step "Cargokit build tool tests" "${CI[@]}" run --rm flutter sh -c 'cd rust_builder/cargokit/build_tool && dart pub get && for t in test/*_test.dart; do dart run "$t" || exit 1; done' || return 1
-  step "Test" "${CI[@]}" run --rm -e TZ=JST-9 flutter flutter test || return 1
+  step "Test" local_test || return 1
   step "Test (VM service)" "${CI[@]}" run --rm -e TZ=JST-9 flutter flutter test --enable-vmservice --run-skipped --tags vmservice $(cat tool/vmservice_tests.txt) || return 1
   step "Firebase config present" test -f android/app/google-services.json || return 1
   step "Android unit tests" "${CI[@]}" run --rm flutter sh -c 'flutter build apk --config-only && cd android && ./gradlew --no-daemon :app:testDebugUnitTest' || return 1

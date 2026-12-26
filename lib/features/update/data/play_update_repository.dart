@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/failure.dart';
 import '../../../data/failures.dart';
@@ -66,12 +67,22 @@ final class PlayUpdateRepository
     }
   }
 
-  // Play is named natively so no other app can be offered.
+  // Play is named natively so no other app can take a market:// link; without Play, the web page.
   @override
   Future<bool> openStoreListing() async {
     const channel = MethodChannel('sis/store');
     try {
-      return await channel.invokeMethod<bool>('openPlayListing') ?? false;
+      if (await channel.invokeMethod<bool>('openPlayListing') ?? false) {
+        return true;
+      }
+    } catch (_) {
+      // Play could not be opened; fall through to the web listing.
+    }
+    try {
+      return await launchUrl(
+        Uri.parse('https://play.google.com/store/apps/details?id=com.esd.sis'),
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {
       return false;
     }

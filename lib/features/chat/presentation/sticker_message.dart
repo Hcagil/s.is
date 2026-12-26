@@ -34,7 +34,13 @@ class StickerMessage extends StatelessWidget {
       children: [
         Opacity(
           opacity: message.isPending ? 0.6 : 1,
-          child: StickerImage(stickerId: message.stickerId!, size: 160),
+          child: StickerImage(
+            stickerId: message.stickerId!,
+            size: 160,
+            file: message.attachmentPath,
+            // The server was not told which sticker a locked message is.
+            askStore: message.sealed == null,
+          ),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 2, left: 4, right: 4),

@@ -2723,7 +2723,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get failPeerAppOld =>
-      'Bu kişinin SIS sürümü bunun için çok eski. Güncelleme yaptığında gönderebilirsin.';
+      'Gönderilmedi. Bu kişinin SIS sürümü bu tür bir mesajı açamayacak kadar eski. Kişi SIS\'i güncelleyince tekrar gönderin.';
 
   @override
   String get failPeerKeysMissing =>

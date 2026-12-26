@@ -198,7 +198,7 @@ class _ForwardPageState extends ConsumerState<ForwardPage> {
                   : message.file!.isVideo
                   ? l.attachVideo
                   : message.file!.name)
-            : message.hasAttachment
+            : message.isPhoto
             ? l.attachPhoto
             : l.commonMessage);
     final n = _chats.length + _people.length;

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sis/features/chat/domain/file_attachment.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
@@ -273,5 +274,47 @@ void main() {
       expect(updated.linkPreview, isNull);
       expect(updated.body, equals('new text'));
     });
+  });
+
+  test('a row that lost its file path still shows as a photo with a file that '
+      'is not there, never as an empty message', () {
+    final key = '${'K' * 43}=';
+    final sent = Message(
+      id: 'm1',
+      conversationId: 'c1',
+      senderId: 'u2',
+      body: '',
+      createdAt: DateTime.now(),
+      attachmentPath: 'c1/m1.bin#k=$key',
+    );
+    final row = Message(
+      id: 'm1',
+      conversationId: 'c1',
+      senderId: 'u2',
+      body: '',
+      createdAt: DateTime.now(),
+    );
+    final shown = LockedContent.of(sent).on(row);
+    expect(shown.isPhoto, isTrue);
+    expect(shown.attachmentPath, 'c1/m1.bin#k=$key');
+  });
+
+  test('a photo is a photo; a file, a sticker and a text are none', () {
+    Message m({String? path, AttachedFile? file, String? sticker}) => Message(
+      id: 'm1',
+      conversationId: 'c1',
+      senderId: 'u2',
+      body: '',
+      createdAt: DateTime.now(),
+      attachmentPath: path,
+      file: file,
+      stickerId: sticker,
+    );
+    const pdf = AttachedFile(name: 'a.pdf', mime: 'application/pdf', size: 1);
+    expect(m(path: 'c1/m1.bin').isPhoto, isTrue);
+    expect(m(path: 'c1/m1.bin', file: pdf).isPhoto, isFalse);
+    expect(m(path: 'c1/m1.bin', sticker: 's').isPhoto, isFalse);
+    expect(m(sticker: 's').isPhoto, isFalse);
+    expect(m().isPhoto, isFalse);
   });
 }

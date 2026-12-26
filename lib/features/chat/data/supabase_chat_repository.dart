@@ -609,8 +609,7 @@ final class SupabaseChatRepository
       return Ok([
         // A locked row does not tell the server what it holds: sorted out here.
         for (final m in await _open(rows.map(_toMessage).toList()))
-          if (m.attachmentPath != null && m.file == null && m.stickerId == null)
-            m,
+          if (m.isPhoto) m,
       ]);
     } catch (e) {
       return Err(_asFailure(e));
@@ -1367,6 +1366,10 @@ final class SupabaseChatRepository
         }
         String? path;
         final source = message.attachmentPath;
+        // The server cannot copy what only this phone can read (LockedSender.sendOpened does).
+        if (source != null && AttachmentRef.parse(source).key != null) {
+          return const Err(DeniedFailure());
+        }
         if (source != null) {
           // Server-side copy into the target's folder: its members can read
           // it, and nothing is uploaded again.

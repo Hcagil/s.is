@@ -75,7 +75,7 @@ String previewText(Message message) => message.stickerId != null
           : filePreview(message.file!.name))
     : message.body.isNotEmpty
     ? message.body
-    : (message.hasAttachment ? photoPreviewText : '');
+    : (message.isPhoto ? photoPreviewText : '');
 
 /// The local clock time of [at], always HH:MM -- whatever day it falls on.
 /// What a chat bubble shows: unlike [previewTime] it never falls back to a date, since a bubble is already anchored in its conversation's order.
@@ -146,6 +146,9 @@ final class Message {
   final Uint8List? localImage;
 
   bool get hasAttachment => attachmentPath != null || localImage != null;
+
+  /// A photo: a locked sticker carries its picture as a file too, and is none.
+  bool get isPhoto => hasAttachment && file == null && stickerId == null;
 
   /// The message this one answers, in the same conversation.
   final String? replyTo;

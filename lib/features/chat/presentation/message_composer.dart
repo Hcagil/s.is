@@ -824,8 +824,7 @@ String quoteText(AppLocalizations l, Message? message, {int albumCount = 0}) =>
     switch (message) {
       null => l.quoteOriginal,
       Message(isDeleted: true) => l.quoteDeleted,
-      Message(hasAttachment: true, file: null) when albumCount > 1 =>
-        l.quotePhotos(albumCount),
+      Message(isPhoto: true) when albumCount > 1 => l.quotePhotos(albumCount),
       Message(:final body) when body.isNotEmpty => body,
       Message(:final file?) =>
         file.isVoice
@@ -835,7 +834,7 @@ String quoteText(AppLocalizations l, Message? message, {int albumCount = 0}) =>
             : file.name,
       Message(stickerId: final _?) => l.stickerPreviewLine,
       Message(albumCard: true) => l.stickerAlbumPreviewLine,
-      Message(hasAttachment: true) => l.quotePhoto,
+      Message(isPhoto: true) => l.quotePhoto,
       _ => l.commonMessage,
     };
 

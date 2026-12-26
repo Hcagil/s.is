@@ -125,6 +125,13 @@ class LockedSender {
       final stored = await files.upload(at!, ready, onProgress: onProgress);
       if (stored case Err(:final failure)) return Err(failure);
     }
+    if (message.albumId case final album? when message.albumCard) {
+      // The locked card does not name its album: it is opened to this chat first.
+      final opened = await _ref
+          .read(stickerRepositoryProvider)
+          .openAlbumTo(message.conversationId, album);
+      if (opened case Err(:final failure)) return Err(failure);
+    }
     final sent = await sendWithFreshKeys(
       sealed,
       send: (locked) => messages.send(
@@ -182,6 +189,19 @@ class LockedSender {
   Future<Result<void>?> sendOpened(Message message, Message copy) async {
     final path = message.attachmentPath;
     if (path == null || AttachmentRef.parse(path).key == null) return null;
+    if (message.stickerId != null) {
+      // The sender's own sticker is not ours to use: it is sent as one of this member.
+      final own = await _ref
+          .read(stickerLibraryProvider.notifier)
+          .ownSticker(message);
+      return switch (own) {
+        Ok(:final value) =>
+          _ref
+              .read(stickerRepositoryProvider)
+              .send(copy.conversationId, copy.id, value, forwarded: true),
+        Err(:final failure) => Err(failure),
+      };
+    }
     final LockedFile file;
     switch (await _fileOf(message)) {
       case Err(:final failure):
@@ -234,19 +254,7 @@ class LockedSender {
                 forwarded: true,
               ),
             );
-      case LockedPicture(:final bytes):
-        final stickers = _ref.read(stickerRepositoryProvider);
-        // Its owner's copy is not ours to use: it becomes a sticker of this member.
-        return switch (await stickers.create(bytes)) {
-          Ok(:final value) => stickers.send(
-            copy.conversationId,
-            copy.id,
-            value,
-            forwarded: true,
-          ),
-          Err(:final failure) => Err(failure),
-        };
-      case LockedSticker():
+      case LockedPicture() || LockedSticker():
         return const Err(DeniedFailure());
     }
   }

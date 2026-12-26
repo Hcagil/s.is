@@ -2748,7 +2748,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get failPeerAppOld =>
-      'This person\'s SIS is too old for this. It can be sent once they have updated.';
+      'Not sent. This person\'s SIS is too old to open this kind of message. Send it again after they update SIS.';
 
   @override
   String get failPeerKeysMissing =>

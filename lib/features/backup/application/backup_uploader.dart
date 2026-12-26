@@ -298,7 +298,8 @@ final class BackupUploader {
       // Plain on the server: nothing to save, and not counted as left out.
       if (row != null && !row.deleted && row.ciphertext == null) {
         _never.add(_keyOf(i));
-        _remember(i, 'plain');
+        // With a noted hash it is not remembered for good.
+        if (i.hash == null) _remember(i, 'plain');
       }
       final text = row?.ciphertext;
       if (row == null || text == null) continue;
@@ -487,6 +488,11 @@ final class BackupUploader {
           .where((r) => r.message == e.item.message && r.actor == e.item.actor)
           .firstOrNull;
       if (row == null) continue;
+      // A copy bound to another text is not this one, whatever it holds.
+      if (!_bytesEqual(row.hash, e.hash)) {
+        _skip(e.item, 'different');
+        continue;
+      }
 
       Uint8List plain;
       try {

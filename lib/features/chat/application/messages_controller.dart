@@ -1443,7 +1443,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         : [message];
     Result<void> result = const Ok(null);
     if (photos.length < 2) {
-      // One message (a lone photo leaves any album): one call for all targets.
+      // One message (a lone photo leaves any album).
       final one = photos.first;
       result = await _forwardOne(
         one.photoGroup == null ? one : one.withPhotoGroup(null),

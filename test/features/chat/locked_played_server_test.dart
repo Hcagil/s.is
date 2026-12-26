@@ -13,6 +13,7 @@ import 'package:sis/data/crypto/rust/api/megolm.dart';
 import 'package:sis/data/crypto/rust/api/olm.dart';
 import 'package:sis/data/crypto/rust_ready.dart';
 import 'package:sis/features/auth/domain/member.dart';
+import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/group_locker.dart';
 import 'package:sis/features/chat/application/message_opener.dart';
 import 'package:sis/features/chat/application/security_code_controller.dart';
@@ -104,6 +105,7 @@ class Hand {
 }
 
 const id1 = '11111111-2222-4333-8444-555555555555';
+const id2 = '11111111-2222-4333-8444-666666666666';
 
 Message groupRow(GroupOutbound s, String text, {String sender = ana}) {
   final env = utf8.encode(encodeEnvelope(id: id1, text: text, chat: 'g1'));
@@ -477,6 +479,58 @@ void main() {
           .read(textLockerProvider)
           .lock(conversationId: 'c1', messageId: id1, text: 'hi');
       expect(locked, isA<Err<QueuedCiphertext?>>());
+    });
+
+    test(
+      'after this phone itself locked there, before any row came back: '
+      'listed as system or admin, a private chat takes nothing readable',
+      () async {
+        for (final listed in [
+          const Conversation(id: 'c1', isSystem: true, other: anaMember),
+          const Conversation(id: 'c1', isAdminChat: true, other: anaMember),
+          const Conversation(id: 'c1', title: 'Now a group', other: anaMember),
+        ]) {
+          final b = await RealPhone.make(ben, chats: [direct]);
+          final x = Hand(ana);
+          final free = x.account.generateOneTimeKeys(count: 1);
+          b.dir.keys[ana] = x.keys;
+          b.dir.claims[ana] = [
+            ClaimedKeys(
+              identityKey: x.keys.identityKey,
+              signingKey: x.keys.signingKey,
+              deviceSignature: x.keys.deviceSignature,
+              oneTimeKey: free.single,
+              isFallback: false,
+              lockLevel: x.keys.lockLevel,
+            ),
+          ];
+          final locker = b.c.read(textLockerProvider);
+          Future<Result<QueuedCiphertext?>> send(String id) =>
+              locker.lock(conversationId: 'c1', messageId: id, text: 'hi');
+          final first = await send(id1);
+          expect((first as Ok<QueuedCiphertext?>).value, isNotNull);
+          b.chat.conversationsResult = Ok([listed]);
+          await b.c.read(conversationListProvider.notifier).reloadQuietly();
+          expect(await send(id2), isA<Err<QueuedCiphertext?>>());
+        }
+      },
+    );
+
+    test('after this phone itself locked there, before any row came back: a '
+        'group the server calls open takes nothing readable', () async {
+      final b = await RealPhone.make(ben, chats: [hikers]);
+      final locker = b.c.read(textLockerProvider);
+      Future<Result<QueuedCiphertext?>> send(String id) =>
+          locker.lock(conversationId: 'g1', messageId: id, text: 'hi');
+      final first = await send(id1);
+      expect((first as Ok<QueuedCiphertext?>).value, isNotNull);
+      b.server.members = const GroupRoster(
+        lockable: false,
+        locked: false,
+        members: [],
+      );
+      b.c.read(groupLockerProvider).stale('g1');
+      expect(await send(id2), isA<Err<QueuedCiphertext?>>());
     });
   });
 }

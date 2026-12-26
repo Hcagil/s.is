@@ -112,12 +112,16 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
             ))
             .get();
 
-    if (sessions.isNotEmpty) {
-      final verifiedRow =
-          await (db.select(db.meta)
-                ..where((m) => m.key.equals(verifiedMetaKey(peerUserId))))
-              .getSingleOrNull();
+    final verifiedRow =
+        await (db.select(db.meta)
+              ..where((m) => m.key.equals(verifiedMetaKey(peerUserId))))
+            .getSingleOrNull();
+    // A phone other than the compared one, even when no session with that one is left.
+    final notCompared =
+        verifiedRow != null &&
+        verifiedRow.value.split('|').first != identityKey;
 
+    if (sessions.isNotEmpty || notCompared) {
       if (verifiedRow != null) {
         await recordVerifiedKeyChange(db, peerUserId, _now());
       } else {

@@ -325,9 +325,12 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                       3: NavigationDestination(
                         icon: _badged(
                           const Icon(Icons.checklist_rounded),
-                          openTab == 'tasks' ? 0 : counts['tasks'] ?? 0,
+                          panels.tasksWaiting,
                         ),
-                        selectedIcon: const Icon(Icons.checklist_rounded),
+                        selectedIcon: _badged(
+                          const Icon(Icons.checklist_rounded),
+                          panels.tasksWaiting,
+                        ),
                         label: l.adminTasks,
                       ),
                       4: NavigationDestination(

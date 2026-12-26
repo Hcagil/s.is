@@ -3063,23 +3063,20 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDecided => 'Karar kaydedildi';
 
   @override
-  String get adminTasksEmpty => 'Şu an onayınızı bekleyen görev yok';
+  String get adminTasksEmpty => 'Sizi bekleyen görev yok';
 
   @override
-  String adminTasksYourGo(int n) {
-    return 'Onayınız $n';
+  String adminTasksWaitYou(int n) {
+    return 'Sizi bekleyen $n';
   }
 
   @override
-  String adminTasksAll(int n) {
-    return 'Tüm görevler $n';
+  String adminTasksOther(int n) {
+    return 'Diğerleri $n';
   }
 
   @override
-  String get adminTasksAllEmpty => 'Şu an hiç görev yok';
-
-  @override
-  String get adminTasksGoTitle => 'Onayınız';
+  String get adminTasksAllEmpty => 'Başka görev yok';
 
   @override
   String get adminTasksGoLine => 'Göreve dokunup karar verin';
@@ -3090,8 +3087,8 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String adminTasksReviewMore(int n) {
-    return 'İncelemenizde $n görev var';
+  String adminTasksShowAll(int n) {
+    return 'Tümünü göster ($n)';
   }
 
   @override
@@ -3230,8 +3227,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTasksWaitYou => 'İncelemenizde';
 
   @override
-  String get adminDashTasksWaitYouLine =>
-      'Kontrol, yanıt ya da bir adım bekliyor';
+  String get adminDashTasksWaitYouLine => 'Kontrol, cevap ya da adım gerekiyor';
 
   @override
   String get adminDashTasksTesters => 'Kullanıcı testinde';
@@ -3243,7 +3239,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTasksDesigner => 'Tasarımcı';
 
   @override
-  String get adminDashTasksDesignerLine => 'Çizim ya da yanıt bekleniyor';
+  String get adminDashTasksDesignerLine => 'Çizim ya da cevap bekleniyor';
 
   @override
   String get adminDashTasksWorking => 'Üzerinde çalışılıyor';
@@ -3255,7 +3251,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTasksReady => 'Hazır';
 
   @override
-  String get adminDashTasksReadyLine => 'Bitti, sonraki sürümle çıkacak';
+  String get adminDashTasksReadyLine => 'Sonraki sürümle yayınlanıyor';
 
   @override
   String get adminDashTasksNotStarted => 'Başlamadı';
@@ -3267,7 +3263,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTasksLater => 'Sonra';
 
   @override
-  String get adminDashTasksLaterLine => 'Bir tarih ya da başka bir iş bekliyor';
+  String get adminDashTasksLaterLine => 'Tarih ya da başka görev bekleniyor';
 
   @override
   String get adminDashTaskDetails => 'Görev ayrıntıları';

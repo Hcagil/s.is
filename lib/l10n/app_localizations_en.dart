@@ -3117,23 +3117,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDecided => 'Decision saved';
 
   @override
-  String get adminTasksEmpty => 'No task needs your go right now';
+  String get adminTasksEmpty => 'Nothing waits for you';
 
   @override
-  String adminTasksYourGo(int n) {
-    return 'Your go $n';
+  String adminTasksWaitYou(int n) {
+    return 'Waits for you $n';
   }
 
   @override
-  String adminTasksAll(int n) {
-    return 'All tasks $n';
+  String adminTasksOther(int n) {
+    return 'Other tasks $n';
   }
 
   @override
-  String get adminTasksAllEmpty => 'There are no tasks right now';
-
-  @override
-  String get adminTasksGoTitle => 'Your go';
+  String get adminTasksAllEmpty => 'No other tasks';
 
   @override
   String get adminTasksGoLine => 'Tap a task, then Go or Discard';
@@ -3144,14 +3141,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String adminTasksReviewMore(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n tasks to review',
-      one: '1 task to review',
-    );
-    return '$_temp0';
+  String adminTasksShowAll(int n) {
+    return 'Show all $n';
   }
 
   @override
@@ -3290,8 +3281,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksWaitYou => 'Your review';
 
   @override
-  String get adminDashTasksWaitYouLine =>
-      'Needs your check, answer or next step';
+  String get adminDashTasksWaitYouLine => 'You look, answer or do a step';
 
   @override
   String get adminDashTasksTesters => 'Tester review';
@@ -3315,8 +3305,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksReady => 'Ready';
 
   @override
-  String get adminDashTasksReadyLine =>
-      'Finished; goes out with the next release';
+  String get adminDashTasksReadyLine => 'Goes out with the next release';
 
   @override
   String get adminDashTasksNotStarted => 'Not started';
@@ -3328,7 +3317,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksLater => 'Later';
 
   @override
-  String get adminDashTasksLaterLine => 'Waits for a date or another job';
+  String get adminDashTasksLaterLine => 'Waits for a date or another task';
 
   @override
   String get adminDashTaskDetails => 'Task details';

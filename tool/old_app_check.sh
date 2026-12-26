@@ -118,7 +118,7 @@ replay_tag() {
   fi
 
   # A real failure: exit 1, a named test, and the runner's end line. Anything else (the runner died, a build or docker error) is no result.
-  if [ "$rc" -eq 1 ] && grep -qE ' \[E\]$' "$log_file" && grep -qE '^[0-9]+:[0-9:]+ .*-[0-9]+: Some tests failed\.$' "$log_file"; then
+  if [ "$rc" -eq 1 ] && grep -qE ' \[E\]$' "$log_file" && grep -qE  ' -[0-9]+: Some tests failed\.$' "$log_file"; then
     grep -E ' \[E\]$' "$log_file"
     rm -f "$log_file"
     return 1

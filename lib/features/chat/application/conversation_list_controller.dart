@@ -286,30 +286,37 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// Chats the server dropped: their draft goes, also when typed again.
   final _gone = <String>{};
 
+  /// The ids of the latest answered list.
+  var _answeredIds = <String>{};
+
   /// Chats that were on the list (or taken off it for a delete) but are not in
   /// the server's [list] any more: their stored messages are erased from the
   /// phone. A group the member left is still in the server list, so it stays.
-  void _purgeGone(List<Conversation> list, Set<String>? hidden) {
+  /// [listed], [kept] (taken off for a delete) and [stored] are the chats known
+  /// when [list] was asked: only those can be gone. Any other may be newer
+  /// than the answer and is left alone.
+  void _purgeGone(
+    List<Conversation> list,
+    Set<String>? hidden, {
+    required Set<String> listed,
+    required Set<String> kept,
+    required Future<Set<String>>? stored,
+  }) {
     final account = ref.read(currentUserIdProvider);
     final store = _storeOf(ref);
-    if (store == null) return;
+    if (store == null || stored == null) return;
     final now = {for (final c in list) c.id};
-    final before = {
-      for (final c in state.value ?? const <Conversation>[]) c.id,
-      ..._hidden,
-    };
+    _answeredIds = now;
     // On the last list, not taken off by us, and no longer there.
     _gone
-      ..addAll(
-        {for (final c in state.value ?? const <Conversation>[]) c.id}
-            .difference(_hidden)
-            .difference(now),
-      )
+      ..addAll(listed.difference(_hidden).difference(now))
       ..removeAll(now);
     // Stored chats too: one deleted on the server while the app was closed was never in memory.
     unawaited(
-      store.conversationIds().then((stored) {
-        for (final id in {...before, ...stored}.difference(now)) {
+      stored.then((ids) {
+        for (final id in {...listed, ...kept, ...ids}.difference(now)) {
+          // A newer answer, landed since, holds it.
+          if (_answeredIds.contains(id)) continue;
           storeWrite(store.deleteConversation(id));
           if (!_isCurrent(account)) continue;
           // Unsent text goes only with a chat gone for good; one the member
@@ -514,6 +521,15 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     final asked = ++_asked;
     _reading++;
     try {
+      // Taken now, not when the answer lands (see [_purgeGone]); not awaited,
+      // so the server is never asked late.
+      final listed = {
+        for (final c in state.value ?? const <Conversation>[]) c.id,
+      };
+      final kept = {..._hidden};
+      final stored = _storeOf(ref)
+          ?.conversationIds()
+          .catchError((Object _) => <String>{});
       final result = await ref.read(chatRepositoryProvider).conversations();
       // Another account's answer: nothing of it is used (every caller drops it).
       // Null is no account (the session is still loading), so nothing to mix.
@@ -535,7 +551,13 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       // Only a list counts: after a newer failure an older answer still shows.
       _answered = asked;
       final Object repo = ref.read(chatRepositoryProvider);
-      _purgeGone(list, repo is HiddenChatRepository ? repo.hiddenChats : null);
+      _purgeGone(
+        list,
+        repo is HiddenChatRepository ? repo.hiddenChats : null,
+        listed: listed,
+        kept: kept,
+        stored: stored,
+      );
       // A chat the member just deleted (undo still possible, or the delete is
       // on its way to the server) stays off the list until [forget].
       var shown = await _unlock([

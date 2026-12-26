@@ -567,7 +567,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     // A list already on screen stays on every failure but a refusal; the small
     // notice says it is old. With nothing on screen the error box reports it.
     if (next is AsyncError && shown != null && next.error is! DeniedFailure) {
-      state = AsyncData(shown);
+      // What changed on the rows while the read was out (they stay usable) is
+      // kept; [shown] only when nothing holds a value.
+      state = AsyncData(state.value ?? shown);
       return;
     }
     if (next case AsyncData(:final value)) _reportUnreadDelivered(value);

@@ -459,7 +459,7 @@ class GroupLocker {
                 // In the same transaction: the chain never moves on without the key.
                 save: PlaintextSave.write((text) async {
                   final key = _read(text, w, from);
-                  if (key == null) return;
+                  if (key == null) throw const MisplacedPlaintext();
                   stored = await engine.keep(key) is Ok<void>;
                 }),
               ),

@@ -220,7 +220,7 @@ class LockedVotes {
         messageId: row.messageId,
         userId: row.userId,
       );
-      if (ballot == null) return;
+      if (ballot == null) throw const MisplacedPlaintext();
       await store.put(ballot, conversationId: row.conversationId, sealed: hash);
     });
     bool taken(Result<String> result) {

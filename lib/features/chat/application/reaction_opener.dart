@@ -188,6 +188,15 @@ class StoreReactionOpener implements ReactionOpener {
       peerIdentityKey: peerKey.identityKey,
       ciphertext: cipher,
       olmType: olmType,
+      save: PlaintextSave.write((text) async {
+        final emoji = decodeReactionEnvelope(
+          text,
+          messageId: r.messageId,
+          userId: r.userId,
+        );
+        // Another message's text: it must still open where it belongs.
+        if (emoji == null) throw const MisplacedPlaintext();
+      }),
     );
     return _taken(r, result, hash, slot);
   }

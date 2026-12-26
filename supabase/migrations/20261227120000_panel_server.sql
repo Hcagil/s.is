@@ -605,7 +605,8 @@ begin
   -- so the last accepted file stays; the oldest stay, the newest go
   with f as (
     select o.bucket_id, o.name, split_part(o.name, '/', 1) as who, o.created_at, coalesce((o.metadata->>'size')::bigint, 0) as size
-      from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures') and o.created_at >= now() - v_keep),
+      from storage.objects o where o.bucket_id in ('panel-files', 'panel-pictures') and o.created_at >= now() - v_keep
+       and not exists (select 1 from app_private.storage_removal_queue r where r.bucket = o.bucket_id and r.path = o.name)),
   p as (
     select f.*, (f.bucket_id = 'panel-pictures' and sum(f.size) over (partition by f.who, f.bucket_id order by f.created_at, f.name) > app_private.panel_setting('picture_bytes') + (select b.file_size_limit from storage.buckets b where b.id = 'panel-pictures')) as over_pic
       from f),

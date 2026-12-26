@@ -808,7 +808,7 @@ font is never fetched at run time.
 
 **Context.** A panel for another person (two pages) needs a server part.
 
-**Decision.** It gets its own rights list (person + right) and its own tables beside the owner's. Each person has one bridge account tied to that person only. The cloud is only a gate: payloads are sealed end to end, a file is deleted on receipt, else after 7 days. Size caps per person and one shared cap for all people's files, so users' storage can't be used up.
+**Decision.** It gets its own rights list (person + right) and its own tables beside the owner's. Each person has one bridge account tied to that person only. The cloud is only a gate: payloads are sealed end to end, a file is deleted on receipt, else after 7 days. Size caps per person and one shared cap for all people's files. Files that wait for deletion don't count for the limits until the sweeper has removed them; files go on a key change, on removal, and when they are above the cap.
 
 **Consequences.**
 - The owner's objects stay unchanged.

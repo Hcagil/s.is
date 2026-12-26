@@ -1,0 +1,425 @@
+{
+ "jobs": [
+  {
+   "name": "Base images",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008985,
+   "runner_name": "GitHub Actions 1000008985",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-25T02:54:54Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Log in to the base image registry",
+     "conclusion": "success"
+    },
+    {
+     "name": "Copy missing base images",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "Classify changes",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008986,
+   "runner_name": "GitHub Actions 1000008986",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-25T02:54:48Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Migration versions are unique",
+     "conclusion": "success"
+    },
+    {
+     "name": "Detect application changes",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "iOS build",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "runner_id": 1000008993,
+   "runner_name": "GitHub Actions 1000008993",
+   "labels": [
+    "macos-26"
+   ],
+   "completed_at": "2026-12-25T03:05:27Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Install Flutter",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore the sqlite3 library cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore Firebase config",
+     "conclusion": "success"
+    },
+    {
+     "name": "Install Rust",
+     "conclusion": "success"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build iOS (no codesign)",
+     "conclusion": "cancelled"
+    },
+    {
+     "name": "Swift calls the Rust crate (notification extension route)",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Native iOS tests (simulator)",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Video prep integration test (simulator)",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Restore the sqlite3 library cache",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "Documentation check",
+   "status": "completed",
+   "conclusion": "skipped",
+   "runner_id": null,
+   "runner_name": null,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-25T02:54:48Z",
+   "steps": []
+  },
+  {
+   "name": "iOS signed build / Signed iPhone build",
+   "status": "completed",
+   "conclusion": "skipped",
+   "runner_id": null,
+   "runner_name": null,
+   "labels": [
+    "macos-26"
+   ],
+   "completed_at": "2026-12-25T02:54:48Z",
+   "steps": []
+  },
+  {
+   "name": "Database checks",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "runner_id": 1000008989,
+   "runner_name": "GitHub Actions 1000008989",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-25T03:05:21Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Reserve the database ports",
+     "conclusion": "success"
+    },
+    {
+     "name": "Log in to the base image registry",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build Supabase tooling image",
+     "conclusion": "success"
+    },
+    {
+     "name": "Start Supabase and replay migrations",
+     "conclusion": "success"
+    },
+    {
+     "name": "Lint database",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check the private function hashes",
+     "conclusion": "success"
+    },
+    {
+     "name": "Test database",
+     "conclusion": "success"
+    },
+    {
+     "name": "Edge function tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Prepare cache directories",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore the sqlite3 library cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore the Rust codegen tools",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build development image",
+     "conclusion": "success"
+    },
+    {
+     "name": "Keep the Rust codegen tools for the next run",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Build the Rust library for the Dart tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Wait until Realtime delivers",
+     "conclusion": "success"
+    },
+    {
+     "name": "Load the integration test fixtures",
+     "conclusion": "success"
+    },
+    {
+     "name": "Repository integration tests",
+     "conclusion": "cancelled"
+    },
+    {
+     "name": "Install Pillow for the SIS Bot tool test",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "SIS Bot tool test",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Test sender admin tool test",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Old app builds still work",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Restore the Rust codegen tools",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Restore the sqlite3 library cache",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "Android checks",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "runner_id": 1000008990,
+   "runner_name": "GitHub Actions 1000008990",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-25T03:05:23Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Log in to the base image registry",
+     "conclusion": "success"
+    },
+    {
+     "name": "Prepare cache directories",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore dependency caches",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore Gradle cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore the Rust codegen tools",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build development image",
+     "conclusion": "success"
+    },
+    {
+     "name": "Keep the Rust codegen tools for the next run",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success"
+    },
+    {
+     "name": "Layer rules",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check formatting",
+     "conclusion": "success"
+    },
+    {
+     "name": "Analyze",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build the Rust library for the Dart tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Rust tests",
+     "conclusion": "cancelled"
+    },
+    {
+     "name": "Rust advisories",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Rust licences",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Cargokit build tool tests",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Test",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Test (VM service)",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Restore Firebase config",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Drop Gradle transforms cache",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Android unit tests",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Build release bundle",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Drop half-written Gradle transforms before saving",
+     "conclusion": "success"
+    },
+    {
+     "name": "Save Gradle cache",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Restore the Rust codegen tools",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Restore dependency caches",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  }
+ ]
+}

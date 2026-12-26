@@ -1,0 +1,14 @@
+{
+ "id": 51475363989,
+ "name": "Release",
+ "path": ".github/workflows/release.yml",
+ "event": "workflow_run",
+ "head_branch": "main",
+ "status": "completed",
+ "conclusion": "failure",
+ "run_attempt": 2,
+ "run_number": 535,
+ "head_repository": {
+  "full_name": "Hcagil/s.is"
+ }
+}

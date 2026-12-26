@@ -58,6 +58,16 @@ final class AdminSnapshot {
       .map((item) => AdminQuestion.fromFields(item.fields))
       .toList();
 
+  /// Decided questions; a number still in the open list is left out (it wins).
+  List<AdminDecided> get decided {
+    final open = {for (final q in questions) q.id};
+    return _items.values
+        .where((item) => item.kind == 'decided')
+        .map((item) => AdminDecided.fromFields(item.fields))
+        .where((d) => d.id.isNotEmpty && !open.contains(d.id))
+        .toList();
+  }
+
   /// Tasks in this snapshot.
   List<AdminTask> get tasks => _items.values
       .where((item) => item.kind == 'task')

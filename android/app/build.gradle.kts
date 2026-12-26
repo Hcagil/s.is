@@ -119,6 +119,8 @@ dependencies {
     // ModuleInstallClient (explicit model install), per developers.google.com/android/guides/module-install-apis.
     implementation("com.google.android.gms:play-services-base:18.11.0")
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    // Device check (temporary): Google's Block Store.
+    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
     testImplementation("junit:junit:4.13.2")
     // android.jar's org.json is a stub in JVM unit tests; this is the real one.
     testImplementation("org.json:json:20240303")

@@ -1,0 +1,127 @@
+# Why: GitHub sometimes has no Mac machine, so a macOS job ends after 15 minutes with no steps.
+# This asks for a new try of the failed jobs in that case only.
+# Skipped jobs and runs cancelled by a newer push are never retried.
+# After a new try of CI on main, the Release is started if it did not start by itself.
+name: New try when no Mac
+
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: no-mac-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4 && github.event.workflow_run.head_repository.full_name == github.repository
+    steps:
+      - name: Ask for a new try when only Macs were missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          poll=${POLL_SECONDS:-60}
+          settle=${SETTLE_SECONDS:-120}
+
+          # Asks "repos/$REPO/$1" up to 5 times and prints the JSON.
+          ask() {
+            local out
+            for try in 1 2 3 4 5; do
+              # A failed call also prints (the error body): keep only a good answer.
+              if out=$(gh api "repos/$REPO/$1"); then
+                printf '%s\n' "$out"
+                return 0
+              fi
+              if [ "$try" -lt 5 ]; then sleep "$poll"; fi
+            done
+            return 1
+          }
+
+          send() {
+            gh api -X POST "repos/$REPO/$1" "${@:2}"
+          }
+
+          release_active() {
+            jq -e 'any(.workflow_runs[]; .status != "completed")' <<<"$1"
+          }
+          # A pull request can add its own trigger to release.yml; such runs never release.
+          release_runs() {
+            ask "actions/workflows/release.yml/runs?per_page=100" | jq '{workflow_runs: [.workflow_runs[] | select(.event == "workflow_run" or .event == "schedule" or .event == "workflow_dispatch")]}'
+          }
+          # Re-running an old run would cancel or overtake the newer one.
+          newer_ci() {
+            local query list
+            query=$(jq -r '"branch=\(.head_branch | @uri)&event=\(.event)"' <<<"$run")
+            list=$(ask "actions/workflows/ci.yml/runs?$query&per_page=100") || exit 1
+            # stop unless the answer really holds a list of runs (empty, {} or an error stops the script)
+            [ "$(jq -r '.workflow_runs | type' <<<"$list" 2>/dev/null)" = array ] || { echo "newer_ci: no run list from the API"; exit 1; }
+            # count only runs from this repository (a same-named branch in another repository does not count)
+            jq -e --argjson n "$(jq .run_number <<<"$run")" 'any(.workflow_runs[]; .run_number > $n and .head_repository.full_name == env.REPO)' <<<"$list" >/dev/null
+          }
+
+          reran=false
+          while true; do
+            run=$(ask "actions/runs/$RUN_ID")
+            if ! jq -e '.status == "completed" and .conclusion == "failure" and .run_attempt < 4' <<<"$run" >/dev/null; then
+              break
+            fi
+            attempt=$(jq -r .run_attempt <<<"$run")
+            jobs=$(ask "actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100")
+            if ! jq -e '
+              [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+              | length > 0 and all(.[]; any(.labels[]; startswith("macos")) and (.runner_id // 0) == 0 and (.steps | length) == 0)
+            ' <<<"$jobs" >/dev/null; then
+              echo "A job failed for another reason: no new try."
+              break
+            fi
+            if [[ $(jq -r .path <<<"$run") == *release.yml ]]; then
+              while true; do
+                releases=$(release_runs)
+                release_active "$releases" >/dev/null || break
+                sleep "$poll"
+              done
+            fi
+            if [[ $(jq -r .path <<<"$run") == *ci.yml ]] && newer_ci; then
+              echo "A newer CI run exists: no new try."
+              break
+            fi
+            echo "Asking a new try of run $RUN_ID, attempt $attempt."
+            send "actions/runs/$RUN_ID/rerun-failed-jobs"
+            reran=true
+            while true; do
+              run=$(ask "actions/runs/$RUN_ID")
+              if jq -e --argjson a "$attempt" '.run_attempt > $a and .status == "completed"' <<<"$run" >/dev/null; then
+                break
+              fi
+              sleep "$poll"
+            done
+          done
+
+          if [ "$reran" != true ] || ! jq -e '(.path | endswith("ci.yml")) and .event == "push" and .head_branch == "main" and .conclusion == "success"' <<<"$run" >/dev/null; then
+            exit 0
+          fi
+
+          final=$(jq -r .run_attempt <<<"$run")
+          since=$(ask "actions/runs/$RUN_ID/attempts/$final/jobs?per_page=100" | jq -r '[.jobs[].completed_at] | max')
+          sleep "$settle"
+          while true; do
+            releases=$(release_runs)
+            if jq -e --arg t "$since" 'any(.workflow_runs[]; .created_at >= $t and .conclusion != "skipped" and .conclusion != "cancelled")' <<<"$releases" >/dev/null; then
+              echo "Release already started."
+              exit 0
+            fi
+            release_active "$releases" >/dev/null || break
+            sleep "$poll"
+          done
+
+          send "actions/workflows/release.yml/dispatches" -f ref=main -f 'inputs[reason]=daily'
+          echo "Asked the Release to start."

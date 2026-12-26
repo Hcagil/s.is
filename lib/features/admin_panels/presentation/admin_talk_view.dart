@@ -137,8 +137,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
         ),
         // A take-back that ends after he left its chat is still told here.
         const AdminUndoBar(safeBottom: false),
-        if (s.latestAnswer('talk') case final a?)
-          AdminAnswerStatusLine(answer: a),
+        AdminUnconfirmedTalk(answers: s.unconfirmedTalk(null)),
         const AdminTalkComposer(),
       ],
     );

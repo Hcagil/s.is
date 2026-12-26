@@ -1226,6 +1226,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     ));
     // Written at the tap: a lock during the send loses nothing.
     if (kept && epoch != null) {
+      // Loaded first: the record stays in memory, so a failed send is found again.
+      unawaited(drafts.read(''));
       unawaited(drafts.putOut(record(epoch, 0), tapped));
     }
     if (question != null && epoch != null) {
@@ -1263,16 +1265,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     switch (r) {
       case Err(:final failure):
         // The text is still in its box: no line, but the same id when sent again.
-        if (kept) {
-          unawaited(
-            drafts.updateOut(
-              answerId,
-              (r) => r.sent.upSeq == 0
-                  ? AdminOutRecord(r.sent, failed: true)
-                  : r,
-            ),
-          );
-        }
+        final noted = kept
+            ? drafts.updateOut(
+                answerId,
+                (r) => r.sent.upSeq == 0
+                    ? AdminOutRecord(r.sent, failed: true)
+                    : r,
+              )
+            : null;
         if (ref.mounted && kind == 'talk' && _wipeCount == wipedAt) {
           _dropPending(message['answer_id']);
         }
@@ -1285,6 +1285,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             );
           }
         }
+        // Noted before the caller can send again.
+        await noted;
         return failure;
       case Ok(value: final sent):
         // A question or task has its own kept record or the computer's list.

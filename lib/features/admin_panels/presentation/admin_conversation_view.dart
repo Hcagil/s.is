@@ -298,10 +298,14 @@ class AdminConversationView extends ConsumerWidget {
               ),
             ),
             if (room == null)
-              if (s.latestAnswer('talk', id: conv) case final a?
-                  when !(a.status == AdminAnswerStatus.sending &&
-                      adminIsMockLine('${a.message['text']}')))
-                AdminAnswerStatusLine(answer: a),
+              AdminUnconfirmedTalk(
+                answers: [
+                  for (final a in s.unconfirmedTalk(conv))
+                    if (!(a.status == AdminAnswerStatus.sending &&
+                        adminIsMockLine('${a.message['text']}')))
+                      a,
+                ],
+              ),
             AdminTalkComposer(
               key: ValueKey('admin-composer-$conv'),
               conv: conv,

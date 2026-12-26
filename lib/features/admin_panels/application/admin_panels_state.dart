@@ -151,6 +151,15 @@ final class AdminPanelsState {
     return null;
   }
 
+  /// The messages of conversation [conv] (null = none) the computer has not confirmed, oldest first.
+  List<AdminAnswer> unconfirmedTalk(String? conv) => [
+    for (final a in answers)
+      if (a.kind == 'talk' &&
+          a.conv == conv &&
+          a.status != AdminAnswerStatus.sent)
+        a,
+  ]..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+
   /// The read-only view of question [id]: a waiting or sent question with the answer to show, else its decided record; null when there is neither.
   AdminDecided? readOnlyQuestion(String id) {
     final q = snapshot.questions.where((x) => x.id == id).firstOrNull;

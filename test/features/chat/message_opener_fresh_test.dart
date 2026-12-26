@@ -355,6 +355,23 @@ void main() {
       expect(res.single.body, 'before');
     });
 
+    test('and when the phone was away and reads the newest page first', () async {
+      await real.reconcilePage('c1', [
+        plain('p2', t: 2, body: 'kept'),
+      ], reachedStart: false);
+      await hold();
+      // The page of the newest messages: from here on the phone holds up to t5.
+      await real.reconcilePage('c1', [locked('l1', t: 5)], reachedStart: false);
+      final o = make();
+      Future<String> shown(String id, int t) async => (await o.open([
+        plain(id, t: t, body: 'before'),
+      ], fresh: true)).single.body;
+      expect(await shown('n1', 4), 'before');
+      // Not in what the phone had read already, and not after the locking.
+      expect(await shown('n2', 1), lockedBodyPlaceholder);
+      expect(await shown('n3', 6), lockedBodyPlaceholder);
+    });
+
     test(
       'once their app locks every kind, a readable one is not theirs',
       () async {

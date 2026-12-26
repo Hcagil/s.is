@@ -51,7 +51,7 @@ Future<String?> peekDecrypt({
   try {
     String? opened(List<int> plain) {
       final envelope = utf8.decode(plain);
-      final content = decodeEnvelope(envelope, messageId);
+      final content = decodeEnvelope(envelope, messageId, chat: conversationId);
       if (content == null) {
         onFail?.call('decrypt_fail');
         return null;
@@ -76,7 +76,10 @@ Future<String?> peekDecrypt({
       return plain == null ? null : opened(plain);
     }
 
-    final peer = rows.peerUserId ?? (olmType == 0 ? senderId : null);
+    final peer =
+        rows.peerUserId ??
+        // Only a first message in a chat this phone does not know yet; a group is locked with its own keys.
+        (olmType == 0 && !rows.isGroup ? senderId : null);
     if (peer == null) {
       onFail?.call('no_peer');
       return null;

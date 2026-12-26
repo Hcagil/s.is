@@ -99,8 +99,24 @@ fn envelope_emoji(plaintext: &[u8], message_id: &str, reactor_id: &str) -> Optio
     text
 }
 
+/// False when the envelope names another chat than [conversation_id] (one that names none is from a version that did not say; no [conversation_id]: not asked).
+fn names_chat(plaintext: &[u8], conversation_id: Option<&str>) -> bool {
+    let Some(chat) = conversation_id else { return true };
+    let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(plaintext) else { return true };
+    let ok = match json.get("g") {
+        None | Some(serde_json::Value::Null) => true,
+        Some(g) => g.as_str() == Some(chat),
+    };
+    wipe_value(&mut json);
+    ok
+}
+
 /// Finish processing a decrypted message: a text gives 0 and its text, any other kind gives 7 and its whole envelope (see notice.rs).
-fn finish(mut plain: Vec<u8>, message_id: &str, out: *mut u8, out_cap: usize, out_len: *mut usize) -> i32 {
+fn finish(mut plain: Vec<u8>, message_id: &str, conversation_id: Option<&str>, out: *mut u8, out_cap: usize, out_len: *mut usize) -> i32 {
+    if !names_chat(&plain, conversation_id) {
+        wipe(&mut plain);
+        return 4;
+    }
     if crate::notice::of(&plain, message_id, false).is_some_and(|n| n.rich) {
         let code = put(&plain, out, out_cap, out_len);
         wipe(&mut plain);
@@ -181,9 +197,9 @@ pub unsafe extern "C" fn sis_peek_prekey_session_id(ct_b64: *const std::os::raw:
     })
 }
 
-/// Decrypts an Olm message with a COPY of a stored session (the pickle) and returns the text of the envelope; nothing is saved anywhere.
+/// Decrypts an Olm message with a COPY of a stored session (the pickle) and returns the text of the envelope; nothing is saved anywhere. 4 when it names another chat than [conversation_id] (null: not asked).
 #[no_mangle]
-pub unsafe extern "C" fn sis_peek_session(key: *const u8, key_len: usize, pickle: *const std::os::raw::c_char, message_id: *const std::os::raw::c_char, ct_b64: *const std::os::raw::c_char, olm_type: i32, out: *mut u8, out_cap: usize, out_len: *mut usize) -> i32 {
+pub unsafe extern "C" fn sis_peek_session(key: *const u8, key_len: usize, pickle: *const std::os::raw::c_char, message_id: *const std::os::raw::c_char, conversation_id: *const std::os::raw::c_char, ct_b64: *const std::os::raw::c_char, olm_type: i32, out: *mut u8, out_cap: usize, out_len: *mut usize) -> i32 {
     guarded(|| {
         if olm_type != 0 && olm_type != 1 {
             return 1;
@@ -218,7 +234,7 @@ pub unsafe extern "C" fn sis_peek_session(key: *const u8, key_len: usize, pickle
             Ok(p) => p,
             Err(_) => return 3
         };
-        finish(plain, message_id, out, out_cap, out_len)
+        finish(plain, message_id, cstr(conversation_id), out, out_cap, out_len)
     })
 }
 
@@ -266,7 +282,7 @@ pub unsafe extern "C" fn sis_peek_reaction_session(key: *const u8, key_len: usiz
 
 /// Pre-key message from a peer with no stored session: makes the inbound session on a COPY of the account (the pickle); nothing is saved anywhere.
 #[no_mangle]
-pub unsafe extern "C" fn sis_peek_inbound(key: *const u8, key_len: usize, account_pickle: *const std::os::raw::c_char, identity_key: *const std::os::raw::c_char, message_id: *const std::os::raw::c_char, ct_b64: *const std::os::raw::c_char, olm_type: i32, out: *mut u8, out_cap: usize, out_len: *mut usize) -> i32 {
+pub unsafe extern "C" fn sis_peek_inbound(key: *const u8, key_len: usize, account_pickle: *const std::os::raw::c_char, identity_key: *const std::os::raw::c_char, message_id: *const std::os::raw::c_char, conversation_id: *const std::os::raw::c_char, ct_b64: *const std::os::raw::c_char, olm_type: i32, out: *mut u8, out_cap: usize, out_len: *mut usize) -> i32 {
     guarded(|| {
         if olm_type != 0 {
             return 1;
@@ -302,7 +318,7 @@ pub unsafe extern "C" fn sis_peek_inbound(key: *const u8, key_len: usize, accoun
             Ok(i) => i,
             Err(_) => return 3
         };
-        finish(inbound.plaintext, message_id, out, out_cap, out_len)
+        finish(inbound.plaintext, message_id, cstr(conversation_id), out, out_cap, out_len)
     })
 }
 
@@ -342,7 +358,7 @@ pub unsafe extern "C" fn sis_peek_group(key: *const u8, key_len: usize, stored: 
         }
         let Ok(plain) = session.decrypt(body) else { return 3 };
         if reactor_id.is_null() {
-            return finish(plain.plaintext, message_id, out, out_cap, out_len);
+            return finish(plain.plaintext, message_id, Some(conversation_id), out, out_cap, out_len);
         }
         let Some(reactor_id) = cstr(reactor_id) else { return 1 };
         finish_emoji(plain.plaintext, message_id, reactor_id, out, out_cap, out_len)

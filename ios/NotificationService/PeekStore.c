@@ -35,6 +35,7 @@ void sis_peek_free(SisPeekRows *rows) {
   wipe_free(rows->key_elsewhere);
   wipe_free(rows->stored_content);
   wipe_free(rows->group_held);
+  wipe_free(rows->group_chat);
   memset(rows, 0, sizeof *rows);
 }
 
@@ -156,6 +157,7 @@ static int read_all(sqlite3 *db, const char *conversation_id, const char *messag
       " 'c', CASE WHEN contact <> 0 THEN 1 END, 'p', CASE WHEN poll <> 0 THEN 1 END)"
       " FROM messages WHERE id = ?1 AND conversation_id = ?2 AND deleted IS NULL AND (poll <> 0 OR contact <> 0 OR json_extract(extra, '$.ap') IS NOT NULL OR json_extract(extra, '$.st') IS NOT NULL OR json_extract(extra, '$.ac') OR json_extract(extra, '$.lat') IS NOT NULL)", message_id, conversation_id, &out->stored_content);
   if (rc == SQLITE_OK && group_session != NULL) rc = query_text(db, "SELECT value FROM meta WHERE key = 'group_in:' || ?1", group_session, NULL, &out->group_held);
+  if (rc == SQLITE_OK) rc = query_text(db, "SELECT '1' WHERE EXISTS (SELECT 1 FROM conversations WHERE id = ?1 AND json_extract(json, '$.other.id') IS NULL) OR EXISTS (SELECT 1 FROM meta WHERE key = 'held:every:' || ?1)", conversation_id, NULL, &out->group_chat);
   const char *peer = out->peer_user_id != NULL ? out->peer_user_id : sender_id;
   if (rc == SQLITE_OK && peer != NULL) rc = read_sessions(db, peer, out);
   if (rc == SQLITE_OK && sender_key != NULL && sender_id != NULL) rc = query_text(db, "SELECT '1' WHERE EXISTS (SELECT 1 FROM olm_sessions WHERE peer_identity_key = ?1 AND peer_user_id <> ?2)", sender_key, sender_id, &out->key_elsewhere);

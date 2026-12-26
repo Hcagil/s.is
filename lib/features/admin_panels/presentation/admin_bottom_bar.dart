@@ -1,12 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
 
-/// A bottom bar of tab buttons, one row that scrolls sideways,
-/// long-press-and-drag to reorder. All buttons are visible when they fit;
-/// else the bar slides.
+/// A bottom bar of tab buttons, one row that scrolls sideways, at most 5
+/// buttons visible, long-press-and-drag to reorder.
 class AdminBottomBar extends StatelessWidget {
   const AdminBottomBar({
     super.key,
@@ -23,17 +20,6 @@ class AdminBottomBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final ValueChanged<List<int>> onReorder;
 
-  double _naturalWidth(BuildContext context, String label) {
-    final p = TextPainter(
-      text: TextSpan(text: label, style: Theme.of(context).textTheme.bodySmall),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
-    final w = math.max(48.0, p.width + 4);
-    p.dispose();
-    return w;
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = SisBrand.of(context);
@@ -47,27 +33,12 @@ class AdminBottomBar extends StatelessWidget {
           height: 80,
           child: LayoutBuilder(
             builder: (context, box) {
-              final natural = [
-                for (final id in order)
-                  _naturalWidth(context, destinations[id]!.label),
-              ];
-              final sum = natural.fold(0.0, (a, b) => a + b);
-              // All visible when they fit; else half of the next one shows.
-              final widths = [
-                for (final n in natural)
-                  sum <= box.maxWidth
-                      ? n + (box.maxWidth - sum) / order.length
-                      : box.maxWidth / 4.5,
-              ];
+              final w = box.maxWidth / 5;
               return ReorderableListView.builder(
                 scrollDirection: Axis.horizontal,
-                // The bar keeps sideways drags even when all buttons fit:
-                // without this a drag on it closed the panels (seen in tests).
-                physics: const AlwaysScrollableScrollPhysics(),
                 buildDefaultDragHandles: false,
                 itemCount: order.length,
-                itemExtentBuilder: (i, _) =>
-                    i < widths.length ? widths[i] : null,
+                itemExtent: w,
                 onReorderItem: (oldIndex, newIndex) {
                   final next = [...order];
                   next.insert(newIndex, next.removeAt(oldIndex));
@@ -94,9 +65,6 @@ class AdminBottomBar extends StatelessWidget {
                           children: [
                             Container(
                               width: 56,
-                              // Keeps the pill off the screen edge on a
-                              // narrow button.
-                              margin: const EdgeInsets.symmetric(horizontal: 4),
                               height: 32,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(

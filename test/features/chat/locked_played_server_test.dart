@@ -6,6 +6,9 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
+import 'package:sis/features/chat/application/locked_votes.dart';
+import 'package:sis/features/chat/domain/locked_vote_repository.dart';
+import 'package:sis/features/chat/domain/poll_ballot.dart';
 import 'package:sis/data/crypto/rust/api/megolm.dart';
 import 'package:sis/data/crypto/rust/api/olm.dart';
 import 'package:sis/data/crypto/rust_ready.dart';
@@ -366,6 +369,79 @@ void main() {
         olmType: r.olmType,
       );
       expect(await shown(b, moved), lockedBodyPlaceholder);
+    });
+  });
+
+  group('a ballot of a group poll', () {
+    const poll = '99999999-2222-4333-8444-555555555555';
+    String ballotOf(String who) => encodePollBallot(
+      PollBallot(messageId: poll, userId: who, seq: 1, choices: {0}),
+    );
+    LockedVote vote(String who, String ciphertext, int olmType) => LockedVote(
+      messageId: poll,
+      userId: who,
+      conversationId: 'g1',
+      ciphertext: ciphertext,
+      olmType: olmType,
+      updatedAt: DateTime.now(),
+    );
+    Future<Set<String>> kept(RealPhone b, LockedVote row) async {
+      final votes = b.c.read(lockedVotesProvider);
+      await votes.open([row]);
+      await votes.open([row]);
+      return (await b.c.read(ballotStoreProvider)!.ofMessage(poll)).keys
+          .toSet();
+    }
+
+    Future<RealPhone> phone(List<String> members) async {
+      final b = await RealPhone.make(ben, chats: [hikers]);
+      await b.c
+          .read(cipherChatMemoryProvider)!
+          .markHeld(groupHeldSlot('g1'), DateTime.now());
+      b.server.members = GroupRoster(
+        lockable: true,
+        locked: true,
+        members: [for (final m in members) (userId: m, keys: null)],
+      );
+      return b;
+    }
+
+    test('is not taken over Olm in a locked group', () async {
+      final b = await phone([ana]);
+      final x = Hand(ana);
+      b.dir.keys[ana] = x.keys;
+      final sealed = x.to(b).encrypt(plaintext: utf8.encode(ballotOf(ana)));
+      expect(
+        await kept(
+          b,
+          vote(ana, base64.encode(sealed.body), sealed.messageType),
+        ),
+        isEmpty,
+      );
+    });
+
+    Future<String> groupBallot(RealPhone b, Hand who) async {
+      final s = GroupOutbound();
+      b.server.waitingKeys.add(who.share(b, s, maker: who.user));
+      await b.c.read(groupLockerProvider).exchange();
+      final text = utf8.encode(ballotOf(who.user));
+      return '${s.sessionId()}:${base64.encode(s.encrypt(plaintext: text))}';
+    }
+
+    test('of someone outside the roster is not counted', () async {
+      final b = await phone([ana]);
+      final x = Hand('xavier');
+      b.dir.keys['xavier'] = x.keys;
+      final cipher = await groupBallot(b, x);
+      expect(await kept(b, vote('xavier', cipher, groupOlmType)), isEmpty);
+    });
+
+    test('of a member is counted', () async {
+      final b = await phone([ana]);
+      final a = Hand(ana);
+      b.dir.keys[ana] = a.keys;
+      final cipher = await groupBallot(b, a);
+      expect(await kept(b, vote(ana, cipher, groupOlmType)), {ana});
     });
   });
 

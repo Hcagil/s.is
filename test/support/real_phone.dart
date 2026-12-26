@@ -13,6 +13,8 @@ import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/catch_up_mark.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/group_locker.dart';
+import 'package:sis/features/chat/application/locked_votes.dart';
+import 'package:sis/features/chat/data/store/drift_ballot_store.dart';
 import 'package:sis/features/chat/application/security_code_controller.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
@@ -188,6 +190,7 @@ class RealPhone {
           () => DrivenSession(Allowed(Member(userId: id, displayName: id))),
         ),
         messageStoreProvider.overrideWithValue(store),
+        ballotStoreProvider.overrideWithValue(DriftBallotStore(store)),
         chatRepositoryProvider.overrideWithValue(chat),
         presenceRepositoryProvider.overrideWithValue(PresenceFake()),
         pushSourceProvider.overrideWithValue(PushSourceFake()),

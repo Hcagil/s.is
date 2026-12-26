@@ -103,6 +103,8 @@ final class BackupStarter {
     BackupVersion? broken,
     bool Function()? still,
   }) async {
+    // A reused key may already be a version on the server: never deleted.
+    final made = _unanswered == null;
     final key = _unanswered ?? await _cipher.makeKey();
     final id = await _cipher.keyId(key);
     await _keys.save(me, key).timeout(_keyWait);
@@ -122,7 +124,7 @@ final class BackupStarter {
       if (old != null) {
         _unanswered = null;
         // Only the key made just now.
-        await _keys.delete(me, id).timeout(_keyWait);
+        if (made) await _keys.delete(me, id).timeout(_keyWait);
         if (!broken.current) _check(still);
         final number = broken.current
             ? broken.version
@@ -143,7 +145,7 @@ final class BackupStarter {
         _unanswered = null;
         // An orphan entry is harmless; the server's answer must get through.
         try {
-          await _keys.delete(me, id).timeout(_keyWait);
+          if (made) await _keys.delete(me, id).timeout(_keyWait);
         } catch (_) {}
       }
       rethrow;

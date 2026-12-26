@@ -5,6 +5,7 @@
 
 import 'api/admin_file_crypto.dart';
 import 'api/admin_view_crypto.dart';
+import 'api/backup_crypto.dart';
 import 'api/olm.dart';
 
 import 'dart:async';
@@ -89,10 +90,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AdminViewKeyPair dco_decode_admin_view_key_pair(dynamic raw);
 
   @protected
+  BackupKeyHalves dco_decode_backup_key_halves(dynamic raw);
+
+  @protected
+  BackupRowBinding dco_decode_backup_row_binding(dynamic raw);
+
+  @protected
+  BackupRowKind dco_decode_backup_row_kind(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  BackupRowBinding dco_decode_box_autoadd_backup_row_binding(dynamic raw);
+
+  @protected
   OlmCiphertext dco_decode_box_autoadd_olm_ciphertext(dynamic raw);
+
+  @protected
+  int dco_decode_i_32(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
@@ -185,12 +204,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AdminViewKeyPair sse_decode_admin_view_key_pair(SseDeserializer deserializer);
 
   @protected
+  BackupKeyHalves sse_decode_backup_key_halves(SseDeserializer deserializer);
+
+  @protected
+  BackupRowBinding sse_decode_backup_row_binding(SseDeserializer deserializer);
+
+  @protected
+  BackupRowKind sse_decode_backup_row_kind(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  BackupRowBinding sse_decode_box_autoadd_backup_row_binding(
+    SseDeserializer deserializer,
+  );
 
   @protected
   OlmCiphertext sse_decode_box_autoadd_olm_ciphertext(
     SseDeserializer deserializer,
   );
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
@@ -224,9 +263,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
-
-  @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   void
@@ -300,13 +336,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_backup_key_halves(
+    BackupKeyHalves self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_backup_row_binding(
+    BackupRowBinding self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_backup_row_kind(BackupRowKind self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_backup_row_binding(
+    BackupRowBinding self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_olm_ciphertext(
     OlmCiphertext self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
@@ -343,9 +406,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
 }
 
 // Section: wire_class

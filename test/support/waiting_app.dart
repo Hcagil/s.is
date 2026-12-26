@@ -46,7 +46,9 @@ class ShrinksAtOnce extends DeviceVideosFake {
     shrinks++;
     await gate?.future;
     final out = File('$root/${source.id}.mp4')..writeAsStringSync('mp4');
-    if (File(source.path).existsSync()) File(source.path).deleteSync();
+    // Like the real one: the source stays when the caller asks to keep it.
+    final keep = source.keepSource?.call() ?? false;
+    if (!keep && File(source.path).existsSync()) File(source.path).deleteSync();
     return Ok(
       PickedFile(
         id: source.id,

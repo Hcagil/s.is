@@ -9,6 +9,7 @@ import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/domain/session_state.dart';
 import '../domain/attachment.dart';
+import '../domain/draft_store.dart';
 import '../domain/file_attachment.dart';
 import '../domain/link_preview.dart';
 import '../domain/message.dart';
@@ -22,10 +23,10 @@ import 'store_write.dart';
 import 'text_locker.dart';
 
 /// One conversation's composer state kept while it is off screen: the typed
-/// text and who it replies to, if anyone. Never written to disk -- see
-/// [DraftsController]. Edit mode is never a draft (see message_screen.dart's
-/// `_ComposerState`): its text lives only in the text field while editing,
-/// never here.
+/// text and who it replies to, if anyone. Kept in the encrypted on-phone
+/// store (see [DraftsController]); a failure notice is never kept. Edit mode is
+/// never a draft (see message_screen.dart's `_ComposerState`): its text lives
+/// only in the text field while editing, never here.
 final class Draft {
   const Draft({this.text = '', this.replyTo, this.failure});
 
@@ -40,18 +41,240 @@ final class Draft {
   bool get isEmpty => text.isEmpty && replyTo == null && failure == null;
 }
 
-/// Every conversation's draft, keyed by id. Kept only while the app runs
-/// (never written to disk, per "Unsent text stays in each chat", 2026-09-28)
-/// and cleared for a new account, like every other per-account state here.
+/// Where unsent text is kept on the phone. Overridden in main.dart; unset in
+/// most tests, then drafts stay in memory only.
+final draftStoreProvider = Provider<DraftStore>(
+  (_) => throw UnimplementedError('override in main'),
+);
+
+/// Every conversation's draft, keyed by id. Kept in the encrypted on-phone
+/// store (see [draftStoreProvider]), so it survives the app being closed, and
+/// gone at sign-out with that store; cleared for a new account, like every
+/// other per-account state here.
 final draftsProvider = NotifierProvider<DraftsController, Map<String, Draft>>(
   DraftsController.new,
 );
 
 class DraftsController extends Notifier<Map<String, Draft>> {
+  /// Short wait after the last key before the text is written.
+  static const _pause = Duration(milliseconds: 500);
+
+  String? _owner;
+  final _timers = <String, Timer>{};
+
+  /// Chats whose memory is the truth: their saved row is read or superseded.
+  final _known = <String>{};
+  final _reading = <String, Future<void>>{};
+
+  /// Raised by [forget]: work waiting for a removed chat's row is dropped.
+  final _forgotten = <String, int>{};
+
+  /// Unread chats whose memory holds refused text, which stays in front.
+  final _front = <String>{};
+
+  /// Sent texts whose queue row is not saved yet, per chat, by message id: they stay in the saved draft.
+  final _unsaved = <String, Map<String, String>>{};
+
+  /// Whether the last write of each chat succeeded.
+  final _result = <String, Future<bool>>{};
+
+  /// Chats whose last write failed; tried again with a growing pause.
+  final _failed = <String>{};
+  Timer? _retry;
+  Duration _retryPause = const Duration(seconds: 2);
+
+  /// Set by the app widget: a failed write is then tried again by itself while
+  /// the app is in front.
+  bool retriesByItself = false;
+
+  /// One chain, so an older write never lands after a newer removal.
+  Future<void> _writes = Future.value();
+
+  DraftStore? get _store {
+    if (_owner == null) return null;
+    try {
+      return ref.read(draftStoreProvider);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Map<String, Draft> build() {
-    ref.watch(currentUserIdProvider);
+    _owner = ref.watch(currentUserIdProvider);
+    _known.clear();
+    _reading.clear();
+    _forgotten.clear();
+    _front.clear();
+    _unsaved.clear();
+    _result.clear();
+    _failed.clear();
+    _retryPause = const Duration(seconds: 2);
+    // A write still waiting when the account changes or signs out never lands.
+    ref.onDispose(() {
+      for (final timer in _timers.values) {
+        timer.cancel();
+      }
+      _timers.clear();
+      _retry?.cancel();
+      _retry = null;
+    });
     return const {};
+  }
+
+  /// Reads [conversationId]'s saved draft once, before its memory is used.
+  Future<void> open(String conversationId) {
+    if (_store == null || _known.contains(conversationId)) {
+      return Future.value();
+    }
+    return _reading[conversationId] ??= _read(conversationId);
+  }
+
+  Future<void> _read(String id) async {
+    final owner = _owner!;
+    final StoredDraft? row;
+    try {
+      row = await _store!.load(owner, id);
+    } catch (_) {
+      // A failed read is not "nothing saved": unread, tried again.
+      _reading.remove(id);
+      return;
+    }
+    // A change made meanwhile wins.
+    if (!ref.mounted || _owner != owner || !_known.add(id)) return;
+    // What was typed or chosen while the row was being read goes behind it.
+    final typed = state[id];
+    final front = _front.remove(id);
+    if (row == null) {
+      if (typed != null) _schedule(id);
+      return;
+    }
+    final kept = typed?.text ?? '';
+    final text = (front ? [kept, row.text] : [row.text, kept])
+        .where((part) => part.isNotEmpty)
+        .join('\n');
+    state = {
+      ...state,
+      id: Draft(
+        text: text,
+        replyTo: typed?.replyTo ?? row.replyTo,
+        failure: typed?.failure,
+      ),
+    };
+    // Not at once: a refused text waiting for this read goes into the same write.
+    if (typed != null) _schedule(id);
+  }
+
+  bool _unread(String id) => _store != null && !_known.contains(id);
+
+  /// Runs [action] once [id]'s saved draft is read, unless this notifier is
+  /// gone or the account changed meanwhile.
+  void _afterRead(String id, void Function() action) {
+    final owner = _owner;
+    final forgotten = _forgotten[id];
+    unawaited(
+      open(id).then((_) {
+        if (ref.mounted && _owner == owner && _forgotten[id] == forgotten) {
+          action();
+        }
+      }),
+    );
+  }
+
+  void _schedule(String id) {
+    if (_store == null) return;
+    _timers[id]?.cancel();
+    _timers[id] = Timer(_pause, () => _write(id));
+  }
+
+  /// Saves [id]'s draft as it is now; an empty one removes the row.
+  void _write(String id) {
+    _timers.remove(id)?.cancel();
+    final store = _store;
+    final owner = _owner;
+    if (store == null || owner == null) return;
+    // Never over a saved row that was not read.
+    if (_unread(id)) return;
+    final draft = state[id];
+    // Refused texts still held for this chat: this write replaces them.
+    final queue = ref.exists(sendQueueProvider)
+        ? ref.read(sendQueueProvider.notifier)
+        : null;
+    final held = queue?.heldIds(id) ?? const <String>{};
+    final next = _writes.then((_) async {
+      if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
+      final text = [
+        ...?_unsaved[id]?.values,
+        draft?.text ?? '',
+      ].where((part) => part.isNotEmpty).join('\n');
+      await store.save(owner, id, text, draft?.replyTo?.id);
+    });
+    _result[id] = next.then<bool>((_) => true, onError: (Object _) => false);
+    storeWrite(next);
+    next.then(
+      (_) {
+        _failed.remove(id);
+        if (_failed.isEmpty) {
+          _retry?.cancel();
+          _retry = null;
+          _retryPause = const Duration(seconds: 2);
+        }
+      },
+      onError: (Object _) {
+        if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
+        _failed.add(id);
+        if (retriesByItself && ref.read(appVisibleProvider)) {
+          _retry ??= Timer(_retryPause, _retryFailed);
+        }
+      },
+    );
+    if (held.isNotEmpty) {
+      next.then((_) => queue!.release(held), onError: (Object _) {});
+    }
+    _writes = next.catchError((Object _) {});
+  }
+
+  /// Completes with true when [id]'s text is on the phone; null when nothing
+  /// is kept on the phone.
+  Future<bool>? written(String id) => _store == null
+      ? null
+      : (_reading[id] ?? Future<void>.value()).then(
+          (_) => _unread(id)
+              ? Future<bool>.value(false)
+              : (_result[id] ?? Future<bool>.value(true)),
+        );
+
+  /// For a chat that was removed: its text and row go, and work still waiting
+  /// for its row is dropped.
+  void forget(String id) {
+    _forgotten[id] = (_forgotten[id] ?? 0) + 1;
+    _front.remove(id);
+    _unsaved.remove(id);
+    final gone = _known.contains(id) && !state.containsKey(id);
+    _known.add(id);
+    if (state.containsKey(id)) state = {...state}..remove(id);
+    if (!gone) _write(id);
+  }
+
+  /// Writes every waiting draft at once; called when the app goes to the
+  /// background.
+  void flush() {
+    _retry?.cancel();
+    _retry = null;
+    _retryPause = const Duration(seconds: 2);
+    for (final id in {..._timers.keys, ..._failed}) {
+      _write(id);
+    }
+  }
+
+  void _retryFailed() {
+    _retry = null;
+    _retryPause *= 2;
+    const longest = Duration(seconds: 60);
+    if (_retryPause > longest) _retryPause = longest;
+    for (final id in _failed.toList()) {
+      _write(id);
+    }
   }
 
   Draft draftFor(String conversationId) =>
@@ -69,6 +292,13 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// The composer's reply target changed (started or cleared); the text is
   /// unaffected.
   void setReply(String conversationId, Message? replyTo) {
+    // A send into a chat never opened must not remove its saved text.
+    if (replyTo == null && _unread(conversationId)) {
+      _afterRead(conversationId, () {
+        if (!_unread(conversationId)) setReply(conversationId, replyTo);
+      });
+      return;
+    }
     final current = draftFor(conversationId);
     _apply(
       conversationId,
@@ -79,8 +309,50 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// Ends the draft outright: sending, or the box emptied with nothing left
   /// to reply to.
   void clear(String conversationId) {
-    if (!state.containsKey(conversationId)) return;
-    state = {...state}..remove(conversationId);
+    // Sent before the saved row was read: the sent text goes, the saved one
+    // still arrives.
+    if (_unread(conversationId)) {
+      _front.remove(conversationId);
+      if (state.containsKey(conversationId)) {
+        state = {...state}..remove(conversationId);
+      }
+      unawaited(open(conversationId));
+      return;
+    }
+    final gone =
+        _known.contains(conversationId) && !state.containsKey(conversationId);
+    _known.add(conversationId);
+    if (state.containsKey(conversationId)) {
+      state = {...state}..remove(conversationId);
+    }
+    // At once, and also for a chat never opened.
+    if (!gone || _unsaved.containsKey(conversationId)) _write(conversationId);
+  }
+
+  /// The message [messageId] with [body] was sent from the box of [conversationId]: the box is emptied ([keepText]: left as it is) and the saved draft holds the text until [landed].
+  void sending(
+    String conversationId,
+    String messageId,
+    String body, {
+    bool keepText = false,
+  }) {
+    (_unsaved[conversationId] ??= {})[messageId] = body;
+    final unread = _unread(conversationId);
+    if (!keepText) clear(conversationId);
+    // An unread row is joined first, so this write does not replace it.
+    if (unread) {
+      _afterRead(conversationId, () => _write(conversationId));
+    } else if (keepText) {
+      _write(conversationId);
+    }
+  }
+
+  /// The row of [messageId] is saved (or dropped for good): the draft forgets its text.
+  void landed(String conversationId, String messageId) {
+    final chat = _unsaved[conversationId];
+    if (chat?.remove(messageId) == null) return;
+    if (chat!.isEmpty) _unsaved.remove(conversationId);
+    if (!_unread(conversationId)) _write(conversationId);
   }
 
   /// A failed send's unsent [bodies] (typed order) go back in front of
@@ -93,6 +365,24 @@ class DraftsController extends Notifier<Map<String, Draft>> {
   /// go behind those while they are still there. Without a [failure] no new
   /// notice is shown.
   void restoreFailure(
+    String conversationId,
+    List<String> bodies,
+    Message? replyTo,
+    Failure? failure, {
+    String after = '',
+  }) {
+    // The refused texts go in front of the saved typed text, not over it.
+    if (_unread(conversationId)) {
+      _afterRead(
+        conversationId,
+        () => _putBack(conversationId, bodies, replyTo, failure, after: after),
+      );
+      return;
+    }
+    _putBack(conversationId, bodies, replyTo, failure, after: after);
+  }
+
+  void _putBack(
     String conversationId,
     List<String> bodies,
     Message? replyTo,
@@ -120,7 +410,13 @@ class DraftsController extends Notifier<Map<String, Draft>> {
         replyTo: current.replyTo ?? replyTo,
         failure: failure ?? current.failure,
       ),
+      now: true,
     );
+    // The row could not be read: this stays in front when it can be.
+    if (_unread(conversationId)) {
+      _front.add(conversationId);
+      _result.remove(conversationId);
+    }
   }
 
   /// Removes and returns [conversationId]'s pending failure, if any -- so
@@ -135,12 +431,22 @@ class DraftsController extends Notifier<Map<String, Draft>> {
     return current.failure;
   }
 
-  void _apply(String conversationId, Draft draft) {
+  void _apply(String conversationId, Draft draft, {bool now = false}) {
+    // Before the saved row is read only memory changes: [_read] joins the two.
+    if (_unread(conversationId)) {
+      state = draft.isEmpty
+          ? ({...state}..remove(conversationId))
+          : {...state, conversationId: draft};
+      unawaited(open(conversationId));
+      return;
+    }
     if (draft.isEmpty) {
       clear(conversationId);
-    } else {
-      state = {...state, conversationId: draft};
+      return;
     }
+    _known.add(conversationId);
+    state = {...state, conversationId: draft};
+    now ? _write(conversationId) : _schedule(conversationId);
   }
 }
 
@@ -187,6 +493,15 @@ class _QueuedSend {
 
   /// Tries the server failed (5xx); from [SendLimits.triesBeforeAside] on this send has stepped aside.
   int faults = 0;
+
+  /// Sent from the writing box and its row not saved yet.
+  bool fromBox = false;
+
+  /// Completes when the saved draft holds that text.
+  Future<bool>? boxWritten;
+
+  /// Locked while the line was unreadable: no row holds these bytes, so every retry sends them again from here.
+  QueuedCiphertext? locked;
 }
 
 /// The sending of one chat. A new member, or leaving the chat, throws it
@@ -240,6 +555,9 @@ final sendQueueProvider =
 class SendQueueController extends Notifier<Map<String, List<Message>>> {
   final _queues = <String, List<_QueuedSend>>{};
 
+  /// Refused texts not yet safe in the draft: still saved with the queue.
+  final _held = <_QueuedSend>[];
+
   /// The sending state of each chat; a new run replaces the old one.
   final _runs = <String, _ChatRun>{};
 
@@ -249,20 +567,84 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// it later on its own; [resumeForeground] retries everything at once.
   bool _paused = false;
 
+  /// One chain, so an older save never lands after a newer one.
+  Future<void> _saves = Future.value();
+  Timer? _saveRetry;
+
+  /// The one write not yet started; later changes ride on it.
+  Future<void>? _waiting;
+
+  /// The waiting sends of the last attempted write.
+  Set<String> _tried = {};
+  int _saveFailures = 0;
+
+  /// Raised by each rebuild: saves planned for an earlier account are dropped.
+  int _generation = 0;
+
+  /// Done once the saved queue is merged in: no save may replace it before.
+  Completer<void> _loaded = Completer<void>();
+  Timer? _loadRetry;
+
+  /// Done once a text may be sent: the saved queue is read, or cannot be read for [_blindAfter].
+  Completer<void> _open = Completer<void>();
+  Timer? _blindTimer;
+  static const _blindAfter = Duration(seconds: 10);
+
+  /// Started by the first failed save; after [_blindAfter] without a success [_stuck] is set.
+  Timer? _stuckTimer;
+  bool _stuck = false;
+
+  /// Chats left or deleted before the saved line was read: their old rows stay out.
+  final _gone = <String>{};
+
+  /// Kept files and videos no longer needed: deleted after the next save that
+  /// succeeds, so the saved line never names a file that is gone.
+  final _spent = <String>{};
+  final _spentVideos = <VideoSource>{};
+
   @override
   Map<String, List<Message>> build() {
     final userId = ref.watch(currentUserIdProvider);
     // A new owner (or none: Denied, signed out) starts with nothing queued --
     // a revoked member's waiting sends are dropped, never retried.
     _queues.clear();
+    _held.clear();
+    _gone.clear();
+    _spent.clear();
+    _spentVideos.clear();
+    _generation++;
+    _saves = Future.value();
+    _saveRetry?.cancel();
+    _saveRetry = null;
+    _saveFailures = 0;
+    _waiting = null;
+    _tried = {};
     _renewedAt = null;
+    _loaded = Completer<void>();
+    _loadRetry?.cancel();
+    _loadRetry = null;
+    _open = Completer<void>();
+    _blindTimer?.cancel();
+    _blindTimer = null;
+    _stuckTimer?.cancel();
+    _stuckTimer = null;
+    _stuck = false;
     ref.onDispose(() {
+      _saveRetry?.cancel();
+      _loadRetry?.cancel();
+      _blindTimer?.cancel();
+      _stuckTimer?.cancel();
       for (final run in _runs.values) {
         run.endPause();
       }
       _runs.clear();
     });
-    if (userId != null) unawaited(_restore(userId));
+    if (userId != null) {
+      unawaited(_restore(userId));
+    } else {
+      _loaded.complete();
+      _open.complete();
+    }
     return const {};
   }
 
@@ -313,22 +695,22 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       replyTo: replyTo?.id,
       linkPreview: draft?.preview,
     );
-    _queues
-        .putIfAbsent(conversationId, () => [])
-        .add(
-          _QueuedSend(
-            message: message,
-            body: body,
-            replyTo: replyTo,
-            preview: draft,
-          ),
-        );
+    final item = _QueuedSend(
+      message: message,
+      body: body,
+      replyTo: replyTo,
+      preview: draft,
+    );
+    _queues.putIfAbsent(conversationId, () => []).add(item);
     _publish(conversationId);
-    _persist();
     if (!keepComposer) {
       ref.read(replyingToProvider.notifier).clear();
-      ref.read(draftsProvider.notifier).clear(conversationId);
+      final drafts = ref.read(draftsProvider.notifier);
+      drafts.sending(conversationId, id, body);
+      item.fromBox = true;
+      item.boxWritten = drafts.written(conversationId);
     }
+    _persist();
     unawaited(_drain(conversationId));
     return message;
   }
@@ -344,6 +726,26 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     return null;
   }
 
+  /// The refused texts of [conversationId] still saved with the queue.
+  Set<String> heldIds(String conversationId) => {
+    for (final i in _held)
+      if (i.message.conversationId == conversationId) i.message.id,
+  };
+
+  /// A later draft write landed: the saved queue forgets [ids], so an edited
+  /// or deleted refused text is never sent again.
+  void release(Set<String> ids) {
+    if (!ref.mounted) return;
+    final before = _held.length;
+    _held.removeWhere((i) => ids.contains(i.message.id));
+    if (_held.length != before) _persist();
+  }
+
+  /// [conversationId] was left or deleted.
+  void chatGone(String conversationId) {
+    if (!_loaded.isCompleted) _gone.add(conversationId);
+  }
+
   /// Drops everything queued for [conversationId] outright, and cancels any
   /// retry it was waiting on -- used when the member has left or been
   /// removed from it (see GroupController), never sent into a conversation
@@ -353,11 +755,18 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
   /// whether anything was actually dropped, so the caller can decide
   /// whether "unsent messages were not sent" needs saying.
   bool dropForLeft(String conversationId) {
+    chatGone(conversationId);
     final items = _queues.remove(conversationId);
     _runs.remove(conversationId)?.endPause();
-    if (items == null || items.isEmpty) return false;
+    final held = _held.length;
+    _held.removeWhere((i) => i.message.conversationId == conversationId);
+    if (items == null || items.isEmpty) {
+      if (_held.length != held) _persist();
+      return false;
+    }
     for (final i in items) {
       _forgetVideo(i);
+      ref.read(draftsProvider.notifier).landed(conversationId, i.message.id);
     }
     _publish(conversationId);
     _persist();
@@ -507,6 +916,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     String conversationId,
     VideoSource video, {
     Message? replyTo,
+    bool keepComposer = false, // true: leave the chat's reply target alone
   }) {
     final message = Message(
       id: video.id,
@@ -530,8 +940,10 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         );
     _publish(conversationId);
     _persist();
-    ref.read(replyingToProvider.notifier).clear();
-    ref.read(draftsProvider.notifier).setReply(conversationId, null);
+    if (!keepComposer) {
+      ref.read(replyingToProvider.notifier).clear();
+      ref.read(draftsProvider.notifier).setReply(conversationId, null);
+    }
     unawaited(_drain(conversationId));
     return message;
   }
@@ -615,9 +1027,23 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     }
     _queues.putIfAbsent(conversationId, () => []).addAll(items);
     _publish(conversationId);
+    // The caption is a text he sent: kept like one, the box only emptied when it is what stands there.
+    if (body.trim().isNotEmpty) {
+      final drafts = ref.read(draftsProvider.notifier);
+      final first = items.first;
+      drafts.sending(
+        conversationId,
+        first.message.id,
+        body,
+        keepText: drafts.draftFor(conversationId).text != body,
+      );
+      first.fromBox = true;
+      first.boxWritten = drafts.written(conversationId);
+    }
     _persist();
     ref.read(replyingToProvider.notifier).clear();
-    ref.read(draftsProvider.notifier).setReply(conversationId, null);
+    final drafts = ref.read(draftsProvider.notifier);
+    drafts.setReply(conversationId, null);
     unawaited(_drain(conversationId));
     return const Ok(null);
   }
@@ -650,52 +1076,193 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     ref.read(videoProgressProvider.notifier).clear(item.message.id);
     final video = item.video;
     if (video != null) {
-      unawaited(ref.read(deviceVideosProvider).discard(video));
+      if (_hasLineStore) {
+        _spentVideos.add(video);
+      } else {
+        unawaited(ref.read(deviceVideosProvider).discard(video));
+      }
     }
     final photo = item.photo;
-    if (photo != null) _deleteKept(photo.file.path);
+    if (photo != null) _spent.add(photo.file.path);
+  }
+
+  bool get _hasLineStore {
+    try {
+      ref.read(sendQueueStoreProvider);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Saves everything still queued so the app being killed loses nothing.
   void _persist() => storeWrite(_persistNow());
 
+  /// [item] left the queue for good (sent or refused): the draft stops holding its text.
+  void _leftBox(_QueuedSend item) {
+    if (!item.fromBox) return;
+    item.fromBox = false;
+    item.boxWritten = null;
+    ref
+        .read(draftsProvider.notifier)
+        .landed(item.message.conversationId, item.message.id);
+  }
+
   /// Like [_persist] but completes when the queue is saved (a locked text needs its queue row to exist before its ciphertext is stored on it).
-  Future<void> _persistNow() async {
+  Future<void> _persistNow() {
     final me = _me;
-    if (me == null) return;
-    final records = [
-      for (final items in _queues.values)
-        for (final i in items)
-          QueuedRecord(
-            id: i.message.id,
-            conversationId: i.message.conversationId,
-            createdAt: i.message.createdAt,
-            body: i.body,
-            replyTo: i.message.replyTo,
-            file: i.file,
-            video: i.video,
-            location: i.location,
-            stickerId: i.stickerId,
-            albumId: i.albumId,
-            albumName: i.albumId == null ? null : i.message.body,
-            photo: i.photo,
-          ),
-    ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    await ref.read(sendQueueStoreProvider).save(me, records);
+    if (me == null) return Future.value();
+    final pending = _waiting;
+    if (pending != null) return pending;
+    final generation = _generation;
+    final loaded = _loaded.future;
+    final next = _saves.then((_) async {
+      await loaded;
+      // A change from here on needs its own write, also when this one is skipped.
+      _waiting = null;
+      if (!ref.mounted || generation != _generation || _me != me) return;
+      // While writes fail, only the retry timer and a new message try one.
+      final ids = {
+        for (final q in _queues.values)
+          for (final i in q) i.message.id,
+      };
+      if ((_saveRetry?.isActive ?? false) && _tried.containsAll(ids)) {
+        throw const StoreWriteException();
+      }
+      _tried = ids;
+      try {
+        final fresh = [
+          for (final i in _queues.values.expand((q) => q))
+            if (i.fromBox) i,
+        ];
+        // The draft holds the text on disk first, so the row removes it in one transaction.
+        for (final i in fresh) {
+          await i.boxWritten;
+        }
+        if (!ref.mounted || generation != _generation || _me != me) return;
+        final spent = [..._spent];
+        final spentVideos = [..._spentVideos];
+        final records = [
+          for (final i in [..._queues.values.expand((i) => i), ..._held])
+            QueuedRecord(
+              id: i.message.id,
+              conversationId: i.message.conversationId,
+              createdAt: i.message.createdAt,
+              body: i.body,
+              replyTo: i.message.replyTo,
+              file: i.file,
+              video: i.video,
+              location: i.location,
+              stickerId: i.stickerId,
+              albumId: i.albumId,
+              albumName: i.albumId == null ? null : i.message.body,
+              photo: i.photo,
+              fromBox: i.fromBox,
+            ),
+        ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        await ref.read(sendQueueStoreProvider).save(me, records);
+        _saveFailures = 0;
+        _saveRetry?.cancel();
+        _saveRetry = null;
+        _stuckTimer?.cancel();
+        _stuckTimer = null;
+        _stuck = false;
+        for (final path in spent) {
+          _deleteKept(path);
+          _spent.remove(path);
+        }
+        for (final video in spentVideos) {
+          unawaited(ref.read(deviceVideosProvider).discard(video));
+          _spentVideos.remove(video);
+        }
+        for (final i in fresh) {
+          if (!ref.mounted || generation != _generation) return;
+          i.fromBox = false;
+          i.boxWritten = null;
+          ref
+              .read(draftsProvider.notifier)
+              .landed(i.message.conversationId, i.message.id);
+        }
+      } catch (e) {
+        // A phone that cannot save must not stop him from sending.
+        _stuckTimer ??= Timer(_blindAfter, () => _unstick(generation));
+        _retrySave(generation);
+        throw e is StoreWriteException ? e : StoreWriteException(e);
+      }
+    });
+    _saves = next.catchError((Object _) {});
+    _waiting = next;
+    return next;
+  }
+
+  /// Saves have failed for long: what waits is sent from memory now.
+  void _unstick(int generation) {
+    if (!ref.mounted || generation != _generation) return;
+    _stuck = true;
+    if (_paused) return;
+    for (final run in _runs.values) {
+      run.endPause();
+    }
+    for (final id in _queues.keys.toList()) {
+      unawaited(_drain(id));
+    }
+  }
+
+  /// A failed save is tried again by itself: after 1, 2, 4 ... then every 60 s.
+  void _retrySave(int generation) {
+    if (!ref.mounted || generation != _generation) return;
+    if (_saveRetry?.isActive ?? false) return;
+    final gap = Duration(seconds: min(1 << min(_saveFailures, 6), 60));
+    _saveFailures++;
+    _saveRetry = Timer(gap, () {
+      if (ref.mounted && generation == _generation) _persist();
+    });
   }
 
   /// Brings back the sends saved before the app was killed, ahead of anything
   /// queued since (but behind a send already in flight).
-  Future<void> _restore(String userId) async {
-    final records = await ref.read(sendQueueStoreProvider).load(userId);
-    if (!ref.mounted || _me != userId || records.isEmpty) return;
+  Future<void> _restore(String userId, [int attempt = 0]) async {
+    final generation = _generation;
+    final List<QueuedRecord> records;
+    try {
+      records = await ref.read(sendQueueStoreProvider).load(userId);
+    } catch (_) {
+      // Not "nothing saved": tried again, and nothing is written meanwhile.
+      if (!ref.mounted || generation != _generation) return;
+      // A line that stays unreadable must not stop him from sending.
+      _blindTimer ??= Timer(_blindAfter, () {
+        if (ref.mounted && generation == _generation && !_open.isCompleted) {
+          _open.complete();
+        }
+      });
+      final gap = Duration(seconds: min(1 << min(attempt, 6), 60));
+      _loadRetry = Timer(gap, () {
+        if (ref.mounted && generation == _generation) {
+          unawaited(_restore(userId, attempt + 1));
+        }
+      });
+      return;
+    }
+    if (!ref.mounted || generation != _generation) return;
+    final loaded = _loaded;
+    final open = _open;
+    _blindTimer?.cancel();
+    // Before any save: a save would drop these rows without a word.
+    await _sayLost(userId);
+    if (!ref.mounted || generation != _generation) return;
+    if (_me == userId) _sweep(records);
+    if (_me != userId || records.isEmpty) {
+      if (!loaded.isCompleted) loaded.complete();
+      if (!open.isCompleted) open.complete();
+      return;
+    }
     final known = {
       for (final items in _queues.values)
         for (final i in items) i.message.id,
     };
     final restored = <String, List<_QueuedSend>>{};
     for (final r in records) {
-      if (known.contains(r.id)) continue;
+      if (known.contains(r.id) || _gone.contains(r.conversationId)) continue;
       restored
           .putIfAbsent(r.conversationId, () => [])
           .add(
@@ -735,7 +1302,49 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       final at = (_runs[e.key]?.draining ?? false) && items.isNotEmpty ? 1 : 0;
       items.insertAll(at, e.value);
       _publish(e.key);
-      unawaited(_drain(e.key));
+    }
+    if (!loaded.isCompleted) loaded.complete();
+    if (!open.isCompleted) open.complete();
+    // Rows of a chat that is gone leave the disk too.
+    if (records.any((r) => _gone.contains(r.conversationId))) _persist();
+    for (final id in restored.keys) {
+      unawaited(_drain(id));
+    }
+  }
+
+  /// Says once, in its chat, that a waiting send is gone with its file.
+  Future<void> _sayLost(String userId) async {
+    final store = ref.read(sendQueueStoreProvider);
+    if (store is! QueuedLosses) return;
+    final Set<String> chats;
+    try {
+      chats = await (store as QueuedLosses).takeLost(userId);
+    } catch (_) {
+      return; // The rows stay; said at the next start.
+    }
+    if (!ref.mounted || _me != userId) return;
+    final drafts = ref.read(draftsProvider.notifier);
+    for (final chat in chats) {
+      drafts.restoreFailure(
+        chat,
+        const [],
+        null,
+        NetworkFailure.localized((s) => s.failMessageSave),
+      );
+    }
+  }
+
+  /// A kill between the save of a shrunk video's row and the delete leaves its source: removed at start.
+  static void _sweep(List<QueuedRecord> records) {
+    for (final r in records) {
+      final file = r.file;
+      if (file == null || !file.attached.isVideo) continue;
+      try {
+        for (final f in File(file.path).parent.listSync(followLinks: false)) {
+          if (f is! File || f.path == file.path) continue;
+          if (f.uri.pathSegments.last.startsWith('source.')) f.deleteSync();
+        }
+      } catch (_) {}
     }
   }
 
@@ -812,8 +1421,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
           run.retries = 0;
           _renewedAt = null;
           items.remove(item);
+          _leftBox(item);
           final kept = item.photo;
-          if (kept != null) _deleteKept(kept.file.path);
+          if (kept != null) _spent.add(kept.file.path);
           item.onSent?.call();
           progress.clear(item.message.id);
           // Published once with the stored row in place of the pending
@@ -845,7 +1455,18 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final shrunk = await ref
         .read(deviceVideosProvider)
         .compress(
-          video,
+          // The source is kept here and deleted below, after the row is saved.
+          VideoSource(
+            id: video.id,
+            path: video.path,
+            name: video.name,
+            size: video.size,
+            durationMs: video.durationMs,
+            width: video.width,
+            height: video.height,
+            thumbPath: video.thumbPath,
+            keepSource: () => true,
+          ),
           onProgress: (f) {
             if (!_over(run)) {
               progress.set(id, VideoProgress(VideoStage.compressing, f));
@@ -861,6 +1482,9 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       case Ok(:final value):
         item.file = value;
         item.video = null;
+        // Deleted only once the saved row names the new file: a kill in between loses nothing.
+        final keep = video.keepSource?.call() ?? false;
+        if (!keep && video.path != value.path) _spent.add(video.path);
         _persist();
         return null;
       case Err(:final failure):
@@ -952,22 +1576,44 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     List<_QueuedSend> refused,
   ) {
     items.remove(item);
+    _leftBox(item);
     run.retries = 0;
     _forgetVideo(item);
     _publish(run.conversationId);
-    _persist();
-    ref
-        .read(draftsProvider.notifier)
-        .restoreFailure(
-          run.conversationId,
-          [if (item.body.isNotEmpty) item.body],
-          item.replyTo,
-          refused.isEmpty ? failure : null,
-          after: [
-            for (final r in refused)
-              if (r.body.isNotEmpty) r.body,
-          ].join('\n'),
-        );
+    final drafts = ref.read(draftsProvider.notifier);
+    drafts.restoreFailure(
+      run.conversationId,
+      [if (item.body.isNotEmpty) item.body],
+      item.replyTo,
+      refused.isEmpty ? failure : null,
+      after: [
+        for (final r in refused)
+          if (r.body.isNotEmpty) r.body,
+      ].join('\n'),
+    );
+    // The saved queue forgets a refused text only once the draft write has
+    // succeeded; until then every save of the queue still holds it.
+    final saved = drafts.written(run.conversationId);
+    if (saved == null) {
+      _persist();
+    } else {
+      if (item.file == null &&
+          item.video == null &&
+          item.photo == null &&
+          item.location == null &&
+          item.stickerId == null &&
+          item.albumId == null &&
+          item.body.isNotEmpty) {
+        _held.add(item);
+      }
+      unawaited(
+        saved.then((ok) {
+          if (!ref.mounted || _me != run.owner) return;
+          if (ok) _held.remove(item);
+          _persist();
+        }),
+      );
+    }
     refused.add(item);
   }
 
@@ -1056,27 +1702,54 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     final text = item.body.trim();
     if (!isSendableBody(text)) return const Err(DeniedFailure());
     // The queue row must exist before the ciphertext is stored on it; when it cannot be saved the text is not sent now (a retryable failure: the queue keeps it and tries again).
-    try {
-      await _persistNow();
-    } on StoreWriteException {
-      return Err(
-        NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
-      );
-    }
+    await _open.future;
     if (_over(run)) return const Err(DeniedFailure());
-    final lock = await ref
-        .read(textLockerProvider)
-        .lock(
-          conversationId: conversationId,
-          messageId: item.message.id,
-          text: text,
-          card: item.preview?.preview,
-          queued: true,
-        );
+    // Line unreadable, or unwritable for long: sent from memory; the text stays in the unsent text until the server has it.
+    var blind = !_loaded.isCompleted;
+    if (!blind) {
+      try {
+        await _persistNow();
+      } on StoreWriteException {
+        if (!_stuck) {
+          return Err(
+            NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
+          );
+        }
+        blind = true;
+      }
+      if (_over(run)) return const Err(DeniedFailure());
+    }
+    final kept = item.locked;
+    final lock = kept != null
+        ? Ok<QueuedCiphertext?>(kept)
+        : await ref
+              .read(textLockerProvider)
+              .lock(
+                conversationId: conversationId,
+                messageId: item.message.id,
+                text: text,
+                card: item.preview?.preview,
+                queued: _loaded.isCompleted,
+              );
     if (_over(run)) return const Err(DeniedFailure());
     switch (lock) {
       case Err(:final failure):
-        return Err(failure);
+        // Sent from memory but the key state cannot be saved: nothing goes, the text waits.
+        if (!blind ||
+            (failure is! SessionStoreFailure &&
+                failure is! SearchLimitFailure)) {
+          return Err(failure);
+        }
+        // The server's limit on key claims: it waits, never refused, and is asked once a minute (busy makes the pause honour retryAfter).
+        final limited = failure is SearchLimitFailure;
+        return Err(
+          NetworkFailure(
+            failureStrings.failMessageSave,
+            retryable: true,
+            busy: limited ? ServerBusy.later : null,
+            retryAfter: limited ? SendLimits.longestPause : null,
+          ),
+        );
       case Ok(value: null):
         return ref
             .read(chatRepositoryProvider)
@@ -1088,6 +1761,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               preview: item.preview,
             );
       case Ok(:final value?):
+        if (blind) item.locked = value;
         final repository = ref.read(encryptedMessageRepositoryProvider);
         if (repository == null) return const Err(DeniedFailure());
         final sent = await repository.send(

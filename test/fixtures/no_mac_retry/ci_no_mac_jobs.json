@@ -1,0 +1,465 @@
+{
+ "jobs": [
+  {
+   "name": "Classify changes",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008843,
+   "runner_name": "GitHub Actions 1000008843",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-23T22:16:29Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Migration versions are unique",
+     "conclusion": "success"
+    },
+    {
+     "name": "Detect application changes",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "Base images",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008844,
+   "runner_name": "GitHub Actions 1000008844",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-23T22:16:40Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Log in to the base image registry",
+     "conclusion": "success"
+    },
+    {
+     "name": "Copy missing base images",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "iOS build",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "runner_id": 0,
+   "runner_name": "",
+   "labels": [
+    "macos-26"
+   ],
+   "completed_at": "2026-12-23T22:31:30Z",
+   "steps": []
+  },
+  {
+   "name": "iOS signed build / Signed iPhone build",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008850,
+   "runner_name": "GitHub Actions 1000008850",
+   "labels": [
+    "macos-26"
+   ],
+   "completed_at": "2026-12-23T22:34:53Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Refuse a commit older than the last release",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Install Flutter",
+     "conclusion": "success"
+    },
+    {
+     "name": "Install Rust",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore the sqlite3 library cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore Firebase config",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore Maps key",
+     "conclusion": "success"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success"
+    },
+    {
+     "name": "Configure the Xcode build",
+     "conclusion": "success"
+    },
+    {
+     "name": "Write the App Store Connect key",
+     "conclusion": "success"
+    },
+    {
+     "name": "Archive (signed)",
+     "conclusion": "success"
+    },
+    {
+     "name": "Sign the archive with its entitlements",
+     "conclusion": "success"
+    },
+    {
+     "name": "Import the signing certificate",
+     "conclusion": "success"
+    },
+    {
+     "name": "Export for App Store Connect",
+     "conclusion": "success"
+    },
+    {
+     "name": "Sign with an explicit requirement",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check the signature",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check the push entitlement",
+     "conclusion": "success"
+    },
+    {
+     "name": "Validate with App Store Connect",
+     "conclusion": "success"
+    },
+    {
+     "name": "Upload to TestFlight",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Remove the signing material",
+     "conclusion": "success"
+    },
+    {
+     "name": "Remove the App Store Connect key",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Restore the sqlite3 library cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "Documentation check",
+   "status": "completed",
+   "conclusion": "skipped",
+   "runner_id": null,
+   "runner_name": null,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-23T22:16:29Z",
+   "steps": []
+  },
+  {
+   "name": "Database checks",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008847,
+   "runner_name": "GitHub Actions 1000008847",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-23T22:41:30Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Log in to the base image registry",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build Supabase tooling image",
+     "conclusion": "success"
+    },
+    {
+     "name": "Start Supabase and replay migrations",
+     "conclusion": "success"
+    },
+    {
+     "name": "Lint database",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check the private function hashes",
+     "conclusion": "success"
+    },
+    {
+     "name": "Test database",
+     "conclusion": "success"
+    },
+    {
+     "name": "Edge function tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Prepare cache directories",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore the sqlite3 library cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore the Rust codegen tools",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build development image",
+     "conclusion": "success"
+    },
+    {
+     "name": "Keep the Rust codegen tools for the next run",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Build the Rust library for the Dart tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Wait until Realtime delivers",
+     "conclusion": "success"
+    },
+    {
+     "name": "Load the integration test fixtures",
+     "conclusion": "success"
+    },
+    {
+     "name": "Repository integration tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Install Pillow for the SIS Bot tool test",
+     "conclusion": "success"
+    },
+    {
+     "name": "SIS Bot tool test",
+     "conclusion": "success"
+    },
+    {
+     "name": "Test sender admin tool test",
+     "conclusion": "success"
+    },
+    {
+     "name": "Old app builds still work",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Restore the Rust codegen tools",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Restore the sqlite3 library cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "Android checks",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008848,
+   "runner_name": "GitHub Actions 1000008848",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-23T23:03:19Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Log in to the base image registry",
+     "conclusion": "success"
+    },
+    {
+     "name": "Prepare cache directories",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore dependency caches",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore Gradle cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore the Rust codegen tools",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build development image",
+     "conclusion": "success"
+    },
+    {
+     "name": "Keep the Rust codegen tools for the next run",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success"
+    },
+    {
+     "name": "Layer rules",
+     "conclusion": "success"
+    },
+    {
+     "name": "Check formatting",
+     "conclusion": "success"
+    },
+    {
+     "name": "Analyze",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build the Rust library for the Dart tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Rust tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Rust advisories",
+     "conclusion": "success"
+    },
+    {
+     "name": "Rust licences",
+     "conclusion": "success"
+    },
+    {
+     "name": "Cargokit build tool tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Test",
+     "conclusion": "success"
+    },
+    {
+     "name": "Test (VM service)",
+     "conclusion": "success"
+    },
+    {
+     "name": "Restore Firebase config",
+     "conclusion": "success"
+    },
+    {
+     "name": "Drop Gradle transforms cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Android unit tests",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build release bundle",
+     "conclusion": "success"
+    },
+    {
+     "name": "Drop half-written Gradle transforms before saving",
+     "conclusion": "success"
+    },
+    {
+     "name": "Save Gradle cache",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Restore the Rust codegen tools",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Restore dependency caches",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Check out source",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  }
+ ]
+}

@@ -93,11 +93,7 @@ class AdminFileRow extends ConsumerWidget {
             ),
             child: Text(
               type.length > 3 ? type.substring(0, 3) : type,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: fg,
-              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: fg),
             ),
           ),
         );
@@ -147,34 +143,25 @@ class AdminFileRow extends ConsumerWidget {
                           entry.name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: fg,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(color: fg),
                         ),
                         Text(
                           '$size · $type',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: fg.withValues(alpha: 0.7),
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: fg.withValues(alpha: 0.7)),
                         ),
                         Text(
                           status,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: fg.withValues(alpha: 0.7),
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: fg.withValues(alpha: 0.7)),
                         ),
                       ],
                     ),
                   )
                 else
                   Flexible(
-                    child: Text(
-                      status,
-                      style: TextStyle(color: fg, fontWeight: FontWeight.w600),
-                    ),
+                    child: Text(status, style: TextStyle(color: fg)),
                   ),
               ],
             ),

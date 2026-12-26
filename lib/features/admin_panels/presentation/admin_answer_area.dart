@@ -41,7 +41,7 @@ class AdminAnswerOptions extends StatelessWidget {
     final savedText = saved && (isText || selected == question.answers.length)
         ? controller.text.trim()
         : '';
-    return Column(
+    final options = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -104,6 +104,16 @@ class AdminAnswerOptions extends StatelessWidget {
             _field(l),
         ],
       ],
+    );
+    // The app's choice card writes in heading format; an answer is a row title.
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.copyWith(
+          titleMedium: theme.textTheme.bodyLarge,
+        ),
+      ),
+      child: options,
     );
   }
 

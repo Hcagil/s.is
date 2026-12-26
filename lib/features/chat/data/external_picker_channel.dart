@@ -34,6 +34,18 @@ final class ExternalPickerChannel implements ExternalPicker {
   @override
   Future<ExternalPickResult> takePhoto() => _pickImages('takePhoto');
 
+  /// Android: empties the camera's cache folder, except a photo still in use.
+  /// No other platform keeps one, so a missing method is fine.
+  Future<void> clearCaptures() async {
+    try {
+      await _channel.invokeMethod<void>('clearCaptures');
+    } on MissingPluginException {
+      // Nothing to clear here.
+    } on PlatformException catch (e) {
+      log('clear captures ${e.code}', name: 'sis.chat');
+    }
+  }
+
   Future<ExternalPickResult> _pickImages(String method) async {
     final Map<Object?, Object?>? raw;
     try {

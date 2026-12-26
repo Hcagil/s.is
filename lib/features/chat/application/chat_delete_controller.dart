@@ -6,6 +6,7 @@ import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
 import '../domain/conversation.dart';
 import 'chat_controllers.dart';
+import 'chat_drafts.dart';
 import 'chat_selection_controller.dart';
 import 'group_controller.dart';
 
@@ -126,12 +127,19 @@ class ChatDelete extends Notifier<ChatDeleteState> {
 
   Future<Result<void>> _run(Conversation c) async {
     final repo = ref.read(chatDeleteRepositoryProvider);
-    if (!c.isGroup) return repo.hideChat(c.id);
-    final groups = ref.read(groupControllerProvider);
-    if (!c.hasLeft) {
-      final left = await groups.leave(c.id);
+    final owner = ref.read(currentUserIdProvider);
+    if (c.isGroup && !c.hasLeft) {
+      final left = await ref.read(groupControllerProvider).leave(c.id);
       if (left case Err(:final failure)) return Err(failure);
     }
-    return repo.hideChat(c.id);
+    final hidden = await repo.hideChat(c.id);
+    // A deleted chat's unsent text goes with it.
+    // An account change during the call clears nothing of the new account.
+    if (hidden is Ok &&
+        ref.mounted &&
+        ref.read(currentUserIdProvider) == owner) {
+      ref.read(draftsProvider.notifier).forget(c.id);
+    }
+    return hidden;
   }
 }

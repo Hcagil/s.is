@@ -118,6 +118,9 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
   String _base = '';
   String _prefix = '';
 
+  /// Raised by each account change: results of an earlier capture are ignored.
+  int _capture = 0;
+
   /// The draft as this dictation last saw or wrote it.
   String _shown = '';
   String? _messageId;
@@ -128,7 +131,14 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
   @override
   VoiceCaptureState build() {
     ref.watch(currentUserIdProvider);
-    ref.onDispose(() => _ticker?.cancel());
+    ref.onDispose(() {
+      _ticker?.cancel();
+      _capture++;
+      _conversationId = null;
+      _base = '';
+      _prefix = '';
+      _shown = '';
+    });
     return const VoiceCaptureState();
   }
 
@@ -170,13 +180,20 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
       _base = ref.read(draftsProvider.notifier).draftFor(_conversationId!).text;
       _prefix = _base;
       _shown = _base;
+      final capture = _capture;
       result = await ref
           .read(dictationProvider)
           .start(
             localeTag: _localeTag,
-            onText: _onDictated,
-            onEnd: _onDictationEnd,
-            onError: _onDictationError,
+            onText: (text) {
+              if (capture == _capture) _onDictated(text);
+            },
+            onEnd: () {
+              if (capture == _capture) _onDictationEnd();
+            },
+            onError: () {
+              if (capture == _capture) _onDictationError();
+            },
           );
     }
     if (!ref.mounted) return;
@@ -243,15 +260,22 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
       _shown = _prefix;
       _clock.start();
       state = state.copyWith(paused: false);
+      final capture = _capture;
       final r = await ref
           .read(dictationProvider)
           .start(
             localeTag: _localeTag,
-            onText: _onDictated,
-            onEnd: _onDictationEnd,
-            onError: _onDictationError,
+            onText: (text) {
+              if (capture == _capture) _onDictated(text);
+            },
+            onEnd: () {
+              if (capture == _capture) _onDictationEnd();
+            },
+            onError: () {
+              if (capture == _capture) _onDictationError();
+            },
           );
-      if (!ref.mounted) return;
+      if (!ref.mounted || capture != _capture) return;
       if (r != VoiceStart.started) {
         _clock.stop();
         state = state.copyWith(
@@ -314,8 +338,9 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
   }
 
   Future<void> _finishVoice() async {
+    final capture = _capture;
     final take = await ref.read(voiceRecorderProvider).stop();
-    if (!ref.mounted) return;
+    if (!ref.mounted || capture != _capture) return;
     final id = _conversationId;
     final messageId = _messageId;
     final name = _fileName;
@@ -332,7 +357,7 @@ class VoiceCapture extends Notifier<VoiceCaptureState> {
           .read(voiceTranscriberProvider)
           .transcribe(take.path, localeTag: _localeTag),
     );
-    if (!ref.mounted) return;
+    if (!ref.mounted || capture != _capture) return;
     ref
         .read(sendQueueProvider.notifier)
         .enqueueFile(

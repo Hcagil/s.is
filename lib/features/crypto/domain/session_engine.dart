@@ -36,6 +36,11 @@ final class QueueTarget {
   final String queueId;
 }
 
+/// Whether the session store takes a write right now (implemented beside SessionEngine).
+abstract interface class WriteProbe {
+  Future<bool> canWrite();
+}
+
 abstract interface class SessionEngine {
   /// True when at least one session with [peerUserId] is stored.
   Future<bool> hasSession(String peerUserId);

@@ -51,6 +51,7 @@ JSON:API bodies, 201 on create, 204 on delete, a 404 / 409 / 500 carrying an
 
 Needs python3 and openssl only.
 """
+import atexit
 import base64
 import datetime
 import http.server
@@ -59,6 +60,7 @@ import socket
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -279,6 +281,21 @@ class AscSigningTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
+        # Everything temporary from here on (this process and the programs it starts) lives in cls.tmp.
+        old_tempdir, old_env = tempfile.tempdir, os.environ.get("TMPDIR")
+        tempfile.tempdir = cls.tmp
+        os.environ["TMPDIR"] = cls.tmp
+
+        def remove():
+            tempfile.tempdir = old_tempdir
+            if old_env is None:
+                os.environ.pop("TMPDIR", None)
+            else:
+                os.environ["TMPDIR"] = old_env
+            shutil.rmtree(cls.tmp, ignore_errors=True)
+
+        cls.addClassCleanup(remove)
+        atexit.register(shutil.rmtree, cls.tmp, True)  # a run stopped with Ctrl-C
         cls.keys = os.path.join(cls.tmp, "keys")
         os.mkdir(cls.keys)
         cls.p8 = os.path.join(cls.keys, "AuthKey_%s.p8" % KEY_ID)

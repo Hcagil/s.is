@@ -88,7 +88,7 @@ void main() {
   // Test that the task name and change text are fully visible at different scales.
   for (final scale in [1.0, 2.0]) {
     testWidgets(
-      'tasks item shows full name and sentence unclipped at 320px, scale $scale',
+      'closed task row: full name, 2 lines; opened: the whole text, 320px, scale $scale',
       (tester) async {
         await prepareTaskSnapshot();
         await _pump(tester, container, textScale: scale);
@@ -96,24 +96,25 @@ void main() {
         final changeF = find.text(taskChange);
         expect(nameF, findsOneWidget);
         expect(changeF, findsOneWidget);
-
-        for (final f in [nameF, changeF]) {
-          final w = tester.widget<Text>(f);
-          expect(w.maxLines, isNull);
-          expect(w.overflow, isNot(TextOverflow.ellipsis));
-          expect(
-            tester.renderObject<RenderParagraph>(f).didExceedMaxLines,
-            isFalse,
-          );
-
-          final ctx = tester.element(f);
-          final effectiveSize = DefaultTextStyle.of(ctx).style
-              .merge(w.style)
-              .fontSize!;
-          final bodySize = Theme.of(ctx).textTheme.bodyMedium!.fontSize!;
-          expect(effectiveSize, greaterThanOrEqualTo(bodySize));
-        }
-
+        expect(
+          tester.renderObject<RenderParagraph>(nameF).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.renderObject<RenderParagraph>(changeF).maxLines, 2);
+        expect(
+          tester.renderObject<RenderParagraph>(changeF).didExceedMaxLines,
+          isTrue,
+        );
+        await tester.ensureVisible(nameF);
+        await tester.pumpAndSettle();
+        await tester.tap(nameF.hitTestable());
+        await tester.pumpAndSettle();
+        final opened = tester.renderObject<RenderParagraph>(changeF);
+        expect(opened.maxLines, isNull);
+        expect(opened.didExceedMaxLines, isFalse);
+        final ctx = tester.element(changeF);
+        final bodySize = Theme.of(ctx).textTheme.bodyMedium!.fontSize!;
+        expect(opened.text.style!.fontSize, greaterThanOrEqualTo(bodySize));
         expect(tester.takeException(), isNull);
       },
     );

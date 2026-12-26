@@ -31,7 +31,14 @@ abstract interface class AdminDirectRail {
   Future<void> drop();
 }
 
-final class AdminTunnel implements AdminDirectRail {
+/// The computer's sign of life as the direct door last told it.
+abstract interface class AdminAgeRail {
+  /// Seconds since the computer last worked; null = unknown.
+  int? get computerAgeSec;
+}
+
+final class AdminTunnel
+    implements AdminDirectRail, AdminAgeRail, AdminRestable {
   AdminTunnel(
     this._keys, {
     this._timeout = const Duration(seconds: 3),
@@ -62,6 +69,8 @@ final class AdminTunnel implements AdminDirectRail {
   /// When that failure was (seconds; null: nothing to add to) and its place in the start order.
   int? _failedAt;
   int _failedSeq = 0;
+
+  int? _computerAgeSec;
 
   /// One start order for checks, calls and failures; [_lastGood] is the newest check that succeeded.
   int _seq = 0;
@@ -101,6 +110,9 @@ final class AdminTunnel implements AdminDirectRail {
   /// The endpoint in use, only while the rail is direct.
   @override
   AdminEndpoint? get endpoint => _rail == AdminRail.direct ? _endpoint : null;
+
+  @override
+  int? get computerAgeSec => _computerAgeSec;
 
   @override
   Future<AdminRail> choose(
@@ -194,10 +206,10 @@ final class AdminTunnel implements AdminDirectRail {
       if (probe2.$1 == AdminProbe.unauthorized && generation == _generation) {
         _stall(ep2);
       }
-      return _finish(probe2.$1, ep2, probe2.$2, generation, again);
+      return _finish(probe2.$1, ep2, probe2.$2, generation, again, probe2.$3);
     }
 
-    return _finish(r, ep, client, generation, started);
+    return _finish(r, ep, client, generation, started, probe.$3);
   }
 
   /// Ends one probe: the direct road on success, else the cloud. A reset or drop meanwhile wins.
@@ -207,13 +219,18 @@ final class AdminTunnel implements AdminDirectRail {
     SupabaseClient client,
     int generation,
     int started,
+    int? age,
   ) async {
     if (generation != _generation) {
       _discard(client);
       return AdminRail.cloud;
     }
     if (r == AdminProbe.ok) {
-      if (started > _lastGood) _lastGood = started;
+      // An overtaken check writes nothing, also not the age.
+      if (started > _lastGood) {
+        _lastGood = started;
+        _computerAgeSec = age;
+      }
       _adopt(ep, client);
       return AdminRail.direct;
     }
@@ -344,7 +361,7 @@ final class AdminTunnel implements AdminDirectRail {
     }
   }
 
-  Future<(AdminProbe, SupabaseClient)> _probe(
+  Future<(AdminProbe, SupabaseClient, int?)> _probe(
     AdminEndpoint ep,
     AdminKeys keys,
     int epoch, [
@@ -357,7 +374,7 @@ final class AdminTunnel implements AdminDirectRail {
       final result = await f().timeout(_timeout);
 
       if (result.isEmpty) {
-        return (AdminProbe.down, client);
+        return (AdminProbe.down, client, null);
       }
 
       final row = result.first as Map<String, dynamic>;
@@ -366,24 +383,29 @@ final class AdminTunnel implements AdminDirectRail {
       final computerPub = byteaBytes(row['computer_pub']);
 
       if (rowEpoch != epoch) {
-        return (AdminProbe.wrong, client);
+        return (AdminProbe.wrong, client, null);
       }
       if (!sameBytes(phonePub, keys.public)) {
-        return (AdminProbe.wrong, client);
+        return (AdminProbe.wrong, client, null);
       }
       if (!sameBytes(computerPub, keys.pinned)) {
-        return (AdminProbe.wrong, client);
+        return (AdminProbe.wrong, client, null);
       }
 
-      return (AdminProbe.ok, client);
+      final age = switch (row['computer_age_s']) {
+        final int s => s,
+        _ => null,
+      };
+
+      return (AdminProbe.ok, client, age);
     } on PostgrestException catch (e) {
       final code = e.code;
       if (code == '42501' || (code != null && code.startsWith('PGRST30'))) {
-        return (AdminProbe.unauthorized, client);
+        return (AdminProbe.unauthorized, client, null);
       }
-      return (AdminProbe.down, client);
+      return (AdminProbe.down, client, null);
     } catch (_) {
-      return (AdminProbe.down, client);
+      return (AdminProbe.down, client, null);
     }
   }
 
@@ -396,5 +418,12 @@ final class AdminTunnel implements AdminDirectRail {
     }
     final newClient = _build(ep);
     return newClient;
+  }
+
+  /// The owner asked for a try now: the door's rest ends. The road itself stays.
+  @override
+  void endRest() {
+    _forgetStall();
+    _failedAt = null;
   }
 }

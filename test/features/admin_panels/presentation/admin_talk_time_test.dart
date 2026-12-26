@@ -147,8 +147,8 @@ Future<void> openConv(WidgetTester tester, String id) async {
 
 /// Long date format helper.
 String long(DateTime d, String loc) => d.year == now.year
-    ? DateFormat.MMMMd(loc).format(d)
-    : DateFormat.yMMMMd(loc).format(d);
+    ? DateFormat('d MMM', loc).format(d)
+    : DateFormat('d MMM yyyy', loc).format(d);
 
 void main() {
   late ProviderContainer container;
@@ -362,7 +362,7 @@ void main() {
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Yesterday'), findsOneWidget);
     expect(find.text(long(day(2, 12, 0), 'en')), findsOneWidget);
-    expect(find.text('December 18, ${now.year - 1}'), findsOneWidget);
+    expect(find.text('18 Dec ${now.year - 1}'), findsOneWidget);
   });
 
   scene('day lines stay English on a Turkish phone', (tester) async {
@@ -391,6 +391,6 @@ void main() {
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Yesterday'), findsOneWidget);
     expect(find.text(long(day(2, 12, 0), 'en')), findsOneWidget);
-    expect(find.text('December 18, ${now.year - 1}'), findsOneWidget);
+    expect(find.text('18 Dec ${now.year - 1}'), findsOneWidget);
   });
 }

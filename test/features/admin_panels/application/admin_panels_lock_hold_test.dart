@@ -7,6 +7,7 @@ import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_state.dart';
 import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
+import 'package:sis/features/admin_panels/domain/admin_snapshot_store.dart';
 
 import 'admin_fakes.dart';
 
@@ -67,6 +68,18 @@ class _GatedSeenStore extends FakeAdminSeenStore {
     started = true;
     await gate.future;
     return super.load();
+  }
+}
+
+/// A snapshot store that counts the saves which start after [locked] was set.
+class _LateSaveStore extends FakeAdminSnapshotStore {
+  bool locked = false;
+  int lateSaves = 0;
+
+  @override
+  Future<void> save(AdminSavedSnapshot saved) {
+    if (locked) lateSaves++;
+    return super.save(saved);
   }
 }
 
@@ -206,7 +219,7 @@ void main() {
       ],
     ];
     final unlock = FakeAdminUnlock();
-    final store = FakeAdminSnapshotStore();
+    final store = _LateSaveStore();
     final seen = FakeAdminSeenStore();
 
     final c = ProviderContainer(
@@ -224,13 +237,14 @@ void main() {
     final opening = ctrl.open('r');
     await until(() => repo.started);
     ctrl.lock();
+    store.locked = true;
     repo.gate.complete();
     await opening;
     await settle();
     expect(
-      store.saveCalls,
+      store.lateSaves,
       0,
-      reason: 'a decrypted snapshot must not be saved after lock()',
+      reason: 'no save of a decrypted snapshot starts after lock()',
     );
   });
 

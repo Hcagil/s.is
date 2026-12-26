@@ -44,3 +44,30 @@ end $do$;
 insert into app_private.command_admins(user_id) values ('5a0f0000-0000-0000-0000-0000000005a1')
 on conflict do nothing;
 commit;
+
+-- Device check (temporary): for test/integration/device_check_allowed_test.dart
+begin;
+
+insert into app_private.allowlist(email) values ('dc-listed@sis.test'), ('dc-other@sis.test')
+on conflict do nothing;
+
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                        raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                        confirmation_token, recovery_token, email_change_token_new, email_change)
+select '00000000-0000-0000-0000-000000000000', u.id, 'authenticated', 'authenticated', u.email,
+       extensions.crypt('int-pw', extensions.gen_salt('bf')), now(),
+       '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', u.name), now(), now(),
+       '', '', '', ''
+  from (values ('dc000000-0000-0000-0000-0000000000a1'::uuid, 'dc-listed@sis.test', 'Dc Listed'),
+               ('dc000000-0000-0000-0000-0000000000a2'::uuid, 'dc-other@sis.test', 'Dc Other')) u(id, email, name)
+on conflict (id) do nothing;
+
+insert into auth.identities (id, user_id, provider_id, provider, identity_data, created_at, updated_at)
+select gen_random_uuid(), u.id, u.id::text, 'email',
+       jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true), now(), now()
+  from auth.users u where u.id in ('dc000000-0000-0000-0000-0000000000a1', 'dc000000-0000-0000-0000-0000000000a2')
+on conflict do nothing;
+
+insert into app_private.device_check_users values ('dc000000-0000-0000-0000-0000000000a1') on conflict do nothing;
+
+commit;

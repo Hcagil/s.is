@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 private const val CHANNEL = "sis/external_picker"
+private const val STATE_CAPTURE = "sis_capture_in_use"
 private const val TONE_CHANNEL = "sis/tone_picker"
 private const val NETWORK_CHANNEL = "sis/network"
 private const val NOTIFICATIONS_CHANNEL = "sis/notifications"
@@ -50,6 +51,15 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private var pendingTone: MethodChannel.Result? = null
     private var cameraFile: File? = null
+    // The camera file this window had saved before Android restarted it.
+    private var savedCapture: File? = null
+
+    // Once per process: a share can start a second window while the camera is open.
+    private companion object {
+        // The newest camera file, maybe still in use: the clean-up leaves it.
+        @Volatile
+        private var captureInUse: File? = null
+    }
 
     // PickedImageProcessor.process() does file I/O, bitmap decode/rotate/
     // scale and JPEG compression for up to 10 photos; on the main thread
@@ -67,6 +77,10 @@ class MainActivity : FlutterFragmentActivity() {
         // Before super: the Flutter plugins read the launch intent from there. A tap without our proof is dropped.
         TapProof.admit(this, intent)
         super.onCreate(savedInstanceState)
+        savedCapture = savedInstanceState?.getString(STATE_CAPTURE)?.let { File(it) }
+        // A newer photo of another window stays protected.
+        if (captureInUse == null) captureInUse = savedCapture
+        pickExecutor.execute { cleanCaptures() }
         // Marks cold-start timing only: a log label, no behaviour change.
         val decor = window.decorView
         var logged = false
@@ -81,6 +95,14 @@ class MainActivity : FlutterFragmentActivity() {
         decor.viewTreeObserver.addOnDrawListener(listener)
     }
 
+    override fun onSaveInstanceState(outState: android.os.Bundle) {
+        super.onSaveInstanceState(outState)
+        // This window's own photo only, never another window's.
+        (cameraFile ?: savedCapture)?.let { outState.putString(STATE_CAPTURE, it.path) }
+    }
+
+    private fun cleanCaptures() = CaptureFolder.clean(File(cacheDir, "captures"), captureInUse)
+
     override fun onDestroy() {
         pickExecutor.shutdown()
         super.onDestroy()
@@ -94,6 +116,10 @@ class MainActivity : FlutterFragmentActivity() {
                     "pickAttachments" -> startPick(multiple = true, requestCode = REQUEST_ATTACHMENTS, result = result)
                     "pickProfilePicture" -> startPick(multiple = false, requestCode = REQUEST_PICTURE, result = result)
                     "takePhoto" -> takePhoto(result)
+                    "clearCaptures" -> pickExecutor.execute {
+                        cleanCaptures()
+                        runOnUiThread { result.success(null) }
+                    }
                     "cropPicture" -> cropPicture(call, result)
                     "cutoutSupported" -> result.success(stickerCutout.supported().also { if (it) stickerCutout.requestModel() })
                     "cutoutMask" -> cutoutMask(call, result)
@@ -122,8 +148,23 @@ class MainActivity : FlutterFragmentActivity() {
         // Support help: two phone facts for the "what phone is this" report; nothing else is read.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_FACTS_CHANNEL)
             .setMethodCallHandler { call, result ->
-                if (call.method == "facts") result.success(mapOf("model" to Build.MODEL, "os" to Build.VERSION.RELEASE)) else result.notImplemented()
+                when (call.method) {
+                    "facts" -> result.success(mapOf("model" to Build.MODEL, "os" to Build.VERSION.RELEASE))
+                    // Device check: the phone's own heat level, Android 10+.
+                    "heat" -> result.success(
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            val level = (getSystemService(POWER_SERVICE) as android.os.PowerManager).currentThermalStatus
+                            listOf("normal", "a little warm", "warm", "hot", "very hot", "too hot", "shutting down").getOrNull(level)
+                        } else {
+                            null
+                        },
+                    )
+                    else -> result.notImplemented()
+                }
             }
+        // Device check (temporary).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sis/block_store")
+            .setMethodCallHandler(DeviceCheckBlockStore(applicationContext)::handle)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method == "onDeviceAvailable") result.success(onDeviceSpeechAvailable()) else result.notImplemented()
@@ -291,6 +332,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
         pendingResult = result
         cameraFile = file
+        captureInUse = file
         try {
             startActivityForResult(intent, REQUEST_CAMERA)
         } catch (e: ActivityNotFoundException) {
@@ -330,7 +372,10 @@ class MainActivity : FlutterFragmentActivity() {
             val file = cameraFile
             cameraFile = null
             if (result == null) {
-                file?.delete()
+                // Nobody takes it (Android restarted the app): the photo goes and nothing is protected.
+                val mine = file ?: savedCapture
+                mine?.delete()
+                if (captureInUse == mine) captureInUse = null
                 return
             }
             if (resultCode != Activity.RESULT_OK || file == null || !file.exists() || file.length() == 0L) {

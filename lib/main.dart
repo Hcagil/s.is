@@ -24,6 +24,7 @@ import 'features/appearance/data/shared_prefs_appearance_store.dart';
 import 'features/autodownload/application/auto_download_controller.dart';
 import 'features/autodownload/data/connectivity_network_probe.dart';
 import 'features/autodownload/data/shared_prefs_auto_download_store.dart';
+import 'features/admin_panels/application/admin_copies.dart';
 import 'features/admin_panels/application/admin_drafts.dart';
 import 'features/admin_panels/application/admin_files_controller.dart';
 import 'features/admin_panels/application/admin_mock_update.dart';
@@ -50,6 +51,7 @@ import 'features/auth/data/file_last_session_store.dart';
 import 'features/auth/data/secure_session_storage.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/chat/application/chat_controllers.dart';
+import 'features/chat/application/chat_drafts.dart';
 import 'features/chat/application/invite_link_controller.dart';
 import 'features/chat/application/pending_push_messages_provider.dart';
 import 'features/chat/application/staff_registry_controller.dart';
@@ -66,6 +68,7 @@ import 'features/chat/data/method_channel_encrypted_reply.dart';
 import 'features/chat/data/method_channel_share_intake.dart';
 import 'features/chat/data/file_attachment_cache.dart';
 import 'features/chat/data/store/drift_chat_list_snapshot_store.dart';
+import 'features/chat/data/store/drift_draft_store.dart';
 import 'features/chat/data/store/drift_message_store.dart';
 import 'features/chat/data/store/drift_read_mark_store.dart';
 import 'features/chat/data/store/drift_reaction_store.dart';
@@ -114,6 +117,8 @@ import 'features/chat/data/supabase_reaction_repository.dart';
 import 'features/chat/data/supabase_sticker_repository.dart';
 import 'features/chat/data/supabase_contacts_repository.dart';
 import 'features/device/application/device_report_controller.dart';
+import 'features/device_check/application/device_check_controller.dart';
+import 'features/device_check/data/phone_device_tries.dart';
 import 'features/device/data/supabase_device_reporter.dart';
 import 'features/crypto/application/key_directory_controller.dart';
 import 'features/crypto/data/drift_olm_pickle_store.dart';
@@ -523,6 +528,10 @@ Future<void> main() async {
             builtStore = store;
             return store;
           }),
+          draftStoreProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            return DriftDraftStore(builtStore!);
+          }),
           chatListSnapshotStoreProvider.overrideWith((ref) {
             // Watching messageStoreProvider rebuilds this whenever a new store
             // is built, and that build has just set builtStore.
@@ -598,6 +607,7 @@ Future<void> main() async {
           videoGalleryProvider.overrideWithValue(
             PhotoManagerVideoGallery(deviceFiles),
           ),
+          ...adminCopiesOverrides(),
           externalPickerProvider.overrideWithValue(
             const ExternalPickerChannel(),
           ),
@@ -651,6 +661,15 @@ Future<void> main() async {
           deviceReporterProvider.overrideWithValue(
             SupabaseDeviceReporter(client),
           ),
+          // Device check (temporary). Google is initialised by sign-in's own code.
+          deviceTriesProvider.overrideWith(
+            (ref) => PhoneDeviceTries(
+              client,
+              ensureGoogle: () =>
+                  (ref.read(authRepositoryProvider) as SupabaseAuthRepository)
+                      .ensureGoogleReady(),
+            ),
+          ),
         ],
         child: const SisApp(),
       ),
@@ -687,6 +706,25 @@ Future<void> main() async {
       ),
     );
   }
+}
+
+/// Admin Panels' copies: below the chat's folder (its sign-out clear covers
+/// them), but their own, so an owner wipe can delete it whole.
+List<Override> adminCopiesOverrides() {
+  final adminFiles = FlutterDeviceFiles(folder: 'files/admin');
+  return [
+    adminDeviceFilesProvider.overrideWithValue(adminFiles),
+    adminDeviceVideosProvider.overrideWithValue(
+      FlutterDeviceVideos(adminFiles),
+    ),
+    adminVideoGalleryProvider.overrideWithValue(
+      PhotoManagerVideoGallery(adminFiles),
+    ),
+    adminCopiesClearProvider.overrideWithValue(adminFiles.clear),
+    adminCaptureClearProvider.overrideWithValue(
+      const ExternalPickerChannel().clearCaptures,
+    ),
+  ];
 }
 
 /// Firebase and the local notification display, set up once the first frame is

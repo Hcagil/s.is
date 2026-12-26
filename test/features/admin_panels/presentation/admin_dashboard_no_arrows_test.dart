@@ -80,60 +80,62 @@ void main() {
     expect(container.read(adminPanelsProvider).hasSnapshot, isTrue);
   }
 
-  testWidgets('running-now, context-size and tasks-left rows show no arrow', (
-    tester,
-  ) async {
-    await prepareDashboard({
-      'working': [
-        {
-          'kind': 'session',
-          'who': 'Session A',
-          'doing': 'Editing a file',
-          'model': 'model-x',
-          'secs': 30,
-          'project': 'proj',
-        },
-      ],
-      'sessions': [
-        {
-          'name': 'Session B',
-          'ctx': 120,
-          'counts': {'running': 2, 'pending': 3},
-          'rows': [],
-          'todo': [],
-        },
-      ],
-      'stale': false,
-    });
+  testWidgets(
+    'running-now and context-size rows show no arrow, and there is no tasks-left row',
+    (tester) async {
+      await prepareDashboard({
+        'working': [
+          {
+            'kind': 'session',
+            'who': 'Session A',
+            'doing': 'Editing a file',
+            'model': 'model-x',
+            'secs': 30,
+            'project': 'proj',
+          },
+        ],
+        'sessions': [
+          {
+            'name': 'Session B',
+            'ctx': 120,
+            'counts': {'running': 2, 'pending': 3},
+            'rows': [],
+            'todo': [],
+          },
+        ],
+        'stale': false,
+      });
 
-    await _pump(tester, container);
+      await _pump(tester, container);
 
-    // Verify the three sections exist
-    final workRowFinder = find.byKey(const ValueKey('admin-dash-work-0'));
-    final ctxRowFinder = find.byKey(const ValueKey('admin-dash-ctx-Session B'));
-    final tasksLeftFinder = find.ancestor(
-      of: find.byIcon(Icons.checklist_rounded),
-      matching: find.byType(SisSettingsRow),
-    );
-
-    expect(workRowFinder, findsOneWidget);
-    expect(ctxRowFinder, findsOneWidget);
-    expect(tasksLeftFinder, findsOneWidget);
-
-    // Verify no chevron_right icon in any of the rows
-    void noArrow(Finder rowFinder, String section) {
-      expect(
-        find.descendant(
-          of: rowFinder,
-          matching: find.byIcon(Icons.chevron_right),
-        ),
-        findsNothing,
-        reason: 'Arrow found in $section row',
+      // Verify two sections exist, the task list is gone
+      final workRowFinder = find.byKey(const ValueKey('admin-dash-work-0'));
+      final ctxRowFinder = find.byKey(
+        const ValueKey('admin-dash-ctx-Session B'),
       );
-    }
+      final tasksLeftFinder = find.ancestor(
+        of: find.byIcon(Icons.checklist_rounded),
+        matching: find.byType(SisSettingsRow),
+      );
 
-    noArrow(workRowFinder, 'running-now');
-    noArrow(ctxRowFinder, 'context-size');
-    noArrow(tasksLeftFinder, 'tasks-left');
-  });
+      expect(workRowFinder, findsOneWidget);
+      expect(ctxRowFinder, findsOneWidget);
+      expect(tasksLeftFinder, findsNothing);
+
+      // Verify no chevron_right icon in any of the rows
+      void noArrow(Finder rowFinder, String section) {
+        expect(
+          find.descendant(
+            of: rowFinder,
+            matching: find.byIcon(Icons.chevron_right),
+          ),
+          findsNothing,
+          reason: 'Arrow found in $section row',
+        );
+      }
+
+      noArrow(workRowFinder, 'running-now');
+      noArrow(ctxRowFinder, 'context-size');
+    },
+  );
 }

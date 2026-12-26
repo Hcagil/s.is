@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/delivery_tick.dart';
+import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
@@ -14,9 +15,14 @@ import '../../chat/presentation/message_screen.dart' show ChatReceivedPhoto;
 import '../../chat/presentation/video_card.dart';
 import '../application/admin_chat_message.dart';
 import '../application/admin_chat_overrides.dart';
+import '../domain/admin_id_links.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
+import '../domain/admin_marks.dart';
+import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
+import '../domain/admin_plain_title.dart';
+import 'admin_id_link_open.dart';
 import 'admin_file_flow.dart';
 import 'admin_photo_viewer.dart';
 
@@ -35,13 +41,15 @@ Widget? adminPhoto(AdminFileEntry entry, String? path, WidgetRef ref) {
   final w = meta?.w;
   final h = meta?.h;
   if (adminPictureTooBig(w, h)) return null;
-  // Unknown size: the header is read before anything is decoded.
-  if ((w == null || h == null) &&
-      bytes == null &&
-      ref.watch(adminPictureFitsProvider(path)).value != true) {
-    return null;
-  }
-  final image = bytes != null
+  // Unknown size: the header is read before anything is decoded; until then a
+  // calm box of the same height as the picture's.
+  final fits = w != null && h != null || bytes != null
+      ? true
+      : ref.watch(adminPictureFitsProvider(path)).value;
+  if (fits == false) return null;
+  final image = fits == null
+      ? const ColoredBox(color: Color(0x14000000))
+      : bytes != null
       ? Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true)
       : Image.file(
           File(path),
@@ -69,13 +77,21 @@ class AdminFileBubble extends ConsumerWidget {
     required this.entry,
     this.caption,
     this.at,
+    this.linkable = const {},
+    this.captionAbove = false,
   });
 
   final AdminFileEntry entry;
   final AdminMessage? caption;
 
+  /// Ids a caption may link.
+  final Set<String> linkable;
+
   /// The item's time (the message's), else the file's own.
   final DateTime? at;
+
+  /// The words stand in the message right above: not again under the card.
+  final bool captionAbove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -85,7 +101,9 @@ class AdminFileBubble extends ConsumerWidget {
     final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
-    final timeStyle = TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.7));
+    final timeStyle = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: fg.withValues(alpha: 0.7));
+    final words = captionAbove ? '' : m.body;
     final clock = Text(clockTime(at ?? m.createdAt), style: timeStyle);
     // Like the normal chat: the pending tick while our file goes up.
     final time = mine && entry.state == AdminFileState.sending
@@ -97,7 +115,7 @@ class AdminFileBubble extends ConsumerWidget {
               DeliveryTick(
                 key: ValueKey('tick-${entry.id}'),
                 delivery: Delivery.pending,
-                color: timeStyle.color,
+                color: timeStyle?.color,
                 size: 14,
               ),
             ],
@@ -170,10 +188,8 @@ class AdminFileBubble extends ConsumerWidget {
                                   child: Text(
                                     AppLocalizations.of(context)
                                         .adminTalkFileNotSent,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                    ),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: Colors.white),
                                   ),
                                 ),
                               ],
@@ -195,16 +211,26 @@ class AdminFileBubble extends ConsumerWidget {
             time: time,
             canCancel: false,
           )
-        : FileCard(message: m, ink: fg, accent: fg, time: time);
+        : FileCard(
+            message: m,
+            ink: fg,
+            accent: fg,
+            time: time,
+            nameStyle: Theme.of(context).textTheme.bodyLarge,
+            noteStyle: Theme.of(context).textTheme.bodySmall,
+          );
 
-    final inner = m.body.isNotEmpty
+    final plain = linkifyAdminIds(words);
+    final linked = mine ? plain : linkifyAdminIds(words, linkable);
+    final hasLink = linked != plain;
+    final inner = words.isNotEmpty && !hasLink
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               card,
               const SizedBox(height: 6),
-              Text(m.body, style: TextStyle(color: fg)),
+              Text(plain, style: TextStyle(color: fg)),
             ],
           )
         : card;
@@ -234,6 +260,22 @@ class AdminFileBubble extends ConsumerWidget {
       child: IgnorePointer(child: inner),
     );
 
+    final content = !hasLink
+        ? body
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              body,
+              const SizedBox(height: 6),
+              SisMarkdown(
+                linked,
+                color: fg,
+                onOtherLink: (id) => openAdminIdLink(context, ref, id),
+              ),
+            ],
+          );
+
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -247,8 +289,39 @@ class AdminFileBubble extends ConsumerWidget {
           color: bg,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: body,
+        child: switch (entry.meta?.about ?? caption?.about) {
+          final about? when mine => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              AdminAboutLine(about, color: fg),
+              content,
+            ],
+          ),
+          _ => content,
+        },
       ),
+    );
+  }
+}
+
+/// The small "About Mock-M-00005 Name" line above a sent bubble.
+class AdminAboutLine extends StatelessWidget {
+  const AdminAboutLine(this.about, {super.key, required this.color});
+
+  final AdminMockAbout about;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Text(
+      l.adminTalkAboutLine(
+        l.adminMockLabel(adminMockNumber(about.mock)),
+        adminPlainTitle(about.name),
+      ),
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: color.withValues(alpha: SisTokens.timeOpacity)),
     );
   }
 }

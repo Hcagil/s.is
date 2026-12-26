@@ -12,13 +12,18 @@ import '../domain/message.dart';
 
 /// Files kept in the app's documents directory, organized by message ID.
 final class FlutterDeviceFiles implements DeviceFiles {
-  /// Creates a file manager with an optional root directory.
-  FlutterDeviceFiles({Future<Directory> Function()? root})
-    : _root = root ?? getApplicationDocumentsDirectory;
+  /// Creates a file manager with an optional root directory; [folder] is where
+  /// below it the files are kept.
+  FlutterDeviceFiles({
+    Future<Directory> Function()? root,
+    this._folder = 'files',
+  }) : _root = root ?? getApplicationDocumentsDirectory;
 
   final Future<Directory> Function() _root;
+  final String _folder;
 
-  Future<Directory> _dir() async => Directory('${(await _root()).path}/files');
+  Future<Directory> _dir() async =>
+      Directory('${(await _root()).path}/$_folder');
 
   @override
   Future<FilePick> pick() async {

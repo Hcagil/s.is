@@ -1,0 +1,14 @@
+{
+ "id": 51451174218,
+ "name": "CI",
+ "path": ".github/workflows/ci.yml",
+ "event": "push",
+ "head_branch": "main",
+ "status": "completed",
+ "conclusion": "failure",
+ "run_attempt": 1,
+ "run_number": 1266,
+ "head_repository": {
+  "full_name": "Hcagil/s.is"
+ }
+}

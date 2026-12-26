@@ -131,6 +131,12 @@ class TextLocker {
     );
     if (gone()) return const Err(DeniedFailure());
     if (locked case Err(failure: SessionPendingFailure())) {
+      // A phone that cannot save must not use up one of the partner's keys.
+      final Object probe = engine;
+      if (probe is WriteProbe && !await probe.canWrite()) {
+        return const Err(SessionStoreFailure());
+      }
+      if (gone()) return const Err(DeniedFailure());
       // No session for this key yet: claim a one-time key once and open one.
       final claimed = await keys.claimVerified(peer);
       if (gone()) return const Err(DeniedFailure());

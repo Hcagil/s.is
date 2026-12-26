@@ -287,7 +287,10 @@ void main() {
     expect(h.opened, ['/tmp/in/c.zip']);
     await tester.tap(find.text(l.adminPreviewClose));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('admin-panel-5')), findsOneWidget);
+    expect(find.text(l.adminPreviewClose), findsNothing);
+    expect(find.text(replacedEn), findsOneWidget);
+    expect(find.byKey(const ValueKey('admin-talk-input')), findsOneWidget);
+    expect(find.byKey(const ValueKey('admin-panel-5')), findsNothing);
   });
 
   testWidgets('C5 with no ready same-number mock the tap does nothing', (

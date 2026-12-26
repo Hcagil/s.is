@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../app/theme.dart';
-
-/// The header inside a section card: title, status line under it, the
-/// section's Send button on the right (none when everything is sent).
+/// The header inside a section card (Questions, All tasks): title, a small
+/// line under it, and on the right the section's Send button, if it has one.
 class AdminQuestionGroupHeader extends StatelessWidget {
   const AdminQuestionGroupHeader({
     super.key,
@@ -18,12 +16,10 @@ class AdminQuestionGroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = SisBrand.of(context);
-
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 52),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -32,26 +28,9 @@ class AdminQuestionGroupHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: t.text,
-                    ),
-                  ),
-                  Text(
-                    line,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      color: t.muted,
-                    ),
-                  ),
+                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 2),
+                  Text(line, style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),
             ),

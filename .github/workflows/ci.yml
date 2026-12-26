@@ -101,8 +101,65 @@ jobs:
       - name: Confirm documentation-only change
         run: echo 'Documentation-only change; Android checks are not required.'
 
-  android:
-    name: Android checks
+  android-tests:
+    name: Android tests
+    needs: [changes, base-images]
+    if: needs.changes.outputs.app == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Log in to the base image registry
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare cache directories
+        run: mkdir -p .ci-cache/pub .ci-cache/gradle .ci-cache/m2
+      - name: Restore dependency caches
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            .ci-cache/pub
+            .ci-cache/m2
+            .dart_tool/hooks_runner/shared/sqlite3
+          key: pubm2-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'docker/Dockerfile') }}
+          restore-keys: pubm2-${{ runner.os }}-
+      - name: Restore the Rust codegen tools
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: docker/cargo-tools
+          key: cargo-tools-${{ runner.os }}-${{ hashFiles('docker/Dockerfile') }}
+      - name: Build development image
+        run: |
+          # Image downloads (apt, sdkmanager) sometimes drop; retry, a real build break still fails.
+          for attempt in 1 2 3; do
+            LOCAL_UID=$(id -u) LOCAL_GID=$(id -g) docker compose -f compose.yaml -f .github/compose.ci.yaml build && exit 0
+            echo "::warning::development image build failed (attempt $attempt of 3)"
+            if [ "$attempt" -lt 3 ]; then sleep 30; fi
+          done
+          exit 1
+      - name: Resolve dependencies
+        run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm flutter flutter pub get
+      # test/data/crypto runs against the real Rust library; RustLib.init() loads it from rust/target/release.
+      - name: Build the Rust library for the Dart tests
+        run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm flutter cargo build --release --manifest-path rust/Cargo.toml
+      # A non-UTC zone on purpose: the container defaults to UTC, where a test
+      # of local-time formatting passes whether or not the code converts to
+      # local time at all. POSIX form, so no tzdata is needed.
+      # Half of the test FILES, not half of the tests: --total-shards cuts inside a file, and some files' later tests
+      # use what earlier tests of the same file collected (admin_panels_english_test.dart failed that way).
+      - name: Test
+        run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm -e TZ=JST-9 flutter flutter test $(find test -name '*_test.dart' | LC_ALL=C sort | awk 'NR % 2 == ${{ matrix.shard }}')
+
+  android-build:
+    name: Android build
     needs: [changes, base-images]
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
@@ -157,7 +214,7 @@ jobs:
       - name: Resolve dependencies
         run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm flutter flutter pub get
       - name: Layer rules
-        run: tool/check_pattern.sh && tool/check_release_clean.sh && test/tool/check_pattern_test.sh && test/tool/whats_new_note_test.sh && test/tool/ios_release_test.sh && test/tool/workflow_pipes_test.sh && test/tool/asc_signing_test.py && test/tool/ios_signing_bootstrap_test.py && test/tool/asc_tester_test.py && test/tool/vault_names_test.py && test/tool/admin_apple_workflow_test.sh && test/tool/sis_bot_watch_test.sh && test/tool/sis_bot_length_test.sh && test/tool/check_pr_body_test.py && test/tool/release_scope_test.sh && test/tool/release_kind_test.sh && test/tool/release_kind_l10n_test.sh && test/tool/workflow_quiet_test.sh && test/tool/check_release_clean_test.sh && test/tool/sis_test_send_test.sh && test/tool/private_install_db_test.sh && test/tool/ci_local_cache_test.sh && test/tool/ci_local_isolation_test.sh && test/tool/ci_local_gradle_test.sh && test/tool/check_migration_versions_test.sh && test/tool/old_app_check_test.sh && test/tool/old_app_break_test.sh && test/tool/old_app_raise_test.sh && test/tool/old_app_workflow_test.sh && test/tool/old_app_force_test.sh && test/tool/old_app_release_gates_test.sh && test/tool/ci_test_lists_test.sh
+        run: tool/check_pattern.sh && tool/check_release_clean.sh && tool/check_vmservice_list.sh && test/tool/check_pattern_test.sh && test/tool/whats_new_note_test.sh && test/tool/ios_release_test.sh && test/tool/workflow_pipes_test.sh && test/tool/asc_signing_test.py && test/tool/ios_signing_bootstrap_test.py && test/tool/asc_tester_test.py && test/tool/vault_names_test.py && test/tool/admin_apple_workflow_test.sh && test/tool/sis_bot_watch_test.sh && test/tool/sis_bot_length_test.sh && test/tool/check_pr_body_test.py && test/tool/release_scope_test.sh && test/tool/release_kind_test.sh && test/tool/release_kind_l10n_test.sh && test/tool/workflow_quiet_test.sh && test/tool/check_release_clean_test.sh && test/tool/sis_test_send_test.sh && test/tool/private_install_db_test.sh && test/tool/ci_local_cache_test.sh && test/tool/ci_local_isolation_test.sh && test/tool/ci_local_gradle_test.sh && test/tool/check_migration_versions_test.sh && test/tool/old_app_check_test.sh && test/tool/old_app_break_test.sh && test/tool/old_app_raise_test.sh && test/tool/old_app_workflow_test.sh && test/tool/old_app_force_test.sh && test/tool/old_app_release_gates_test.sh && test/tool/ci_test_lists_test.sh && test/tool/no_mac_retry_test.sh && test/tool/ci_final_jobs_test.sh && test/tool/ci_test_split_test.sh && test/tool/check_vmservice_list_test.sh && test/tool/workflow_hold_test.sh
 
       - name: Check formatting
         run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm flutter dart format --output=none --set-exit-if-changed lib test
@@ -176,14 +233,10 @@ jobs:
       # with `dart test` on the current Dart SDK.
       - name: Cargokit build tool tests
         run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm flutter sh -c 'cd rust_builder/cargokit/build_tool && dart pub get && for t in test/*_test.dart; do dart run "$t" || exit 1; done'
-      # A non-UTC zone on purpose: the container defaults to UTC, where a test
-      # of local-time formatting passes whether or not the code converts to
-      # local time at all. POSIX form, so no tzdata is needed.
-      - name: Test
-        run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm -e TZ=JST-9 flutter flutter test
       # Tests tagged vmservice are skipped by the ordinary run (dart_test.yaml); they need the VM service.
+      # Only the tagged files (tool/vmservice_tests.txt; tool/check_vmservice_list.sh keeps the list complete): loading every file takes much longer.
       - name: Test (VM service)
-        run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm -e TZ=JST-9 flutter flutter test --enable-vmservice --run-skipped --tags vmservice
+        run: docker compose -f compose.yaml -f .github/compose.ci.yaml run --rm -e TZ=JST-9 flutter flutter test --enable-vmservice --run-skipped --tags vmservice $(cat tool/vmservice_tests.txt)
       # Before the unit tests: the debug build runs processDebugGoogleServices,
       # which needs this file.
       - name: Restore Firebase config
@@ -221,8 +274,42 @@ jobs:
           path: .ci-cache/gradle
           key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-  database:
-    name: Database checks
+  # The required check: red unless every part passed, or was skipped because the change filter says it is not needed.
+  android:
+    name: Android checks
+    needs: [changes, android-tests, android-build]
+    if: always()
+    runs-on: ubuntu-24.04
+    env:
+      CHANGES: ${{ needs.changes.result }}
+      APP: ${{ needs.changes.outputs.app }}
+      TESTS: ${{ needs.android-tests.result }}
+      BUILD: ${{ needs.android-build.result }}
+    steps:
+      - name: Require every part
+        run: |
+          if [ "$CHANGES" != "success" ]; then
+            echo "Classify changes: $CHANGES"
+            exit 1
+          fi
+          check() {
+            local name="$1" result="$2" wanted="$3"
+            if [ "$result" = "success" ]; then
+              return 0
+            fi
+            if [ "$result" = "skipped" ] && [ "$wanted" = "false" ]; then
+              return 0
+            fi
+            echo "$name: $result"
+            return 1
+          }
+          failed=0
+          check "Android tests" "$TESTS" "$APP" || failed=1
+          check "Android build" "$BUILD" "$APP" || failed=1
+          exit "${failed:-0}"
+
+  database-tests:
+    name: Database tests
     needs: [changes, base-images]
     if: needs.changes.outputs.database == 'true'
     runs-on: ubuntu-24.04
@@ -234,7 +321,6 @@ jobs:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          # Full history and every tag: the old app check extracts old builds (tags v<name>+<build>).
           fetch-depth: 0
       # Right after checkout: the sooner the ports are reserved, the fewer outgoing connections can already hold one.
       - name: Reserve the database ports
@@ -373,15 +459,115 @@ jobs:
         run: |
           export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
           SIS_BOT_TEST_COMPOSE="docker compose -f compose.yaml -f .github/compose.ci.yaml" test/tool/sis_test_account_admin_test.sh
+
+  old-app:
+    name: Old app builds still work
+    needs: [changes, base-images]
+    if: needs.changes.outputs.supabase == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # Full history and every tag: the old app check extracts old builds (tags v<name>+<build>).
+          fetch-depth: 0
+      # Right after checkout: the sooner the ports are reserved, the fewer outgoing connections can already hold one.
+      - name: Reserve the database ports
+        run: tool/reserve_db_ports.sh --self-test && tool/reserve_db_ports.sh
+      - name: Log in to the base image registry
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build Supabase tooling image
+        run: docker compose build supabase
+      # `start`, not `db start`: the integration tests need the API, auth and
+      # Realtime services, not only Postgres.
+      #
+      # -x excludes containers nothing here talks to (grepped: no test
+      # references mailpit, postgres-meta, studio, edge-runtime, logflare,
+      # vector, imgproxy or supavisor -- the pooler is already `enabled =
+      # false` in supabase/config.toml, imgproxy only serves the Pro-only
+      # image_transformation feature, which is disabled). On a GH-hosted
+      # runner's 2 vCPUs those extra containers (Logflare and Vector
+      # especially) compete with Realtime's replication for CPU; that contention, not
+      # Realtime itself, is why message delivery lags far more here than on a
+      # developer machine with cores to spare (see docs/DECISIONS.md).
+      # The CLI pulls its images from the registry named by SUPABASE_INTERNAL_IMAGE_REGISTRY as <registry>/supabase/<name>:<tag>
+      # (public.ecr.aws rate-limits CI). Our copies are made by base-images; DOCKER_CONFIG hands the CLI the ghcr login.
+      - name: Start Supabase and replay migrations
+        run: docker compose run --rm -e SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io/${{ github.repository_owner }} -e DOCKER_CONFIG=/docker-config -v "$HOME/.docker:/docker-config:ro" supabase start -x imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Prepare cache directories
+        run: mkdir -p .ci-cache/pub .ci-cache/gradle
+      - name: Restore dependency caches
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            .ci-cache/pub
+            .ci-cache/m2
+            .dart_tool/hooks_runner/shared/sqlite3
+          key: pubm2-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'docker/Dockerfile') }}
+          restore-keys: pubm2-${{ runner.os }}-
+      - name: Restore the Rust codegen tools
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: docker/cargo-tools
+          key: cargo-tools-${{ runner.os }}-${{ hashFiles('docker/Dockerfile') }}
+      - name: Build development image
+        run: |
+          # Image downloads (apt, sdkmanager) sometimes drop; retry, a real build break still fails.
+          for attempt in 1 2 3; do
+            LOCAL_UID=$(id -u) LOCAL_GID=$(id -g) docker compose -f compose.yaml -f .github/compose.ci.yaml build flutter && exit 0
+            echo "::warning::development image build failed (attempt $attempt of 3)"
+            if [ "$attempt" -lt 3 ]; then sleep 30; fi
+          done
+          exit 1
       # Replays the newest and the oldest allowed old app build's integration tests against this stack's new server copy
-      # (tool/old_app_check.sh); only when supabase/ changed. It runs last because it resets the database before each build
-      # (the old suites expect a clean one) and leaves it dirty. The service key comes from the stack, never the repository.
+      # (tool/old_app_check.sh); only when supabase/ changed. It resets the database before each build (the old suites expect a clean one).
+      # The service key comes from the stack, never the repository.
       - name: Old app builds still work
-        if: needs.changes.outputs.supabase == 'true'
         run: |
           export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
           compose="docker compose -f compose.yaml -f .github/compose.ci.yaml"
           OLD_APP_COMPOSE="$compose" OLD_APP_DB_CONTAINER=supabase_db_s.is OLD_APP_RESET_CMD="$compose run --rm -T supabase db reset" tool/old_app_check.sh
+
+  # The required check: red unless every part passed, or was skipped because the change filter says it is not needed.
+  database:
+    name: Database checks
+    needs: [changes, database-tests, old-app]
+    if: always()
+    runs-on: ubuntu-24.04
+    env:
+      CHANGES: ${{ needs.changes.result }}
+      DATABASE: ${{ needs.changes.outputs.database }}
+      SERVER: ${{ needs.changes.outputs.supabase }}
+      TESTS: ${{ needs.database-tests.result }}
+      OLD_APP: ${{ needs.old-app.result }}
+    steps:
+      - name: Require every part
+        run: |
+          if [ "$CHANGES" != "success" ]; then
+            echo "Classify changes: $CHANGES"
+            exit 1
+          fi
+          check() {
+            local name="$1" result="$2" wanted="$3"
+            if [ "$result" = "success" ]; then
+              return 0
+            fi
+            if [ "$result" = "skipped" ] && [ "$wanted" = "false" ]; then
+              return 0
+            fi
+            echo "$name: $result"
+            return 1
+          }
+          failed=0
+          check "Database tests" "$TESTS" "$DATABASE" || failed=1
+          check "Old app builds still work" "$OLD_APP" "$SERVER" || failed=1
+          exit "${failed:-0}"
 
   # Proves the iOS project compiles (unsigned). Signing is proved by ios-signed below.
   ios:

@@ -119,8 +119,17 @@ class RoadServer implements AdminCloudRepository {
 }
 
 /// Fake direct rail that can switch between cloud and direct.
-class TwoRoadRail implements AdminDirectRail {
+class TwoRoadRail implements AdminDirectRail, AdminAgeRail, AdminRestable {
   TwoRoadRail(this.phone, this.direct);
+
+  /// The computer's age as the direct door answered it; null = unknown.
+  @override
+  int? computerAgeSec;
+
+  int endRests = 0;
+
+  @override
+  void endRest() => endRests++;
   final PhoneRecord phone;
   final RoadServer direct;
 

@@ -20,6 +20,7 @@ import '../../autodownload/presentation/auto_download_page.dart';
 import '../../chat/presentation/avatar_card.dart';
 import '../../chat/presentation/person_avatar.dart';
 import '../../chat/presentation/photo_viewer.dart';
+import '../../device_check/presentation/device_check_row.dart';
 import '../../notifications/application/push_controller.dart';
 import '../../notifications/presentation/notification_pages.dart';
 import '../../presence/application/presence_controllers.dart';
@@ -206,6 +207,7 @@ class SettingsScreen extends ConsumerWidget {
             l.settingsAutoDownload,
             const AutoDownloadPage(),
           ),
+          const DeviceCheckRow(),
         ],
       ),
     );

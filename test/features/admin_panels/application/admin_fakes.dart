@@ -17,6 +17,9 @@ class FakeAdminRepository implements AdminPanelsRepository {
 
   /// When non-null, [send] returns it. When null, [send] returns Ok(AdminSentRef(sendEpoch, nextUpSeq++)).
   Result<AdminSentRef?>? sendResult;
+
+  /// When set, [send] waits for it before it answers, like a slow connection.
+  Completer<void>? slowSend;
   int sendEpoch = 1;
   int nextUpSeq = 1;
 
@@ -66,6 +69,7 @@ class FakeAdminRepository implements AdminPanelsRepository {
   @override
   Future<Result<AdminSentRef?>> send(Map<String, Object?> message) async {
     sent.add(message);
+    if (slowSend case final hold?) await hold.future;
     return sendResult ?? Ok(AdminSentRef(sendEpoch, nextUpSeq++));
   }
 

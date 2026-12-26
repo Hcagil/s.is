@@ -19,12 +19,18 @@ class FileCard extends ConsumerWidget {
     required this.ink,
     required this.accent,
     required this.time,
+    this.nameStyle,
+    this.noteStyle,
   });
 
   final Message message;
   final Color ink;
   final Color accent;
   final Widget time;
+
+  /// Formats of the name and of the small line; null = the chat's own.
+  final TextStyle? nameStyle;
+  final TextStyle? noteStyle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -86,11 +92,13 @@ class FileCard extends ConsumerWidget {
               ),
               child: Text(
                 type.length > 3 ? type.substring(0, 3) : type,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: accent,
-                ),
+                style:
+                    noteStyle?.copyWith(color: accent) ??
+                    TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
               ),
             ),
     );
@@ -102,7 +110,9 @@ class FileCard extends ConsumerWidget {
           : needsDownload
           ? l.fileTapToDownload(size)
           : '$size · $type',
-      style: TextStyle(fontSize: 12, color: ink.withValues(alpha: 0.7)),
+      style: (noteStyle ?? const TextStyle(fontSize: 12)).copyWith(
+        color: ink.withValues(alpha: 0.7),
+      ),
     );
 
     return SizedBox(
@@ -143,11 +153,13 @@ class FileCard extends ConsumerWidget {
                         file.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: ink,
-                        ),
+                        style:
+                            nameStyle?.copyWith(color: ink) ??
+                            TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: ink,
+                            ),
                       ),
                       sub,
                     ],

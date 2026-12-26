@@ -78,7 +78,10 @@ class _AdminRenameDialogState extends State<_AdminRenameDialog> {
             controller: _controller,
             autofocus: true,
             maxLines: 1,
-            decoration: InputDecoration(hintText: l.adminTalkRenameHint),
+            decoration: InputDecoration(
+              hintText: l.adminTalkRenameHint,
+              hintMaxLines: 2,
+            ),
             onChanged: (_) {
               if (_error != null) setState(() => _error = null);
             },
@@ -88,10 +91,8 @@ class _AdminRenameDialogState extends State<_AdminRenameDialog> {
             Text(
               _error!,
               key: const ValueKey('admin-rename-error'),
-              style: TextStyle(
-                color: SisBrand.of(context).danger,
-                fontSize: 12,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: SisBrand.of(context).danger),
             ),
         ],
       ),

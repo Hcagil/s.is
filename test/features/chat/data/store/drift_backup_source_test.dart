@@ -1,6 +1,9 @@
 // test/features/chat/data/store/drift_backup_source_test.dart
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sis/features/chat/domain/link_preview.dart';
 import 'package:sis/features/chat/data/store/drift_backup_source.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/data/store/drift_reaction_store.dart';
@@ -187,5 +190,27 @@ void main() {
       version: 1,
     );
     expect(pending.where((i) => i.message == 'm6').isEmpty, true);
+  });
+  test('the link card is part of the saved content', () async {
+    await store.upsertAll([
+      Message(
+        id: 'm9',
+        conversationId: 'c1',
+        senderId: 'owner-1',
+        body: 'bak',
+        createdAt: at(9),
+        sentHash: 'a' * 64,
+        linkPreview: LinkPreview(
+          url: Uri.parse('https://example.test/kart'),
+          title: 'Kart basligi',
+        ),
+      ),
+    ]);
+    final items = await DriftBackupSource(store)
+        .pending(BackupRowKind.message, me: 'owner-1', version: null);
+    final text = utf8.decode(items.single.content);
+    expect(text, contains('https://example.test/kart'));
+    expect(text, contains('Kart basligi'));
+    expect(text, contains('bak'));
   });
 }

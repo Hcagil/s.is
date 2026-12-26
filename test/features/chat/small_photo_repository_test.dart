@@ -368,4 +368,21 @@ void main() {
     expect(main.$2, startsWith('c2/'));
     expect(wire.copies, contains(('c1/a.png.s', '${main.$2}.s')));
   });
+
+  test('forward never asks the server to copy a locked file', () async {
+    final r = await repo.forward(
+      Message(
+        id: 'm1',
+        conversationId: 'c1',
+        senderId: 'u2',
+        body: '',
+        createdAt: DateTime.now(),
+        attachmentPath: 'c1/m1.bin#k=${'K' * 43}=',
+      ),
+      ['c2'],
+    );
+    expect(r, isA<Err<void>>());
+    expect(wire.copies, isEmpty);
+    expect(wire.log, isEmpty);
+  });
 }

@@ -11,6 +11,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sis/core/failure.dart';
@@ -113,7 +114,7 @@ class HeldListChat extends ChatFake {
 
 /// One run of the app. [queue] outlives it, as the on-phone store does.
 class App {
-  App(this.queue, {this.engine}) {
+  App(this.queue, {this.engine, List<Override> extra = const []}) {
     engine ??= FakeSessionEngine(queue: queue)..sessions['u2'] = {'idk-bob'};
     chat.conversationsResult = const Ok([
       Conversation(id: 'c1', other: bob),
@@ -135,6 +136,7 @@ class App {
         sessionEngineProvider.overrideWithValue(engine),
         encryptedMessageRepositoryProvider.overrideWithValue(enc),
         lockedFileRepositoryProvider.overrideWithValue(files),
+        ...extra,
       ],
     );
     c.listen(sessionControllerProvider, (_, _) {});

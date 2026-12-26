@@ -206,6 +206,7 @@ class FakeEncryptedMessageRepository implements EncryptedMessageRepository {
       body: lockedBodyPlaceholder,
       createdAt: row.createdAt,
       replyTo: row.replyTo,
+      attachmentPath: row.attachmentPath,
       editedAt: DateTime.now(),
     );
     rows[id] = edited;

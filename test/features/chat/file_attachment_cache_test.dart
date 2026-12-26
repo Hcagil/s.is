@@ -103,4 +103,21 @@ void main() {
 
     expect(await c.read('c1/photo.png'), retried);
   });
+
+  test('remove() also forgets the small copy and the cover, and nothing else; '
+      'the key of a locked file is in no file name', () async {
+    final c = cache();
+    final key = '#k=${'K' * 43}=';
+    for (final path in ['c1/a.bin', 'c1/a.bin.s', 'c1/a.bin.t', 'c1/b.bin']) {
+      await c.write('$path$key', Uint8List.fromList([1]));
+    }
+    await for (final e in root.list(recursive: true)) {
+      expect(e.path, isNot(contains('KKK')));
+    }
+    await c.remove('c1/a.bin$key');
+    for (final path in ['c1/a.bin', 'c1/a.bin.s', 'c1/a.bin.t']) {
+      expect(await c.read('$path$key'), isNull, reason: path);
+    }
+    expect(await c.read('c1/b.bin$key'), [1]);
+  });
 }

@@ -53,18 +53,20 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
         if (reply && (text.isNullOrEmpty() || text.length > MAX_REPLY)) return
 
+        val seen = linesNow(context, conversationId)
+
         // Below API 31 the system cannot hold a Reply behind the unlock; a notification drawn by an older build (or before a lock was set) still has the button. Refused while the phone is locked: nothing is sent, the chat shows the "not sent" line.
         if (reply && Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
             (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
         ) {
-            afterAction(context, conversationId, true, text, false)
+            afterAction(context, conversationId, true, text, false, seen)
             return
         }
 
         val pending = goAsync()
         Thread {
             try {
-                work(context, conversationId, token, url, reply, text)
+                work(context, conversationId, token, url, reply, text, seen)
             } catch (e: Exception) {
                 Log.w("NotificationAction", "failed: ${e.javaClass.simpleName}")
             } finally {
@@ -73,69 +75,88 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }.start()
     }
 
-    private fun work(context: Context, conversationId: String, token: String, url: String, reply: Boolean, text: String?) {
+    private fun work(context: Context, conversationId: String, token: String, url: String, reply: Boolean, text: String?, seen: Set<String>) {
         val body = ActionClient.requestBody(token, conversationId, reply, if (reply) java.util.UUID.randomUUID().toString() else null, text)
         var result = ActionClient.post(url, body)
         if (result == ActionResult.RETRY) {
             // Same body, so the same message id: the server never stores a reply twice.
             result = ActionClient.post(url, body)
         }
-        afterAction(context, conversationId, reply, text, result == ActionResult.DONE)
+        afterAction(context, conversationId, reply, text, result == ActionResult.DONE, seen)
     }
 
-    internal fun afterAction(context: Context, conversationId: String, reply: Boolean, text: String?, done: Boolean) {
+    /** The keys of this chat's waiting lines now: what the member had in front of them at the tap. */
+    private fun linesNow(context: Context, conversationId: String): Set<String> {
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val owner = prefs.getString("flutter.sis.push_inbox_owner", null) ?: return
-        val key = "flutter.sis.push_inbox.$owner"
-        val raw = prefs.getString(key, null)
-        val chat = PushInbox.find(PushInbox.parse(raw), conversationId)
-        val manager = NotificationManagerCompat.from(context)
-        val id = InstantPush.notificationId(conversationId)
+        val owner = prefs.getString("flutter.sis.push_inbox_owner", null) ?: return emptySet()
+        val chat = PushInbox.find(PushInbox.parse(prefs.getString("flutter.sis.push_inbox.$owner", null)), conversationId) ?: return emptySet()
+        val lines = chat.getJSONArray("l")
+        return (0 until lines.length()).map { PushInbox.lineKey(lines.getJSONObject(it)) }.toSet()
+    }
 
-        if (reply && !done) {
-            // The reply box keeps spinning until the notification is replaced.
-            if (chat == null) {
-                manager.cancel(id)
-            } else {
-                showLine(context, chat, id, conversationId, context.getString(R.string.action_not_sent) + (if (text != null) ": " + text else ""), failed = true)
+    internal fun afterAction(context: Context, conversationId: String, reply: Boolean, text: String?, done: Boolean, seen: Set<String>? = null) {
+        InstantPush.exclusive {
+            val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val owner = prefs.getString("flutter.sis.push_inbox_owner", null) ?: return@exclusive
+            val key = "flutter.sis.push_inbox.$owner"
+            val raw = prefs.getString(key, null)
+            val chat = PushInbox.find(PushInbox.parse(raw), conversationId)
+            val manager = NotificationManagerCompat.from(context)
+            val id = InstantPush.notificationId(conversationId)
+
+            if (reply && !done) {
+                // The reply box keeps spinning until the notification is replaced.
+                val line = context.getString(R.string.action_not_sent) + (if (text != null) ": " + text else "")
+                val newer = chat != null && seen != null && chat.getJSONArray("l").let { l -> (0 until l.length()).any { PushInbox.lineKey(l.getJSONObject(it)) !in seen } }
+                if (chat == null) {
+                    manager.cancel(id)
+                } else if (!newer || !addLine(context, id, line)) {
+                    showLine(context, chat, id, conversationId, line, failed = true)
+                }
+                return@exclusive
             }
-            return
-        }
 
-        if (!done) {
-            // Same id: the lines and buttons stay, one short line says the tap did nothing.
-            addLine(context, id, context.getString(R.string.action_mark_read_failed))
-            return
-        }
+            if (!done) {
+                // Same id: the lines and buttons stay, one short line says the tap did nothing.
+                addLine(context, id, context.getString(R.string.action_mark_read_failed))
+                return@exclusive
+            }
 
-        val inbox = PushInbox.remove(raw, conversationId)
-        prefs.edit().putString(key, inbox).commit()
-        manager.cancel(id)
-        InstantPush.postSummary(context, PushInbox.parse(inbox))
+            val inbox = if (seen == null) PushInbox.remove(raw, conversationId) else PushInbox.removeLines(raw, conversationId, seen)
+            prefs.edit().putString(key, inbox).commit()
+            val rest = PushInbox.find(PushInbox.parse(inbox), conversationId)
+            if (rest == null) manager.cancel(id)
+            InstantPush.postSummary(context, PushInbox.parse(inbox))
 
-        if (reply && chat != null) {
-            showLine(context, chat, id, conversationId, text!!, failed = false)
+            if (rest != null) {
+                // Newer messages arrived meanwhile: they stay, the ones seen at the tap go.
+                val lines = rest.getJSONArray("l")
+                addLine(context, id, if (reply) text else null, (0 until lines.length()).map { lines.getJSONObject(it).optLong("a") }.toSet())
+            } else if (reply && chat != null) {
+                showLine(context, chat, id, conversationId, text!!, failed = false)
+            }
         }
     }
 
     /** Posts the chat's notification that is up now again, under the same id, with one more line. Recovered from what is posted, so its lock-screen version and buttons stay as they are. */
-    private fun addLine(context: Context, id: Int, line: String) {
+    private fun addLine(context: Context, id: Int, line: String?, keep: Set<Long>? = null): Boolean {
         val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val posted = system.activeNotifications.firstOrNull { it.id == id }?.notification ?: return
-        val old = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted) ?: return
+        val posted = system.activeNotifications.firstOrNull { it.id == id }?.notification ?: return false
+        val old = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted) ?: return false
         val style = NotificationCompat.MessagingStyle(old.user)
         style.setConversationTitle(old.conversationTitle)
         style.setGroupConversation(old.isGroupConversation)
         // A second failed tap keeps one line, not two.
-        old.messages.filter { it.text.toString() != line }.forEach { style.addMessage(it) }
-        style.addMessage(line, System.currentTimeMillis(), null as Person?)
+        old.messages.filter { (keep == null || it.timestamp in keep) && it.text.toString() != line }.forEach { style.addMessage(it) }
+        if (line != null) style.addMessage(line, System.currentTimeMillis(), null as Person?)
         val notification = NotificationCompat.Builder(context, posted)
             .setStyle(style)
-            .setContentText(line)
+            .setContentText(line ?: style.messages.lastOrNull()?.text)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .build()
         NotificationManagerCompat.from(context).notify(id, notification)
+        return true
     }
 
     private fun showLine(context: Context, chat: JSONObject, id: Int, conversationId: String, line: String, failed: Boolean) {

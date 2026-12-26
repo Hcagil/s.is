@@ -104,5 +104,75 @@ noraise h5
 eqv h5-fresh "$(nfresh)" 1
 WITH_INTEG=1 mkrepo 101 120
 
+# mask line before any log text; the health check removes its bucket after a failure
+# PART A – health mask and group checks
+WITH_INTEG=1 mkrepo 101 120
+health 'false'
+rc=0
+(
+  cd "$tmp/r" &&
+  env OLD_APP_MODE=release OLD_APP_MIN=1 OLD_APP_RELEASE_BUILD=200 \
+      GITHUB_ACTIONS=true OLD_APP_HEALTH_CMD="$tmp/health.sh" \
+      OLD_APP_FRESH_CMD="$tmp/fresh.sh" OLD_APP_COMPOSE="$tmp/compose_fail.sh" \
+      bash tool/old_app_check.sh >"$tmp/m.out" 2>"$tmp/m.err"
+) || rc=$?
+# m1: mask line in stderr
+grep -qx "::add-mask::kq7marker" "$tmp/m.err" || fail "m1: mask line missing"
+
+# run again, capture both streams
+(
+  cd "$tmp/r" &&
+  env OLD_APP_MODE=release OLD_APP_MIN=1 OLD_APP_RELEASE_BUILD=200 \
+      GITHUB_ACTIONS=true OLD_APP_HEALTH_CMD="$tmp/health.sh" \
+      OLD_APP_FRESH_CMD="$tmp/fresh.sh" OLD_APP_COMPOSE="$tmp/compose_fail.sh" \
+      bash tool/old_app_check.sh >"$tmp/m.all" 2>&1
+) || rc=$?
+mask=$(grep -n -x '::add-mask::kq7marker' "$tmp/m.all" | head -1 | cut -d: -f1 || true)
+group=$(grep -n '^::group::' "$tmp/m.all" | head -1 | cut -d: -f1 || true)
+err=$(grep -n -F '[E]' "$tmp/m.all" | head -1 | cut -d: -f1 || true)
+[ -n "$mask" ] || fail "m2: mask line missing"
+[ -n "$group" ] || fail "m2: group line missing"
+[ -n "$err" ] || fail "m2: error line missing"
+[ "$mask" -lt "$group" ] && [ "$mask" -lt "$err" ] || fail "m2: mask not before group and error"
+
+# PART B – health bucket cleanup after failed upload/download
+mkdir -p "$tmp/sbin"
+
+cat <<'EOF' >"$tmp/sbin/docker"
+#!/usr/bin/env bash
+if [[ "$*" == ps\ -a* ]]; then
+  echo "Up 1 hour (healthy)"
+fi
+exit 0
+EOF
+
+cat <<'EOF' >"$tmp/sbin/curl"
+#!/usr/bin/env bash
+echo "$*" >>"$CURL_LOG"
+if [[ "$CURL_FAIL" == upload && "$*" == *"-X POST"* && "$*" == *"/storage/v1/object/"* ]]; then
+  exit 22
+fi
+if [[ "$CURL_FAIL" == download && "$*" == *"/storage/v1/object/"* && "$*" != *"-X"* ]]; then
+  exit 22
+fi
+exit 0
+EOF
+
+chmod +x "$tmp/sbin/docker" "$tmp/sbin/curl"
+
+for mode in upload download; do
+  rm -f "$tmp/curl.log"
+  rc=0
+  PATH="$tmp/sbin:$PATH" CURL_LOG="$tmp/curl.log" CURL_FAIL=$mode \
+    HEALTH_PROJECT=stubp HEALTH_API_URL=http://stub HEALTH_KEY=kq7marker \
+    HEALTH_TRIES=1 HEALTH_WAIT=0 bash "$repo/tool/stack_health.sh" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 0 ] || fail "s-$mode: exit 0"
+  grep -q -- "-X DELETE .*/storage/v1/object/health-check-" "$tmp/curl.log" || fail "s-$mode: object not deleted"
+  grep -q -- "-X DELETE .*/storage/v1/bucket/health-check-" "$tmp/curl.log" || fail "s-$mode: bucket not deleted"
+  if [ "$mode" = upload ]; then
+    grep -q -- "-X POST .*/storage/v1/object/" "$tmp/curl.log" || fail "s-upload: POST not logged"
+  fi
+done
+
 [ "$fails" -eq 0 ] || { echo "old_app_health_test: $fails failed"; exit 1; }
 echo "old_app_health_test: OK"

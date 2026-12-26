@@ -122,7 +122,8 @@ has b1 "NO RAISE"
 has b1 "WARNING: old app raise:"
 eqv b1-nfresh "$(nfresh)" 1
 eqv b1-ntag "$(ntag v1.0.120+120)" 2
-eqv b1-ncalls "$ncalls" 2
+# a newest build that is not proven broken no longer ends the search, so the oldest build 101 is replayed too
+eqv b1-ncalls "$ncalls" 3
 
 # b2
 mkrepo 101 110 120; mkstub; mkfresh
@@ -182,6 +183,205 @@ for i in 1 2 3 4 5 6 7 8; do
   noraise "g$i"
   has "g$i" "NO RAISE"
 done
+
+# decision table: every try sequence x main result x position of the judged build
+seqstub() {
+  rm -rf "$tmp/out" "$tmp/n"
+  mkdir -p "$tmp/out"
+  cat > "$tmp/stub.sh" <<EOF
+#!/usr/bin/env bash
+t="$tmp"
+EOF
+  cat >> "$tmp/stub.sh" <<'EOF'
+tag=$2
+echo "$tag" >> "$t/calls"
+n=$(grep -c -F -x -- "$tag" "$t/calls")
+if [ ! -f "$t/out/$tag" ]; then
+  exit 0
+fi
+s=$(cat "$t/out/$tag")
+c=${s:n-1:1}
+case "$c" in
+  P) exit 0 ;;
+  F) echo "00:05 +3 -1: /work/test/integration/x_test.dart: some test [E]"; exit 1 ;;
+  E) echo error; exit 2 ;;
+  *) echo "STUB: too many calls for $tag"; exit 99 ;;
+esac
+EOF
+  chmod +x "$tmp/stub.sh"
+}
+
+seq_for() {
+  printf '%s' "$2" > "$tmp/out/$1"
+}
+
+cell() {
+  local id=$1
+  local pos=$2
+  local letters=$3
+  local main=$4
+  local end=$5
+  local tries=$6
+
+  mkrepo 101 110 120
+  seqstub
+  mkfresh
+
+  local judged
+  if [ "$pos" = newest ]; then
+    judged=v1.0.120+120
+  elif [ "$pos" = oldest ]; then
+    judged=v1.0.101+101
+  else
+    judged=v1.0.110+110
+    seq_for v1.0.101+101 FF
+  fi
+  seq_for "$judged" "$letters"
+
+  if [ "$main" = yes ]; then
+    echo "PASS $judged (1426s)" > "$tmp/main.txt"
+  fi
+
+  go_rel 200
+
+  local warn="${end#"${end%+warn}"}"
+  end="${end%+warn}"
+
+  case "$end" in
+    STOP) eqv "$id-code" "$code" 1; noraise "$id" ;;
+    NONE) eqv "$id-code" "$code" 0; noraise "$id" ;;
+    *) eqv "$id-code" "$code" 0
+       grep -qx "raise_to=$end" <<<"$go" || fail "$id: no raise_to=$end (go: $go out: $out)" ;;
+  esac
+
+  eqv "$id-tries" "$(ntag "$judged")" "$tries"
+
+  if [ "$warn" = +warn ]; then
+    has "$id" "NO RAISE for this build: $judged"
+  else
+    [[ "$out" != *"NO RAISE for this build:"* ]] || fail "$id: unexpected warning"
+  fi
+
+  local want=$((tries-1))
+  if [ "$pos" = middle ]; then
+    want=$tries
+  fi
+  eqv "$id-fresh" "$(nfresh)" "$want"
+}
+
+while read -r letters main n o m tries; do
+  cell "$letters-$main-newest" newest "$letters" "$main" "$n" "$tries"
+  cell "$letters-$main-oldest" oldest "$letters" "$main" "$o" "$tries"
+  cell "$letters-$main-middle" middle "$letters" "$main" "$m" "$tries"
+done <<'TABLE'
+P no NONE NONE 110 1
+EP no NONE NONE 110 2
+FP no NONE+warn NONE+warn 110+warn 2
+FF no 200 110 120 2
+EE no STOP STOP STOP 2
+EFF no 200 110 120 3
+FEF no 200 110 120 3
+EFP no NONE+warn NONE+warn 110+warn 3
+FEP no NONE+warn NONE+warn 110+warn 3
+EFE no STOP STOP STOP 3
+FEE no STOP STOP STOP 3
+P yes NONE NONE 110 1
+EP yes NONE NONE 110 2
+F yes NONE+warn NONE+warn 110+warn 1
+EF yes NONE+warn NONE+warn 110+warn 2
+EE yes STOP STOP STOP 2
+TABLE
+
+# named cases
+named() {  # args: id s120 s101 s110 fresh mode want_code want_raise n120 n110
+  local id s120 s101 s110 fresh mode want_code want_raise n120 n110; id=$1; s120=$2; s101=$3; s110=$4; fresh=$5; mode=$6; want_code=$7; want_raise=$8; n120=$9; n110=${10}
+  mkrepo 101 110 120; seqstub
+  if [[ "$fresh" == fail2 ]]; then
+    mkfresh 'exit 1'
+  elif [[ "$fresh" == fail3 ]]; then
+    mkfresh 'n=$(wc -l < "$(dirname "$0")/fresh.log"); [ "$n" -lt 2 ]'
+  else
+    mkfresh
+  fi
+  if [[ "$s120" != - ]]; then seq_for v1.0.120+120 "$s120"; fi
+  if [[ "$s101" != - ]]; then seq_for v1.0.101+101 "$s101"; fi
+  if [[ "$s110" != - ]]; then seq_for v1.0.110+110 "$s110"; fi
+  if [[ "$mode" == main ]]; then
+    echo 'PASS v1.0.120+120 (1426s)' > "$tmp/main.txt"
+  fi
+  if [[ "$mode" == nofresh ]]; then
+    rel OLD_APP_MIN=1 OLD_APP_RELEASE_BUILD=200
+  else
+    go_rel 200
+  fi
+  eqv "$id-code" "$code" "$want_code"
+  if [[ "$want_raise" == - ]]; then
+    noraise "$id"
+  else
+    grep -qx "raise_to=$want_raise" <<<"$go" || fail "$id: no raise_to=$want_raise (go: $go out: $out)"
+  fi
+  if [[ "$n120" != - ]]; then
+    eqv "$id-n120" "$(ntag v1.0.120+120)" "$n120"
+  fi
+  if [[ "$n110" != - ]]; then
+    eqv "$id-n110" "$(ntag v1.0.110+110)" "$n110"
+  fi
+}
+
+named n-error-fail-main-pass EF - - ok main 0 - 2 -
+has n-error-fail-main-pass "NO RAISE"
+named n-newest-contradicted-oldest-broken FP FF - ok plain 0 110 2 1
+eqv n-newest-contradicted-order "$(paste -sd' ' "$tmp/calls")" "v1.0.120+120 v1.0.120+120 v1.0.101+101 v1.0.101+101 v1.0.110+110"
+named n-oldest-broken-middle-flaky - FF FP ok plain 0 110 1 2
+named n-both-not-proven FP FP - ok plain 0 - 2 0
+named n-fresh-fails-before-try-2 FF - - fail2 plain 1 - 1 -
+named n-fresh-fails-before-try-3 EFF - - fail3 plain 1 - 2 -
+named n-nofresh-P - - - ok nofresh 0 - - -
+named n-nofresh-F F - - ok nofresh 0 200 1 -
+named n-nofresh-E E - - ok nofresh 1 - 1 -
+
+# killed for time while searching: nothing is raised
+# test/tool/zz_kill_block.sh
+# This test verifies that when the check is killed after the newest build is already proven broken,
+# no raise_to is emitted.
+
+mkrepo 101 110 120
+mkfresh
+
+rm -f "$tmp/go" "$tmp/calls"
+
+cat > "$tmp/stub.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "$2" >> "$CALLS"
+if [ "$2" = v1.0.110+110 ]; then
+  sleep 30
+fi
+if [ "$2" = v1.0.120+120 ]; then
+  exit 0
+fi
+echo "00:05 +3 -1: /work/test/integration/x_test.dart: some test [E]"
+exit 1
+EOF
+chmod +x "$tmp/stub.sh"
+
+code=0
+out=$(
+  cd "$tmp/r" && \
+  env CALLS="$tmp/calls" \
+      OLD_APP_REPLAY="$tmp/stub.sh" \
+      OLD_APP_MODE=release \
+      OLD_APP_MIN=1 \
+      OLD_APP_RELEASE_BUILD=200 \
+      OLD_APP_FRESH_CMD="$tmp/fresh.sh" \
+      GITHUB_OUTPUT="$tmp/go" \
+  timeout -k 1s 8s bash tool/old_app_check.sh 2>&1
+) || code=$?
+
+eqv k-code "$code" 124
+grep -qF v1.0.110+110 "$tmp/calls" || fail "k: the middle build was never replayed, the kill came too early (out: $out)"
+eqv k-n101 "$(ntag v1.0.101+101)" 2
+! grep -q raise_to "$tmp/go" 2>/dev/null || fail "k: raise_to written before the kill"
+[[ "$out" != *"raise_to="* ]] || fail "k: raise_to on stdout (out: $out)"
 
 [ "$fails" -eq 0 ] || { echo "old_app_veto_test: $fails failed"; exit 1; }
 echo "old_app_veto_test: OK"

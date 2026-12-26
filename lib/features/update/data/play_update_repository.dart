@@ -47,9 +47,19 @@ final class PlayUpdateRepository
   @override
   Future<void> completeFlexibleUpdate() => InAppUpdate.completeFlexibleUpdate();
 
+  // Play is asked on every tap: one answer serves one update window. The limit
+  // is on the question only; an open update window may take as long as it takes.
   @override
-  Future<void> startImmediateUpdate() async =>
-      _requireSuccess(await InAppUpdate.performImmediateUpdate());
+  Future<void> startImmediateUpdate() async {
+    final info = await InAppUpdate.checkForUpdate().timeout(
+      const Duration(milliseconds: 700),
+    );
+    if (info.updateAvailability == UpdateAvailability.updateNotAvailable ||
+        !info.immediateUpdateAllowed) {
+      throw StateError('no immediate update');
+    }
+    _requireSuccess(await InAppUpdate.performImmediateUpdate());
+  }
 
   /// Play answers a refusal or a failure with a value, not a throw.
   static void _requireSuccess(AppUpdateResult result) {

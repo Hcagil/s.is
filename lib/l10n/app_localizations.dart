@@ -2384,6 +2384,12 @@ abstract class AppLocalizations {
   /// **'Could not open TestFlight. Open the TestFlight app and tap Update.'**
   String get updateTestFlightOpenFailed;
 
+  /// Error: notice when Update now cannot open Google Play on Android
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open Google Play. To update SIS, tap your profile icon in Google Play.'**
+  String get updatePlayOpenFailed;
+
   /// Hint under Update now on the iPhone update card
   ///
   /// In en, this message translates to:

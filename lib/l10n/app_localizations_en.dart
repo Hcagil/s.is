@@ -1338,6 +1338,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not open TestFlight. Open the TestFlight app and tap Update.';
 
   @override
+  String get updatePlayOpenFailed =>
+      'Could not open Google Play. To update SIS, tap your profile icon in Google Play.';
+
+  @override
   String get updateTestFlightHint =>
       'The TestFlight app opens. Tap Update next to SIS.';
 

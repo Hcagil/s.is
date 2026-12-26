@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -47,7 +48,9 @@ class UpdateRequiredScreen extends ConsumerWidget {
                     if (!opened && context.mounted) {
                       showSisNotice(
                         context,
-                        l10n.updateTestFlightOpenFailed,
+                        defaultTargetPlatform == TargetPlatform.iOS
+                            ? l10n.updateTestFlightOpenFailed
+                            : l10n.updatePlayOpenFailed,
                         isError: true,
                       );
                     }

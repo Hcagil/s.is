@@ -1331,6 +1331,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'TestFlight açılamadı. TestFlight uygulamasını açın ve Güncelle\'ye dokunun.';
 
   @override
+  String get updatePlayOpenFailed =>
+      'Google Play açılamadı. SIS\'i güncellemek için Google Play\'de profil simgenize dokunun.';
+
+  @override
   String get updateTestFlightHint =>
       'TestFlight uygulaması açılır. SIS\'in yanındaki Güncelle\'ye dokunun.';
 

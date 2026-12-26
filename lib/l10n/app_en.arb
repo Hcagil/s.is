@@ -1004,6 +1004,8 @@
   "@updateNow": {"description": "Button on the blocking update screen"},
   "updateTestFlightOpenFailed": "Could not open TestFlight. Open the TestFlight app and tap Update.",
   "@updateTestFlightOpenFailed": {"description": "Notice when Update now cannot open TestFlight on iPhone"},
+  "updatePlayOpenFailed": "Could not open Google Play. To update SIS, tap your profile icon in Google Play.",
+  "@updatePlayOpenFailed": {"description": "Error: notice when Update now cannot open Google Play on Android"},
   "updateTestFlightHint": "The TestFlight app opens. Tap Update next to SIS.",
   "@updateTestFlightHint": {"description": "Hint under Update now on the iPhone update card"},
   "licencesCount": "{count, plural, =1{1 license} other{{count} licenses}}",

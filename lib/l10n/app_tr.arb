@@ -381,6 +381,7 @@
   "updateRequiredBody": "SIS'i kullanmaya devam etmek için güncelleyin. Bu sürüm artık desteklenmiyor.",
   "updateNow": "Şimdi güncelle",
   "updateTestFlightOpenFailed": "TestFlight açılamadı. TestFlight uygulamasını açın ve Güncelle'ye dokunun.",
+  "updatePlayOpenFailed": "Google Play açılamadı. SIS'i güncellemek için Google Play'de profil simgenize dokunun.",
   "updateTestFlightHint": "TestFlight uygulaması açılır. SIS'in yanındaki Güncelle'ye dokunun.",
   "licencesCount": "{count} lisans",
   "commonConversation": "Sohbet",

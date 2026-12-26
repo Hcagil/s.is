@@ -151,7 +151,9 @@ class WhatsNewCard extends ConsumerWidget {
                       if (!opened && context.mounted) {
                         showSisNotice(
                           context,
-                          l10n.updateTestFlightOpenFailed,
+                          defaultTargetPlatform == TargetPlatform.iOS
+                              ? l10n.updateTestFlightOpenFailed
+                              : l10n.updatePlayOpenFailed,
                           isError: true,
                         );
                       }

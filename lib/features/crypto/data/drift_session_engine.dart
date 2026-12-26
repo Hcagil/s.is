@@ -286,6 +286,7 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
               SendQueueRowsCompanion(
                 ciphertext: Value(base64.encode(cipher.body)),
                 olmType: Value(cipher.type),
+                lockedFor: Value(row.peerIdentityKey),
               ),
             );
       }

@@ -63,6 +63,7 @@ class _HeldAnswer extends FakeEncryptedMessageRepository {
     String? replyTo,
     bool forwarded = false,
     String? attachmentPath,
+    String? earlier,
   }) async {
     final r = await super.send(
       id: id,

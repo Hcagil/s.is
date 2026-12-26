@@ -6,6 +6,7 @@ import '../../../core/failure.dart';
 import '../../../data/failures.dart';
 import '../../../data/postgrest_retry.dart';
 import '../../../data/same_sender.dart';
+import '../domain/attachment.dart';
 import '../domain/sticker.dart';
 import '../domain/sticker_repository.dart';
 
@@ -13,7 +14,10 @@ import '../domain/sticker_repository.dart';
 /// server functions so limits (10 albums, 50 per album, 200 favourites) are
 /// enforced there.
 final class SupabaseStickerRepository implements StickerRepository {
-  SupabaseStickerRepository(this._client);
+  SupabaseStickerRepository(this._client, {this._cache});
+
+  /// Keeps the pictures on the phone: they load once, and asking for one never says that it is about to be sent.
+  final AttachmentCache? _cache;
   final SupabaseClient _client;
 
   @override
@@ -291,10 +295,14 @@ final class SupabaseStickerRepository implements StickerRepository {
 
   @override
   Future<Result<Uint8List>> image(String stickerId) async {
+    final at = 'stickers/$stickerId.webp';
+    final kept = await _cache?.read(at);
+    if (kept != null) return Ok(kept);
     try {
       final bytes = await _client.storage
           .from('stickers')
           .download('$stickerId.webp');
+      await _cache?.write(at, bytes);
       return Ok(bytes);
     } catch (e) {
       return Err(_fail(e));

@@ -496,13 +496,22 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// [list] where a preview that is only the locked placeholder shows the readable text this phone holds for that message (own sent text, or a received one already opened). The placeholder stays when the phone has no readable copy. Local reads only; never throws.
   Future<List<Conversation>> _unlock(List<Conversation> list) async {
     final store = _storeOf(ref);
-    final at = {
-      for (final c in list)
-        if (c.lastMessage != null &&
-            isLockedPlaceholder(c.lastMessage!) &&
-            c.lastMessageAt != null)
-          c.id: c.lastMessageAt!,
-    };
+    final at = <String, DateTime>{};
+    for (var i = 0; i < list.length; i++) {
+      final c = list[i];
+      final text = c.lastMessage, when = c.lastMessageAt;
+      if (text == null || when == null) continue;
+      if (!isLockedPlaceholder(text)) {
+        // A locked chat shows what this phone opened, not what the server says.
+        if (store == null ||
+            text == deletedPreviewText ||
+            !await _lockedBy(c.id, when)) {
+          continue;
+        }
+        list = [...list]..[i] = c.withLastMessage(lockedBodyPlaceholder);
+      }
+      at[c.id] = when;
+    }
     if (store == null || at.isEmpty) return list;
     final readable = <String, String>{};
     for (final e in at.entries) {
@@ -524,6 +533,18 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       for (final c in list)
         readable.containsKey(c.id) ? c.withLastMessage(readable[c.id]!) : c,
     ];
+  }
+
+  /// Whether [conversationId] held locked messages at [when].
+  Future<bool> _lockedBy(String conversationId, DateTime when) async {
+    try {
+      final since = await ref
+          .read(cipherChatMemoryProvider)
+          ?.heldSince(conversationId);
+      return since != null && when.isAfter(since);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Re-reads the previews from the phone's own copies (no network): called when new readable text may have landed in the store.

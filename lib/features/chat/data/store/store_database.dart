@@ -63,12 +63,18 @@ class StoreDatabase extends _$StoreDatabase {
           await customStatement(sql);
         }
       }
-      // v7 added push_inbox.content (an opened photo, file, place...). A table made just above has it already.
+      // v7 added push_inbox.content (an opened photo, file, place...) and send_queue.locked_for. A table made just above has them already.
       if (from < 7) {
-        final has = await customSelect(
-          "SELECT 1 FROM pragma_table_info('push_inbox') WHERE name = 'content'",
-        ).get();
-        if (has.isEmpty) await m.addColumn(pushInbox, pushInbox.content);
+        for (final (table, column) in <(TableInfo, GeneratedColumn)>[
+          (pushInbox, pushInbox.content),
+          (sendQueueRows, sendQueueRows.lockedFor),
+        ]) {
+          final has = await customSelect(
+            'SELECT 1 FROM pragma_table_info(?) WHERE name = ?',
+            variables: [Variable(table.actualTableName), Variable(column.name)],
+          ).get();
+          if (has.isEmpty) await m.addColumn(table, column);
+        }
       }
     },
   );

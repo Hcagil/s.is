@@ -82,6 +82,18 @@ class GroupLocker {
   /// Forgets what is known of the members of [conversationId] (the server said it changed).
   void stale(String conversationId) => _rosters.remove(conversationId);
 
+  /// Whether [userId] is a member of [conversationId] now; null when that cannot be told.
+  Future<bool?> isMember(String conversationId, String userId) async {
+    if (_off) return null;
+    for (var again = false; ; again = true) {
+      final roster = await _roster(conversationId);
+      if (roster is! Ok<GroupRoster>) return null;
+      final there = roster.value.members.any((m) => m.userId == userId);
+      if (there || again) return there;
+      stale(conversationId); // somebody new
+    }
+  }
+
   Future<Result<GroupRoster>> _roster(String conversationId) async {
     final kept = _rosters[conversationId];
     if (kept != null &&
@@ -104,18 +116,23 @@ class GroupLocker {
         _ref.read(groupKeyServerProvider) == null) {
       return const Ok(false);
     }
-    switch (await _roster(conversationId)) {
-      case Err(:final failure):
-        return Err(failure);
-      case Ok(:final value) when value.lockable:
-        return const Ok(true);
-      case Ok():
+    DateTime? held;
+    for (var again = false; ; again = true) {
+      switch (await _roster(conversationId)) {
+        case Err(:final failure):
+          return Err(failure);
+        case Ok(:final value) when value.lockable:
+          return const Ok(true);
+        case Ok():
+      }
+      held ??= await _ref
+          .read(cipherChatMemoryProvider)
+          ?.heldSince(conversationId);
+      if (held == null) return const Ok(false);
+      // The server's word alone never opens a locked chat, but it may have been locked since it was asked.
+      if (again) return const Err(PeerKeysMissingFailure());
+      stale(conversationId);
     }
-    // The server's word alone never opens a locked chat.
-    final held = await _ref
-        .read(cipherChatMemoryProvider)
-        ?.heldSince(conversationId);
-    return held == null ? const Ok(false) : const Err(PeerKeysMissingFailure());
   }
 
   /// Locks [envelope] for every phone of the group. Ok(null): this group is not locked. [queued] keeps the locked bytes on the queue's own row [messageId]; [renew] takes a new session in any case.

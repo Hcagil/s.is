@@ -166,6 +166,51 @@ QueuedCiphertext? lockedOf(Result<QueuedCiphertext?> r) => switch (r) {
 };
 
 void main() {
+  group('who a chat is with', () {
+    test('the list cannot put somebody else in its place', () async {
+      final w = World()..session();
+      expect(await w.lock('c1'), isA<Ok<QueuedCiphertext?>>());
+      expect(w.memory.partners['c1'], 'u2');
+      const eve = Member(userId: 'u3', displayName: 'Bob');
+      w.chat.conversationsResult = const Ok([
+        Conversation(id: 'c1', other: eve),
+      ]);
+      await w.c.read(conversationListProvider.notifier).refresh();
+      final sent = await w.lock('c1', id: 'm2');
+      expect(sent, isA<Err<QueuedCiphertext?>>());
+      expect(
+        (sent as Err<QueuedCiphertext?>).failure,
+        isA<PeerKeysMissingFailure>(),
+      );
+      expect(w.engine.sessions.containsKey('u3'), isFalse);
+    });
+
+    test('what waits is locked again for their new phone, once', () async {
+      final w = World()..session();
+      final first = (await w.lock('c1') as Ok<QueuedCiphertext?>).value!;
+      expect(first.lockedFor, 'idk-bob');
+      Future<QueuedCiphertext> again(QueuedCiphertext kept) async =>
+          (await w.c
+                      .read(textLockerProvider)
+                      .lock(
+                        conversationId: 'c1',
+                        messageId: 'm1',
+                        text: 'hello',
+                        kept: kept,
+                      )
+                  as Ok<QueuedCiphertext?>)
+              .value!;
+      expect((await again(first)).ciphertext, first.ciphertext);
+      w.dir.identityAnswer = Ok(keysOf('idk-new'));
+      w.dir.claimAnswer = Ok(keysOf('idk-new', otk: 'otk-9'));
+      final second = await again(first);
+      expect(second.ciphertext, isNot(first.ciphertext));
+      expect(second.lockedFor, 'idk-new');
+      expect(second.earlier, first.ciphertext);
+      expect((await again(second)).ciphertext, second.ciphertext);
+    });
+  });
+
   test(
     'not wired (no session engine): Ok(null), plain, nothing asked',
     () async {

@@ -10,6 +10,7 @@ import '../../auth/application/session_controller.dart';
 import '../../crypto/application/key_directory_controller.dart';
 import '../../crypto/domain/key_directory.dart';
 import '../../crypto/domain/group_engine.dart';
+import '../../crypto/domain/security_code_store.dart';
 import '../../crypto/domain/session_engine.dart';
 import '../domain/ballot_store.dart';
 import '../domain/locked_vote_repository.dart';
@@ -21,6 +22,7 @@ import 'chat_controllers.dart';
 import 'group_locker.dart';
 import 'open_queue.dart';
 import 'peer_key_cache.dart';
+import 'security_code_controller.dart';
 import 'text_locker.dart';
 
 /// The server side of locked polls; null until main wires it: locked polls then show without votes and take none.
@@ -37,6 +39,12 @@ final lockedVotesProvider = Provider<LockedVotes>((ref) {
     me: () => ref.read(currentUserIdProvider),
     engine: () => ref.read(sessionEngineProvider),
     groups: () => ref.read(groupEngineProvider),
+    isGroup: (id) async =>
+        await ref
+            .read(cipherChatMemoryProvider)
+            ?.heldSince(groupHeldSlot(id)) !=
+        null,
+    isMember: (id, who) => ref.read(groupLockerProvider).isMember(id, who),
     onMissing: (session) => ref.read(groupLockerProvider).missing(session),
     store: () => ref.read(ballotStoreProvider),
     repository: () => ref.read(lockedVoteRepositoryProvider),
@@ -65,6 +73,8 @@ class LockedVotes {
     required this._engine,
     this._groups = _noGroups,
     this._onMissing,
+    this._isGroup = _never,
+    this._isMember = _anyone,
     required this._store,
     required this._repository,
     required this._lock,
@@ -76,12 +86,20 @@ class LockedVotes {
 
   final String? Function() _me;
   static GroupEngine? _noGroups() => null;
+  static Future<bool> _never(String _) async => false;
+  static Future<bool?> _anyone(String _, String _) async => true;
 
   final SessionEngine? Function() _engine;
   final GroupEngine? Function() _groups;
 
   /// Told the session whose key a group's ballot waits for.
   final void Function(String sessionId)? _onMissing;
+
+  /// Whether the phone holds that chat as a locked group.
+  final Future<bool> Function(String conversationId) _isGroup;
+
+  /// Whether that person is in the group; null when it cannot be told.
+  final Future<bool?> Function(String conversationId, String userId) _isMember;
   final BallotStore? Function() _store;
   final LockedVoteRepository? Function() _repository;
   final Future<Result<QueuedCiphertext?>> Function(
@@ -227,6 +245,14 @@ class LockedVotes {
       // On no chain shared with anything else: nothing has to be opened before it.
       final groups = _groups();
       if (groups == null) return false;
+      // In a poll without names nobody would see that a stranger voted.
+      switch (await _isMember(row.conversationId, row.userId)) {
+        case null:
+          return false;
+        case false:
+          return done();
+        case true:
+      }
       final result = await groups.open(
         conversationId: row.conversationId,
         senderId: row.userId,
@@ -240,6 +266,8 @@ class LockedVotes {
       }
       return taken(result);
     }
+    // A group is locked with its own keys only.
+    if (await _isGroup(row.conversationId)) return done();
     final engine = _engine();
     if (engine == null) return false;
     if (!_mark.covers(_readAt[slot] ??= _mark.stamp())) {

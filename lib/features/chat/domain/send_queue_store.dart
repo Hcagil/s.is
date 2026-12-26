@@ -282,13 +282,24 @@ abstract interface class SendQueueStore {
 /// The ciphertext a queued send was locked into (base64) and its Olm type (0 pre-key, 1 normal).
 final class QueuedCiphertext {
   /// Creates a queued ciphertext.
-  const QueuedCiphertext(this.ciphertext, this.olmType);
+  const QueuedCiphertext(
+    this.ciphertext,
+    this.olmType, {
+    this.lockedFor,
+    this.earlier,
+  });
 
   /// Base64 of the Olm message bytes.
   final String ciphertext;
 
-  /// 0 pre-key, 1 normal.
+  /// 0 pre-key, 1 normal, 2 a group's.
   final int olmType;
+
+  /// The identity key of the one phone that opens it; null for a group, or when it was saved before this was kept.
+  final String? lockedFor;
+
+  /// The ciphertext this one took the place of: the server may hold that one already.
+  final String? earlier;
 }
 
 /// The locked form of a queued text send, kept with its queue row so a retry sends the very same ciphertext.

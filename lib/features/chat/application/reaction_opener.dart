@@ -9,6 +9,7 @@ import '../../auth/application/session_controller.dart';
 import '../../crypto/application/key_directory_controller.dart';
 import '../../crypto/domain/group_engine.dart';
 import '../../crypto/domain/key_directory.dart';
+import '../../crypto/domain/security_code_store.dart';
 import '../../crypto/domain/session_engine.dart';
 import '../domain/reaction.dart';
 import '../domain/reaction_envelope.dart';
@@ -19,6 +20,7 @@ import 'chat_controllers.dart';
 import 'group_locker.dart';
 import 'open_queue.dart';
 import 'peer_key_cache.dart';
+import 'security_code_controller.dart';
 
 /// The on-phone store of opened locked reactions; null until main wires it.
 final reactionStoreProvider = Provider<ReactionStore?>((_) => null);
@@ -29,6 +31,11 @@ final reactionOpenerProvider = Provider<ReactionOpener>((ref) {
     me: () => ref.read(currentUserIdProvider),
     engine: () => ref.read(sessionEngineProvider),
     groups: () => ref.read(groupEngineProvider),
+    isGroup: (id) async =>
+        await ref
+            .read(cipherChatMemoryProvider)
+            ?.heldSince(groupHeldSlot(id)) !=
+        null,
     onMissing: (session) => ref.read(groupLockerProvider).missing(session),
     store: () => ref.read(reactionStoreProvider),
     // Always fresh (a reaction can be a pre-key message) but with the cache's time limit, so a slow server cannot hold the queue.
@@ -52,6 +59,7 @@ class StoreReactionOpener implements ReactionOpener {
     required this._peerKey,
     GroupEngine? Function()? groups,
     this._onMissing,
+    this._isGroup = _never,
     OpenQueue? queue,
     this._mark,
     this._onHeld,
@@ -64,6 +72,10 @@ class StoreReactionOpener implements ReactionOpener {
 
   /// Told the session whose key a group's reaction waits for.
   final void Function(String sessionId)? _onMissing;
+
+  /// Whether the phone holds that chat as a locked group.
+  final Future<bool> Function(String conversationId) _isGroup;
+  static Future<bool> _never(String _) async => false;
   final ReactionStore? Function() _store;
   final Future<Result<ClaimedKeys?>> Function(String userId) _peerKey;
   final OpenQueue _queue;
@@ -148,6 +160,9 @@ class StoreReactionOpener implements ReactionOpener {
     final done = _done[slot];
     if (done != null) return _shown(r, done);
     if (olmType == groupOlmType) return _openGroup(r, cipher, hash, slot);
+    // A group is locked with its own keys only.
+    final chat = r.conversationId;
+    if (chat != null && await _isGroup(chat)) return _shown(r, null);
     final engine = _engine();
     if (engine == null) return _shown(r, null);
     final looked = keys[r.userId] ??= await _peerKey(r.userId);

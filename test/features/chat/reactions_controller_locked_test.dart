@@ -81,6 +81,8 @@ class _Locker implements TextLocker {
     required String messageId,
     required LockedContent content,
     bool queued = false,
+    int edit = 0,
+    QueuedCiphertext? kept,
     GroupKeysStaleFailure? after,
   }) => throw StateError('a reaction must never lock as a message');
 
@@ -98,6 +100,7 @@ class _Locker implements TextLocker {
     required String text,
     LinkPreview? card,
     bool queued = false,
+    QueuedCiphertext? kept,
     GroupKeysStaleFailure? after,
   }) => throw StateError('a reaction must never lock as a message');
 

@@ -79,7 +79,27 @@ class TextLocker {
     final held = asGroup ?? await memory.heldSince(conversationId);
     if (held == null) return listed;
     final same = asGroup != null ? to.group : to.peer != null;
-    return !same ? const Err(PeerKeysMissingFailure()) : listed;
+    if (!same) return const Err(PeerKeysMissingFailure());
+    return await _isWith(conversationId, to.peer) ?? listed;
+  }
+
+  /// The failure when the private chat [conversationId] is known to be with someone other than [peer]; null when it is not.
+  Future<Err<_Readers>?> _isWith(
+    String conversationId,
+    String? peer, {
+    bool remember = false,
+  }) async {
+    final Object? memory = _ref.read(cipherChatMemoryProvider);
+    if (peer == null || memory is! ChatPartnerMemory) return null;
+    return switch (await memory.isWith(
+      conversationId,
+      peer,
+      remember: remember,
+    )) {
+      Ok(value: true) => null,
+      Ok() => const Err(PeerKeysMissingFailure()),
+      Err(:final failure) => Err(failure),
+    };
   }
 
   /// The one other member of a direct human chat [conversationId], or that it is a group; neither for the system chat and an admin chat; Err when the chat is not in the list, even after one re-read (a chat just started may not be in it yet).
@@ -128,36 +148,42 @@ class TextLocker {
   }
 
   /// Ok(null): send the text plain (a system or admin chat, a group that is not locked, a bot, a person with no published keys whose chat never held a locked text, or locking is not wired). Ok(locked): send this ciphertext (the envelope of [messageId], [text] and [card] locked for the other member). Err: do NOT send at all (never fall back to plain): keys that fail their signature check, a locked chat whose member has no keys now (PeerKeysMissingFailure), a verified member with new keys (PeerKeysChangedFailure), no secure session, a store error, offline.
-  /// [queued] true: the send_queue row [messageId] of the member exists; a ciphertext already saved on it by an earlier attempt is returned as it is (a retry sends the same bytes) and a new one is saved on the row in the same transaction as the session. false (a forward): nothing is stored. [after] is the server's refusal of an earlier ciphertext: it is not used again.
+  /// [queued] true: the send_queue row [messageId] of the member exists; a ciphertext already saved on it by an earlier attempt is returned as it is (a retry sends the same bytes) and a new one is saved on the row in the same transaction as the session. false (a forward): nothing is stored. [kept] is a ciphertext the caller holds in memory instead of a row. One that was locked for a phone the other member no longer has is locked anew. [after] is the server's refusal of an earlier ciphertext: it is not used again.
   Future<Result<QueuedCiphertext?>> lock({
     required String conversationId,
     required String messageId,
     required String text,
     LinkPreview? card,
     bool queued = false,
+    QueuedCiphertext? kept,
     GroupKeysStaleFailure? after,
   }) => lockContent(
     conversationId: conversationId,
     messageId: messageId,
     content: LockedContent(text: text, card: card),
     queued: queued,
+    kept: kept,
     after: after,
   );
 
-  /// [lock] for any kind of message. Anything but a text also needs the other phone's app to know every kind: an older one could open it once, not show it, and lose it for good, so it is not sent (PeerAppOldFailure).
+  /// [lock] for any kind of message; [edit] is when this version of an edited one was written, see [LockedContent.edit]. Anything but a text also needs the other phone's app to know every kind: an older one could open it once, not show it, and lose it for good, so it is not sent (PeerAppOldFailure).
   Future<Result<QueuedCiphertext?>> lockContent({
     required String conversationId,
     required String messageId,
     required LockedContent content,
+    int edit = 0,
     bool queued = false,
+    QueuedCiphertext? kept,
     GroupKeysStaleFailure? after,
   }) => _seal(
     conversationId: conversationId,
     messageId: messageId,
     queued: queued,
+    kept: kept,
     after: after,
     level: content.rich ? lockLevelEveryKind : lockLevelTexts,
-    envelope: () => encodeContent(messageId, content, chat: conversationId),
+    envelope: () =>
+        encodeContent(messageId, content, chat: conversationId, edit: edit),
   );
 
   /// The shared body of [lock] and [lockReaction]: [envelope] builds the JSON that is locked.
@@ -166,6 +192,7 @@ class TextLocker {
     required String messageId,
     required String Function() envelope,
     bool queued = false,
+    QueuedCiphertext? kept,
     GroupKeysStaleFailure? after,
     int level = lockLevelTexts,
   }) async {
@@ -185,14 +212,15 @@ class TextLocker {
         to = value;
     }
     if (to.peer == null && !to.group) return const Ok(null);
-    if (queued && after == null) {
-      final saved = await _ref
+    var saved = after == null ? kept : null;
+    if (saved == null && queued && after == null) {
+      saved = await _ref
           .read(queuedCiphertextsProvider)
           ?.ciphertextOf(me, messageId);
       if (gone()) return const Err(DeniedFailure());
-      if (saved != null) return Ok(saved);
     }
     if (to.group) {
+      if (saved != null) return Ok(saved);
       final groups = _ref.read(groupLockerProvider);
       if (after != null) groups.stale(conversationId);
       return groups.seal(
@@ -241,6 +269,14 @@ class TextLocker {
       }
     }
     if (known.lockLevel < level) return const Err(PeerAppOldFailure());
+    // Only that phone can open it: for a new one it is locked again.
+    if (saved != null &&
+        (saved.lockedFor == null || saved.lockedFor == known.identityKey)) {
+      return Ok(saved);
+    }
+    final other = await _isWith(conversationId, peer, remember: true);
+    if (gone()) return const Err(DeniedFailure());
+    if (other != null) return Err(other.failure);
     final locked = await _lockWith(
       engine,
       peer,
@@ -250,7 +286,14 @@ class TextLocker {
       gone: gone,
     );
     return switch (locked) {
-      Ok(:final value) => Ok(QueuedCiphertext(value.ciphertext, value.olmType)),
+      Ok(:final value) => Ok(
+        QueuedCiphertext(
+          value.ciphertext,
+          value.olmType,
+          lockedFor: known.identityKey,
+          earlier: saved?.ciphertext,
+        ),
+      ),
       Err(:final failure) => Err(failure),
     };
   }

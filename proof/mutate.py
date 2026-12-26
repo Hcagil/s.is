@@ -85,12 +85,32 @@ m("a locked group counts a ballot over Olm", "dart", LV,
 m("a ballot counted from outside the roster", "dart", LV,
   "      switch (await _isMember(row.conversationId, row.userId)) {",
   "      switch (true as bool?) {", ("dart", PLAYED, None))
-m("notification ignores the chat (N1)", "dart", PK,
+m("notification ignores the chat (Dart)", "dart", PK,
   "decodeEnvelope(envelope, messageId, chat: conversationId)", "decodeEnvelope(envelope, messageId)",
   ("dart", PEEKT, None))
-m("notification takes a private message in a group (N2)", "dart", PK,
+m("notification takes a private message in a group", "dart", PK,
   "(olmType == 0 && !rows.isGroup ? senderId : null)", "(olmType == 0 ? senderId : null)",
   ("dart", PEEKT, None))
+m("compared keys not held against a new phone", "dart", GL,
+  "    final guard = _ref.read(sendGuardProvider);\n    if (guard == null) return const Ok(null);",
+  "    final guard = null as Object? == null ? null : _ref.read(sendGuardProvider);\n    if (guard == null) return const Ok(null);",
+  ("dart", EXPL, "ben compares codes with ana/ana has a new phone/ben sends in g1", "3"))
+m("two group sends not taken one at a time", "dart", GL,
+  "  }) => _serial(() async {\n    switch (await locks(conversationId)) {",
+  "  }) => ((Future<Result<QueuedCiphertext?>> Function() f) => f())(() async {\n    switch (await locks(conversationId)) {",
+  ("dart", EXPL, "twice in g1", "1"))
+m("a private send does not remember the chat as locked", "dart", TL,
+  "          ?.markHeld(sentLockedSlot(conversationId), DateTime.now());",
+  "          ?.heldSince(sentLockedSlot(conversationId));",
+  ("dart", EXPL, "ben sends in c1/server lists c1 as the system chat/ben sends in c1", "3"))
+m("a group send does not remember the group as locked", "dart", GL,
+  "          ?.markHeld(\n            sentLockedSlot(groupHeldSlot(conversationId)),\n            DateTime.now(),\n          );",
+  "          ?.heldSince(sentLockedSlot(groupHeldSlot(conversationId)));",
+  ("dart", EXPL, "ben sends in g1/server says the group is not locked/ben sends in g1", "3"))
+m("a new phone of a compared member not noticed without a session", "dart",
+  "lib/features/crypto/data/drift_session_engine.dart",
+  "    if (sessions.isNotEmpty || notCompared) {", "    if (sessions.isNotEmpty) {",
+  ("dart", EXPL, "ben compares codes with ana/ana has a new phone/ana writes to ben", "3"))
 m("session kept for a member who left", "dart", GL,
   "              now.containsKey(e.key) &&\n", "", ("dart", EXPL, "ben sends in g1/server removes ana from the group/ben sends in g1", "3"))
 m("a session renewed for every message", "dart", GL,
@@ -162,7 +182,7 @@ def main():
                     code, out = run(f"timeout 1500 nice cargo test --release -j 2 {check[1]}",
                                     os.path.join(copy, "proof/rust"), env=env, mem_kb=8000000)
                     if re.search(r"^error\[E|^error: could not compile", out, re.M):
-                        verdict, detail = "COMPILE ERROR", ""
+                        verdict, detail = "COMPILE ERROR", " / ".join(l.strip() for l in out.splitlines() if "Error" in l)[:300]
                     else:
                         failed = re.findall(r"^test (\S+) \.\.\. FAILED", out, re.M)
                         verdict = "caught" if failed else "missed"
@@ -173,7 +193,7 @@ def main():
                         e["PROOF_ONLY"] = check[2]
                     code, out = run(f"timeout 900 flutter test --no-pub -j 1 {check[1]}", copy, env=e)
                     if "Compilation failed" in out or re.search(r"^\S+\.dart:\d+:\d+: Error", out, re.M):
-                        verdict, detail = "COMPILE ERROR", ""
+                        verdict, detail = "COMPILE ERROR", " / ".join(l.strip() for l in out.splitlines() if "Error" in l)[:300]
                     else:
                         failed = re.findall(r"^\d\d:\d\d \+\d+(?: ~\d+)? -\d+: (.*) \[E\]$", out, re.M)
                         broke = re.findall(r"^  ([a-z].*: .*)$", out, re.M)

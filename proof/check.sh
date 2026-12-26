@@ -80,6 +80,13 @@ for f in proof/dart/explore_test.dart test/features/chat/locked_played_server_te
   fi
   grep '^seen:' "$OUT/dart.out" || true
 done
+# Three-step slices for the rules that need a step before and after
+SLICES="ben compares codes with ana/ana has a new phone/ben sends in c1|ben compares codes with ana/ana has a new phone/ben sends in g1|ben sends in g1/server removes ana from the group/ben sends in g1|ben sends in c1/server lists no keys for ana/ben sends in c1|ben sends in c1/server lists c1 as the system chat/ben sends in c1|ben sends in g1/server says the group is not locked/ben sends in g1|ben compares codes with ana/ana has a new phone/ana writes to ben"
+if ( ulimit -v 12000000; PROOF_DEPTH=3 PROOF_ONLY="$SLICES" timeout 900 flutter test --no-pub -j 1 proof/dart/explore_test.dart ) > "$OUT/dart.out" 2>&1; then
+  note "ok   three-step slices $(grep -o 'explored.*invariant' "$OUT/dart.out" || true)"
+else
+  note "FAIL three-step slices"; grep -E '^  [a-z].*: ' "$OUT/dart.out" | head -10; fail=1
+fi
 if dart analyze proof/dart test/support/real_phone.dart > "$OUT/an.out" 2>&1; then note "ok   dart analyze"; else cat "$OUT/an.out"; fail=1; fi
 if bash tool/check_pattern.sh > "$OUT/cp.out" 2>&1; then note "ok   layer rules"; else tail -5 "$OUT/cp.out"; fail=1; fi
 

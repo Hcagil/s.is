@@ -111,7 +111,7 @@ enum PushPeek {
 
   /// Title (nil = keep the push's) and body of a reaction push (kind "reaction"); nil when the push is not a reaction.
   /// - reactor_id == user_id: generic text (an extension cannot cancel a notification).
-  /// - private chat (encrypted == "true"): the real text only when PeekCore.reaction opens it from this phone's own store; title = the phone's own copy of the partner name; otherwise generic. A group's real text is prefixed "Sender: " as in a plain group; a 1:1 has no prefix.
+  /// - private chat (encrypted == "true"): the real text only when PeekCore.reaction opens it from this phone's own store; title = the phone's own copy of the partner name; otherwise generic. A group's text is prefixed "Sender: " as in a plain group; a 1:1 has no prefix.
   /// - plain chat: built from e/q/qk; in a group (push has "sender") prefixed "Sender: ".
   /// Saves nothing.
   static func reactionContent(for userInfo: [AnyHashable: Any], decryptor: PeekDecryptor = RustPeekDecryptor(), turkish: Bool = Locale.preferredLanguages.first?.hasPrefix("tr") ?? false) -> (title: String?, body: String)? {
@@ -119,19 +119,23 @@ enum PushPeek {
     let generic = PeekCore.reactionText(emoji: nil, quote: nil, quoteKind: nil, turkish: turkish)
     if let reactor = userInfo["reactor_id"] as? String, reactor == (userInfo["user_id"] as? String) { return (nil, generic) }
     if (userInfo["encrypted"] as? String) == "true" {
+      // Only a group's push has a sender.
+      let sender = userInfo["sender"] as? String
+      let locked = shownBody(text: generic, sender: sender)
       guard let rp = PeekReactionPush(userInfo: userInfo),
             let store = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent(storeFileName),
             FileManager.default.fileExists(atPath: store.path),
             let group = PeekKeychain.cryptoGroup(),
             let storeKeyHex = PeekKeychain.value(account: "sis.store.key", group: group),
             let pickleHex = PeekKeychain.value(account: "sis.olm.pickle.key", group: group),
-            isHex64(storeKeyHex), isHex64(pickleHex) else { return (nil, generic) }
+            isHex64(storeKeyHex), isHex64(pickleHex) else { return (nil, locked) }
       var pickleKey = bytes(fromHex: pickleHex)
       defer { pickleKey.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } }
-      guard let data = PeekStoreReader.read(path: store.path, keyHex: storeKeyHex, conversationId: rp.push.conversationId, messageId: rp.push.messageId, senderKey: nil, senderId: nil, groupSession: rp.push.groupSession) else { return (nil, generic) }
-      guard let r = PeekCore.reaction(push: rp, data: data, pickleKey: pickleKey, decryptor: decryptor) else { return (data.peerName, generic) }
+      guard let data = PeekStoreReader.read(path: store.path, keyHex: storeKeyHex, conversationId: rp.push.conversationId, messageId: rp.push.messageId, senderKey: nil, senderId: nil, groupSession: rp.push.groupSession) else { return (nil, locked) }
+      let named = data.peerUserId == nil ? sender : nil
+      guard let r = PeekCore.reaction(push: rp, data: data, pickleKey: pickleKey, decryptor: decryptor) else { return (data.peerName, shownBody(text: generic, sender: named)) }
       let text = PeekCore.reactionText(emoji: r.emoji, quote: r.quote, quoteKind: nil, turkish: turkish)
-      return (data.peerName, shownBody(text: text, sender: data.peerUserId == nil ? userInfo["sender"] as? String : nil))
+      return (data.peerName, shownBody(text: text, sender: named))
     }
     return (nil, PeekCore.plainReactionBody(userInfo: userInfo, turkish: turkish))
   }

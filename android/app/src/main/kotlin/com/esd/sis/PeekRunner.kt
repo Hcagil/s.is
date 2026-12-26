@@ -76,11 +76,11 @@ object PeekRunner {
         lastPeekEnd = 0L
     }
 
-    /** True when [extras] is an encrypted push with ciphertext: encrypted == "true", non-empty "ct", "ot" is "0" or "1", and non-empty user_id, conversation_id, message_id. A reaction push (kind == "reaction") also needs a reactor_id of uuid shape. */
+    /** True when [extras] is an encrypted push with ciphertext: encrypted == "true", non-empty "ct", "ot" is "0", "1" or (a group message, with the uuid of its sender in "si") "2", and non-empty user_id, conversation_id, message_id. A reaction push (kind == "reaction") also needs a reactor_id of uuid shape. */
     fun wanted(extras: Bundle): Boolean =
         extras.getString("encrypted") == "true" &&
             !extras.getString("ct").isNullOrEmpty() &&
-            extras.getString("ot").let { it == "0" || it == "1" } &&
+            extras.getString("ot").let { it == "0" || it == "1" || (it == "2" && (extras.getString("kind") == "reaction" || extras.getString("si").orEmpty().matches(UUID_SHAPE))) } &&
             !extras.getString("user_id").isNullOrEmpty() &&
             !extras.getString("conversation_id").isNullOrEmpty() &&
             !extras.getString("message_id").isNullOrEmpty() &&
@@ -112,8 +112,8 @@ object PeekRunner {
             return seamText
         }
 
-        // sk/si (a pre-key push's sender key and id) ride along only when present: the Dart side casts this map to Map<String, String>. Never logged.
-        val args = (listOf("user_id", "conversation_id", "message_id", "ct", "ot") + (if (extras.getString("kind") == "reaction") listOf("kind", "reactor_id") else emptyList()) + listOf("sk", "si").filter { !extras.getString(it).isNullOrEmpty() }).associateWith { extras.getString(it)!! } + (if (older.isEmpty()) emptyMap() else mapOf("older" to older.take(50).joinToString(","))) +
+        // sk/si (a pre-key push's sender key and id) and gk/gt (the key of a group message's session) ride along only when present: the Dart side casts this map to Map<String, String>. Never logged.
+        val args = (listOf("user_id", "conversation_id", "message_id", "ct", "ot") + (if (extras.getString("kind") == "reaction") listOf("kind", "reactor_id") else emptyList()) + listOf("sk", "si", "gk", "gt").filter { !extras.getString(it).isNullOrEmpty() }).associateWith { extras.getString(it)!! } + (if (older.isEmpty()) emptyMap() else mapOf("older" to older.take(50).joinToString(","))) +
             // The words for a photo, a file, a place... in the phone's language, like the strings of the resources.
             ("lang" to if (context.resources.configuration.locales[0].language == "tr") "tr" else "en")
         val latch = CountDownLatch(1)

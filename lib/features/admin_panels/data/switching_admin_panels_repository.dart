@@ -1,17 +1,51 @@
+import 'dart:async';
+
 import '../../../core/failure.dart';
+import '../../../data/failures.dart';
 import '../domain/admin_panels_repository.dart';
 import '../domain/admin_answer.dart';
 import 'admin_queue.dart';
 import 'admin_tunnel.dart';
 
+/// The cloud did not answer, failed (5xx) or asked to come back (429). Everything else is a refusal.
+bool _silent(Failure f) =>
+    f is NetworkFailure &&
+    (f.offline || f.busy == ServerBusy.fault || f.busy == ServerBusy.later);
+
+/// A cloud status with no answer for this long counts as failed; the call itself runs on.
+const adminCloudStatusWait = Duration(seconds: 10);
+
 /// Switches between tunnel (direct) and cloud repositories.
 /// Tunnel is chosen once per [status] call; cloud is the fallback.
 /// No cross-rail retry is performed for fetch or send.
-final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
+final class SwitchingAdminPanelsRepository
+    implements AdminPanelsRepository, AdminRestable {
   SwitchingAdminPanelsRepository(this._cloud, this._tunnel);
 
   final AdminCloudRepository _cloud;
   final AdminDirectRail _tunnel;
+
+  /// The cloud's last linked answer in this run: what the direct door is checked against while the cloud is silent.
+  AdminStatus? _lastLinked;
+
+  /// Counts sign-outs: a status that started before one remembers nothing.
+  int _forgets = 0;
+
+  /// Numbers the status calls; [_refused] is the newest one that was refused.
+  int _asked = 0;
+  int _refused = 0;
+
+  /// An answer that came after the wait: it may only take the link away, never give one.
+  Future<void> _late(Result<AdminStatus?> r, int asked) async {
+    final ends = switch (r) {
+      Err(:final failure) => !_silent(failure),
+      Ok(:final value) => value == null || value.phase != AdminLinkPhase.linked,
+    };
+    if (!ends) return;
+    if (asked > _refused) _refused = asked;
+    _lastLinked = null;
+    await _tunnel.reset();
+  }
 
   AdminPanelsRepository get _active => _tunnel.repo ?? _cloud;
 
@@ -19,33 +53,60 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
   final _queue = AdminQueue();
 
   @override
+  void endRest() {
+    if (_tunnel case final AdminRestable t) t.endRest();
+  }
+
+  @override
   Future<Result<AdminStatus?>> status() async {
-    final r = await _cloud.status();
+    final forgets = _forgets;
+    final asked = ++_asked;
+    final known = _lastLinked;
+    final call = _cloud.status();
+    final r = known == null
+        ? await call
+        : await call.timeout(
+            adminCloudStatusWait,
+            onTimeout: () {
+              unawaited(call.then((late) => _late(late, asked)));
+              return Err(readableFailure(TimeoutException('cloud status')));
+            },
+          );
     if (r is Ok<AdminStatus?> && r.value != null) {
       final s = r.value!;
+      // Asked before a refusal that has come since: it gives nothing.
+      if (asked < _refused) {
+        return Err(readableFailure(TimeoutException('cloud status')));
+      }
+      if (s.phase != AdminLinkPhase.linked) _refused = asked;
+      _lastLinked = forgets == _forgets && s.phase == AdminLinkPhase.linked
+          ? s
+          : null;
       await _tunnel.choose(
         s,
         rereadEndpoint: () => _cloud.refreshEndpoint(force: true),
       );
-      // Read before the next await: the rail and the road of this pass must agree.
-      final direct = _tunnel.repo;
-      final target = direct ?? _cloud;
-      final rail = _tunnel.rail;
-      return Ok(
-        AdminStatus(
-          s.phase,
-          code: s.code,
-          epoch: s.epoch,
-          rail: rail,
-          railChanged: await _tunnel.savedRailDiffers(rail),
-          road: AdminRoad.of(
-            target,
-            send: (m) => _queue.run(() => target.send(m)),
-          ),
-        ),
-      );
+      return _built(s);
     }
-    // A passing server error leaves the direct road but keeps the wait after a stalled fetch. "Denied" and "not the owner" (null) end the link.
+    // A silent cloud leaves the wait after a stalled fetch as it is.
+    if (r case Err(:final failure) when _silent(failure)) {
+      final last = _lastLinked;
+      if (last == null) {
+        await _tunnel.drop();
+        return r;
+      }
+      // The cloud is silent: the direct door, with the same proof as ever.
+      await _tunnel.choose(last, rereadEndpoint: () async {});
+      // Refused or signed out while the door was checked.
+      if (!identical(_lastLinked, last)) {
+        await _tunnel.drop();
+        return r;
+      }
+      return _tunnel.repo == null ? r : _built(last);
+    }
+    // A refusal ends the direct road at once and the remembered link with it. "Denied" and "not the owner" (null) end the link itself.
+    if (asked > _refused) _refused = asked;
+    _lastLinked = null;
     if (r case Err(:final failure) when failure is! DeniedFailure) {
       await _tunnel.drop();
     } else {
@@ -54,12 +115,44 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
     return r;
   }
 
-  @override
-  Future<Result<AdminStatus>> startLink() => _cloud.startLink();
+  Future<Result<AdminStatus?>> _built(AdminStatus s) async {
+    // Read before the next await: the rail and the road of this pass must agree.
+    final direct = _tunnel.repo;
+    final computerAgeSec = direct == null
+        ? null
+        : switch (_tunnel) {
+            final AdminAgeRail t => t.computerAgeSec,
+            _ => null,
+          };
+    final target = direct ?? _cloud;
+    final rail = _tunnel.rail;
+    return Ok(
+      AdminStatus(
+        s.phase,
+        code: s.code,
+        epoch: s.epoch,
+        computerAgeSec: computerAgeSec,
+        rail: rail,
+        railChanged: await _tunnel.savedRailDiffers(rail),
+        road: AdminRoad.of(
+          target,
+          send: (m) => _queue.run(() => target.send(m)),
+        ),
+      ),
+    );
+  }
 
   @override
-  Future<Result<AdminStatus>> confirmLink(String shownCode) =>
-      _cloud.confirmLink(shownCode);
+  Future<Result<AdminStatus>> startLink() {
+    _lastLinked = null;
+    return _cloud.startLink();
+  }
+
+  @override
+  Future<Result<AdminStatus>> confirmLink(String shownCode) {
+    _lastLinked = null;
+    return _cloud.confirmLink(shownCode);
+  }
 
   @override
   Future<Result<List<AdminRow>>> fetch(int afterId) => _active.fetch(afterId);
@@ -76,12 +169,17 @@ final class SwitchingAdminPanelsRepository implements AdminPanelsRepository {
       _active.saveLastDownSeq(epoch, seq);
 
   @override
-  Future<void> forget() => _queue.run(() async {
-    // Key first: a choice made after this reset finds no key, one still probing sees the reset.
-    try {
-      await _cloud.forget();
-    } finally {
-      await _tunnel.reset();
-    }
-  });
+  Future<void> forget() {
+    // Before the queue: a hanging send must not keep the old link alive.
+    _lastLinked = null;
+    _forgets++;
+    return _queue.run(() async {
+      // Key first: a choice made after this reset finds no key, one still probing sees the reset.
+      try {
+        await _cloud.forget();
+      } finally {
+        await _tunnel.reset();
+      }
+    });
+  }
 }

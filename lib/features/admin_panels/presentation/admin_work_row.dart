@@ -4,6 +4,7 @@ import '../../../app/settings_row.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_dashboard.dart';
+import '../domain/admin_plain_title.dart';
 import 'admin_work_colors.dart';
 
 /// One "running now" row: a thin thread line on the left joining it to its
@@ -33,9 +34,10 @@ class AdminWorkRow extends StatelessWidget {
     };
 
     final caller = adminCallerName(entry, entries);
+    final title = adminPlainTitle(entry.title);
     final label = caller == null
-        ? '${entry.title}, $stateWord'
-        : '${entry.title}, ${l.adminDashWorkCalledBy(stateWord, caller)}';
+        ? '$title, $stateWord'
+        : '$title, ${l.adminDashWorkCalledBy(stateWord, caller)}';
 
     final dot = adminWorkDotColors[entry.state] ?? t.muted;
 
@@ -69,7 +71,7 @@ class AdminWorkRow extends StatelessWidget {
             Expanded(
               child: SisSettingsRow(
                 icon: Icons.play_circle_outline_rounded,
-                title: entry.title,
+                title: adminPlainTitle(entry.title),
                 showArrow: false,
               ),
             ),

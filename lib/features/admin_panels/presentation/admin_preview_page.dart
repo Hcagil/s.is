@@ -16,6 +16,7 @@ import '../application/admin_panels_state.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_mock_approval.dart';
 import '../domain/admin_marks.dart';
+import '../domain/admin_plain_title.dart';
 import '../domain/preview_viewer.dart';
 import 'admin_conversation_view.dart';
 import 'admin_english.dart';
@@ -119,7 +120,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (entry == null || conv == null || entry.mock == null) return;
     final label = AppLocalizations.of(context)
         .adminMockLabel(adminMockNumber(entry.mock!));
-    final title = '$label: ${entry.mockName}';
+    final title = '$label: ${adminPlainTitle(entry.mockName!)}';
     final top = MediaQuery.paddingOf(context).top;
     unawaited(
       showModalBottomSheet<void>(
@@ -423,7 +424,11 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
             onPressed: () => unawaited(_close()),
             child: Text(l.adminPreviewClose),
           ),
-          title: Text(l.adminPreviewTitle),
+          // Between two buttons: it shrinks only when it does not fit.
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(l.adminPreviewTitle),
+          ),
           actions: [
             if (hasConv && _handle != null && !_closing)
               approved && !shippingNow

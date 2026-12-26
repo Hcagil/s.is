@@ -8,7 +8,6 @@ import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart'
 import 'package:sis/features/admin_panels/presentation/admin_questions_view.dart';
 import 'package:sis/features/admin_panels/presentation/admin_tasks_view.dart';
 import 'package:sis/features/admin_panels/presentation/admin_cards_view.dart';
-import 'package:sis/features/admin_panels/presentation/admin_dashboard_view.dart';
 import 'package:sis/l10n/app_localizations.dart';
 
 import '../application/admin_fakes.dart';
@@ -301,7 +300,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('Name **keep** `raw`', findRichText: true),
+      find.textContaining('Name keep raw', findRichText: true),
       findsOneWidget,
     );
   });
@@ -330,7 +329,7 @@ void main() {
     expect(find.textContaining('C-1'), findsWidgets);
   });
 
-  scene('7 Dashboard shows formatted goal and todo', (tester) async {
+  scene('7 Tasks page shows formatted goal and todo', (tester) async {
     final dash = {
       'working': [],
       'stale': false,
@@ -340,7 +339,11 @@ void main() {
           'ctx': 80,
           'counts': {'running': 1, 'review': 0, 'blocked': 0},
           'rows': [
-            {'state': 'running', 'goal': 'goal **bold** and `code`'},
+            {
+              'state': 'running',
+              'goal': 'goal **bold** and `code`',
+              'name': 'goal **bold** and `code`',
+            },
           ],
           'todo': [
             {
@@ -352,11 +355,16 @@ void main() {
       ],
     };
     await prepareDashboard(dash);
-    await _pumpView(tester, container, const AdminDashboardView());
+    await _pumpView(tester, container, const AdminPanelsScreen());
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey('admin-dash-tasks-Session **Alpha**')),
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-bottom-bar')),
+        matching: find.text('Tasks'),
+      ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('All tasks').first);
     await tester.pumpAndSettle();
     expect(
       find.textContaining('goal bold and code', findRichText: true),
@@ -365,10 +373,6 @@ void main() {
     expect(
       find.textContaining('item b here', findRichText: true),
       findsOneWidget,
-    );
-    expect(
-      find.textContaining('Session **Alpha**', findRichText: true),
-      findsAtLeastNWidgets(1),
     );
   });
 }

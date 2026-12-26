@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/sis_markdown.dart';
-import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
+import 'admin_block.dart';
 
 class AdminCardDetail extends StatelessWidget {
   const AdminCardDetail({super.key, required this.card, required this.onBack});
@@ -14,6 +14,7 @@ class AdminCardDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
 
     return Column(
       children: [
@@ -27,7 +28,7 @@ class AdminCardDetail extends StatelessWidget {
             Expanded(
               child: Text(
                 card.id,
-                style: Theme.of(context).textTheme.titleMedium,
+                style: theme.textTheme.titleLarge,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -37,20 +38,27 @@ class AdminCardDetail extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              SisMarkdown(card.oneLiner, selectable: true),
+              // SisMarkdown takes its format from bodyMedium.
+              Theme(
+                data: theme.copyWith(
+                  textTheme: theme.textTheme.copyWith(
+                    bodyMedium: theme.textTheme.bodyLarge,
+                  ),
+                ),
+                child: SisMarkdown(card.oneLiner, selectable: true),
+              ),
+              const SizedBox(height: 4),
               _typeStateLine(context, card, l),
               if (card.applies != null)
-                _field(context, l.adminCardApplies, card.applies!),
-              if (card.area != null)
-                _field(context, l.adminCardArea, card.area!),
+                _field(l.adminCardApplies, card.applies!),
+              if (card.area != null) _field(l.adminCardArea, card.area!),
               if (card.when.isNotEmpty)
-                _field(context, l.adminCardWhen, card.when.join(', ')),
+                _field(l.adminCardWhen, card.when.join(', ')),
               if (card.words.isNotEmpty)
-                _field(context, l.adminCardWords, card.words.join('\n')),
-              if (card.allows != null)
-                _field(context, l.adminCardAllows, card.allows!),
+                _field(l.adminCardWords, card.words.join('\n')),
+              if (card.allows != null) _field(l.adminCardAllows, card.allows!),
               if (card.forbids != null)
-                _field(context, l.adminCardForbids, card.forbids!),
+                _field(l.adminCardForbids, card.forbids!),
             ],
           ),
         ),
@@ -70,20 +78,16 @@ Widget _typeStateLine(
       : l.adminCardsActive;
   return SelectableText(
     '$typeLabel - $stateLabel',
-    style: TextStyle(color: SisBrand.of(context).muted),
+    style: Theme.of(context).textTheme.bodySmall,
   );
 }
 
-Widget _field(BuildContext context, String label, String body) {
+Widget _field(String label, String body) {
   return Padding(
     padding: const EdgeInsets.only(top: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: TextStyle(color: SisBrand.of(context).muted)),
-        const SizedBox(height: 4),
-        SisMarkdown(body, selectable: true),
-      ],
+    child: AdminBlock(
+      heading: label,
+      child: SisMarkdown(body, selectable: true),
     ),
   );
 }

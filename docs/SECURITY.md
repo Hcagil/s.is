@@ -134,7 +134,10 @@ Postgres Row Level Security is the only authority. The client is untrusted.
     the value). The app folds photos into one bubble only when they share the
     group AND the sender, so a member cannot pull another member's photos
     into their own album. Nothing filters on it, so it has no index.
-  - Drafts live in the app's memory only. Queued unsent messages (text, files,
+  - Unsent text and the replied-to message's id are kept per account and chat
+    in the encrypted on-phone store (table `drafts`), never sent or logged; the
+    row goes when the text is sent or cleared, the chat is deleted or left, or
+    the store is erased. Queued unsent messages (text, files,
     videos, places, stickers) are stored in the encrypted on-phone store (table
     `send_queue`, see "On-phone message store"), never in shared_preferences,
     so an unsent text is not readable from a copy of the app's files; a locked
@@ -591,6 +594,10 @@ Logging is limited. The function logs only counts (`admin note sent X of Y`). Th
 
 Accepted leftovers: Google, Apple and our server can see the timing and fixed size of a note. Our server learns the kind name `status` and the owner's user id, which is already in every push. A stolen bridge session can send at most 12 pushes an hour and cannot make the phone show any text, because it lacks the computer private key. Ending the bridge session or removing the `admin_view_bridge` row stops it. Data-only high-priority delivery in the background is not verified on Huawei/microG.
 
+The computer's sign of life: the phone takes only an age (`computer_age_s`) from `admin_view_state` of the computer's own server on the direct road, never from our server; unknown is never shown as gone. 
+
+The direct road while our server is silent: silent means no answer, a 5xx, a 408 or a 429. A replaced session or removed access is not noticed while our server is silent, at most until the token expires. Any refusal, also one that arrives late, ends the direct road and drops the remembered link (an expired sign-in is renewed once first), and so does signing out. While silent, the phone tries the computer's own server with the last linked answer of the same app run (before the first one it does not try), and uses it only after the same three checks as ever: key epoch, the phone's own key, the pinned computer key. The only authority then is the phone's token for the computer's own server. It lives 24 hours and is renewed every 4; the phone can fetch a new one only through our server, so without it the road ends when the token does. A new link or an unlink ends it as soon as the computer knows of it: the computer replaces or clears the keys on its own server and retires older phone tokens.
+
 Accepted residual (admin files, Low): Save to Downloads makes a plaintext copy that the SIS wipe does not remove (the owner asked for it, Q-M-00543). On Android 10 apps with storage-read permission can read it; on Android 11 and newer only apps with all-files access can.
 
 ### Secrets
@@ -628,8 +635,8 @@ that owns the store. Until 2026-10-17 the list was a plain file,
 described below, without any message text. At every launch the app keeps that
 file only if it is a valid new feed (version 1, every message field empty) and
 deletes anything else, so an old file with previews is gone after the first
-start. Drafts are not stored; queued unsent messages are, in the same encrypted
-store (table send_queue).
+start. Drafts (table drafts) and queued unsent messages (table send_queue) are
+kept in the same encrypted store.
 
 Since 0.30.15 the list is no longer held back until the server has confirmed
 the session. A second file, `last_session.json` (the marker), sits in the app support directory:

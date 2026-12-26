@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 
 import '../../../support/l10n.dart';
+import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_list_host.dart';
 
 Finder label(Finder chip, String text) =>
@@ -48,7 +49,7 @@ void main() {
       await h.openMock(t, 'f1');
       await h.tap(t, 'admin-preview-approve');
       await closedItself(t, h);
-      expect(label(toCheck, 'To check · 1'), findsOneWidget);
+      expect(label(toCheck, ids.toCheck(1)), findsOneWidget);
       expect(mockRow('f1'), findsNothing);
       expect(mockRow('f2'), findsOneWidget);
       await press(t, h, approvedChip);
@@ -67,7 +68,7 @@ void main() {
       await h.tap(t, 'admin-preview-approve');
       expect(k('admin-preview-notice'), findsOneWidget);
       await leave(t, h);
-      expect(label(toCheck, 'To check · 2'), findsOneWidget);
+      expect(label(toCheck, ids.toCheck(2)), findsOneWidget);
       expect(mockRow('f1'), findsOneWidget);
       await press(t, h, approvedChip);
       expect(mockRow('f1'), findsNothing);

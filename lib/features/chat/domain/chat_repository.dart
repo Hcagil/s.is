@@ -15,6 +15,12 @@ import 'read_marks.dart';
 /// open, and each older page when scrolling up.
 const messagePageSize = 50;
 
+/// The chats the last list answer left out because the member deleted them for
+/// themselves and can still write in.
+abstract interface class HiddenChatRepository {
+  Set<String> get hiddenChats;
+}
+
 /// Chat boundary; the only way the app reaches conversations and messages.
 ///
 /// Every call is subject to row-level security: the caller sees a conversation

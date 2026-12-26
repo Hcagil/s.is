@@ -9,8 +9,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';
@@ -51,6 +53,45 @@ class _SignedIn extends SessionController {
   @override
   Future<SessionState> build() async => const Allowed(me);
   void emit(SessionState s) => state = AsyncData(s);
+}
+
+/// A waiting line that can never be read, so messages leave from memory.
+class _Unreadable extends MemorySendQueueStore {
+  @override
+  Future<List<QueuedRecord>> load(String userId) async =>
+      throw Exception('disk read failed');
+}
+
+class _Held extends _Faulty {
+  Completer<void>? gate;
+
+  @override
+  Future<void> save(String userId, List<QueuedRecord> records) async {
+    if (gate != null) {
+      final gate = this.gate;
+      this.gate = null;
+      await gate!.future;
+    }
+    return super.save(userId, records);
+  }
+}
+
+class _Faulty extends MemorySendQueueStore {
+  bool failSave = false;
+  bool failLoad = false;
+  final written = <(String, String?)>[];
+  @override
+  Future<List<QueuedRecord>> load(String userId) async {
+    if (failLoad) throw Exception('disk read failed');
+    return super.load(userId);
+  }
+
+  @override
+  Future<void> save(String userId, List<QueuedRecord> records) async {
+    if (failSave) throw Exception('disk full');
+    written.addAll([for (final r in records) (userId, r.body)]);
+    return super.save(userId, records);
+  }
 }
 
 class HeldListChat extends ChatFake {
@@ -161,7 +202,97 @@ class _GatedEngine extends FakeSessionEngine {
   }
 }
 
+class _SessionDisk extends FakeSessionEngine {
+  _SessionDisk({super.queue});
+  bool broken = true;
+  int refused = 0;
+  @override
+  Future<Result<String>> createOutbound(String peerUserId, ClaimedKeys keys) {
+    if (broken) {
+      refused++;
+      return Future.value(const Err(SessionStoreFailure()));
+    }
+    return super.createOutbound(peerUserId, keys);
+  }
+
+  @override
+  Future<Result<LockedText>> encrypt(
+    String peerUserId,
+    String plaintext, {
+    required String peerIdentityKey,
+    PlaintextSave? save,
+    QueueTarget? queue,
+  }) {
+    if (broken && (sessions[peerUserId]?.isNotEmpty ?? false)) {
+      refused++;
+      return Future.value(const Err(SessionStoreFailure()));
+    }
+    return super.encrypt(
+      peerUserId,
+      plaintext,
+      peerIdentityKey: peerIdentityKey,
+      save: save,
+      queue: queue,
+    );
+  }
+}
+
 void main() {
+  group('the phone cannot save: an encrypted chat', () {
+    testWidgets(
+      'a session exists but its state cannot be saved: the text waits, nothing is sent, and it goes once when saving works',
+      (t) async {
+        final disk = _Faulty()..failSave = true;
+        final engine = _SessionDisk(queue: disk)..sessions['u2'] = {'idk-bob'};
+        final a = App(disk, engine: engine);
+        await hop(t);
+        a.q.enqueue('c1', body: 'kept back');
+        await hop(t);
+        for (var i = 0; i < 60; i++) {
+          await t.pump(const Duration(seconds: 1));
+          await hop(t);
+        }
+        expect(engine.refused, greaterThan(0), reason: 'setup');
+        expect(a.enc.sends, isEmpty, reason: 'locked send');
+        expect(a.chat.sent, isEmpty, reason: 'plain send');
+        expect(a.queued('c1'), hasLength(1), reason: 'still waits');
+        disk.failSave = false;
+        engine.broken = false;
+        for (var i = 0; i < 120; i++) {
+          await t.pump(const Duration(seconds: 1));
+          await hop(t);
+        }
+        expect(a.enc.sends, hasLength(1), reason: 'sent once');
+        expect(a.chat.sent, isEmpty, reason: 'plain send');
+        expect(a.queued('c1'), isEmpty, reason: 'gone from the line');
+        await t.pump(const Duration(minutes: 2));
+      },
+    );
+    testWidgets(
+      'no session with the partner yet and the phone cannot save: nothing is sent',
+      (t) async {
+        final disk = _Faulty()..failSave = true;
+        final engine = _SessionDisk(queue: disk);
+        final a = App(disk, engine: engine);
+        await hop(t);
+        a.q.enqueue('c1', body: 'kept back');
+        await hop(t);
+        for (var i = 0; i < 180; i++) {
+          await t.pump(const Duration(seconds: 1));
+          await hop(t);
+        }
+        debugPrint(
+          'setup claims in 180 s: ${a.dir.claims.length}, refused: ${engine.refused}',
+        );
+        expect(a.enc.sends, isEmpty, reason: 'locked send');
+        expect(a.chat.sent, isEmpty, reason: 'plain send');
+        expect(a.queued('c1'), hasLength(1), reason: 'still waits');
+        expect(engine.refused, greaterThan(0), reason: 'setup');
+        a.c.dispose();
+        await t.pump(const Duration(minutes: 2));
+      },
+    );
+  });
   group('another person signs in while a text send waits', () {
     Future<void> switchToBob(App a, WidgetTester t) async {
       final s = a.c.read(sessionControllerProvider.notifier) as _SignedIn;
@@ -452,6 +583,135 @@ void main() {
       expect(drafts.consumeFailure('c1'), isNotNull);
       await t.pump(const Duration(seconds: 30));
     });
+
+    testWidgets(
+      'W1: session loading during a planned save: a new message is saved',
+      (WidgetTester t) async {
+        final queue = _Held();
+        final a = App(queue);
+        a.enc.sendAnswers.addAll([
+          for (var i = 0; i < 20; i++) const Err(offline),
+        ]);
+        await hop(t);
+        final gate = Completer<void>();
+        queue.gate = gate;
+        a.q.enqueue('c1', body: 'held');
+        await hop(t);
+        a.q.enqueue('c1', body: 'planned');
+        await hop(t);
+        final s = a.c.read(sessionControllerProvider.notifier) as _SignedIn;
+        s.emit(const SessionLoading());
+        await hop(t);
+        gate.complete();
+        await hop(t);
+        s.emit(const Allowed(me));
+        await hop(t);
+        a.q.enqueue('c1', body: 'after');
+        await hop(t);
+        await t.pump(const Duration(seconds: 90));
+        await hop(t);
+        expect(
+          [for (final w in queue.written) w.$2],
+          contains('after'),
+          reason: 'saving stopped for good',
+        );
+        a.c.dispose();
+      },
+    );
+
+    testWidgets('W2: line unreadable, answer lost: the retry sends the same '
+        'bytes, one message, nothing back in the box', (t) async {
+      final a = App(_Unreadable());
+      a.enc.sendAnswers.add(const Err(offline));
+      await hop(t);
+      a.q.enqueue('c1', body: 'once');
+      await hop(t);
+      // The queue waits about 10 s for the line before it sends from memory.
+      for (var i = 0; i < 40 && a.enc.sends.length < 2; i++) {
+        await t.pump(const Duration(seconds: 1));
+        await hop(t);
+      }
+      expect(
+        a.enc.sends.length,
+        greaterThanOrEqualTo(2),
+        reason: 'setup: retried',
+      );
+      expect(a.enc.sends[1].ciphertext, a.enc.sends[0].ciphertext);
+      expect(a.enc.sends[1].olmType, a.enc.sends[0].olmType);
+      expect(a.engine!.encrypts, hasLength(1));
+      expect(a.queued('c1'), isEmpty);
+      expect(a.c.read(draftsProvider.notifier).draftFor('c1').text, isEmpty);
+      await t.pump(const Duration(seconds: 90));
+      a.c.dispose();
+    });
+
+    for (final load in [false, true]) {
+      testWidgets('account change while the line ${load ? "read" : "write"} is '
+          'retried: nothing of the old person is written or sent', (t) async {
+        final queue = _Faulty()
+          ..failSave = !load
+          ..failLoad = load;
+        final a = App(queue);
+        a.enc.sendAnswers.addAll([
+          for (var i = 0; i < 20; i++) const Err(offline),
+        ]);
+        await hop(t);
+        a.q.enqueue('c1', body: 'old person');
+        await hop(t);
+        await t.pump(const Duration(seconds: 3));
+        final s = a.c.read(sessionControllerProvider.notifier) as _SignedIn;
+        s.emit(const SignedOut());
+        await hop(t);
+        s.emit(const Allowed(bob));
+        await hop(t);
+        final sends = a.enc.sends.length;
+        queue.written.clear();
+        queue.failSave = false;
+        queue.failLoad = false;
+        for (var i = 0; i < 130; i++) {
+          await t.pump(const Duration(seconds: 1));
+          await hop(t);
+        }
+        expect(queue.written.where((w) => w.$2 == 'old person'), isEmpty);
+        expect(a.queued('c1'), isEmpty, reason: 'shown to the next person');
+        expect(a.enc.sends.length, sends);
+        expect(a.chat.sent, isEmpty);
+      });
+    }
+
+    for (final load in [false, true]) {
+      testWidgets(
+        'signed out while the line ${load ? "read" : "write"} is retried: nothing of the old person is written, sent or shown',
+        (t) async {
+          final queue = _Faulty()
+            ..failSave = !load
+            ..failLoad = load;
+          final a = App(queue);
+          a.enc.sendAnswers.addAll([
+            for (var i = 0; i < 20; i++) const Err(offline),
+          ]);
+          await hop(t);
+          a.q.enqueue('c1', body: 'old person');
+          await hop(t);
+          await t.pump(const Duration(seconds: 3));
+          final s = a.c.read(sessionControllerProvider.notifier) as _SignedIn;
+          s.emit(const SignedOut());
+          await hop(t);
+          final sends = a.enc.sends.length;
+          queue.written.clear();
+          queue.failSave = false;
+          queue.failLoad = false;
+          for (var i = 0; i < 130; i++) {
+            await t.pump(const Duration(seconds: 1));
+            await hop(t);
+          }
+          expect(queue.written.where((w) => w.$2 == 'old person'), isEmpty);
+          expect(a.queued('c1'), isEmpty, reason: 'shown to the next person');
+          expect(a.enc.sends.length, sends);
+          expect(a.chat.sent, isEmpty);
+        },
+      );
+    }
 
     testWidgets('the locked insert offline: the retry sends the SAME '
         'ciphertext, locked only once', (t) async {

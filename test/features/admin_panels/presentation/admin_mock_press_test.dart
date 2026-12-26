@@ -5,11 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 
 import '../../../support/mock_versions_rig.dart';
+import '../../../support/shown_ids.dart';
 import '../../../support/question_links_rig.dart';
 
 Future<void> press(WidgetTester t, String word, MockVersionsRig h) async {
   await t.tapOnText(
-    find.textRange.ofSubstring(word, descendentOf: byK('admin-msg-m-2')),
+    find.textRange.ofSubstring(
+      shownId(word),
+      descendentOf: byK('admin-msg-m-2'),
+    ),
   );
   await h.r.go(t);
 }

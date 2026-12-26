@@ -109,6 +109,7 @@ Each phone keeps its chats in one encrypted database (details: SECURITY.md,
 (both are on the SDK list above): `tables.dart`, `store_database.dart` (with the
 generated `store_database.g.dart`, checked in), `message_row_mapper.dart`,
 `drift_message_store.dart`, `drift_chat_list_snapshot_store.dart`,
+`drift_draft_store.dart`,
 `push_feed_writer.dart`, `store_key.dart`, `store_location.dart` and
 `legacy_chat_list.dart`.
 

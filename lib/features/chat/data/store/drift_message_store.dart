@@ -845,18 +845,20 @@ final class DriftMessageStore
   });
 
   @override
-  Future<Set<String>> conversationIds() =>
-      _run<Set<String>>(const {}, (db) async {
-        final rows = await db
-            .customSelect(
-              'SELECT conversation_id AS id FROM messages '
-              'UNION SELECT conversation_id FROM sync_state '
-              'UNION SELECT id FROM conversations',
-              readsFrom: {db.messages, db.syncStates, db.conversations},
-            )
-            .get();
-        return {for (final r in rows) r.read<String>('id')};
-      });
+  Future<Set<String>> conversationIds() => _run<Set<String>>(const {}, (
+    db,
+  ) async {
+    final rows = await db
+        .customSelect(
+          'SELECT conversation_id AS id FROM messages '
+          'UNION SELECT conversation_id FROM sync_state '
+          'UNION SELECT id FROM conversations '
+          'UNION SELECT conversation_id FROM drafts',
+          readsFrom: {db.messages, db.syncStates, db.conversations, db.drafts},
+        )
+        .get();
+    return {for (final r in rows) r.read<String>('id')};
+  });
 
   @override
   Future<void> saveCursor(ChangeCursor c) => _write((db) async {

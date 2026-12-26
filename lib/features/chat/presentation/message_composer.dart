@@ -47,7 +47,10 @@ class _ComposerState extends ConsumerState<_Composer>
     // listener below uses when a queued send's failure resolves while this
     // composer is already open.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _restoreDraft(id);
+      if (!mounted) return;
+      // The saved draft arrives through the draftsProvider listener below.
+      unawaited(ref.read(draftsProvider.notifier).open(id));
+      _restoreDraft(id);
     });
   }
 

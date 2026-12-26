@@ -206,6 +206,7 @@ class _SessionGateState extends ConsumerState<SessionGate> {
       // the open chat and the list fetch what they missed.
       onShow: () {
         ref.read(appVisibleProvider.notifier).set(true);
+        ref.read(draftsProvider.notifier).flush();
         ref.read(resumeCatchUpProvider)();
         // The icon number is re-read on every return, never left stale.
         ref.read(badgeSyncProvider)();
@@ -220,6 +221,7 @@ class _SessionGateState extends ConsumerState<SessionGate> {
       onHide: () {
         ref.read(appVisibleProvider.notifier).set(false);
         ref.read(sendQueueProvider.notifier).pauseForBackground();
+        ref.read(draftsProvider.notifier).flush();
       },
     );
   }
@@ -238,6 +240,8 @@ class _SessionGateState extends ConsumerState<SessionGate> {
     final session = ref.watch(sessionControllerProvider);
     // Publishes this phone's encryption keys once the session is confirmed.
     ref.watch(keyDirectoryControllerProvider);
+    // Unsent text that could not be saved is tried again while the app is open.
+    ref.read(draftsProvider.notifier).retriesByItself = true;
     // Held from the start, signed in or not: what another app shared waits
     // here until the member has signed in and picks chats (ShareHost).
     ref.listen(pendingShareProvider, (_, _) {});
@@ -286,13 +290,14 @@ class _SessionGateState extends ConsumerState<SessionGate> {
         unawaited(() async {
           // Count first: the screen shows how many were deleted.
           try {
+            int? n;
             if (uid != null) {
-              final n = (await store.load(uid)).length;
-              await store.clear();
-              session.noteUnsentDeleted(n);
-            } else {
-              await store.clear();
+              try {
+                n = (await store.load(uid)).length;
+              } catch (_) {} // no number then; the line is cleared all the same
             }
+            await store.clear();
+            if (n != null) session.noteUnsentDeleted(n);
           } catch (_) {}
           try {
             await push.forget().timeout(const Duration(seconds: 5));

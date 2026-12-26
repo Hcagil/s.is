@@ -14,7 +14,11 @@ class AdminQuestionsPager extends StatefulWidget {
     required this.onBack,
     required this.endBuilder,
     required this.pageBuilder,
+    this.onShown,
   });
+
+  /// Told the number now on screen, null on the last page.
+  final ValueChanged<String?>? onShown;
 
   final List<AdminQuestion> questions;
   final int initialPage;
@@ -42,6 +46,16 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
     initialPage: widget.initialPage,
   );
   late int _page = widget.initialPage;
+
+  void _tellShown() => widget.onShown?.call(
+    _page < widget.questions.length ? widget.questions[_page].id : null,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _tellShown();
+  }
 
   @override
   void dispose() {
@@ -104,7 +118,10 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
           Expanded(
             child: PageView(
               controller: _pc,
-              onPageChanged: (i) => setState(() => _page = i),
+              onPageChanged: (i) {
+                setState(() => _page = i);
+                _tellShown();
+              },
               children: [
                 for (final q in widget.questions)
                   KeyedSubtree(

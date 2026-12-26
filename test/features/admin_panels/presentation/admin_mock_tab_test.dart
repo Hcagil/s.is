@@ -238,11 +238,11 @@ void main() {
     expect(item, findsOneWidget);
   });
 
-  testWidgets('an empty Mock tab says No mocks yet', (tester) async {
+  testWidgets('an empty Mock tab says Nothing to check', (tester) async {
     final h = _Host();
     await mount(tester, h);
     await tapTab(tester, l.adminMockTab);
-    expect(find.text(l.adminMockEmpty), findsOneWidget);
+    expect(find.text('Nothing to check'), findsOneWidget);
   });
 
   testWidgets('rows show number, name and date, newest first', (tester) async {
@@ -335,7 +335,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(row('f1'), findsNothing);
     expect(h.transfer.deletedFiles, contains('/tmp/in/a.zip'));
-    expect(find.text(l.adminMockEmpty), findsOneWidget);
+    expect(find.text('Nothing to check'), findsOneWidget);
   });
 
   testWidgets('long-press then closing the sheet keeps the mock', (
@@ -392,30 +392,33 @@ void main() {
     expect(find.text('mock.zip'), findsNothing);
   });
 
-  testWidgets('pressing the Mock line opens the Mock tab with that mock', (
-    tester,
-  ) async {
-    final h = _Host();
-    await mount(tester, h);
-    await addMock(
-      tester,
-      h,
-      mockItem('f1', 12, 'Login screen', hex1),
-      '/tmp/in/a.zip',
-    );
-    await tapTab(tester, 'Talk');
-    await tester.tap(find.byKey(const ValueKey('admin-conv-tile-c1')));
-    await tester.pumpAndSettle();
-    final mockRow = find.byKey(const ValueKey('admin-mock-row-f1'));
-    await tester.tap(mockRow);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(h.opened, ['/tmp/in/a.zip']);
-    await tester.tap(find.text(l.adminPreviewClose));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('admin-panel-5')), findsOneWidget);
-    expect(row('f1'), findsOneWidget);
-  });
+  testWidgets(
+    'pressing the Mock line opens that mock; Close is back in the chat',
+    (tester) async {
+      final h = _Host();
+      await mount(tester, h);
+      await addMock(
+        tester,
+        h,
+        mockItem('f1', 12, 'Login screen', hex1),
+        '/tmp/in/a.zip',
+      );
+      await tapTab(tester, 'Talk');
+      await tester.tap(find.byKey(const ValueKey('admin-conv-tile-c1')));
+      await tester.pumpAndSettle();
+      final mockRow = find.byKey(const ValueKey('admin-mock-row-f1'));
+      await tester.tap(mockRow);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.opened, ['/tmp/in/a.zip']);
+      await tester.tap(find.text(l.adminPreviewClose));
+      await tester.pumpAndSettle();
+      expect(find.text(l.adminPreviewClose), findsNothing);
+      expect(mockRow, findsOneWidget);
+      expect(find.byKey(const ValueKey('admin-talk-input')), findsOneWidget);
+      expect(find.byKey(const ValueKey('admin-panel-5')), findsNothing);
+    },
+  );
 
   testWidgets('a mock still downloading shows the normal file row in Talk', (
     tester,

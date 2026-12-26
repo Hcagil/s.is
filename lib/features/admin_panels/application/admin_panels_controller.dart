@@ -9,6 +9,7 @@ import '../domain/admin_answer.dart';
 import '../domain/admin_assembler.dart';
 import '../domain/admin_item.dart';
 import '../domain/admin_marks.dart';
+import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_panels_repository.dart';
 import '../domain/admin_push.dart';
@@ -146,6 +147,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Counts [open] calls: only the latest one's unlock answer counts.
   int _opens = 0;
 
+  /// The opening running now and the lock count it started at: a second one joins it.
+  ({int lockedAt, Future<void> done})? _opening;
+
   /// The owner's own file picker is open: going to the background does not lock for at most [adminPickerHold].
   bool _pickerOpen = false;
 
@@ -194,9 +198,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     return const AdminPanelsState();
   }
 
-  bool get _holdExpired =>
-      _heldPause &&
-      ref.read(adminClockProvider)().difference(_heldAt!) >= adminPickerHold;
+  // A clock set back (negative time away) counts as time up.
+  bool get _holdExpired {
+    if (!_heldPause) return false;
+    final timeAway = ref.read(adminClockProvider)().difference(_heldAt!);
+    return timeAway.isNegative || timeAway >= adminPickerHold;
+  }
 
   /// True when a pick started at [lockCount] == [since] must be dropped. Ask
   /// BEFORE holdForPicker(false).
@@ -230,7 +237,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// Asks the phone unlock, then the server; the panels open only after both.
-  Future<void> open(String unlockReason) async {
+  Future<void> open(String unlockReason) {
+    final running = _opening;
+    if (running != null && running.lockedAt == _lockCount) return running.done;
+    late final Future<void> done;
+    done = _open(unlockReason).whenComplete(() {
+      if (identical(_opening?.done, done)) _opening = null;
+    });
+    _opening = (lockedAt: _lockCount, done: done);
+    return done;
+  }
+
+  Future<void> _open(String unlockReason) async {
     final lockedAt = _lockCount;
     final mine = ++_opens;
     _unlocked = false;
@@ -261,6 +279,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// Makes this phone's key and publishes it.
   Future<void> startLink() async {
+    if (!_unlocked) return;
     state = state.copyWith(linkBusy: true, clearFailure: true);
     final lockedAt = _lockCount;
     final r = await ref.read(adminPanelsRepositoryProvider).startLink();
@@ -275,6 +294,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// The owner tapped Matches on the code [shownCode] he saw.
   Future<void> confirmLink(String shownCode) async {
+    if (!_unlocked) return;
     state = state.copyWith(linkBusy: true, clearFailure: true);
     final lockedAt = _lockCount;
     final r = await ref
@@ -299,6 +319,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// True while the screen is on top and the app is in the foreground; the poll runs only then.
   void setForeground(bool on) {
+    // The screen was left: a later opening asks anew, it joins nothing.
+    if (!on) _opening = null;
     if (on) {
       if (_holdExpired) {
         endPickerHold();
@@ -428,6 +450,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             return;
           }
           if (_epoch != null && _epoch != s.epoch) {
+            // A new link: the pages above go too, what they show is wiped.
+            if (state.gate == AdminGate.ready) onLocked?.call();
             _resetSync();
             await _wipeFiles();
             if (!ref.mounted || _lockCount != lockedAt) return;
@@ -513,8 +537,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     AdminRoad road,
     int clears,
   ) async {
+    final wipedAt = _wipeCount;
     final persisted = await road.lastDownSeq(epoch);
     if (!ref.mounted || _lockCount != lockedAt) return;
+    // A wipe ends the pass; a plain lock still lets it finish saving.
+    bool wiped() => !ref.mounted || _wipeCount != wipedAt || _clears != clears;
 
     var snap = state.snapshot;
     var has = state.hasSnapshot;
@@ -589,10 +616,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
 
     final seq = _sessionSeq;
-    if (seq != null && seq > persisted) {
-      await road.saveLastDownSeq(epoch, seq);
-    }
-    if (!ref.mounted || _lockCount != lockedAt || _clears != clears) return;
+    if (wiped()) return;
     if (has && rows.isNotEmpty) {
       await ref
           .read(adminSnapshotStoreProvider)
@@ -605,7 +629,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             ),
           );
     }
-    if (!ref.mounted || _lockCount != lockedAt || _clears != clears) return;
+    if (wiped()) return;
+    if (seq != null && seq > persisted) {
+      await road.saveLastDownSeq(epoch, seq);
+    }
+    if (wiped()) return;
     // An own line that names a file proves that file arrived.
     final arrived = {
       for (final m in snap.messages)
@@ -623,6 +651,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       );
     }
 
+    if (_lockCount != lockedAt) return;
     _applyResults(results);
     _expireAnswers();
 
@@ -936,11 +965,16 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _assembler.reset();
     _early.clear();
     _noResult.clear();
+    _pendingRead.clear(); // a read mark for the old link is not sent on the new
     state = state.copyWith(
       snapshot: AdminSnapshot.empty,
       hasSnapshot: false,
       syncing: false,
       clearSeen: true,
+      // What was sent to the old link is not offered to the new one.
+      answers: const [],
+      sentQuestions: const {},
+      decidedTasks: const {},
     );
     unawaited(_clearSaved());
   }
@@ -1066,6 +1100,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       ref.read(adminSendLogProvider).own(ref.read(adminClockProvider)());
     }
     final wipedAt = _wipeCount;
+    final clears = _clears;
     final question = message['kind'] == 'question'
         ? message['id'] as String?
         : null;
@@ -1104,6 +1139,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     // A refused sequence number made the repository forget the key: show the Link screen again.
     if (r case Err(failure: DeniedFailure()) when _lockCount == lockedAt) {
       await _apply(await repo.status(), lockedAt);
+    }
+    // A new link meanwhile: nothing of this send comes back to the screen.
+    // A refusal still runs below: it only removes. "Not the owner" wipes the
+    // drafts but not this list, so the waiting entry is dropped here.
+    if (r is Ok && ref.mounted && _clears != clears) {
+      _dropPending(message['answer_id']);
+      return null;
     }
     switch (r) {
       case Err(:final failure):
@@ -1398,11 +1440,16 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// One message from the owner to the manager, into [conv] when one is open.
-  Future<Failure?> sendTalk(String text, {String? conv}) => _send({
+  Future<Failure?> sendTalk(
+    String text, {
+    String? conv,
+    AdminMockAbout? about,
+  }) => _send({
     'answer_id': _newAnswerId(),
     'kind': 'talk',
     'text': text,
     'conv': ?conv,
+    'about': ?about?.toJson(),
   });
 
   /// Sends one file pointer sealed like any up message. Never tracked in the answers list: the pointer holds the file key, and a retry must seal a NEW pointer (new key, new path).
@@ -1467,13 +1514,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           linkBusy: false,
         );
       case Ok(value: null):
+        // What the pages above show is wiped: they go, as on a lock.
+        if (state.gate == AdminGate.ready) onLocked?.call();
         state = state.copyWith(gate: AdminGate.notOwner, linkBusy: false);
         unawaited(_wipeFiles());
         unawaited(_clearSaved());
       case Ok(value: final s?):
         if (s.phase == AdminLinkPhase.linked) {
           // An answer from before the unlock, or a send during the prompt, opens nothing.
-          if (!_unlocked) return;
+          if (!_unlocked) {
+            state = state.copyWith(linkBusy: false);
+            return;
+          }
           state = state.copyWith(
             gate: AdminGate.ready,
             link: s,
@@ -1487,8 +1539,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           unawaited(_restoreSent());
           await refresh();
         } else {
+          if (state.gate == AdminGate.ready) onLocked?.call();
           unawaited(_wipeFiles());
           _resetSync();
+          // The link screen only while unlocked (the same rule as "ready").
+          if (!_unlocked) {
+            state = state.copyWith(linkBusy: false);
+            return;
+          }
           state = state.copyWith(
             gate: AdminGate.link,
             link: s,

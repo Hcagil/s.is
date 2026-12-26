@@ -24,6 +24,7 @@ import 'features/appearance/data/shared_prefs_appearance_store.dart';
 import 'features/autodownload/application/auto_download_controller.dart';
 import 'features/autodownload/data/connectivity_network_probe.dart';
 import 'features/autodownload/data/shared_prefs_auto_download_store.dart';
+import 'features/admin_panels/application/admin_copies.dart';
 import 'features/admin_panels/application/admin_drafts.dart';
 import 'features/admin_panels/application/admin_files_controller.dart';
 import 'features/admin_panels/application/admin_mock_update.dart';
@@ -116,6 +117,8 @@ import 'features/chat/data/supabase_reaction_repository.dart';
 import 'features/chat/data/supabase_sticker_repository.dart';
 import 'features/chat/data/supabase_contacts_repository.dart';
 import 'features/device/application/device_report_controller.dart';
+import 'features/device_check/application/device_check_controller.dart';
+import 'features/device_check/data/phone_device_tries.dart';
 import 'features/device/data/supabase_device_reporter.dart';
 import 'features/crypto/application/key_directory_controller.dart';
 import 'features/crypto/data/drift_olm_pickle_store.dart';
@@ -604,6 +607,7 @@ Future<void> main() async {
           videoGalleryProvider.overrideWithValue(
             PhotoManagerVideoGallery(deviceFiles),
           ),
+          ...adminCopiesOverrides(),
           externalPickerProvider.overrideWithValue(
             const ExternalPickerChannel(),
           ),
@@ -657,6 +661,15 @@ Future<void> main() async {
           deviceReporterProvider.overrideWithValue(
             SupabaseDeviceReporter(client),
           ),
+          // Device check (temporary). Google is initialised by sign-in's own code.
+          deviceTriesProvider.overrideWith(
+            (ref) => PhoneDeviceTries(
+              client,
+              ensureGoogle: () =>
+                  (ref.read(authRepositoryProvider) as SupabaseAuthRepository)
+                      .ensureGoogleReady(),
+            ),
+          ),
         ],
         child: const SisApp(),
       ),
@@ -693,6 +706,25 @@ Future<void> main() async {
       ),
     );
   }
+}
+
+/// Admin Panels' copies: below the chat's folder (its sign-out clear covers
+/// them), but their own, so an owner wipe can delete it whole.
+List<Override> adminCopiesOverrides() {
+  final adminFiles = FlutterDeviceFiles(folder: 'files/admin');
+  return [
+    adminDeviceFilesProvider.overrideWithValue(adminFiles),
+    adminDeviceVideosProvider.overrideWithValue(
+      FlutterDeviceVideos(adminFiles),
+    ),
+    adminVideoGalleryProvider.overrideWithValue(
+      PhotoManagerVideoGallery(adminFiles),
+    ),
+    adminCopiesClearProvider.overrideWithValue(adminFiles.clear),
+    adminCaptureClearProvider.overrideWithValue(
+      const ExternalPickerChannel().clearCaptures,
+    ),
+  ];
 }
 
 /// Firebase and the local notification display, set up once the first frame is

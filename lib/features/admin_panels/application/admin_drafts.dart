@@ -36,51 +36,66 @@ class AdminDrafts {
   final AdminDraftStore _store;
   Map<String, String>? _cache;
   Future<Map<String, String>>? _loading;
+  Future<void>? _clearing; // a running wipe: no load starts before it ends
   Timer? _timer;
   int _gen = 0;
+  // Counts wipe() calls: a change that waited through one writes nothing.
+  int _wipes = 0;
+  // Text and choices written before a load ended: survives forget(), never wipe(). '' = remove.
+  final Map<String, String> _pending = {};
   // Sent keys a later load must not restore, until the next save.
   final Set<String> _removed = {};
   Future<Map<String, String>> _all() {
     final gen = _gen;
-    return _loading ??= _store.load().then((m) {
-      if (gen == _gen) {
-        _cache = m; // a late load after wipe/forget is dropped
-        _removed.forEach(m.remove);
-      }
-      return m;
-    });
+    final clearing = _clearing;
+    return _loading ??=
+        (clearing == null ? _store.load() : clearing.then((_) => _store.load()))
+            .then((m) {
+              if (gen == _gen) {
+                _cache = m; // a late load after wipe/forget is dropped
+                _removed.forEach(m.remove);
+              }
+              return m;
+            });
   }
 
   // Once loaded, the copy in memory is used at once (no wait for the load future).
-  Future<String> read(String key) async => (_cache ?? await _all())[key] ?? '';
+  // A read that a wipe overtook answers nothing.
+  Future<String> read(String key) async {
+    final wipes = _wipes;
+    final v = _pending[key] ?? (_cache ?? await _all())[key] ?? '';
+    return wipes == _wipes ? v : '';
+  }
 
   /// Blank text removes the draft; longer text is cut to [adminDraftMax].
-  Future<void> write(String key, String text) async {
-    final gen = _gen;
-    final m = _cache ?? await _all();
-    if (gen != _gen) return;
-    _removed.remove(key);
-    if (text.trim().isEmpty) {
-      m.remove(key);
-    } else {
+  Future<void> write(String key, String text) => _put(
+    key,
+    text.trim().isEmpty
+        ? ''
+        : text.length > adminDraftMax
+        ? text.substring(0, adminDraftMax)
+        : text,
+  );
+
+  /// Writes one draft at once, also while the panels lock: nothing stays in memory after.
+  Future<void> keep(String key, String text) {
+    _pending.remove(key); // older typed text must not be written over it
+    return _change((m) {
+      _removed.remove(key);
       m[key] = text.length > adminDraftMax
           ? text.substring(0, adminDraftMax)
           : text;
-    }
-    _schedule();
+      return true;
+    }, current: true);
   }
-
-  /// Writes one draft at once, also while the panels lock: nothing stays in memory after.
-  Future<void> keep(String key, String text) => _change((m) {
-    _removed.remove(key);
-    m[key] = text.length > adminDraftMax
-        ? text.substring(0, adminDraftMax)
-        : text;
-    return true;
-  });
 
   /// Removes one draft now (it was sent); with [ifText], only when it still holds that text.
   Future<void> remove(String key, {String? ifText}) async {
+    // Sent while the first read still runs: the waiting write turns into a removal.
+    final waiting = _pending[key];
+    if (waiting != null && (ifText == null || waiting.trim() == ifText)) {
+      _pending[key] = '';
+    }
     await _change((m) {
       if (ifText != null && (m[key] ?? '').trim() != ifText) return false;
       _removed.add(key);
@@ -89,24 +104,45 @@ class AdminDrafts {
   }
 
   /// Stores the choice record of one question; null removes it. Never cut to a length.
-  Future<void> writeChoice(String id, String? record) async {
-    final key = adminChoiceDraftKey(id);
-    final gen = _gen;
-    final m = _cache ?? await _all();
-    if (gen != _gen) return;
-    _removed.remove(key);
-    if (record == null) {
-      m.remove(key);
-    } else {
-      m[key] = record;
+  Future<void> writeChoice(String id, String? record) =>
+      _put(adminChoiceDraftKey(id), record ?? '');
+
+  Future<void> _put(String key, String value) async {
+    void set(Map<String, String> m, String v) {
+      _pending.remove(key);
+      _removed.remove(key);
+      if (v.isEmpty) {
+        m.remove(key);
+      } else {
+        m[key] = v;
+      }
     }
-    _schedule();
+
+    final cache = _cache;
+    if (cache != null) {
+      set(cache, value);
+      _schedule();
+      return;
+    }
+    final gen = _gen;
+    _pending[key] = value;
+    await _change((m) {
+      final v = _pending[key];
+      if (v == null) return false;
+      set(m, v);
+      if (gen != _gen) return true; // locked meanwhile: written at once
+      _schedule();
+      return false;
+    }, current: true);
   }
 
   /// Removes the text and the choice of one question now.
   Future<void> removeQuestion(String id) async {
     final qKey = adminQuestionDraftKey(id);
     final cKey = adminChoiceDraftKey(id);
+    for (final k in [qKey, cKey]) {
+      if (_pending.containsKey(k)) _pending[k] = '';
+    }
     await _change((m) {
       _removed.add(qKey);
       _removed.add(cKey);
@@ -119,8 +155,12 @@ class AdminDrafts {
   /// Every stored choice record by question id.
   Future<Map<String, AdminQuestionChoice>> choices() async {
     final prefix = adminChoiceDraftKey('');
+    final wipes = _wipes;
+    // Records still waiting for the first read count too.
+    final all = {...await _all(), ..._pending};
+    if (wipes != _wipes) return {}; // overtaken by a wipe, as in read()
     return {
-      for (final e in (await _all()).entries)
+      for (final e in all.entries)
         if (e.key.startsWith(prefix))
           e.key.substring(prefix.length): ?AdminQuestionChoice.tryParse(
             e.value,
@@ -135,7 +175,12 @@ class AdminDrafts {
   Future<void> unmarkSent(String id) => _mark(id, null);
 
   /// Changes the loaded map and writes at once. Nothing loaded before = the panels are locked: nothing stays in memory after.
-  Future<void> _change(bool Function(Map<String, String> m) edit) async {
+  /// [current]: the edit must land in the newest load (a remove also works on an older one, through [_removed]).
+  Future<void> _change(
+    bool Function(Map<String, String> m) edit, {
+    bool current = false,
+  }) async {
+    final wipes = _wipes;
     bool locked;
     int gen;
     Map<String, String> m;
@@ -143,8 +188,15 @@ class AdminDrafts {
       locked = _loading == null;
       gen = _gen;
       m = await _all();
-    } while (gen != _gen && _loading == null);
-    if (edit(m)) await flush();
+      if (wipes != _wipes) return;
+    } while (gen != _gen && (current || _loading == null));
+    // Another change that waited for the same load may have dropped the cache.
+    final changed = edit(m);
+    if (changed && _cache == null && gen == _gen) {
+      await _store.save(Map.of(m));
+    } else if (changed) {
+      await flush();
+    }
     if (locked && _timer == null && gen == _gen) {
       _cache = null;
       _loading = null;
@@ -153,6 +205,9 @@ class AdminDrafts {
 
   Future<void> _mark(String id, AdminSentMark? mark) async {
     final key = adminChoiceDraftKey(id);
+    // A record still waiting for the first read gets the mark too.
+    final waiting = AdminQuestionChoice.tryParse(_pending[key] ?? '');
+    if (waiting != null) _pending[key] = waiting.withSent(mark).encode();
     await _change((m) {
       final choice = AdminQuestionChoice.tryParse(m[key] ?? '');
       if (choice == null) return false;
@@ -197,13 +252,19 @@ class AdminDrafts {
 
   /// Sign-out: removes the saved drafts and the memory copy.
   Future<void> wipe() async {
+    _wipes++;
     _gen++;
     _timer?.cancel();
     _timer = null;
     _cache = null;
     _loading = null;
     _removed.clear();
-    await _store.clear();
+    _pending.clear();
+    final clear = _store.clear();
+    _clearing = clear.catchError((Object _) {}).whenComplete(() {
+      _clearing = null;
+    });
+    await clear;
   }
 
   void dispose() => _timer?.cancel();

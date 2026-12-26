@@ -12,13 +12,18 @@ import '../../chat/domain/attachment.dart';
 import '../../chat/domain/file_attachment.dart';
 import '../../chat/domain/png_size.dart';
 import '../../chat/domain/video.dart';
+import '../domain/admin_mock_about.dart';
 import '../domain/admin_file.dart';
 import '../domain/admin_file_actions.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_item.dart';
+import '../domain/admin_marks.dart';
+import 'admin_chat_message.dart';
+import 'admin_copies.dart';
 import 'admin_mock_update.dart';
 import 'admin_panels_controller.dart';
+import 'admin_picture_size.dart';
 
 /// How long a download waits for the bridge uid of the snapshot before it fails (a retry starts it again when the uid shows up).
 const adminFileUidWait = Duration(seconds: 20);
@@ -77,6 +82,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<int, Future<void>> _mergeTail = {};
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
+  int get wipes => _gen;
   // Video rows whose source folder is still on the phone.
   final Map<String, VideoSource> _videos = {};
 
@@ -86,6 +92,15 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   /// The composer says how many picked videos wait for their turn (+n, then -1 each).
   void videosWaiting(int delta) => _queued += delta;
+
+  /// Deletes the copies of picked files that are not sent (locked or wiped
+  /// meanwhile).
+  Future<void> dropPicked(List<PickedFile> picked) async {
+    final transfer = ref.read(adminFileTransferProvider);
+    for (final f in picked) {
+      await _quiet(() => transfer.deleteFile(f.path), 'delete');
+    }
+  }
 
   /// Ends when the last chosen file has sent its message: messages go out in the chosen order.
   Future<void>? _pointerTurn;
@@ -140,6 +155,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     ];
     await _persist();
     if (gen != _gen) return;
+    unawaited(_noteSizes());
     unawaited(
       ref.read(mockSweepProvider)({
         for (final e in state)
@@ -216,6 +232,34 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     );
   }
 
+  /// Notes the width and height of own photos that have none (chosen through
+  /// File, or sent before sizes were kept), so their rows have their full
+  /// height at once.
+  Future<void> _noteSizes() async {
+    final gen = _gen;
+    final sizes = <String, ({int w, int h})>{};
+    for (final e in [...state]) {
+      final path = e.localPath ?? e.srcPath;
+      if (path == null ||
+          e.dir != AdminFileDir.up ||
+          (e.meta?.w != null && e.meta?.h != null) ||
+          !adminChatMessage(e).file!.mime.startsWith('image/')) {
+        continue;
+      }
+      final size = await adminPictureSize(path);
+      if (size != null) sizes[e.id] = size;
+    }
+    if (sizes.isEmpty || gen != _gen || !ref.mounted) return;
+    state = [
+      for (final e in state)
+        if (sizes[e.id] case final s?)
+          e.copyWith(meta: (e.meta ?? const AdminFileMeta()).withSize(s.w, s.h))
+        else
+          e,
+    ];
+    await _persist();
+  }
+
   /// The stage and percentage the chat's video card shows for the row.
   void _video(String id, VideoStage stage, [double f = 0]) {
     if (!ref.mounted) return;
@@ -247,6 +291,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     String? caption,
     int? w,
     int? h,
+    AdminMockAbout? about,
   }) async {
     if (size > adminFileMaxBytes) {
       return const NotAllowedFailure();
@@ -271,10 +316,12 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         w: w,
         h: h,
         caption: caption != null && caption.isNotEmpty ? caption : null,
+        about: about,
       ),
     );
     state = [...state, entry];
     _mime[id] = mime;
+    unawaited(_noteSizes());
     final turn = _pointerTurn;
     final done = Completer<void>();
     _pointerTurn = done.future;
@@ -289,7 +336,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   /// Stores the Talk row for a chosen video; [sendVideo] with its id sends it.
-  String addVideo(VideoSource video, {String? conv}) {
+  String addVideo(VideoSource video, {String? conv, AdminMockAbout? about}) {
     final now = ref.read(adminClockProvider)();
     var us = now.microsecondsSinceEpoch;
     while (state.any((e) => e.id == 'u$us')) {
@@ -308,7 +355,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         conv: conv,
         progress: 0,
         shrinkSrc: video.path,
-        meta: AdminFileMeta(media: 'video', durationMs: video.durationMs),
+        meta: AdminFileMeta(
+          media: 'video',
+          durationMs: video.durationMs,
+          about: about,
+        ),
       ),
     ];
     _videos[id] = video;
@@ -321,8 +372,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     VideoSource video, {
     String? conv,
     String? id,
+    AdminMockAbout? about,
   }) async {
-    final row = id ?? addVideo(video, conv: conv);
+    final row = id ?? addVideo(video, conv: conv, about: about);
     if (!state.any((e) => e.id == row)) return null;
     final turn = _pointerTurn;
     final done = Completer<void>();
@@ -342,7 +394,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     Future<void>? turn,
   }) async {
     final gen = _gen;
-    final device = ref.read(deviceVideosProvider);
+    final device = ref.read(adminDeviceVideosProvider);
     final transfer = ref.read(adminFileTransferProvider);
     Future<void> discard() async {
       _videos.remove(id);
@@ -493,6 +545,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     String? conv,
     String? caption,
     void Function()? onCopied,
+    AdminMockAbout? about,
   }) async {
     final gen = _gen;
     final transfer = ref.read(adminFileTransferProvider);
@@ -502,7 +555,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final String path;
     try {
       final target = await ref
-          .read(deviceFilesProvider)
+          .read(adminDeviceFilesProvider)
           .pathFor('talk-$tag-$us', name);
       partial = target;
       await File(target).writeAsBytes(image.bytes);
@@ -533,6 +586,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       size: image.bytes.length,
       conv: conv,
       caption: caption,
+      about: about,
       w: shape == null ? null : (shape.width * 1600 / long).round(),
       h: shape == null ? null : (shape.height * 1600 / long).round(),
     );
@@ -675,7 +729,38 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   /// Remembers that the owner approved this mock version (kept with the entry, so it survives a restart).
   Future<void> markApproved(String id) async {
-    _set(id, (e) => e.copyWith(approved: true));
+    _set(id, (e) => e.copyWith(approved: true, takeBack: AdminTakeBack.none));
+    await _persist();
+  }
+
+  /// Marks an approved mock version as taken back: listed if it was already listed, otherwise sent. Saved with the entry.
+  Future<void> markTakenBack(String id, {required bool listed}) async {
+    _set(
+      id,
+      (e) => e.copyWith(
+        approved: false,
+        takeBack: listed ? AdminTakeBack.listed : AdminTakeBack.sent,
+      ),
+    );
+    await _persist();
+  }
+
+  /// Applies the server's listed mock versions to every entry. Saves only if an entry changed.
+  Future<void> settleTakenBack(
+    Map<int, int> listed, [
+    Map<int, int> takenBack = const {},
+  ]) async {
+    if (!ref.mounted) return;
+    final next = [for (final e in state) adminMockSettle(e, listed, takenBack)];
+    var same = true;
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(next[i], state[i])) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return;
+    state = next;
     await _persist();
   }
 
@@ -1140,6 +1225,10 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     _videos.clear();
     await step(() => ref.read(adminFileTransferProvider).wipe());
     await step(() => ref.read(adminFileStoreProvider).clear());
+    // Whatever the list said: the folder only Admin Panels write to goes whole.
+    // Last: it needs no record, and the record clear keeps its place.
+    await step(ref.read(adminCopiesClearProvider));
+    await step(ref.read(adminCaptureClearProvider));
     if (firstError != null) Error.throwWithStackTrace(firstError!, firstStack!);
   }
 

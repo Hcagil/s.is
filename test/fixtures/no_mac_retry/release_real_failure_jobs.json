@@ -1,0 +1,193 @@
+{
+ "jobs": [
+  {
+   "name": "hold",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008856,
+   "runner_name": "GitHub Actions 1000008856",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:41:48Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Wait for the end of the hour when the change is quiet",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "scope",
+   "status": "completed",
+   "conclusion": "success",
+   "runner_id": 1000008857,
+   "runner_name": "GitHub Actions 1000008857",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:42:05Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Pick the newest commit whose CI passed on main",
+     "conclusion": "success"
+    },
+    {
+     "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Decide whether the commits since the last release ship",
+     "conclusion": "success"
+    },
+    {
+     "name": "Mark a quiet release",
+     "conclusion": "success"
+    },
+    {
+     "name": "Compute version",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "old_app",
+   "status": "completed",
+   "conclusion": "failure",
+   "runner_id": 1000008858,
+   "runner_name": "GitHub Actions 1000008858",
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:43:21Z",
+   "steps": [
+    {
+     "name": "Set up job",
+     "conclusion": "success"
+    },
+    {
+     "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Log in to the base image registry",
+     "conclusion": "success"
+    },
+    {
+     "name": "Build Supabase tooling image",
+     "conclusion": "success"
+    },
+    {
+     "name": "Prepare cache directories",
+     "conclusion": "success"
+    },
+    {
+     "name": "Install Supabase CLI",
+     "conclusion": "success"
+    },
+    {
+     "name": "Start Supabase and replay migrations",
+     "conclusion": "failure"
+    },
+    {
+     "name": "Read the production minimum",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Find the lowest safe build",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Raise on request of a new migration",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "Post Install Supabase CLI",
+     "conclusion": "success"
+    },
+    {
+     "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+     "conclusion": "success"
+    },
+    {
+     "name": "Complete job",
+     "conclusion": "success"
+    }
+   ]
+  },
+  {
+   "name": "ios",
+   "status": "completed",
+   "conclusion": "skipped",
+   "runner_id": null,
+   "runner_name": null,
+   "labels": [],
+   "completed_at": "2026-12-24T00:43:21Z",
+   "steps": []
+  },
+  {
+   "name": "distribute",
+   "status": "completed",
+   "conclusion": "skipped",
+   "runner_id": null,
+   "runner_name": null,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:43:21Z",
+   "steps": []
+  },
+  {
+   "name": "publish",
+   "status": "completed",
+   "conclusion": "skipped",
+   "runner_id": null,
+   "runner_name": null,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:43:21Z",
+   "steps": []
+  },
+  {
+   "name": "raise_own",
+   "status": "completed",
+   "conclusion": "skipped",
+   "runner_id": null,
+   "runner_name": null,
+   "labels": [
+    "ubuntu-24.04"
+   ],
+   "completed_at": "2026-12-24T00:43:21Z",
+   "steps": []
+  }
+ ]
+}

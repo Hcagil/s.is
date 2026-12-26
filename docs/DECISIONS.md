@@ -5,6 +5,8 @@ Entries before 2026-10-03 are in [DECISIONS-archive.md](DECISIONS-archive.md); s
 
 ## Current decisions
 
+- 2026-12-25 — [CI checks run side by side](#2026-12-25--ci-checks-run-side-by-side): Android and database checks are split into parallel jobs; "Android checks" and "Database checks" stay the required checks, as final jobs that always run
+- 2026-12-25 — [Mac jobs retry when GitHub has no Mac](#2026-12-25--mac-jobs-retry-when-github-has-no-mac): a new workflow re-runs Mac jobs that ended cancelled for lack of a GitHub Mac, at most 3 times.
 - 2026-12-24 — [A waiting message leaves only when sent, removed or refused](#2026-12-24--a-waiting-message-leaves-only-when-sent-removed-or-refused): A busy server or an expired sign-in never empties a chat's waiting messages; they are tried again
 - 2026-11-17 — [App text uses the bundled Inter font](#2026-11-17--app-text-uses-the-bundled-inter-font): App text uses the bundled Inter font (supersedes the system-font part of the 2026-10-05 entry)
 - 2026-10-25 — [One release per day at noon, Turkey time](#2026-10-25--one-release-per-day-at-noon-turkey-time): Merges land on `main` all day; one release at 12:00 Istanbul ships them together; an urgent fix may release at once
@@ -775,3 +777,29 @@ font is never fetched at run time.
 - A crash before the pause ends loses the last keys.
 - A kill in the few milliseconds after Send, or between a refused text being saved and leaving the send queue, can leave a sent text in the box or show a refused one twice.
 - Chosen photos, a running voice recording and a message being edited are still not kept.
+
+## 2026-12-25 — Mac jobs retry when GitHub has no Mac
+**Context.**
+- A Mac job with no free GitHub machine ends after 15 minutes as cancelled, with no runner and no steps, and the run is failed.
+**Decision.**
+- New workflow `.github/workflows/no-mac-retry.yml` ("New try when no Mac") runs when CI or Release ends.
+- It asks GitHub to re-run the failed jobs only if every unsuccessful job (skipped jobs do not count) is such a Mac job and the attempt is below 4, so at most 3 new tries.
+- It checks out no code, reads only the run id from the event, and its only permission is `actions: write`.
+**Consequences.**
+- A run with a real failed step, or one cancelled by a newer push, is not retried.
+- Actions made with the built-in token start no new workflow, so after a retry turns CI green on main, the workflow starts `release.yml` itself with reason "daily" if no Release run started. The one-release-per-day guard is unchanged.
+- In `release.yml`, a manual run with reason "daily" now also waits for the end of the hour when the change is quiet.
+- If the retry workflow fails or reaches its 6 hour limit, the two daily scheduled Release runs still catch up.
+- Manual retry is still possible with "Re-run failed jobs".
+
+## 2026-12-25 — CI checks run side by side
+
+**Context.** Pull request checks took about 50 minutes; the Android job alone 49.7 and the Database job 24.9 (median).
+
+**Decision.** In `ci.yml` the Android work is `android-tests` (the Dart test files in 2 halves on 2 machines; `--total-shards` is not used, it cuts inside a file and breaks tests that build on earlier ones) and `android-build` (all other steps); the database work is `database-tests` and `old-app` ("Old app builds still work", only when `supabase/` changed). "Android checks" and "Database checks" keep their names, as final jobs that always run.
+
+**Consequences.**
+- A final job is red when a part failed, was cancelled, or was skipped although the change filter asked for it.
+- On a docs-only change the two checks run for a few seconds and are green, instead of being skipped.
+- The VM-service step runs only the files in `tool/vmservice_tests.txt`; `tool/check_vmservice_list.sh` fails when the list and the tags differ.
+- No check was removed. Each test machine builds its own development image and Rust library. `tool/ci_local.sh` runs the same checks one after another.

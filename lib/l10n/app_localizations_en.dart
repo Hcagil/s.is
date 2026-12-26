@@ -2966,6 +2966,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminQuestionNewestFirst => 'Newest first';
 
   @override
+  String get adminQuestionYourAnswer => 'Your answer';
+
+  @override
+  String get adminQuestionClosedNoAnswer => 'Closed without an answer';
+
+  @override
+  String get adminQuestionTalkDeleted => 'Talk: deleted conversation';
+
+  @override
   String get adminQuestionWhy => 'Why we ask';
 
   @override
@@ -3565,6 +3574,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminMockEmpty => 'No mocks yet';
 
   @override
+  String adminMockToCheckCount(int count) {
+    return 'To check · $count';
+  }
+
+  @override
+  String get adminMockToCheckEmpty => 'Nothing to check';
+
+  @override
+  String get adminMockApprovedEmpty => 'No approved mocks yet';
+
+  @override
+  String adminTalkAboutChip(String mockId, String name, int version) {
+    return 'About $mockId $name v$version';
+  }
+
+  @override
+  String adminTalkAboutChipNoVersion(String mockId, String name) {
+    return 'About $mockId $name';
+  }
+
+  @override
+  String adminTalkAboutRemove(String mockId) {
+    return 'Send without $mockId';
+  }
+
+  @override
+  String adminTalkAboutLine(String mockId, String name) {
+    return 'About $mockId $name';
+  }
+
+  @override
   String get adminMockUpdated => 'Mock updated';
 
   @override
@@ -3592,4 +3632,25 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get adminMockApproveNotSent =>
       'Approval not sent. Tap Approve to try again.';
+
+  @override
+  String get adminMockUndo => 'Undo';
+
+  @override
+  String get adminMockTakeBack => 'Take back approval';
+
+  @override
+  String get adminMockTakenBack => 'Taken back';
+
+  @override
+  String get adminMockShippingStarted => 'Shipping has started';
+
+  @override
+  String get adminMockTakeBackNotSent => 'Not sent. The approval still counts.';
+
+  @override
+  String get adminMockTryAgain => 'Try again';
+
+  @override
+  String get adminMockMoreA11y => 'More options';
 }

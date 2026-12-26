@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_state.dart';
 
@@ -13,17 +14,18 @@ class AdminConnIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final light = Theme.of(context).brightness == Brightness.light;
     final (key, icon, color, label) = switch (conn) {
       AdminConn.direct => (
         'direct',
         Icons.link_rounded,
-        Colors.green,
+        light ? SisConnection.connectedOnLight : Colors.green,
         l.adminConnDirect,
       ),
       AdminConn.cloud => (
         'cloud',
         Icons.cloud_rounded,
-        Colors.blue,
+        light ? Colors.blue.shade700 : Colors.blue,
         l.adminConnCloud,
       ),
       AdminConn.connecting => (

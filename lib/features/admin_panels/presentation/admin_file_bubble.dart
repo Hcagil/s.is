@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/delivery_tick.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
 import '../../chat/domain/message.dart';
@@ -289,7 +290,7 @@ class AdminFileBubble extends ConsumerWidget {
         ),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(SisSizes.radiusCard),
         ),
         child: switch (entry.meta?.about ?? caption?.about) {
           final about? when mine => Column(

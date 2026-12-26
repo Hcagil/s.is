@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../app/new_theme.dart';
 import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/presentation/conversation_tile.dart' show FadeDivider;
@@ -333,6 +334,7 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                   why,
                   // No tick: nothing was done. "Downloading" keeps its own.
                   isError: m.state != AdminFileState.receiving || m.gone,
+                  keep: sisKeepLook(context),
                 );
               }
             },

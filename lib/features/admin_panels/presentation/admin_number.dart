@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/notice.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_id_links.dart';
 
@@ -28,7 +29,6 @@ class AdminNumber extends StatelessWidget {
 
   Future<void> _menu(BuildContext context, Offset at) async {
     final box = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final messenger = ScaffoldMessenger.of(context);
     final l = AppLocalizations.of(context);
     final picked = await showMenu<bool>(
       context: context,
@@ -37,7 +37,7 @@ class AdminNumber extends StatelessWidget {
     );
     if (picked == true) {
       await Clipboard.setData(ClipboardData(text: number));
-      messenger.showSnackBar(SnackBar(content: Text(l.adminCopied)));
+      if (context.mounted) showSisNotice(context, l.adminCopied);
     }
   }
 }

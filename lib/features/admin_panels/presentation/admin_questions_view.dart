@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
@@ -509,7 +510,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           decoration: BoxDecoration(
             color: t.surface,
             border: Border.all(color: t.line),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(SisSizes.radiusCard),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

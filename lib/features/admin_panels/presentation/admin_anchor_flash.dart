@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 
 /// A Talk row that scrolls itself into the middle of the list once when it
 /// is first built and lights up for a moment (an id link opened the
@@ -67,7 +68,7 @@ class _AdminAnchorFlashState extends State<AdminAnchorFlash>
         color: _lit
             ? SisBrand.of(context).brand.withValues(alpha: 0.25)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(SisSizes.radiusCard),
       ),
       child: widget.child,
     );

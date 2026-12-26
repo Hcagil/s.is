@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../appearance/domain/contrast.dart';
 import '../application/admin_files_controller.dart';
@@ -177,11 +178,13 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
                   color: t.surfaceHigh,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: t.line),
-                  boxShadow: const [
+                  boxShadow: [
                     BoxShadow(
-                      color: Color(0x8C000000),
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? SisPalette.dark.cardShadow
+                          : SisPalette.light.cardShadow,
                       blurRadius: 30,
-                      offset: Offset(0, 10),
+                      offset: const Offset(0, 10),
                     ),
                   ],
                 ),

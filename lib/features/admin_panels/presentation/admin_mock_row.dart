@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_mock_request.dart';
@@ -206,7 +207,7 @@ class AdminMockRow extends ConsumerWidget {
           ),
           decoration: BoxDecoration(
             color: t.theirs,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(SisSizes.radiusCard),
           ),
           child: content,
         ),

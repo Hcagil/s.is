@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/new_theme.dart';
 import '../../../app/notice.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
@@ -22,9 +23,15 @@ Future<void> retryAdminFile(
 ) async {
   final l = AppLocalizations.of(context);
   final overlay = Overlay.of(context, rootOverlay: true);
+  final keep = sisKeepLook(context);
   final failure = await ref.read(adminFilesProvider.notifier).retry(id);
   if (failure is VideoTooBigFailure && overlay.mounted) {
-    showSisNoticeOn(overlay, l.adminTalkFileTooBig(1), isError: true);
+    showSisNoticeOn(
+      overlay,
+      l.adminTalkFileTooBig(1),
+      isError: true,
+      keep: keep,
+    );
   }
 }
 

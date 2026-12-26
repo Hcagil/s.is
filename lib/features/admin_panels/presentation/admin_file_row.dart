@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/new_theme.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/file_attachment.dart';
 import '../application/admin_panels_controller.dart';
@@ -115,7 +117,7 @@ class AdminFileRow extends ConsumerWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: fg.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(SisSizes.radiusInput),
             ),
             child: Text(
               type.length > 3 ? type.substring(0, 3) : type,
@@ -134,6 +136,7 @@ class AdminFileRow extends ConsumerWidget {
           entry.gone ? l.adminMockFileGone : l.adminTalkFileWaitsTap,
           // No tick: nothing was done.
           isError: true,
+          keep: sisKeepLook(context),
         );
       } else if (entry.state == AdminFileState.failed) {
         await retryAdminFile(context, ref, entry.id);
@@ -151,7 +154,7 @@ class AdminFileRow extends ConsumerWidget {
         ),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(SisSizes.radiusCard),
         ),
         child: Semantics(
           label: entry.name.isEmpty ? status : '${entry.name}, $status',

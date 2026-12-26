@@ -39,6 +39,12 @@ void main() {
     for (final k in ['open', 'changing', 'approved', 'all']) {
       expect(t.getRect(chip(k)).left, greaterThanOrEqualTo(0), reason: k);
       expect(t.getRect(chip(k)).right, lessThanOrEqualTo(360), reason: k);
+      final row = find.ancestor(of: chip(k), matching: find.byType(Scrollable));
+      expect(
+        t.getRect(chip(k)).right,
+        lessThanOrEqualTo(t.getRect(row.first).right),
+        reason: '$k is not clipped by its row',
+      );
     }
     await h.close(t);
   });

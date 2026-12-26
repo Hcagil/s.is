@@ -161,7 +161,10 @@ class TalkPickerHost {
 
   /// The app at home, the panels closed.
   Future<void> home(WidgetTester t) async {
-    t.view.physicalSize = const Size(411, 891);
+    // a test that asked for its own size keeps it (2400x1800 is the untouched default)
+    if (t.view.physicalSize == const Size(2400, 1800)) {
+      t.view.physicalSize = const Size(411, 891);
+    }
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     addTearDown(() {

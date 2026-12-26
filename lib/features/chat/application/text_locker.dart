@@ -235,6 +235,7 @@ class TextLocker {
         messageId: messageId,
         envelope: envelope,
         queued: queued,
+        refused: after != null,
         renew: after?.renew ?? false,
       );
     }

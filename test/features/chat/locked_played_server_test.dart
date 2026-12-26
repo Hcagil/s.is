@@ -447,6 +447,53 @@ void main() {
     });
   });
 
+  test(
+    'a key the server passed over is handed out again when it says so',
+    () async {
+      final b = await RealPhone.make(ben, chats: [hikers]);
+      final hands = {
+        for (final n in [ana, eve]) n: Hand(n),
+      };
+      for (final MapEntry(key: n, value: h) in hands.entries) {
+        b.dir.keys[n] = h.keys;
+        b.dir.claims[n] = [h.claimed()];
+      }
+      void members(List<String> now) => b.server.members = GroupRoster(
+        lockable: true,
+        locked: true,
+        members: [for (final n in now) (userId: n, keys: hands[n]!.keys)],
+      );
+      Future<void> send({bool refused = false}) async => expect(
+        await b.c
+            .read(textLockerProvider)
+            .lock(
+              conversationId: 'g1',
+              messageId: id1,
+              text: 'hi',
+              after: refused ? const GroupKeysStaleFailure() : null,
+            ),
+        isA<Ok<QueuedCiphertext?>>(),
+      );
+      Iterable<List<String>> handed() =>
+          b.server.shares.map((s) => [for (final x in s.shares) x.userId]);
+      members([ana]);
+      await send();
+      expect(b.server.starts.single.shares.single.userId, ana);
+      await send();
+      expect(handed(), isEmpty, reason: 'once is enough');
+      // Ana was out for a moment and is back: the server skipped her key.
+      await send(refused: true);
+      expect(handed(), [
+        [ana],
+      ]);
+      // Somebody new: only they need it.
+      members([ana, eve]);
+      await send(refused: true);
+      expect(handed().last, [eve]);
+      expect(b.server.starts, hasLength(1), reason: 'still one session');
+    },
+  );
+
   group('a chat this phone knows as locked', () {
     for (final listed in [
       const Conversation(id: 'c1', isSystem: true, other: anaMember),

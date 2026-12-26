@@ -28,6 +28,9 @@ final class BackupStarter {
   final BackupKeyStore _keys;
   final BackupCipher _cipher;
 
+  // The key of a start with no answer yet: tried again, not another one made.
+  Uint8List? _unanswered;
+
   // The person may have changed while the key was read or made.
   static void _check(bool Function()? still) {
     if (still != null && !still()) throw const BackupException();
@@ -76,6 +79,7 @@ final class BackupStarter {
       final number = v.current
           ? v.version
           : await _remote.start(v.keyId, current?.version);
+      _unanswered = null;
       return (
         target: BackupTarget(number, key),
         canStart: false,
@@ -99,7 +103,7 @@ final class BackupStarter {
     BackupVersion? broken,
     bool Function()? still,
   }) async {
-    final key = await _cipher.makeKey();
+    final key = _unanswered ?? await _cipher.makeKey();
     final id = await _cipher.keyId(key);
     await _keys.save(me, key).timeout(_keyWait);
     final back = await _read(me, id);
@@ -116,6 +120,7 @@ final class BackupStarter {
         old = null;
       }
       if (old != null) {
+        _unanswered = null;
         // Only the key made just now.
         await _keys.delete(me, id).timeout(_keyWait);
         if (!broken.current) _check(still);
@@ -125,14 +130,21 @@ final class BackupStarter {
         return BackupTarget(number, old);
       }
     }
+    _unanswered = key;
     _check(still);
     try {
-      return BackupTarget(await _remote.start(id, seen), key);
+      final number = await _remote.start(id, seen);
+      _unanswered = null;
+      return BackupTarget(number, key);
     } on BackupServerException catch (e) {
       // Only a definite refusal of the key made just now; unknown = kept.
       if (e.error == BackupServerError.changed ||
           e.error == BackupServerError.limit) {
-        await _keys.delete(me, id).timeout(_keyWait);
+        _unanswered = null;
+        // An orphan entry is harmless; the server's answer must get through.
+        try {
+          await _keys.delete(me, id).timeout(_keyWait);
+        } catch (_) {}
       }
       rethrow;
     }

@@ -251,3 +251,21 @@ class BackupSaved extends Table {
   @override
   String get tableName => 'backup_saved';
 }
+
+/// Rows that can never be saved, with why and what they were judged by.
+@DataClassName('StoredBackupSkippedRow')
+class BackupSkipped extends Table {
+  TextColumn get messageId => text()();
+
+  TextColumn get actor => text()();
+
+  TextColumn get reason => text()();
+
+  TextColumn get judged => text()();
+
+  @override
+  Set<Column> get primaryKey => {messageId, actor};
+
+  @override
+  String get tableName => 'backup_skipped';
+}

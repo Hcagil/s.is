@@ -46,13 +46,17 @@ final class DriftBackupSource implements BackupSource {
     final rows = await db
         .customSelect(
           '''
-SELECT m.*, s.cipher_hash AS b_cipher, s.content_hash AS b_content
+SELECT m.*, s.cipher_hash AS b_cipher, s.content_hash AS b_content,
+  COALESCE(CASE WHEN m.sender_id = ?3 THEN s.cipher_hash ELSE json_extract(m.extra, '\$.sh') END, '') || '|' || COALESCE(m.edited_at, '') AS b_judged
 FROM messages m
 LEFT JOIN backup_sent s ON s.message_id = m.id
 LEFT JOIN backup_saved v ON v.version = ?1 AND v.message_id = m.id AND v.actor = ?2
+LEFT JOIN backup_skipped k ON k.message_id = m.id AND k.actor = ?2
+  AND k.judged = COALESCE(CASE WHEN m.sender_id = ?3 THEN s.cipher_hash ELSE json_extract(m.extra, '\$.sh') END, '') || '|' || COALESCE(m.edited_at, '')
 WHERE m.deleted IS NULL
   AND (json_extract(m.extra, '\$.sh') IS NOT NULL OR m.sender_id = ?3)
   AND (v.saved_hash IS NULL OR v.saved_hash <> COALESCE(s.cipher_hash, json_extract(m.extra, '\$.sh'), v.saved_hash))
+  AND k.message_id IS NULL
   AND (m.created_at > ?4 OR (m.created_at = ?4 AND m.id > ?5))
 ORDER BY m.created_at, m.id
 LIMIT ?6
@@ -87,6 +91,7 @@ LIMIT ?6
               isLockedPlaceholder(m.body) ||
               (own && noted != null && noted != backupContentHash(m)),
           editedHere: m.editedAt != null,
+          judged: r.read<String>('b_judged'),
           content: Uint8List.fromList(
             utf8.encode(
               encodeEnvelope(id: m.id, text: m.body, card: m.linkPreview),
@@ -137,6 +142,7 @@ LIMIT ?4
           hash: r.read<String>('sealed'),
           changed: false,
           editedHere: false,
+          judged: '',
           content: Uint8List.fromList(
             utf8.encode(
               encodeReactionEnvelope(
@@ -196,6 +202,31 @@ LIMIT ?4
           ),
         );
   }, write: true);
+
+  @override
+  Future<void> markSkipped(
+    List<({String message, String actor, String reason, String judged})> rows,
+  ) async {
+    if (rows.isEmpty) return;
+    await _store.run<void>(
+      null,
+      (db) => db.batch((b) {
+        for (final row in rows) {
+          b.insert(
+            db.backupSkipped,
+            BackupSkippedCompanion.insert(
+              messageId: row.message,
+              actor: row.actor,
+              reason: row.reason,
+              judged: row.judged,
+            ),
+            mode: InsertMode.insertOrReplace,
+          );
+        }
+      }),
+      write: true,
+    );
+  }
 
   @override
   Stream<void> changes() async* {

@@ -21,6 +21,7 @@ final class SupabaseBackupRepository implements BackupRemote {
         'BKUP1' => BackupServerError.changed,
         'RLMT1' => BackupServerError.limit,
         '40P01' => BackupServerError.deadlock,
+        '22023' => BackupServerError.badInput,
         _ => BackupServerError.other,
       });
     } on TimeoutException {

@@ -4536,6 +4536,316 @@ class BackupSavedCompanion extends UpdateCompanion<StoredBackupSavedRow> {
   }
 }
 
+class $BackupSkippedTable extends BackupSkipped
+    with TableInfo<$BackupSkippedTable, StoredBackupSkippedRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BackupSkippedTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _messageIdMeta = const VerificationMeta(
+    'messageId',
+  );
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+    'message_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actorMeta = const VerificationMeta('actor');
+  @override
+  late final GeneratedColumn<String> actor = GeneratedColumn<String>(
+    'actor',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _judgedMeta = const VerificationMeta('judged');
+  @override
+  late final GeneratedColumn<String> judged = GeneratedColumn<String>(
+    'judged',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [messageId, actor, reason, judged];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'backup_skipped';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StoredBackupSkippedRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('message_id')) {
+      context.handle(
+        _messageIdMeta,
+        messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('actor')) {
+      context.handle(
+        _actorMeta,
+        actor.isAcceptableOrUnknown(data['actor']!, _actorMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actorMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reasonMeta);
+    }
+    if (data.containsKey('judged')) {
+      context.handle(
+        _judgedMeta,
+        judged.isAcceptableOrUnknown(data['judged']!, _judgedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_judgedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {messageId, actor};
+  @override
+  StoredBackupSkippedRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StoredBackupSkippedRow(
+      messageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message_id'],
+      )!,
+      actor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actor'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+      judged: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}judged'],
+      )!,
+    );
+  }
+
+  @override
+  $BackupSkippedTable createAlias(String alias) {
+    return $BackupSkippedTable(attachedDatabase, alias);
+  }
+}
+
+class StoredBackupSkippedRow extends DataClass
+    implements Insertable<StoredBackupSkippedRow> {
+  final String messageId;
+  final String actor;
+  final String reason;
+  final String judged;
+  const StoredBackupSkippedRow({
+    required this.messageId,
+    required this.actor,
+    required this.reason,
+    required this.judged,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['message_id'] = Variable<String>(messageId);
+    map['actor'] = Variable<String>(actor);
+    map['reason'] = Variable<String>(reason);
+    map['judged'] = Variable<String>(judged);
+    return map;
+  }
+
+  BackupSkippedCompanion toCompanion(bool nullToAbsent) {
+    return BackupSkippedCompanion(
+      messageId: Value(messageId),
+      actor: Value(actor),
+      reason: Value(reason),
+      judged: Value(judged),
+    );
+  }
+
+  factory StoredBackupSkippedRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StoredBackupSkippedRow(
+      messageId: serializer.fromJson<String>(json['messageId']),
+      actor: serializer.fromJson<String>(json['actor']),
+      reason: serializer.fromJson<String>(json['reason']),
+      judged: serializer.fromJson<String>(json['judged']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'messageId': serializer.toJson<String>(messageId),
+      'actor': serializer.toJson<String>(actor),
+      'reason': serializer.toJson<String>(reason),
+      'judged': serializer.toJson<String>(judged),
+    };
+  }
+
+  StoredBackupSkippedRow copyWith({
+    String? messageId,
+    String? actor,
+    String? reason,
+    String? judged,
+  }) => StoredBackupSkippedRow(
+    messageId: messageId ?? this.messageId,
+    actor: actor ?? this.actor,
+    reason: reason ?? this.reason,
+    judged: judged ?? this.judged,
+  );
+  StoredBackupSkippedRow copyWithCompanion(BackupSkippedCompanion data) {
+    return StoredBackupSkippedRow(
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      actor: data.actor.present ? data.actor.value : this.actor,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      judged: data.judged.present ? data.judged.value : this.judged,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StoredBackupSkippedRow(')
+          ..write('messageId: $messageId, ')
+          ..write('actor: $actor, ')
+          ..write('reason: $reason, ')
+          ..write('judged: $judged')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(messageId, actor, reason, judged);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StoredBackupSkippedRow &&
+          other.messageId == this.messageId &&
+          other.actor == this.actor &&
+          other.reason == this.reason &&
+          other.judged == this.judged);
+}
+
+class BackupSkippedCompanion extends UpdateCompanion<StoredBackupSkippedRow> {
+  final Value<String> messageId;
+  final Value<String> actor;
+  final Value<String> reason;
+  final Value<String> judged;
+  final Value<int> rowid;
+  const BackupSkippedCompanion({
+    this.messageId = const Value.absent(),
+    this.actor = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.judged = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BackupSkippedCompanion.insert({
+    required String messageId,
+    required String actor,
+    required String reason,
+    required String judged,
+    this.rowid = const Value.absent(),
+  }) : messageId = Value(messageId),
+       actor = Value(actor),
+       reason = Value(reason),
+       judged = Value(judged);
+  static Insertable<StoredBackupSkippedRow> custom({
+    Expression<String>? messageId,
+    Expression<String>? actor,
+    Expression<String>? reason,
+    Expression<String>? judged,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (messageId != null) 'message_id': messageId,
+      if (actor != null) 'actor': actor,
+      if (reason != null) 'reason': reason,
+      if (judged != null) 'judged': judged,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BackupSkippedCompanion copyWith({
+    Value<String>? messageId,
+    Value<String>? actor,
+    Value<String>? reason,
+    Value<String>? judged,
+    Value<int>? rowid,
+  }) {
+    return BackupSkippedCompanion(
+      messageId: messageId ?? this.messageId,
+      actor: actor ?? this.actor,
+      reason: reason ?? this.reason,
+      judged: judged ?? this.judged,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (actor.present) {
+      map['actor'] = Variable<String>(actor.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (judged.present) {
+      map['judged'] = Variable<String>(judged.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BackupSkippedCompanion(')
+          ..write('messageId: $messageId, ')
+          ..write('actor: $actor, ')
+          ..write('reason: $reason, ')
+          ..write('judged: $judged, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$StoreDatabase extends GeneratedDatabase {
   _$StoreDatabase(QueryExecutor e) : super(e);
   $StoreDatabaseManager get managers => $StoreDatabaseManager(this);
@@ -4551,6 +4861,7 @@ abstract class _$StoreDatabase extends GeneratedDatabase {
   late final $DraftsTable drafts = $DraftsTable(this);
   late final $BackupSentTable backupSent = $BackupSentTable(this);
   late final $BackupSavedTable backupSaved = $BackupSavedTable(this);
+  late final $BackupSkippedTable backupSkipped = $BackupSkippedTable(this);
   late final Index messagesConversationCreated = Index(
     'messages_conversation_created',
     'CREATE INDEX messages_conversation_created ON messages (conversation_id, created_at)',
@@ -4572,6 +4883,7 @@ abstract class _$StoreDatabase extends GeneratedDatabase {
     drafts,
     backupSent,
     backupSaved,
+    backupSkipped,
     messagesConversationCreated,
   ];
 }
@@ -7183,6 +7495,208 @@ typedef $$BackupSavedTableProcessedTableManager =
       StoredBackupSavedRow,
       PrefetchHooks Function()
     >;
+typedef $$BackupSkippedTableCreateCompanionBuilder =
+    BackupSkippedCompanion Function({
+      required String messageId,
+      required String actor,
+      required String reason,
+      required String judged,
+      Value<int> rowid,
+    });
+typedef $$BackupSkippedTableUpdateCompanionBuilder =
+    BackupSkippedCompanion Function({
+      Value<String> messageId,
+      Value<String> actor,
+      Value<String> reason,
+      Value<String> judged,
+      Value<int> rowid,
+    });
+
+class $$BackupSkippedTableFilterComposer
+    extends Composer<_$StoreDatabase, $BackupSkippedTable> {
+  $$BackupSkippedTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actor => $composableBuilder(
+    column: $table.actor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get judged => $composableBuilder(
+    column: $table.judged,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BackupSkippedTableOrderingComposer
+    extends Composer<_$StoreDatabase, $BackupSkippedTable> {
+  $$BackupSkippedTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actor => $composableBuilder(
+    column: $table.actor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get judged => $composableBuilder(
+    column: $table.judged,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BackupSkippedTableAnnotationComposer
+    extends Composer<_$StoreDatabase, $BackupSkippedTable> {
+  $$BackupSkippedTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get messageId =>
+      $composableBuilder(column: $table.messageId, builder: (column) => column);
+
+  GeneratedColumn<String> get actor =>
+      $composableBuilder(column: $table.actor, builder: (column) => column);
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<String> get judged =>
+      $composableBuilder(column: $table.judged, builder: (column) => column);
+}
+
+class $$BackupSkippedTableTableManager
+    extends
+        RootTableManager<
+          _$StoreDatabase,
+          $BackupSkippedTable,
+          StoredBackupSkippedRow,
+          $$BackupSkippedTableFilterComposer,
+          $$BackupSkippedTableOrderingComposer,
+          $$BackupSkippedTableAnnotationComposer,
+          $$BackupSkippedTableCreateCompanionBuilder,
+          $$BackupSkippedTableUpdateCompanionBuilder,
+          (
+            StoredBackupSkippedRow,
+            BaseReferences<
+              _$StoreDatabase,
+              $BackupSkippedTable,
+              StoredBackupSkippedRow
+            >,
+          ),
+          StoredBackupSkippedRow,
+          PrefetchHooks Function()
+        > {
+  $$BackupSkippedTableTableManager(
+    _$StoreDatabase db,
+    $BackupSkippedTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BackupSkippedTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BackupSkippedTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BackupSkippedTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> messageId = const Value.absent(),
+                Value<String> actor = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<String> judged = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BackupSkippedCompanion(
+                messageId: messageId,
+                actor: actor,
+                reason: reason,
+                judged: judged,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String messageId,
+                required String actor,
+                required String reason,
+                required String judged,
+                Value<int> rowid = const Value.absent(),
+              }) => BackupSkippedCompanion.insert(
+                messageId: messageId,
+                actor: actor,
+                reason: reason,
+                judged: judged,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BackupSkippedTable, StoredBackupSkippedRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$StoreDatabase,
+                    $BackupSkippedTable,
+                    StoredBackupSkippedRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BackupSkippedTableProcessedTableManager =
+    ProcessedTableManager<
+      _$StoreDatabase,
+      $BackupSkippedTable,
+      StoredBackupSkippedRow,
+      $$BackupSkippedTableFilterComposer,
+      $$BackupSkippedTableOrderingComposer,
+      $$BackupSkippedTableAnnotationComposer,
+      $$BackupSkippedTableCreateCompanionBuilder,
+      $$BackupSkippedTableUpdateCompanionBuilder,
+      (
+        StoredBackupSkippedRow,
+        BaseReferences<
+          _$StoreDatabase,
+          $BackupSkippedTable,
+          StoredBackupSkippedRow
+        >,
+      ),
+      StoredBackupSkippedRow,
+      PrefetchHooks Function()
+    >;
 
 class $StoreDatabaseManager {
   final _$StoreDatabase _db;
@@ -7210,4 +7724,6 @@ class $StoreDatabaseManager {
       $$BackupSentTableTableManager(_db, _db.backupSent);
   $$BackupSavedTableTableManager get backupSaved =>
       $$BackupSavedTableTableManager(_db, _db.backupSaved);
+  $$BackupSkippedTableTableManager get backupSkipped =>
+      $$BackupSkippedTableTableManager(_db, _db.backupSkipped);
 }

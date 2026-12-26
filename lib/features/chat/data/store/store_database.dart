@@ -19,6 +19,7 @@ part 'store_database.g.dart';
     Drafts,
     BackupSent,
     BackupSaved,
+    BackupSkipped,
   ],
 )
 class StoreDatabase extends _$StoreDatabase {
@@ -64,6 +65,7 @@ class StoreDatabase extends _$StoreDatabase {
       if (from < 7) {
         await m.createTable(backupSent);
         await m.createTable(backupSaved);
+        await m.createTable(backupSkipped);
         for (final sql in _backupTriggers) {
           await customStatement(sql);
         }
@@ -81,7 +83,7 @@ const _pushInboxTriggers = <String>[
 /// A message removed from the phone takes its backup rows with it, whichever
 /// Dart path removed it.
 const _backupTriggers = <String>[
-  'CREATE TRIGGER IF NOT EXISTS messages_backup_delete AFTER DELETE ON messages BEGIN DELETE FROM backup_sent WHERE message_id = old.id; DELETE FROM backup_saved WHERE message_id = old.id; END',
+  'CREATE TRIGGER IF NOT EXISTS messages_backup_delete AFTER DELETE ON messages BEGIN DELETE FROM backup_sent WHERE message_id = old.id; DELETE FROM backup_saved WHERE message_id = old.id; DELETE FROM backup_skipped WHERE message_id = old.id; END',
 ];
 
 /// Full-text index over the folded body: FTS5 with the trigram tokenizer, so a

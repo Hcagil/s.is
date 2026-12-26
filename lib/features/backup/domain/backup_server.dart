@@ -83,7 +83,8 @@ final class BackupLockedRow {
   final String? ciphertext;
 }
 
-enum BackupServerError { changed, limit, deadlock, offline, other }
+/// badInput = the server refused the whole call as bad input.
+enum BackupServerError { changed, limit, deadlock, offline, other, badInput }
 
 /// No detail on purpose: never a key or content.
 final class BackupServerException implements Exception {
@@ -122,6 +123,7 @@ final class BackupItem {
     required this.changed,
     required this.editedHere,
     required this.content,
+    required this.judged,
   });
 
   final String chat;
@@ -140,6 +142,10 @@ final class BackupItem {
   final bool changed;
   final bool editedHere;
   final Uint8List content;
+
+  /// The hash and edit time a row is judged by; a row left out for good is
+  /// looked at again when this changes. ('' for a reaction)
+  final String judged;
 }
 
 /// What this phone holds that may be saved.
@@ -157,6 +163,12 @@ abstract interface class BackupSource {
   Future<void> markSaved(
     int version,
     List<({String message, String actor, String hash})> rows,
+  );
+
+  /// Remembers rows that can never be saved, all in one write; [pending]
+  /// leaves them out until their `judged` changes.
+  Future<void> markSkipped(
+    List<({String message, String actor, String reason, String judged})> rows,
   );
 
   Future<DateTime?> pausedUntil();

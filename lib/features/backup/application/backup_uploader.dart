@@ -47,6 +47,22 @@ final class BackupUploader {
   /// How many rows were left out, by reason. Numbers only.
   Map<String, int> get skipped => Map.unmodifiable(_skipped);
 
+  // Rows that can never be saved, written to the store after their page.
+  final List<({String message, String actor, String reason, String judged})>
+  _forGood = [];
+  // Extra put calls this pass spent on finding a row the server rejects.
+  int _splits = 0;
+  static const _maxSplits = 40;
+  // The most content the row lock takes (51200 padded, 4 for the length).
+  static const _maxContent = 51196;
+
+  void _remember(BackupItem i, String reason) => _forGood.add((
+    message: i.message,
+    actor: i.actor,
+    reason: reason,
+    judged: i.judged,
+  ));
+
   // Counted once per row, however often it is looked at again.
   void _skip(BackupItem i, String why) {
     if (_never.add(_keyOf(i))) _skipped[why] = (_skipped[why] ?? 0) + 1;
@@ -152,6 +168,7 @@ final class BackupUploader {
       _seen = f.seen;
       if (_target == null && !_canStart) return;
     }
+    _splits = 0;
     for (final kind in BackupRowKind.values) {
       BackupItem? after;
       while (true) {
@@ -172,6 +189,10 @@ final class BackupUploader {
             _target = await _starter.start(me, _seen);
           }
           if (!await _send(me, ready)) return;
+        }
+        if (_forGood.isNotEmpty) {
+          await _source.markSkipped([..._forGood]);
+          _forGood.clear();
         }
         // Pause only after sending; a page with nothing to send just yields.
         await Future<void>.delayed(
@@ -230,10 +251,14 @@ final class BackupUploader {
     for (final i in items) {
       final row = map[i.message];
       // Plain on the server: nothing to save, and not counted as left out.
-      if (row != null && row.ciphertext == null) _never.add(_keyOf(i));
+      if (row != null && !row.deleted && row.ciphertext == null) {
+        _never.add(_keyOf(i));
+        _remember(i, 'plain');
+      }
       final text = row?.ciphertext;
       if (row == null || text == null) continue;
       if (row.sender != me || i.sender != me || row.chat != i.chat) continue;
+      if (row.edited || i.editedHere) _remember(i, 'edited');
       if (row.edited || row.deleted || i.editedHere) continue;
       result[i.message] = await _cipher.textHash(text);
     }
@@ -276,6 +301,7 @@ final class BackupUploader {
           r.item.content,
         );
       } on BackupException {
+        if (r.item.content.length > _maxContent) _remember(r.item, 'tooBig');
         _skip(r.item, 'tooBig');
         continue;
       }
@@ -316,16 +342,31 @@ final class BackupUploader {
   ) async {
     if (_gone(me)) return false;
     final version = _target!.version;
-    final answers = await _put([
-      for (final e in batch)
-        BackupPutRow(
-          message: e.item.message,
-          kind: e.item.kind,
-          actor: e.item.actor,
-          hash: e.hash,
-          data: e.data,
-        ),
-    ]);
+    final List<BackupAnswer> answers;
+    try {
+      answers = await _put([
+        for (final e in batch)
+          BackupPutRow(
+            message: e.item.message,
+            kind: e.item.kind,
+            actor: e.item.actor,
+            hash: e.hash,
+            data: e.data,
+          ),
+      ]);
+    } on BackupServerException catch (e) {
+      // Only "bad input": halve until the one refused row is alone.
+      if (e.error != BackupServerError.badInput) rethrow;
+      if (batch.length == 1) {
+        _skip(batch.first.item, 'rejected');
+        return true;
+      }
+      if (_splits >= _maxSplits) rethrow;
+      _splits += 2;
+      final half = batch.length ~/ 2;
+      return await _putBatch(me, batch.sublist(0, half)) &&
+          await _putBatch(me, batch.sublist(half));
+    }
     // The server answers in its own order.
     final answerMap = {for (final a in answers) '${a.message}|${a.actor}': a};
 

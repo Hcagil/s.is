@@ -26,7 +26,7 @@ if [ -z "$PV" ]; then
 fi
 
 # pv MODEL "SWITCHES" "EXPECTED": EXPECTED is one letter per query, in order:
-# t (proved), f (refuted: an attack, or a reachable sanity event).
+# t (proved), f (refuted, or a reachable sanity event).
 pv() {
   local model=$1 switches=$2 want=$3 name got s
   name="$model ${switches:-(none)}"

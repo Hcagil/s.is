@@ -29,9 +29,9 @@ Then:
 
 check.sh also builds rust/ (the library the Dart tests load), runs
 `dart analyze proof/dart` and `tool/check_pattern.sh`. On a 4-core machine,
-with the Rust crates already built, the last run took 295 s. The two larger
-olm.pv runs took 62 s and 113 s, the attack run 53 s, and the exploration
-40 s. The first Rust build adds a few minutes. mutate.py works in a
+with the Rust crates already built, the last run took 326 s. The two larger
+olm.pv runs took 66 s and 119 s, the run without the directory 55 s, and
+the exploration 48 s. The first Rust build adds a few minutes. mutate.py works in a
 temporary copy and never changes the checkout.
 
 ## What the attacker is, and what is assumed

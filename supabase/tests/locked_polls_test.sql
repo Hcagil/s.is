@@ -1,7 +1,7 @@
 begin;
 select plan(52);
 
--- Ballots on the locked polls of a 1:1 chat and a group (20261226130000_locked_polls.sql).
+-- Ballots on the locked polls of a 1:1 chat and a group (20261228110000_locked_polls.sql).
 --
 -- Contract:
 --   set_poll_vote_encrypted keeps one row per member and locked message and

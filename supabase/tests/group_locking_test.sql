@@ -1,7 +1,7 @@
 begin;
-select plan(69);
+select plan(73);
 
--- Locked groups (20261226160000_group_locking.sql).
+-- Locked groups (20261228130000_group_locking.sql).
 --
 -- Contract:
 --   A group of people is locked once everyone signed in has an app at level 3;
@@ -198,6 +198,22 @@ select is(send('5', c('g'), 'a-2'), 'GKEY2', 'and the next message waits for its
 reset role;
 select is(try(format('insert into public.conversation_members(conversation_id, user_id) values (%L, %L)', c('g'), u('bot'))), '42501',
   'no bot joins a locked group');
+
+-- The earliest use of a session, not the earliest row: an edit gives an old message a later place.
+reset role;
+select is(app_private.group_message_index(k('a-1') || ':' || encode('\x03080512'::bytea, 'base64')), 5, 'a place in the session is read');
+select is(app_private.group_message_index(k('a-1') || ':' || encode('\x0308ac0212'::bytea, 'base64')), 300, 'a high one too');
+insert into app_private.group_sessions(session_id, conversation_id, sender_id, identity_key, signing_key, signature)
+  values (k('a-9'), c('g'), u('ann'), k('ann-I'), k('ann-S'), sig('a-9'));
+insert into public.message_reactions(message_id, conversation_id, user_id, emoji, ciphertext, olm_type)
+  values (mid('3'), c('g'), u('ann'), null, k('a-9') || ':AwgCEg==', 2)
+  on conflict (message_id, user_id) do update set emoji = null, ciphertext = excluded.ciphertext, olm_type = 2;
+select as_('dee');
+select is(try(format('select public.want_group_keys(array[%L])', k('a-9'))), 'ok', 'a key only a reaction was locked with can be asked for');
+reset role;
+select as_('ann');
+select is((select first from public.group_key_requests() r where r.session_id = k('a-9')), k('a-9') || ':AwgCEg==', 'and is answered from there');
+reset role;
 
 -- 9 key claims for a group ------------------------------------------------------------------
 insert into app_private.olm_claims(claimer, target) select u('ann'), u('off') from generate_series(1, 5);

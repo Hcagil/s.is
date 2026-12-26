@@ -2,7 +2,7 @@ begin;
 select plan(45);
 
 -- Locked photos, files, places, contacts and stickers of a 1:1 chat
--- (20261226120000_locked_kinds.sql).
+-- (20261228100000_locked_kinds.sql).
 --
 -- Contract:
 --   A locked row may carry one path, exactly <chat id>/<message id>.bin, and no

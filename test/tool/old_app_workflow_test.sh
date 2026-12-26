@@ -59,8 +59,9 @@ if ! echo "$raise_block" | grep -qF "if: needs.old_app.outputs.raise_to != ''"; 
 fi
 
 # w8: old_app timeout and environment
-if ! job_block old_app | grep -qF "timeout-minutes: 120"; then
-  fail "w8: old_app missing timeout-minutes: 120"
+# the job limit was raised from 120 to 350 because a search of several old builds takes hours (GitHub runner maximum is 360)
+if ! job_block old_app | grep -qF "timeout-minutes: 350"; then
+  fail "w8: old_app missing timeout-minutes: 350"
 fi
 if ! job_block old_app | grep -qF "environment: play-internal"; then
   fail "w8: old_app missing environment: play-internal"

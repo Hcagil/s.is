@@ -6,8 +6,9 @@ Future<void> fillEmptyTables(
   Iterable<String> names,
 ) => s.run<void>(null, (db) async {
   for (final t in names) {
-    if ((await db.customSelect('SELECT 1 FROM "$t" LIMIT 1').get()).isNotEmpty)
+    if ((await db.customSelect('SELECT 1 FROM "$t" LIMIT 1').get()).isNotEmpty) {
       continue;
+    }
     final cols = await db.customSelect('PRAGMA table_info("$t")').get();
     final values = [
       for (final c in cols)

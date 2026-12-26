@@ -31,50 +31,91 @@ final class BackupStarter {
   Future<Uint8List?> _read(String me, Uint8List id) =>
       _keys.read(me, id).timeout(_keyWait);
 
-  /// Asks the server first. [canStart] = a new version may be made.
-  Future<({BackupTarget? target, bool canStart, int? seen})> find(
-    String me,
-  ) async {
+  /// Asks the server first. [canStart] = a new version may be made; [broken] =
+  /// a version whose entry the platform could not read.
+  Future<
+    ({BackupTarget? target, bool canStart, int? seen, BackupVersion? broken})
+  >
+  find(String me) async {
     final versions = await _remote.state();
     final current = versions.where((v) => v.current).firstOrNull;
-    if (current != null) {
-      // Switched off: this phone never replaces it.
-      if (current.closing) {
-        return (target: null, canStart: false, seen: current.version);
-      }
-      final key = await _read(me, current.keyId);
-      if (key != null) {
-        return (
-          target: BackupTarget(current.version, key),
-          canStart: false,
-          seen: current.version,
-        );
-      }
+    // Switched off: this phone never replaces it.
+    if (current != null && current.closing) {
+      return (
+        target: null,
+        canStart: false,
+        seen: current.version,
+        broken: null,
+      );
     }
-    // Back to an own older version. A refusal deletes nothing: the key was not made now.
-    for (final v in versions) {
-      if (v.current || v.closing) continue;
-      final key = await _read(me, v.keyId);
+    BackupVersion? broken;
+    final open = [
+      ?current,
+      for (final v in versions)
+        if (!v.current && !v.closing) v,
+    ];
+    for (final v in open) {
+      final Uint8List? key;
+      try {
+        key = await _read(me, v.keyId);
+      } on BackupException catch (e) {
+        // Wrong content is for good: the next one. A platform error is
+        // undecided: the others first. No answer (timeout) stops all of it.
+        if (e.kind == BackupFailureKind.keyStore) broken ??= v;
+        continue;
+      }
       if (key == null) continue;
-      final number = await _remote.start(v.keyId, current?.version);
-      return (target: BackupTarget(number, key), canStart: false, seen: number);
+      // Back to an own older version. A refusal deletes nothing: the key was
+      // not made now.
+      final number = v.current
+          ? v.version
+          : await _remote.start(v.keyId, current?.version);
+      return (
+        target: BackupTarget(number, key),
+        canStart: false,
+        seen: number,
+        broken: null,
+      );
     }
     return (
       target: null,
       canStart: !backupKeyCanArriveLate(),
       seen: current?.version,
+      broken: broken,
     );
   }
 
   /// A new version: save the key, read it back, only then tell the server.
   /// Only after [find] answered.
-  Future<BackupTarget> start(String me, int? seen) async {
+  Future<BackupTarget> start(
+    String me,
+    int? seen, {
+    BackupVersion? broken,
+  }) async {
     final key = await _cipher.makeKey();
     final id = await _cipher.keyId(key);
     await _keys.save(me, key).timeout(_keyWait);
     final back = await _read(me, id);
     if (back == null || base64Encode(back) != base64Encode(key)) {
       throw const BackupException();
+    }
+    // The new key saves and reads, so the store works: the broken entry once
+    // more.
+    if (broken != null) {
+      Uint8List? old;
+      try {
+        old = await _read(me, broken.keyId);
+      } on BackupException {
+        old = null;
+      }
+      if (old != null) {
+        // Only the key made just now.
+        await _keys.delete(me, id).timeout(_keyWait);
+        final number = broken.current
+            ? broken.version
+            : await _remote.start(broken.keyId, seen);
+        return BackupTarget(number, old);
+      }
     }
     try {
       return BackupTarget(await _remote.start(id, seen), key);

@@ -32,6 +32,7 @@ final class BackupUploader {
   BackupTarget? _target;
   bool _canStart = false;
   int? _seen;
+  BackupVersion? _broken;
   bool _running = false;
   bool _again = false;
   bool _disposed = false;
@@ -205,6 +206,7 @@ final class BackupUploader {
       _target = f.target;
       _canStart = f.canStart;
       _seen = f.seen;
+      _broken = f.broken;
       if (_target == null && !_canStart) return;
     }
     _splits = 0;
@@ -220,7 +222,7 @@ final class BackupUploader {
           // A new version only once there is something to put in it.
           if (_target == null) {
             if (_gone(me)) return;
-            _target = await _starter.start(me, _seen);
+            _target = await _starter.start(me, _seen, broken: _broken);
           }
           if (!await _send(me, ready)) return;
         }

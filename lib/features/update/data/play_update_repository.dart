@@ -67,14 +67,18 @@ final class PlayUpdateRepository
     }
   }
 
+  // With Play's 700 ms question the whole tap stays near 1 second.
+  static const _stepLimit = Duration(milliseconds: 200);
+
   // Play is named natively so no other app can take a market:// link; without Play, the web page.
   @override
   Future<bool> openStoreListing() async {
     const channel = MethodChannel('sis/store');
     try {
-      if (await channel.invokeMethod<bool>('openPlayListing') ?? false) {
-        return true;
-      }
+      final opened = await channel
+          .invokeMethod<bool>('openPlayListing')
+          .timeout(_stepLimit);
+      if (opened ?? false) return true;
     } catch (_) {
       // Play could not be opened; fall through to the web listing.
     }
@@ -82,7 +86,7 @@ final class PlayUpdateRepository
       return await launchUrl(
         Uri.parse('https://play.google.com/store/apps/details?id=com.esd.sis'),
         mode: LaunchMode.externalApplication,
-      );
+      ).timeout(_stepLimit);
     } catch (_) {
       return false;
     }

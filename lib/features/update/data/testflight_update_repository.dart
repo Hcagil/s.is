@@ -39,7 +39,7 @@ final class TestFlightUpdateRepository
       return await launchUrl(
         Uri.parse('itms-beta://'),
         mode: LaunchMode.externalApplication,
-      );
+      ).timeout(const Duration(seconds: 1));
     } catch (_) {
       return false;
     }

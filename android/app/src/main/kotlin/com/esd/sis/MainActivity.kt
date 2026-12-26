@@ -194,18 +194,8 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "take") result.success(takeLaunchTap()) else result.notImplemented()
             }
-        // The package is named so no other app can be offered.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORE_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                if (call.method != "openPlayListing") return@setMethodCallHandler result.notImplemented()
-                try {
-                    val uri = android.net.Uri.parse("market://details?id=com.esd.sis")
-                    startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    result.success(true)
-                } catch (e: android.content.ActivityNotFoundException) {
-                    result.success(false)
-                }
-            }
+            .setMethodCallHandler { call, result -> StorePage.handle(this, call, result) }
         shareReader.cleanStale()
         handleShare(intent)
     }

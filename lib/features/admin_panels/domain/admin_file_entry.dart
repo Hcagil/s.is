@@ -52,6 +52,8 @@ final class AdminFileEntry {
     this.takeBack = AdminTakeBack.none,
     this.approvalId,
     this.seq,
+    this.waiting = false,
+    this.mime,
   });
 
   /// Up: client-made id; down: the item id.
@@ -117,6 +119,12 @@ final class AdminFileEntry {
   /// The send order of the push (the item's `seq`), when known; a higher number was sent later.
   final int? seq;
 
+  /// True while an own file waits on the phone for a way out.
+  final bool waiting;
+
+  /// Up only: the type name, kept for a send that waits over a restart.
+  final String? mime;
+
   /// A picture from the computer: its content check read a real image header (w and h).
   bool get isReceivedPhoto {
     final m = pointer?.meta ?? meta;
@@ -153,6 +161,8 @@ final class AdminFileEntry {
     AdminTakeBack? takeBack,
     String? approvalId,
     AdminFileMeta? meta,
+    bool? waiting,
+    String? mime,
   }) {
     return AdminFileEntry(
       id: id,
@@ -178,6 +188,8 @@ final class AdminFileEntry {
       takeBack: takeBack ?? this.takeBack,
       approvalId: approvalId ?? this.approvalId,
       seq: seq,
+      waiting: waiting ?? this.waiting,
+      mime: mime ?? this.mime,
     );
   }
 
@@ -209,6 +221,8 @@ final class AdminFileEntry {
     if (approvalId != null) map['approvalId'] = approvalId;
     if (takeBack != AdminTakeBack.none) map['takeBack'] = takeBack.name;
     if (seq != null) map['seq'] = seq;
+    if (waiting) map['waiting'] = true;
+    if (mime != null) map['mime'] = mime;
     return map;
   }
 
@@ -233,7 +247,10 @@ final class AdminFileEntry {
         .where((s) => s.name == stateName)
         .firstOrNull;
     if (dir == null || state == null) return null;
+    // A waiting file stays on its way over a restart; any other send that was cut off failed.
+    final waiting = j['waiting'] == true && state == AdminFileState.sending;
     if (dir == AdminFileDir.up &&
+        !waiting &&
         (state == AdminFileState.sending ||
             state == AdminFileState.receiving)) {
       state = AdminFileState.failed;
@@ -308,6 +325,8 @@ final class AdminFileEntry {
                 AdminTakeBack.none)
           : AdminTakeBack.none,
       seq: j['seq'] is int ? j['seq'] as int : null,
+      waiting: waiting,
+      mime: j['mime'] is String ? j['mime'] as String : null,
     );
   }
 }

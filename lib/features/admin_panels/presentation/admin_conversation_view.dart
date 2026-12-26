@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/delivery_tick.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../chat/domain/delivery.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_talk_composer.dart';
@@ -146,7 +148,7 @@ class AdminConversationView extends ConsumerWidget {
         rows.add(row);
       } else if (m != null) {
         final bubble = _Bubble(
-          key: ValueKey('admin-msg-${m.id}'),
+          key: ValueKey('admin-msg-${m.aid ?? m.id}'),
           text: m.text,
           mine: m.from == 'owner',
           about: m.about,
@@ -174,9 +176,49 @@ class AdminConversationView extends ConsumerWidget {
             m.text.contains(anchorId!);
         if (isAnchor) opensAt = m.id;
         rowOf[m.id] = rows.length;
+        rowOf[m.aid ?? m.id] = rows.length;
         if (f != null) rowOf[f.id] = rows.length;
         rows.add(bubble);
       }
+    }
+
+    // What is on its way stands here at once, until the computer's own row (its aid) takes its place.
+    final waiting = <String>[];
+    for (final a in s.unconfirmedTalk(conv)) {
+      final id = '${a.message['answer_id']}';
+      // A mock line on its way does not move the chat; a waiting one shows.
+      if (a.status != AdminAnswerStatus.sending ||
+          msgs.any((m) => m.aid == id) ||
+          adminIsMockLine('${a.message['text']}') && !a.held) {
+        continue;
+      }
+      waiting.add(id);
+      if (prev == null || !isSameLocalDay(prev, a.sentAt)) {
+        rows.add(
+          DayChip(
+            textStyle: Theme.of(context).textTheme.bodySmall,
+            key: ValueKey(
+              'admin-day-${a.sentAt.toLocal().toIso8601String().substring(0, 10)}',
+            ),
+            at: a.sentAt,
+            now: now,
+            label: adminDayLabel(l, a.sentAt, now),
+          ),
+        );
+      }
+      prev = a.sentAt;
+      rowOf[id] = rows.length;
+      rows.add(
+        _Bubble(
+          key: ValueKey('admin-msg-$id'),
+          text: '${a.message['text']}',
+          mine: true,
+          about: AdminMockAbout.tryParse(a.message['about']),
+          time: clockTime(a.sentAt.toLocal()),
+          pending: true,
+          linkable: linkable,
+        ),
+      );
     }
 
     // Keyboard up with very little height (phone on its side): what is not needed for writing gives way.
@@ -266,10 +308,12 @@ class AdminConversationView extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (room == null)
-                      if (s.latestAnswer('talk', id: conv) case final a?
-                          when !(a.status == AdminAnswerStatus.sending &&
-                              adminIsMockLine('${a.message['text']}')))
-                        AdminAnswerStatusLine(answer: a),
+                      AdminUnconfirmedTalk(
+                        answers: [
+                          for (final a in s.unconfirmedTalk(conv))
+                            if (a.status != AdminAnswerStatus.sending) a,
+                        ],
+                      ),
                     AdminTalkComposer(
                       key: ValueKey('admin-composer-$conv'),
                       conv: conv,
@@ -291,8 +335,9 @@ class AdminConversationView extends ConsumerWidget {
                       rows: [
                         for (final item in feed) ...[
                           ?item.file?.id,
-                          ?item.message?.id,
+                          ?item.message?.aid ?? item.message?.id,
                         ],
+                        ...waiting,
                       ],
                       opensAt: opensAt,
                       builder: (sends, anchored, atOpened) {
@@ -402,6 +447,7 @@ class _Bubble extends ConsumerWidget {
     this.card,
     this.onWords,
     this.replaced = false,
+    this.pending = false,
     required this.linkable,
   });
 
@@ -427,6 +473,9 @@ class _Bubble extends ConsumerWidget {
   /// Ids that may be tapped (open questions and mocks).
   final Set<String> linkable;
 
+  /// On its way: the clock stands after the time.
+  final bool pending;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = SisBrand.of(context);
@@ -442,7 +491,16 @@ class _Bubble extends ConsumerWidget {
           );
     final small = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: fg.withValues(alpha: SisTokens.timeOpacity));
-    final clock = Text(time, style: small);
+    final clock = pending
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(time, style: small),
+              const SizedBox(width: 4),
+              DeliveryTick(delivery: Delivery.pending, color: small?.color),
+            ],
+          )
+        : Text(time, style: small);
 
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,

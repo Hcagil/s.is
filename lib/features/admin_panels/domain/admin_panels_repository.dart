@@ -135,6 +135,11 @@ abstract interface class AdminMissRail {
   AdminDirectMiss? get directMiss;
 }
 
+/// Can send past the direct road: for a retry after that road gave no answer.
+abstract interface class AdminOtherRoad {
+  Future<Result<AdminSentRef?>> sendByCloud(Map<String, Object?> message);
+}
+
 abstract interface class AdminPanelsRepository {
   /// null = this account is not the owner (the server returned no row).
   Future<Result<AdminStatus?>> status();

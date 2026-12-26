@@ -76,6 +76,10 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
     final l = AppLocalizations.of(context);
     final mutedStyle = Theme.of(context).textTheme.bodySmall;
 
+    final first = answer.kind == 'talk'
+        ? '${answer.message['text']}'.trim().split('\n').first
+        : null;
+
     final List<Widget> body = switch (answer.status) {
       AdminAnswerStatus.sent => const <Widget>[],
       AdminAnswerStatus.sending => [
@@ -100,7 +104,45 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
       child: Column(
         key: const ValueKey('admin-answer-status'),
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: body,
+        children: [
+          if (first != null)
+            Text(first, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ...body,
+        ],
+      ),
+    );
+  }
+}
+
+/// One status line for each unconfirmed message, the newest in view.
+class AdminUnconfirmedTalk extends StatelessWidget {
+  const AdminUnconfirmedTalk({super.key, required this.answers});
+
+  final List<AdminAnswer> answers;
+
+  @override
+  Widget build(BuildContext context) {
+    if (answers.isEmpty) return const SizedBox.shrink();
+    final view = View.of(context);
+    final height =
+        MediaQuery.sizeOf(context).height -
+        view.viewInsets.bottom / view.devicePixelRatio;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: height * 0.25),
+      child: SingleChildScrollView(
+        reverse: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final a in answers)
+              AdminAnswerStatusLine(
+                key: ValueKey(
+                  'admin-answer-line-${a.epoch}-${a.upSeq}-${a.message['answer_id']}',
+                ),
+                answer: a,
+              ),
+          ],
+        ),
       ),
     );
   }

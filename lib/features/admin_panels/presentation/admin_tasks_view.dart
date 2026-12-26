@@ -43,7 +43,14 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
     }
 
     final tasks =
-        s.snapshot.tasks.where((t) => !s.decidedTasks.contains(t.id)).toList()
+        s.snapshot.tasks
+            // A Go that waits on the phone is not done: its card stays with "Sending".
+            .where(
+              (t) =>
+                  !s.decidedTasks.contains(t.id) ||
+                  (s.latestAnswer('task', id: t.id)?.held ?? false),
+            )
+            .toList()
           ..sort((a, b) {
             final g = 'MCS'.indexOf(a.group).compareTo('MCS'.indexOf(b.group));
             return g != 0 ? g : a.id.compareTo(b.id);

@@ -89,6 +89,9 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   final Map<int, Future<void>> _mergeTail = {};
   // wipe() bumps it; async work started before a wipe sees a mismatch and stops.
   int _gen = 0;
+  bool _flushingWaiting = false;
+  DateTime? _nextTry;
+  Duration _retryDelay = const Duration(seconds: 30);
   int get wipes => _gen;
   // Video rows whose source folder is still on the phone.
   final Map<String, VideoSource> _videos = {};
@@ -114,7 +117,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   @override
   List<AdminFileEntry> build() {
-    ref.onDispose(() => _retryTimer?.cancel());
+    ref.onDispose(() {
+      _retryTimer?.cancel();
+      _uidSub?.close();
+      _connSub?.close();
+    });
     // Own tries run only with the app in front; coming back tries once at once.
     ref.listen(appVisibleProvider, (_, shown) {
       _retryTimer?.cancel();
@@ -615,7 +622,14 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (entry == null) return const NotAllowedFailure();
     if (entry.srcPath == null) return const NotAllowedFailure();
 
-    _set(id, (e) => e.copyWith(state: AdminFileState.sending, progress: 0));
+    _set(
+      id,
+      (e) => e.copyWith(
+        state: AdminFileState.sending,
+        progress: 0,
+        waiting: false,
+      ),
+    );
 
     final gen = _gen;
     final transfer = ref.read(adminFileTransferProvider);
@@ -624,7 +638,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     final r = await transfer.upload(
       srcPath: entry.srcPath!,
       name: entry.name,
-      mime: _mime[id] ?? 'application/octet-stream',
+      mime: _mime[id] ?? entry.mime ?? 'application/octet-stream',
       conv: entry.conv,
       onProgress: (f) {
         _set(id, (e) => e.copyWith(progress: f));
@@ -642,12 +656,19 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
     switch (r) {
       case Err(:final failure):
+        // No way out is not the file's fault: it waits and goes again.
+        final forNow = _forNow(failure);
         _set(
           id,
-          (e) => e.copyWith(state: AdminFileState.failed, clearProgress: true),
+          (e) => e.copyWith(
+            state: forNow ? null : AdminFileState.failed,
+            waiting: forNow,
+            clearProgress: true,
+            mime: _mime[id],
+          ),
         );
         await _persist();
-        return failure;
+        return forNow ? null : failure;
       case Ok(:final value):
         await turn;
         // A wipe ran while waiting for the files chosen before.
@@ -656,19 +677,87 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           return const NotAllowedFailure();
         }
         final f = await ref.read(adminPanelsProvider.notifier).sendFilePointer({
+          // The same id on every try, also after a restart.
+          'answer_id': 'a${id.substring(1)}-999999999',
           ...value.toJson(),
           ...?entry.meta?.toJson(),
           // The id after the 'u' is digits only: valid hex, so the computer's line can name this file.
           'fileId': id.substring(1),
         });
         if (f != null && !_arrived.contains(id.substring(1))) {
-          await _quiet(() => transfer.deleteObject(value.path), 'delete');
-          _set(id, (e) => e.copyWith(state: AdminFileState.failed));
+          final forNow = _forNow(f);
+          // The computer may have the first pointer: its file stays while this one waits.
+          if (!forNow) {
+            await _quiet(() => transfer.deleteObject(value.path), 'delete');
+          }
+          _set(
+            id,
+            (e) => e.copyWith(
+              state: forNow ? null : AdminFileState.failed,
+              waiting: forNow,
+              clearProgress: forNow,
+              mime: _mime[id],
+            ),
+          );
           await _persist();
-          return f;
+          return forNow ? null : f;
         }
         await _markSent(id, entry.srcPath, video: entry.meta?.media == 'video');
         return null;
+    }
+  }
+
+  /// True when nothing refused the send: only the way out is missing for now.
+  bool _forNow(Failure f) =>
+      f is NetworkFailure &&
+      (f.retryable || f.reason == 'door' || f.reason == 'rate');
+
+  /// Sends the own files that wait, oldest first; a failed try waits 30 s, doubled up to 5 min.
+  Future<void> flushWaiting() async {
+    final next = _nextTry;
+    if (_flushingWaiting ||
+        (next != null && ref.read(adminClockProvider)().isBefore(next))) {
+      return;
+    }
+    _flushingWaiting = true;
+    final gen = _gen;
+    try {
+      final waiting = [
+        for (final e in state)
+          if (e.dir == AdminFileDir.up && e.waiting && e.srcPath != null) e,
+      ]..sort((a, b) => a.at.compareTo(b.at));
+      for (final e in waiting) {
+        if (_gen != gen || !ref.mounted) return;
+        final now = ref.read(adminClockProvider)();
+        if (now.millisecondsSinceEpoch - e.at >
+            const Duration(days: 29).inMilliseconds) {
+          _set(
+            e.id,
+            (x) => x.copyWith(state: AdminFileState.failed, waiting: false),
+          );
+          await _persist();
+          continue;
+        }
+        // Its answer was lost but the computer has it: not sent a second time.
+        if (_arrived.contains(e.id.substring(1))) {
+          await _markSent(e.id, e.srcPath, video: e.meta?.media == 'video');
+          continue;
+        }
+        await _upload(e.id);
+        if (_gen != gen || !ref.mounted) return;
+        if (state.any((x) => x.id == e.id && x.waiting)) {
+          _nextTry = ref.read(adminClockProvider)().add(_retryDelay);
+          final doubled = _retryDelay * 2;
+          _retryDelay = doubled > const Duration(minutes: 5)
+              ? const Duration(minutes: 5)
+              : doubled;
+          return;
+        }
+        _retryDelay = const Duration(seconds: 30);
+        _nextTry = null;
+      }
+    } finally {
+      _flushingWaiting = false;
     }
   }
 
@@ -719,7 +808,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }) async {
     _set(
       id,
-      (e) => e.copyWith(state: AdminFileState.sent, clearProgress: true),
+      (e) => e.copyWith(
+        state: AdminFileState.sent,
+        waiting: false,
+        clearProgress: true,
+      ),
     );
     // Keep the sent file inside the admin files folder (Wipe clears it), so its bubble still opens.
     if (srcPath != null) {
@@ -826,7 +919,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     // A send that looked failed (its answer was lost) but the computer has the file.
     for (final e in [...state]) {
       if (e.dir == AdminFileDir.up &&
-          e.state == AdminFileState.failed &&
+          (e.state == AdminFileState.failed || e.waiting) &&
           arrived.contains(e.id.substring(1))) {
         await _markSent(e.id, e.srcPath, video: e.meta?.media == 'video');
         if (gen != _gen) return;
@@ -1279,7 +1372,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   Future<String?> _waitForUid() async {
     final done = _uidWaiter = Completer<String?>();
-    final sub = ref.listen(adminPanelsProvider, (_, _) {
+    final sub = ref.container.listen(adminPanelsProvider, (_, _) {
       final u = _bridgeUidNow();
       if (u != null && !done.isCompleted) done.complete(u);
     });
@@ -1295,7 +1388,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   /// After a wait timed out: when the uid shows up, the downloads that waited for it start again.
   void _retryWhenUidKnown(String id) {
     _waitingUid.add(id);
-    _uidSub ??= ref.listen(adminPanelsProvider, (_, _) {
+    // ref.container: the panels controller reads this provider, so a ref.listen back would be a cycle.
+    _uidSub ??= ref.container.listen(adminPanelsProvider, (_, _) {
       if (_bridgeUidNow() == null) return;
       _uidSub?.close();
       _uidSub = null;
@@ -1315,18 +1409,18 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   /// Failed downloads run again when the direct way is back, then after growing pauses.
   void _retryLater() {
-    _connSub ??= ref.listen(adminPanelsProvider.select((s) => s.conn), (
-      _,
-      next,
-    ) {
-      if (next == AdminConn.direct) {
-        _retryTimer?.cancel();
-        _retryStep = 0;
-        unawaited(_retryFailed());
-      } else if (next != AdminConn.connecting) {
-        _retryTimer?.cancel();
-      }
-    });
+    _connSub ??= ref.container.listen(
+      adminPanelsProvider.select((s) => s.conn),
+      (_, next) {
+        if (next == AdminConn.direct) {
+          _retryTimer?.cancel();
+          _retryStep = 0;
+          unawaited(_retryFailed());
+        } else if (next != AdminConn.connecting) {
+          _retryTimer?.cancel();
+        }
+      },
+    );
     if (!ref.read(appVisibleProvider)) return;
     if (_retryTimer?.isActive ?? false) return;
     if (ref.read(adminPanelsProvider).conn != AdminConn.direct) return;

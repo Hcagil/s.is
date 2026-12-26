@@ -252,12 +252,16 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     _approving = true;
     try {
       final answerId = panels.newAnswerId();
+      final line = adminMockApprovalText(entry.mock!, entry.version);
       final f = await panels.sendTalk(
-        adminMockApprovalText(entry.mock!, entry.version),
+        line,
         conv: entry.conv,
         answerId: answerId,
       );
-      if (f == null) {
+      if (f == null && panels.talkWaits(line, entry.conv)) {
+        // Not Approved before the computer has it: the chat shows it waiting.
+        if (mounted && !_closing) await _close();
+      } else if (f == null) {
         // _approving stays true: one approval, one close.
         await files.markApproved(id, approvalId: answerId);
         if (mounted && !_closing) await _close();

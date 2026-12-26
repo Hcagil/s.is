@@ -86,6 +86,7 @@ final class AdminAnswer {
     this.status = AdminAnswerStatus.sending,
     this.code,
     this.resultConv,
+    this.held = false,
   });
 
   final int epoch;
@@ -97,6 +98,9 @@ final class AdminAnswer {
 
   /// The conversation the computer opened for this answer (an ok result).
   final String? resultConv;
+
+  /// True when it waits on the phone because it could not leave.
+  final bool held;
 
   String get kind => message['kind'] as String? ?? '';
 
@@ -113,6 +117,7 @@ final class AdminAnswer {
     AdminAnswerStatus? status,
     AdminAnswerCode? code,
     String? resultConv,
+    bool? held,
   }) {
     return AdminAnswer(
       epoch: epoch,
@@ -122,6 +127,7 @@ final class AdminAnswer {
       status: status ?? this.status,
       code: code ?? this.code,
       resultConv: resultConv ?? this.resultConv,
+      held: held ?? this.held,
     );
   }
 }

@@ -17,9 +17,13 @@ const adminCloudStatusWait = Duration(seconds: 10);
 
 /// Switches between tunnel (direct) and cloud repositories.
 /// Tunnel is chosen once per [status] call; cloud is the fallback.
-/// No cross-rail retry is performed for fetch or send.
+/// A call is never repeated on the other rail by itself; a waiting message's retry may ask for the cloud.
 final class SwitchingAdminPanelsRepository
-    implements AdminPanelsRepository, AdminRestable, AdminMissRail {
+    implements
+        AdminPanelsRepository,
+        AdminRestable,
+        AdminMissRail,
+        AdminOtherRoad {
   SwitchingAdminPanelsRepository(this._cloud, this._tunnel);
 
   final AdminCloudRepository _cloud;
@@ -166,6 +170,10 @@ final class SwitchingAdminPanelsRepository
   @override
   Future<Result<AdminSentRef?>> send(Map<String, Object?> message) =>
       _queue.run(() => _active.send(message));
+
+  @override
+  Future<Result<AdminSentRef?>> sendByCloud(Map<String, Object?> message) =>
+      _queue.run(() => _cloud.send(message));
 
   @override
   Future<int> lastDownSeq(int epoch) => _active.lastDownSeq(epoch);

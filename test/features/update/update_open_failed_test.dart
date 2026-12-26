@@ -64,7 +64,25 @@ void main() {
       expect(repo.calls, ['store']);
       expect(find.text(_failed), findsOneWidget);
       await _expire(t);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('Android: launch fails -> the notice names Google Play', (
+      t,
+    ) async {
+      final repo = FakeUpdate(version: '0.30.17')..storeOpens = false;
+      await _mount(t, repo, _card);
+      Set<String> texts() => t
+          .widgetList<Text>(find.byType(Text))
+          .map((w) => w.data ?? '')
+          .toSet();
+      final before = texts();
+      await t.tap(_updateNow);
+      await _settle(t);
+      final added = texts().difference(before).join(' ');
+      expect(added, contains('Play'));
+      expect(added, isNot(contains('TestFlight')));
+      await _expire(t);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
     testWidgets('launch succeeds -> no notice', (t) async {
       final repo = FakeUpdate(version: '0.30.17');
@@ -130,7 +148,7 @@ void main() {
       expect(repo.calls, ['immediate', 'store']);
       expect(find.text(_failed), findsOneWidget);
       await _expire(t);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('immediate update fails, the store opens -> no notice', (
       t,

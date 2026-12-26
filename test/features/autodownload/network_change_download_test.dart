@@ -104,9 +104,26 @@ void main() {
     expect(repo.downloads, isEmpty);
     n.switchTo(NetworkKind.wifi);
     await frames(t);
-    await arrive(t, chat, '2');
+    // the three files that waited start too
     expect(repo.downloads, hasLength(3));
+    await arrive(t, chat, '2');
+    expect(repo.downloads, hasLength(6));
   });
+
+  for (final to in [NetworkKind.mobile, NetworkKind.roaming]) {
+    testWidgets(
+      'Wi‑Fi -> ${to.name} with no change event: a file not started yet does not download',
+      (t) async {
+        final (chat, repo, n) = await start(t, NetworkKind.wifi);
+        await arrive(t, chat, '1');
+        expect(repo.downloads, hasLength(3));
+        n.switchSilently(to);
+        await frames(t);
+        await arrive(t, chat, '2');
+        expect(repo.downloads, hasLength(3));
+      },
+    );
+  }
 
   testWidgets(
     'back from background on mobile, no change event: nothing new downloads',

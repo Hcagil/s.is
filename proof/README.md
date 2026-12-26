@@ -29,9 +29,9 @@ Then:
 
 check.sh also builds rust/ (the library the Dart tests load), runs
 `dart analyze proof/dart` and `tool/check_pattern.sh`. On a 4-core machine,
-with the Rust crates already built, the last run took 295 s. The two larger
-olm.pv runs took 62 s and 113 s, the attack run 53 s, and the exploration
-40 s. The first Rust build adds a few minutes. mutate.py works in a
+with the Rust crates already built, the last run took 312 s. The two larger
+olm.pv runs took about 65 s and 125 s, the run without the directory about
+55 s, and the exploration about 50 s. The first Rust build adds a few minutes. mutate.py works in a
 temporary copy and never changes the checkout.
 
 ## What the attacker is, and what is assumed
@@ -51,6 +51,8 @@ also runs the model with it off and expects the property to fail there.
 | The first message a member who asks may read is the one the server names | `HIST`, megolm.pv | earlier group messages are not secret |
 | Messages from apps released before the chat id was written into the envelope are bound to their message id only (accepted in docs/SECURITY.md) | `OLDAPPS`, olm.pv | text authenticity holds for the id, not for the chat |
 | A first message in a chat the phone knows nothing about is opened in a notification with the identity key given in the push; the app checks it when it opens the message | peek.pv holds only messages opened with the sender's own key to authenticity | — |
+| megolm.pv and peek.pv take the directory as honest (no switch); olm.pv shows what the directory assumption buys | megolm.pv, peek.pv | — |
+| The security code is compared only once a session exists (the app offers it only then) | layer 3 also explores a comparison before any session | — |
 | vodozemac's Olm and Megolm are correct | abstracted in the models; bounded checks in layer 2 | — |
 
 ## Layer 1: what is proved (proof/protocol)
@@ -95,7 +97,9 @@ With `ROSTER` and `HIST`:
 - A message shows under a member's name, in a chat and under an id, only if
   that member locked it for that chat and id.
 - A session's messages stay secret from anyone never handed the session.
-  That includes a member removed before the session was renewed.
+  That includes a member removed before the session was renewed. In the
+  model, removal is "not handed the new session"; whether the app renews
+  when it should is explored in layer 3, up to its bound.
 - A member who joins without history does not read earlier messages.
 - A key stolen at index 1 opens messages 1 and later of its own session, and
   nothing earlier or of another session.
@@ -126,7 +130,8 @@ The crate compiles the app's files unchanged, through `#[path]`:
 - rust/src/notice.rs
 
 Every case in the sets below is run. These are tests over a finite set,
-not proofs.
+not proofs: the proof tools available here do not take Rust, so the real
+functions are run on every case of each bounded set instead.
 
 **Files**, over these sets:
 
@@ -181,8 +186,11 @@ real encrypted store and the compiled vodozemac library
 - the security code store;
 - the notification peek.
 
-Only the server is played. The exploration runs every sequence of up to
-`PROOF_DEPTH` steps, 2 by default in check.sh, over 24 steps. Each sequence
+Only the server is played. check.sh also runs fixed three-step slices for
+the rules that need a step before and after (compare, then a new phone, then
+a send or a message; send, then a member leaves or the server relists the
+chat, then send). The exploration runs every sequence of up to
+`PROOF_DEPTH` steps, 2 by default in check.sh, over 27 steps. Each sequence
 starts from a fresh phone. The run prints the number of sequences and how
 often each kind of event happened, so a run that checks nothing would show.
 
@@ -195,17 +203,21 @@ The steps are:
 - eve writes to the group, or hands out a key in ana's name;
 - the server moves the last row to the other chat, gives it another id or
   sender, or pushes its notification under its own or the other chat;
-- the server lists the private chat as a group or the group as private;
+- the server lists the private chat as a group, as the system chat, or the
+  group as private; it says the group is not locked, or lists no keys for ana;
 - eve joins, ana leaves, or ana gets a new phone;
-- ben compares codes with ana;
+- ben compares codes with ana (also before any session);
 - eve asks for ben's group key;
 - ana and eve vote, over Olm or with their own group sessions.
 
 These invariants are checked after every step:
 
-- Once a chat is locked, nothing readable is sent in it.
+- Once a chat is locked, also by this phone's own send, nothing readable is
+  sent in it.
 - A chat known as private is never locked as a group, and a known group
   never for one phone.
+- A text from a new phone of a member whose code was compared shows only
+  once the change is recorded and the member is asked.
 - A key goes only to someone in the roster, on the phone listed, and only to
   the phone whose code was compared.
 - After a member leaves, nothing is locked with a session that member holds.
@@ -242,8 +254,10 @@ check then failed. The planted changes are:
   - a group key exported one message late;
   - the notification not comparing the message id;
   - the notification not comparing the chat.
-- **Dart (13):**
-  - a key kept from a phone other than its maker;
+- **Dart (18):**
+  - a copy for another row using up the message;
+  - a failure remembered without its sender;
+  - a key kept from a phone other than its maker (both places);
   - a key handed to someone outside the roster;
   - a locked group opening a private message;
   - an opened text cached without its chat;
@@ -252,13 +266,22 @@ check then failed. The planted changes are:
   - a group ballot counted from outside the roster;
   - the notification not comparing the chat;
   - the notification taking a private message in a group;
+  - compared keys not held against a new phone;
+  - two group sends not taken one at a time;
+  - a private send not remembering the chat as locked;
+  - a group send not remembering the group as locked;
+  - a new phone of a compared member not noticed without a session;
   - a session kept for a member who left;
-  - a session renewed for every message;
-  - a copy for another row using up the message;
-  - a failure remembered without its sender.
+  - a session renewed for every message.
 
-The last run's table and count are in the commit that adds them, and in
-the report of that run.
+The last run caught 26 of 27 in 395 s, and every unchanged check passed.
+One was not caught: taking group sends one at a time (`_serial` in
+GroupLocker.seal). Without it, the two sends raced in the exploration still
+start one session, so the bounded race does not reach the interleaving that
+the wrapper rules out.
+
+The app checks that a group key comes from its maker in two places. Each one
+alone is covered by the other, so that planted change removes both.
 
 ## What is not covered
 
@@ -272,5 +295,10 @@ the report of that run.
 - File sizes up to the 2 GiB limit (the bound is 3 chunks).
 - The Kotlin and Swift code around the notification peeks; Swift is reached
   only through the C functions above.
+- Readable rows arriving in a locked chat (how such a message is doubted),
+  LockedSender and the send queue are covered by the app's own tests, not
+  here.
+- A group session made by someone outside the roster opens under that
+  person's own name (a member who left keeps the messages they sent).
 - More than one phone per person; key backup and sign-out; step sequences
   longer than the bound.

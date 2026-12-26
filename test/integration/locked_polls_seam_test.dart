@@ -583,6 +583,16 @@ void main() {
     expect('$said', contains(chat), reason: 'the log of this run');
     expect('$said', isNot(contains(mark)));
 
+    // What the server holds of this run, read past every rule.
+    final service = SupabaseClient(_url, serviceKey());
+    addTearDown(service.dispose);
+    final held = <Object>[
+      for (final table in ['messages', 'locked_poll_votes', 'polls'])
+        ...await service.from(table).select().eq('conversation_id', chat),
+    ];
+    expect('$held', contains(chat));
+    expect('$held', isNot(contains(mark)));
+
     Future<String> docker(List<String> args) async {
       final r = await Process.run(
         'docker',
@@ -594,10 +604,14 @@ void main() {
       return '${r.stdout}${r.stderr}';
     }
 
-    final names = await docker(['ps', '--format', '{{.Names}}']);
-    if (!names.split('\n').contains(_db)) {
-      return markTestSkipped('no local database container to dump');
+    // Inside the test container of CI there is no docker: the rows above are the check there.
+    final String names;
+    try {
+      names = await docker(['ps', '--format', '{{.Names}}']);
+    } on ProcessException {
+      return;
     }
+    if (!names.split('\n').contains(_db)) return;
     final dump = await docker(['exec', _db, 'pg_dump', '-U', 'postgres']);
     expect(dump, contains('COPY public.locked_poll_votes'));
     expect(dump, contains(chat), reason: 'the dump holds this run');

@@ -75,8 +75,15 @@ class TextLocker {
     final memory = _ref.read(cipherChatMemoryProvider);
     if (memory == null) return listed;
     final to = listed.value;
-    final asGroup = await memory.heldSince(groupHeldSlot(conversationId));
-    final held = asGroup ?? await memory.heldSince(conversationId);
+    final group = groupHeldSlot(conversationId);
+    // The group mark is written first and read last: a group's first locked message coming in now is never taken for a private chat.
+    final any =
+        await memory.heldSince(conversationId) ??
+        await memory.heldSince(sentLockedSlot(conversationId));
+    final asGroup =
+        await memory.heldSince(group) ??
+        await memory.heldSince(sentLockedSlot(group));
+    final held = asGroup ?? any;
     if (held == null) return listed;
     final same = asGroup != null ? to.group : to.peer != null;
     if (!same) return const Err(PeerKeysMissingFailure());
@@ -228,6 +235,7 @@ class TextLocker {
         messageId: messageId,
         envelope: envelope,
         queued: queued,
+        refused: after != null,
         renew: after?.renew ?? false,
       );
     }
@@ -285,6 +293,13 @@ class TextLocker {
       queue: queued ? QueueTarget(me, messageId) : null,
       gone: gone,
     );
+    // From now on nothing readable goes there, whatever the server lists it as.
+    if (locked is Ok<LockedText>) {
+      await _ref
+          .read(cipherChatMemoryProvider)
+          ?.markHeld(sentLockedSlot(conversationId), DateTime.now());
+      if (gone()) return const Err(DeniedFailure());
+    }
     return switch (locked) {
       Ok(:final value) => Ok(
         QueuedCiphertext(

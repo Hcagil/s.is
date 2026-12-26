@@ -61,6 +61,12 @@ String groupHeldSlot(String conversationId) => 'every:$conversationId';
 /// Where [CipherChatMemory] keeps since when the other phone of a private chat locks every kind: nothing readable written after that is from it.
 String kindsHeldSlot(String conversationId) => 'kinds:$conversationId';
 
+/// Where [CipherChatMemory] keeps how far this phone had read [conversationId] when its first locked message came: what was said between the two was said before the locking, however late it arrives.
+String readUpToSlot(String conversationId) => 'upto:$conversationId';
+
+/// Where [CipherChatMemory] keeps since when this phone itself locks what it sends to the chat of [slot] (a chat id or its [groupHeldSlot]). By this phone's own clock, so it only decides about sending, never about what is shown.
+String sentLockedSlot(String slot) => 'sent:$slot';
+
 /// Remembers per chat that it has held a locked (encrypted) text.
 abstract interface class CipherChatMemory {
   /// When the first locked text of [conversationId] was created (earliest one remembered); null when the chat never held one.

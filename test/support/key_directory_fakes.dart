@@ -220,9 +220,13 @@ class FakeKeyDirectory implements KeyDirectory {
 
   final levels = <int>[];
 
+  /// How many publishes the server had seen at each [setLockLevel].
+  final publishesAtLevel = <int>[];
+
   @override
   Future<Result<void>> setLockLevel(int level) async {
     levels.add(level);
+    publishesAtLevel.add(publishes.length);
     return const Ok(null);
   }
 

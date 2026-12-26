@@ -125,9 +125,12 @@ class GroupLocker {
           return const Ok(true);
         case Ok():
       }
-      held ??= await _ref
-          .read(cipherChatMemoryProvider)
-          ?.heldSince(conversationId);
+      final memory = _ref.read(cipherChatMemoryProvider);
+      held ??=
+          await memory?.heldSince(conversationId) ??
+          await memory?.heldSince(
+            sentLockedSlot(groupHeldSlot(conversationId)),
+          );
       if (held == null) return const Ok(false);
       // The server's word alone never opens a locked chat, but it may have been locked since it was asked.
       if (again) return const Err(PeerKeysMissingFailure());
@@ -135,13 +138,14 @@ class GroupLocker {
     }
   }
 
-  /// Locks [envelope] for every phone of the group. Ok(null): this group is not locked. [queued] keeps the locked bytes on the queue's own row [messageId]; [renew] takes a new session in any case.
+  /// Locks [envelope] for every phone of the group. Ok(null): this group is not locked. [queued] keeps the locked bytes on the queue's own row [messageId]; [renew] takes a new session in any case; [refused] says the server just refused one for its keys.
   Future<Result<QueuedCiphertext?>> seal({
     required String conversationId,
     required String messageId,
     required String Function() envelope,
     bool queued = false,
     bool renew = false,
+    bool refused = false,
   }) => _serial(() async {
     switch (await locks(conversationId)) {
       case Err(:final failure):
@@ -156,7 +160,13 @@ class GroupLocker {
       return const Err(DeniedFailure());
     }
     final String session;
-    switch (await _ready(engine, conversationId, me, renew: renew)) {
+    switch (await _ready(
+      engine,
+      conversationId,
+      me,
+      renew: renew,
+      refused: refused,
+    )) {
       case Err(:final failure):
         return Err(failure);
       case Ok(:final value):
@@ -169,6 +179,15 @@ class GroupLocker {
       envelope(),
       queue: queued ? QueueTarget(me, messageId) : null,
     );
+    // From now on nothing readable goes there, whatever the server says of it.
+    if (!_disposed && locked is Ok<LockedText>) {
+      await _ref
+          .read(cipherChatMemoryProvider)
+          ?.markHeld(
+            sentLockedSlot(groupHeldSlot(conversationId)),
+            DateTime.now(),
+          );
+    }
     if (_disposed) return const Err(DeniedFailure());
     return switch (locked) {
       Ok(:final value) => Ok(QueuedCiphertext(value.ciphertext, value.olmType)),
@@ -182,6 +201,7 @@ class GroupLocker {
     String conversationId,
     String me, {
     bool renew = false,
+    bool refused = false,
   }) async {
     final GroupRoster roster;
     switch (await _roster(conversationId)) {
@@ -229,10 +249,12 @@ class GroupLocker {
       }
     }
     final session = sending;
-    final to = {
+    var to = {
       for (final e in phones.entries)
         if (session.handed[e.key] != e.value.identityKey) e.key: e.value,
     };
+    // This phone thinks everybody has the key and the server says no: it passed over somebody who was out of the group for a moment. Everybody gets it once more.
+    if (to.isEmpty && refused) to = phones;
     if (to.isEmpty && session.announced) return Ok(session.sessionId);
     final shares = <GroupKeyShare>[];
     if (to.isNotEmpty) {

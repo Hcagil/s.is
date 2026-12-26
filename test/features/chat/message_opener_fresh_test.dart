@@ -355,6 +355,54 @@ void main() {
       expect(res.single.body, 'before');
     });
 
+    test('and when the phone was away and reads the newest page first', () async {
+      await real.reconcilePage('c1', [
+        plain('p2', t: 2, body: 'kept'),
+      ], reachedStart: false);
+      await hold();
+      // The page of the newest messages: from here on the phone holds up to t5.
+      await real.reconcilePage('c1', [locked('l1', t: 5)], reachedStart: false);
+      final o = make();
+      Future<String> shown(String id, int t) async => (await o.open([
+        plain(id, t: t, body: 'before'),
+      ], fresh: true)).single.body;
+      expect(await shown('n1', 4), 'before');
+      // Not in what the phone had read already, and not after the locking.
+      expect(await shown('n2', 1), lockedBodyPlaceholder);
+      expect(await shown('n3', 6), lockedBodyPlaceholder);
+    });
+
+    test('a private chat opens nothing of somebody who is not in it', () async {
+      opens('b1', 'hi');
+      opens('e1', 'I am bob too');
+      final o = make();
+      expect((await o.open([locked('b1', t: 1)])).single.body, 'hi');
+      final before = engine.calls.length;
+      final res = await o.open([locked('e1', t: 2, sender: 'eve')]);
+      expect(res.single.body, lockedBodyPlaceholder);
+      expect(engine.calls, hasLength(before));
+    });
+
+    test('a group made while the phone was off: what was said before the '
+        'locking shows, also after its first locked message', () async {
+      engine.answer[ct('g5')] = () => Ok(encodeEnvelope(id: 'g5', text: 'now'));
+      final o = make();
+      await o.open([locked('g5', t: 5)], fresh: true);
+      await memory.markHeld(groupHeldSlot('c1'), at(5));
+      Future<String> shown(String id, int t) async => (await o.open([
+        plain(id, t: t, body: 'before'),
+      ], fresh: true)).single.body;
+      expect(await shown('n1', 2), 'before');
+      expect(await shown('n2', 6), lockedBodyPlaceholder);
+      // From now on the phone holds the chat from t3: nothing new gets in there.
+      await real.reconcilePage('c1', [
+        plain('n3', t: 3, body: 'before'),
+        locked('g5', t: 5),
+      ], reachedStart: false);
+      expect(await shown('n4', 4), lockedBodyPlaceholder);
+      expect(await shown('n5', 1), 'before');
+    });
+
     test(
       'once their app locks every kind, a readable one is not theirs',
       () async {

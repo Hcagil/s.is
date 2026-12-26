@@ -1,9 +1,10 @@
 import '../../../core/failure.dart';
 
-/// What this app can open, as published with its keys (server: lock_level). 1: texts and reactions. 2: every kind of message.
+/// What this app can open, as published with its keys (server: lock_level). 1: texts and reactions. 2: every kind of message. 3: groups too.
 const int lockLevelTexts = 1;
 const int lockLevelEveryKind = 2;
-const int myLockLevel = lockLevelEveryKind;
+const int lockLevelGroups = 3;
+const int myLockLevel = lockLevelGroups;
 
 /// The text a phone signs to bind its two public keys to its member id. Both phones must build it the same way.
 String deviceStatement(String userId, String identityKey, String signingKey) =>
@@ -27,7 +28,7 @@ final class ClaimedKeys {
   final String oneTimeKey;
   final bool isFallback;
 
-  /// What that phone's app can open: 1 texts and reactions, 2 every kind of message. Only the server's word (no key signs it): a wrong one can stop a send, never open one.
+  /// What that phone's app can open: 1 texts and reactions, 2 every kind of message, 3 groups too. Only the server's word (no key signs it): a wrong one can stop a send, never open one.
   final int lockLevel;
 }
 

@@ -227,6 +227,17 @@ final class PeerKeysChangedFailure extends Failure {
   String get message => failureStrings.failPeerKeysChanged;
 }
 
+/// The keys a group's message was locked with are out of date (somebody joined, left or has a new phone), or the chat takes only locked messages now. It is locked and sent once more, so nobody normally reads this.
+final class GroupKeysStaleFailure extends Failure {
+  const GroupKeysStaleFailure({this.renew = false});
+
+  /// The session itself may not be used any more, not only its key be handed out.
+  final bool renew;
+
+  @override
+  String get message => failureStrings.failEncryptionSetup;
+}
+
 /// No Olm session with this contact can open the message yet; try again when a session appears (not final).
 final class SessionPendingFailure extends Failure {
   const SessionPendingFailure();

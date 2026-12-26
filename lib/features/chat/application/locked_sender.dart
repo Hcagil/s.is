@@ -74,16 +74,23 @@ class LockedSender {
             fileKey ?? newFileKey(),
           );
     final content = LockedContent.of(message.withAttachment(at?.toString()));
-    final lock = kept != null
-        ? Ok<QueuedCiphertext?>(kept)
-        : await _ref
-              .read(textLockerProvider)
-              .lockContent(
-                conversationId: message.conversationId,
-                messageId: message.id,
-                content: content,
-                queued: queued,
-              );
+    Future<Result<QueuedCiphertext?>> seal([
+      GroupKeysStaleFailure? after,
+    ]) async {
+      final sealed = await _ref
+          .read(textLockerProvider)
+          .lockContent(
+            conversationId: message.conversationId,
+            messageId: message.id,
+            content: content,
+            queued: queued,
+            after: after,
+          );
+      if (sealed case Ok(:final value?)) onLocked?.call(value);
+      return sealed;
+    }
+
+    final lock = kept != null ? Ok<QueuedCiphertext?>(kept) : await seal();
     final QueuedCiphertext sealed;
     switch (lock) {
       case Err(:final failure):
@@ -92,7 +99,6 @@ class LockedSender {
         return null;
       case Ok(:final value?):
         sealed = value;
-        onLocked?.call(value);
     }
     if (hasFile) {
       if (files == null) return const Err(DeniedFailure());
@@ -119,14 +125,18 @@ class LockedSender {
       final stored = await files.upload(at!, ready, onProgress: onProgress);
       if (stored case Err(:final failure)) return Err(failure);
     }
-    final sent = await messages.send(
-      id: message.id,
-      conversationId: message.conversationId,
-      ciphertext: sealed.ciphertext,
-      olmType: sealed.olmType,
-      replyTo: message.replyTo,
-      forwarded: message.forwarded,
-      attachmentPath: at?.path,
+    final sent = await sendWithFreshKeys(
+      sealed,
+      send: (locked) => messages.send(
+        id: message.id,
+        conversationId: message.conversationId,
+        ciphertext: locked.ciphertext,
+        olmType: locked.olmType,
+        replyTo: message.replyTo,
+        forwarded: message.forwarded,
+        attachmentPath: at?.path,
+      ),
+      again: seal,
     );
     return switch (sent) {
       Ok(:final value) => Ok(

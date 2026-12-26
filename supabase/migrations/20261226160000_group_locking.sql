@@ -60,25 +60,24 @@ create index group_key_wants_user_idx on app_private.group_key_wants (user_id);
 alter table app_private.group_key_wants enable row level security;
 revoke all on app_private.group_key_wants from public, anon, authenticated;
 
-alter table public.messages add column group_session text;
-grant insert (group_session) on public.messages to authenticated;
-alter table public.message_reactions add column group_session text;
-alter table public.message_reactions drop constraint message_reactions_lock_check;
-alter table public.message_reactions add constraint message_reactions_lock_check check (
-  (ciphertext is null) = (olm_type is null)
-  and not (emoji is not null and ciphertext is not null)
-  and (ciphertext is null or (
-    char_length(ciphertext) between 1 and 1024
-    and olm_type in (0, 1, 2)
-    and (olm_type = 2) = (group_session is not null))));
+-- olm_type 2 is a group message: '<session id>:<base64 of the Megolm message>'.
+-- (Base64 has no colon, so the two forms cannot be taken for each other.)
+create function app_private.group_session_of(ciphertext text, olm_type smallint) returns text
+language sql immutable set search_path = '' as $$
+  select case when olm_type = 2 then split_part(ciphertext, ':', 1) end
+$$;
+revoke all on function app_private.group_session_of(text, smallint) from public, anon;
+grant execute on function app_private.group_session_of(text, smallint) to authenticated;
+create index messages_group_session_idx on public.messages
+  (app_private.group_session_of(ciphertext, olm_type), created_at) where olm_type = 2;
 
 alter table public.messages drop constraint messages_ciphertext_check;
 alter table public.messages add constraint messages_ciphertext_check check (
   (ciphertext is null) = (olm_type is null)
-  and (olm_type is null or (olm_type = 2) = (group_session is not null))
   and (ciphertext is null or (
     char_length(ciphertext) between 1 and 65536
     and olm_type in (0, 1, 2)
+    and (olm_type = 2) = (ciphertext ~ '^[A-Za-z0-9+/]{43}:')
     and body = '🔒 Encrypted message'
     and link_preview is null
     and (attachment_path is null
@@ -90,6 +89,15 @@ alter table public.messages add constraint messages_ciphertext_check check (
     and not poll and not contact and photo_group is null
     and sticker_id is null and sticker_album_id is null and not sticker_album
     and location_lat is null and admin_msg is null)));
+
+alter table public.message_reactions drop constraint message_reactions_lock_check;
+alter table public.message_reactions add constraint message_reactions_lock_check check (
+  (ciphertext is null) = (olm_type is null)
+  and not (emoji is not null and ciphertext is not null)
+  and (ciphertext is null or (
+    char_length(ciphertext) between 1 and 1024
+    and olm_type in (0, 1, 2)
+    and (olm_type = 2) = (ciphertext ~ '^[A-Za-z0-9+/]{43}:'))));
 
 -- A group of people only: titled, open, no bot in it, and none of the special chats.
 create function app_private.is_people_group(conv uuid) returns boolean
@@ -170,10 +178,15 @@ begin
     if app_private.is_bot(new.sender_id) then
       raise exception 'not permitted' using errcode = '42501';
     end if;
-    if new.group_session is not null then
+    if new.olm_type = 2 then
+      -- A retry of a stored message is told that it is stored (23505), whatever changed since.
+      if exists (select 1 from public.messages m where m.id = new.id) then
+        return new;
+      end if;
       -- One at a time with a member joining or leaving (they take the same lock).
       perform pg_advisory_xact_lock_shared(hashtextextended('group_admin:' || new.conversation_id::text, 0));
-      perform app_private.check_group_session(new.conversation_id, new.sender_id, new.group_session);
+      perform app_private.check_group_session(new.conversation_id, new.sender_id,
+        app_private.group_session_of(new.ciphertext, new.olm_type));
     elsif not app_private.chat_lockable(new.conversation_id) then
       raise exception 'not permitted' using errcode = '42501';
     end if;
@@ -408,8 +421,9 @@ begin
             where s.session_id = any(sessions) and s.sender_id <> me
               and app_private.is_member(s.conversation_id) loop
     if not exists (select 1 from public.messages m
-                    where m.conversation_id = g.conversation_id and m.group_session = g.session_id
-                      and m.ciphertext is not null and app_private.message_readable(m)) then
+                    where m.conversation_id = g.conversation_id and m.olm_type = 2
+                      and app_private.group_session_of(m.ciphertext, m.olm_type) = g.session_id
+                      and app_private.message_readable(m)) then
       continue;
     end if;
     insert into app_private.group_key_wants(session_id, user_id, identity_key) values (g.session_id, me, key)
@@ -422,15 +436,15 @@ begin
 end $$;
 revoke all on function public.want_group_keys(text[]) from public, anon;
 grant execute on function public.want_group_keys(text[]) to authenticated;
-create index messages_group_session_idx on public.messages (group_session, created_at) where group_session is not null;
 
 -- What others ask of this phone: for its own sessions at once, for another
 -- member's when that one is gone or has not answered for ten minutes. [first] is
 -- the earliest message of the session the asker may read: its index is where the
--- handed key starts. [had_other] says that an earlier phone of the asker had it.
+-- handed key starts. A member gets a key once: a new phone reads what comes from now
+-- on (its backup has the rest), so nobody gets old messages by claiming to be one.
 create function public.group_key_requests()
 returns table (session_id text, conversation_id uuid, sender_id uuid, user_id uuid, identity_key text,
-               signing_key text, device_signature text, first text, had_other boolean)
+               signing_key text, device_signature text, first text)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not app_private.has_app_access() or app_private.is_bot(auth.uid()) then
@@ -438,9 +452,7 @@ begin
   end if;
   return query
     select g.session_id, g.conversation_id, g.sender_id, w.user_id, w.identity_key, p.signing_key, p.device_signature,
-           f.ciphertext,
-           exists (select 1 from app_private.group_key_shares k
-                    where k.session_id = g.session_id and k.to_user = w.user_id and k.to_identity <> w.identity_key)
+           f.ciphertext
       from app_private.group_key_wants w
       join app_private.group_sessions g on g.session_id = w.session_id
       cross join lateral app_private.group_phones(g.conversation_id) p
@@ -448,10 +460,14 @@ begin
         select m.ciphertext from public.messages m
           join public.conversation_members cm
             on cm.conversation_id = m.conversation_id and cm.user_id = w.user_id and cm.left_at is null
-         where m.group_session = g.session_id and m.conversation_id = g.conversation_id
-           and m.created_at >= cm.history_from and m.ciphertext is not null
+         where m.olm_type = 2 and app_private.group_session_of(m.ciphertext, m.olm_type) = g.session_id
+           and m.conversation_id = g.conversation_id
+           and m.created_at >= cm.history_from
          order by m.created_at limit 1) f
-     where w.user_id <> auth.uid() and p.user_id = w.user_id and p.identity_key = w.identity_key
+     where w.user_id <> auth.uid()
+       and not exists (select 1 from app_private.group_key_shares k
+                        where k.session_id = g.session_id and k.to_user = w.user_id and k.to_identity <> w.identity_key)
+       and p.user_id = w.user_id and p.identity_key = w.identity_key
        and app_private.is_member(g.conversation_id)
        and (g.sender_id = auth.uid()
             or w.asked_at < now() - interval '10 minutes'
@@ -462,9 +478,31 @@ end $$;
 revoke all on function public.group_key_requests() from public, anon;
 grant execute on function public.group_key_requests() to authenticated;
 
--- edit_message_encrypted for a group: the same rules, a session of the group.
-create function public.edit_group_message(p_id uuid, p_ciphertext text, p_session text) returns public.messages
+-- The locked edit and the locked reaction take a group's message too: the same
+-- rules, and the session checked as for a new message.
+create function app_private.check_locked(conv uuid, ciphertext text, olm_type smallint) returns void
 language plpgsql security definer set search_path = '' as $$
+begin
+  if app_private.is_bot(auth.uid()) then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
+  if (olm_type = 2) <> (ciphertext ~ '^[A-Za-z0-9+/]{43}:') then
+    raise exception 'invalid ciphertext' using errcode = '22023';
+  end if;
+  if olm_type = 2 then
+    perform app_private.check_group_session(conv, auth.uid(), app_private.group_session_of(ciphertext, olm_type));
+  elsif not app_private.chat_lockable(conv) then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
+end $$;
+revoke all on function app_private.check_locked(uuid, text, smallint) from public, anon, authenticated;
+
+create or replace function public.edit_message_encrypted(p_id uuid, p_ciphertext text, p_olm_type smallint)
+ RETURNS messages
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   m public.messages;
 begin
@@ -472,51 +510,86 @@ begin
     raise exception 'not permitted' using errcode = '42501';
   end if;
   select * into m from public.messages where id = p_id for update;
-  if not found or m.sender_id <> auth.uid() or not app_private.is_member(m.conversation_id)
-     or m.deleted is not null or m.forwarded or m.created_at < now() - interval '6 hours'
-     or m.group_session is null
-     or p_ciphertext is null or char_length(p_ciphertext) not between 1 and 65536 then
+  if not found
+     or m.sender_id <> auth.uid()
+     or not app_private.is_member(m.conversation_id)
+     or m.deleted is not null
+     or m.forwarded
+     or m.created_at < now() - interval '6 hours'
+     or m.ciphertext is null then
     raise exception 'not permitted' using errcode = '42501';
   end if;
-  perform app_private.check_group_session(m.conversation_id, auth.uid(), p_session);
+  if p_ciphertext is null or char_length(p_ciphertext) not between 1 and 65536
+     or p_olm_type is null or p_olm_type not in (0, 1, 2)
+     or (p_olm_type = 2) <> (m.olm_type = 2) then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
+  perform app_private.check_locked(m.conversation_id, p_ciphertext, p_olm_type);
   update public.messages
-     set ciphertext = p_ciphertext, olm_type = 2, group_session = p_session, edited_at = now()
-   where id = p_id returning * into m;
+     set ciphertext = p_ciphertext, olm_type = p_olm_type, edited_at = now()
+   where id = p_id
+  returning * into m;
   return m;
-end $$;
-revoke all on function public.edit_group_message(uuid, text, text) from public, anon;
-grant execute on function public.edit_group_message(uuid, text, text) to authenticated;
+end $function$;
 
--- set_reaction_encrypted for a group.
-create function public.set_group_reaction(message uuid, ciphertext text, session text) returns void
-language plpgsql security definer set search_path = '' as $$
+create or replace function public.set_reaction_encrypted(message uuid, ciphertext text, olm_type smallint)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
-  m      public.messages;
+  m public.messages;
   old_ct text;
 begin
   if not app_private.has_app_access() then
     raise exception 'not permitted' using errcode = '42501';
   end if;
   select * into m from public.messages where id = message for update;
-  if not found or m.deleted is not null or not app_private.is_member(m.conversation_id)
-     or not app_private.message_readable(m) then
+  if not found or m.deleted is not null or not app_private.is_member(m.conversation_id) or not app_private.message_readable(m) or app_private.is_system_conversation(m.conversation_id) then
     raise exception 'not permitted' using errcode = '42501';
   end if;
-  if ciphertext is null or char_length(ciphertext) not between 1 and 1024 then
+  if ciphertext is null or char_length(ciphertext) not between 1 and 1024 or olm_type is null or olm_type not in (0, 1, 2) then
     raise exception 'invalid ciphertext' using errcode = '22023';
   end if;
-  perform app_private.check_group_session(m.conversation_id, auth.uid(), session);
+  perform app_private.check_locked(m.conversation_id, ciphertext, olm_type);
   update public.conversations set encrypted_at = coalesce(encrypted_at, now()) where id = m.conversation_id;
-  select r.ciphertext into old_ct from public.message_reactions r
-   where r.message_id = message and r.user_id = auth.uid() for update;
-  insert into public.message_reactions(message_id, user_id, conversation_id, ciphertext, olm_type, group_session)
-  values (message, auth.uid(), m.conversation_id, ciphertext, 2, session)
+  select r.ciphertext into old_ct from public.message_reactions r where r.message_id = message and r.user_id = auth.uid() for update;
+  insert into public.message_reactions(message_id, user_id, conversation_id, ciphertext, olm_type)
+  values (message, auth.uid(), m.conversation_id, ciphertext, olm_type)
   on conflict (message_id, user_id)
-  do update set emoji = null, ciphertext = excluded.ciphertext, olm_type = 2,
-                group_session = excluded.group_session, updated_at = now();
+  do update set emoji = null, ciphertext = excluded.ciphertext, olm_type = excluded.olm_type, updated_at = now();
+  -- A network retry inside one tap reuses the same bytes and sends nothing.
   if old_ct is distinct from ciphertext and m.sender_id <> auth.uid() then
     perform app_private.notify_reaction(message, auth.uid());
   end if;
-end $$;
-revoke all on function public.set_group_reaction(uuid, text, text) from public, anon;
-grant execute on function public.set_group_reaction(uuid, text, text) to authenticated;
+end $function$;
+
+create or replace function public.relock_reaction(message uuid, ciphertext text, olm_type smallint)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  m public.messages;
+  n int;
+begin
+  if not app_private.has_app_access() then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
+  select * into m from public.messages where id = message for update;
+  if not found or m.deleted is not null or not app_private.is_member(m.conversation_id) or not app_private.message_readable(m) or app_private.is_system_conversation(m.conversation_id) then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
+  if relock_reaction.ciphertext is null or char_length(relock_reaction.ciphertext) not between 1 and 1024 or relock_reaction.olm_type is null or relock_reaction.olm_type not in (0, 1, 2) then
+    raise exception 'invalid ciphertext' using errcode = '22023';
+  end if;
+  perform app_private.check_locked(m.conversation_id, relock_reaction.ciphertext, relock_reaction.olm_type);
+  update public.message_reactions r set emoji = null, ciphertext = relock_reaction.ciphertext, olm_type = relock_reaction.olm_type, updated_at = now() where r.message_id = message and r.user_id = auth.uid() and r.emoji is not null;
+  get diagnostics n = row_count;
+  if n = 1 then
+    update public.conversations set encrypted_at = coalesce(encrypted_at, now()) where id = m.conversation_id;
+  end if;
+  return n = 1;
+end $function$;

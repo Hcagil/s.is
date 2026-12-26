@@ -1,5 +1,5 @@
 begin;
-select plan(61);
+select plan(63);
 
 -- Locked groups (20261226160000_group_locking.sql).
 --
@@ -82,8 +82,8 @@ create function start(conv uuid, s text, shares jsonb) returns text language sql
   select try(format('select public.start_group_session(%L, %L, %L, %L::jsonb)', conv, k(s), sig(s), shares))
 $$;
 create function send(id text, conv uuid, s text, t int default 2) returns text language sql as $$
-  select try(format('insert into public.messages(id, conversation_id, sender_id, body, ciphertext, olm_type, group_session)
-    values (%L, %L, auth.uid(), ''🔒 Encrypted message'', ''TWVn'', %s, %L)', mid(id), conv, t, k(s)))
+  select try(format('insert into public.messages(id, conversation_id, sender_id, body, ciphertext, olm_type)
+    values (%L, %L, auth.uid(), ''🔒 Encrypted message'', %L, %s)', mid(id), conv, k(s) || ':TWVn', t))
 $$;
 create function plain(conv uuid, x text default 'words') returns text language sql as $$
   select try(format('insert into public.messages(conversation_id, sender_id, body) values (%L, auth.uid(), %L)', conv, x))
@@ -93,8 +93,7 @@ $$;
 select ok(not has_function_privilege('anon', f, 'execute') and has_function_privilege('authenticated', f, 'execute'), f)
   from unnest(array['public.group_key_roster(uuid)', 'public.start_group_session(uuid,text,text,jsonb)',
     'public.share_group_keys(text,jsonb)', 'public.my_group_keys(int)', 'public.group_keys_done(jsonb)',
-    'public.want_group_keys(text[])', 'public.group_key_requests()', 'public.edit_group_message(uuid,text,text)',
-    'public.set_group_reaction(uuid,text,text)']) f;
+    'public.want_group_keys(text[])', 'public.group_key_requests()']) f;
 select ok(not has_table_privilege('authenticated', t, 'select'), t || ' is not readable')
   from unnest(array['app_private.group_sessions', 'app_private.group_key_shares', 'app_private.group_key_wants']) t;
 
@@ -110,7 +109,7 @@ select is(start(c('g'), 'a-1', share('bob')), 'ok', 'ann starts a session');
 select is(start(c('g'), 'a-1', share('bob')), 'ok', 'the same again after a lost answer');
 select is(send('1', c('g'), 'a-1'), 'GKEY2', 'a message waits until every phone has the key');
 select is(try(format('select public.share_group_keys(%L, %L::jsonb)', k('a-1'), share('cat'))), 'ok', 'cat gets it too');
-select is(send('1', c('g'), 'a-1', 1), '23514', 'a group message is of its own type');
+select is(send('1', c('g'), 'a-1', 1), '42501', 'a group message is of its own type');
 select is(send('1', c('g'), 'a-1'), 'ok', 'and it goes; the member who never signed in holds nobody up');
 select is((public.group_key_roster(c('g')) ->> 'locked'), 'true', 'the group is locked now');
 
@@ -146,6 +145,7 @@ select as_('ann'); select is(send('2', c('g'), 'a-1'), 'ok', 'the next message n
 select as_('ann');
 select is(try(format('select public.remove_member(%L, %L)', c('g'), u('cat'))), 'ok', 'ann removes cat');
 select is(send('3', c('g'), 'a-1'), 'GKEY1', 'the session cat knows is refused');
+select is(send('1', c('g'), 'a-1'), '23505', 'a retry of a message that is stored is told so, not refused');
 select is(start(c('g'), 'a-2', share('bob', 'cat')), 'ok', 'a new one');
 select is(send('3', c('g'), 'a-2'), 'ok', 'takes the message');
 reset role;
@@ -169,7 +169,7 @@ select is(try(format('select public.share_group_keys(%L, %L::jsonb)', k('a-2'), 
 reset role;
 update app_private.group_key_wants set asked_at = now() - interval '11 minutes';
 select as_('bob');
-select is((select first from public.group_key_requests()), 'TWVn', 'after ten minutes bob''s phone may answer, from the first message dee may read');
+select is((select first from public.group_key_requests()), k('a-1') || ':TWVn', 'after ten minutes bob''s phone may answer, from the first message dee may read');
 select is(try(format('select public.share_group_keys(%L, %L::jsonb)', k('a-1'), share('dee'))), 'ok', 'it does');
 select is((select count(*)::int from public.group_key_requests()), 0, 'and the question is settled');
 reset role;
@@ -177,11 +177,22 @@ reset role;
 -- 7 editing, reactions, deleting -------------------------------------------------------
 select as_('ann');
 select is(try(format('select public.share_group_keys(%L, %L::jsonb)', k('a-2'), share('dee'))), 'ok', 'dee gets the current one');
-select is(try(format('select public.edit_group_message(%L, ''TmV3'', %L)', mid('1'), k('a-2'))), 'ok', 'an edit is locked with it');
-select is(try(format('select public.edit_group_message(%L, ''TmV3'', %L)', mid('1'), k('a-1'))), 'GKEY1', 'not with the old one');
-select is(try(format('select public.set_group_reaction(%L, ''TmV3'', %L)', mid('3'), k('a-2'))), 'ok', 'a reaction too');
+select is(try(format('select public.edit_message_encrypted(%L, %L, 2::smallint)', mid('1'), k('a-2') || ':TmV3')), 'ok', 'an edit is locked with it');
+select is(try(format('select public.edit_message_encrypted(%L, %L, 2::smallint)', mid('1'), k('a-1') || ':TmV3')), 'GKEY1', 'not with the old one');
+select is(try(format('select public.set_reaction_encrypted(%L, %L, 2::smallint)', mid('3'), k('a-2') || ':TmV3')), 'ok', 'a reaction too');
 select is(try(format('select public.set_reaction(%L, null)', mid('3'))), 'ok', 'and it can be taken back');
 select is(try(format('select public.delete_message(%L)', mid('1'))), 'ok', 'a message can be deleted');
+
+-- A new phone of bob: the old keys do not follow, the next message waits for the new one.
+reset role;
+update app_private.olm_devices set identity_key = k('bob-I2') where user_id = u('bob');
+update app_private.olm_devices set lock_level = 3 where user_id = u('bob'); -- new keys put it back to 1
+select as_('bob');
+select is(try(format('select public.want_group_keys(array[%L])', k('a-2'))), 'ok', 'bob''s new phone asks');
+reset role;
+select as_('ann');
+select is((select count(*)::int from public.group_key_requests()), 0, 'nobody is asked to hand it a key the old one had');
+select is(send('5', c('g'), 'a-2'), 'GKEY2', 'and the next message waits for its own');
 
 -- 8 no bot ---------------------------------------------------------------------------------
 reset role;

@@ -63,6 +63,7 @@ import 'features/chat/application/security_code_controller.dart';
 import 'features/chat/application/reaction_opener.dart';
 import 'features/chat/application/locked_sender.dart';
 import 'features/chat/data/supabase_locked_file_repository.dart';
+import 'features/chat/application/group_locker.dart';
 import 'features/chat/application/text_locker.dart';
 import 'features/chat/data/external_picker_channel.dart';
 import 'features/chat/data/file_video_importer.dart';
@@ -125,11 +126,13 @@ import 'features/device/data/supabase_device_reporter.dart';
 import 'features/crypto/application/key_directory_controller.dart';
 import 'features/crypto/data/drift_olm_pickle_store.dart';
 import 'features/crypto/data/drift_security_code_store.dart';
+import 'features/crypto/data/drift_group_engine.dart';
 import 'features/crypto/data/drift_session_engine.dart';
 import 'features/crypto/data/keychain_group.dart';
 import 'features/crypto/data/olm_key_engine.dart';
 import 'features/crypto/data/pickle_key.dart';
 import 'features/crypto/data/pickle_key_guard.dart';
+import 'features/crypto/data/supabase_group_key_server.dart';
 import 'features/crypto/data/supabase_key_directory.dart';
 import 'features/chat/data/supabase_contact_share_repository.dart';
 import 'features/chat/data/url_launcher_link_opener.dart';
@@ -590,6 +593,17 @@ Future<void> main() async {
               pickleKey: pickleKey,
             );
           }),
+          groupEngineProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            return DriftGroupEngine(
+              store: builtStore!,
+              accounts: olm,
+              pickleKey: pickleKey,
+            );
+          }),
+          groupKeyServerProvider.overrideWithValue(
+            SupabaseGroupKeyServer(client),
+          ),
           securityCodeStoreProvider.overrideWith((ref) {
             ref.watch(messageStoreProvider);
             return DriftSecurityCodeStore(

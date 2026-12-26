@@ -19,6 +19,7 @@ import '../domain/send_queue_store.dart';
 import '../domain/shared_location.dart';
 import '../domain/video.dart';
 import 'chat_controllers.dart';
+import 'group_locker.dart';
 import 'locked_sender.dart';
 import 'send_limits.dart';
 import 'store_write.dart';
@@ -1529,8 +1530,20 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     });
   }
 
-  /// The request of one try of [item], by its kind.
+  /// One try of [item]. A group that was locked while the phone still thought it was not takes it on the second go.
   Future<Result<Message>> _send(_ChatRun run, _QueuedSend item) async {
+    final sent = await _sendOnce(run, item);
+    if (sent is! Err<Message> ||
+        sent.failure is! GroupKeysStaleFailure ||
+        _over(run)) {
+      return sent;
+    }
+    ref.read(groupLockerProvider).stale(run.conversationId);
+    return _sendOnce(run, item);
+  }
+
+  /// The request of one try of [item], by its kind.
+  Future<Result<Message>> _sendOnce(_ChatRun run, _QueuedSend item) async {
     final conversationId = run.conversationId;
     final file = item.file;
     final isVideo = file?.attached.isVideo ?? false;
@@ -1784,7 +1797,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     };
   }
 
-  /// Sends a text. A direct human chat whose partner has verified keys gets the text locked on this phone (ciphertext only goes to the server); any other chat gets it plain. When locking fails the text is NOT sent at all (never plain): the Err is handled like any send failure.
+  /// Sends a text. A direct human chat whose partner has verified keys, and a locked group, get the text locked on this phone (ciphertext only goes to the server); any other chat gets it plain. When locking fails the text is NOT sent at all (never plain): the Err is handled like any send failure.
   Future<Result<Message>> _sendText(_ChatRun run, _QueuedSend item) async {
     final conversationId = run.conversationId;
     final text = item.body.trim();
@@ -1797,17 +1810,18 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
         blind = !value;
     }
     final kept = item.locked;
-    final lock = kept != null
-        ? Ok<QueuedCiphertext?>(kept)
-        : await ref
-              .read(textLockerProvider)
-              .lock(
-                conversationId: conversationId,
-                messageId: item.message.id,
-                text: text,
-                card: item.preview?.preview,
-                queued: _loaded.isCompleted,
-              );
+    Future<Result<QueuedCiphertext?>> seal([GroupKeysStaleFailure? after]) =>
+        ref
+            .read(textLockerProvider)
+            .lock(
+              conversationId: conversationId,
+              messageId: item.message.id,
+              text: text,
+              card: item.preview?.preview,
+              queued: _loaded.isCompleted,
+              after: after,
+            );
+    final lock = kept != null ? Ok<QueuedCiphertext?>(kept) : await seal();
     if (_over(run)) return const Err(DeniedFailure());
     switch (lock) {
       case Err(:final failure):
@@ -1838,15 +1852,21 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               preview: item.preview,
             );
       case Ok(:final value?):
-        if (blind) item.locked = value;
         final repository = ref.read(encryptedMessageRepositoryProvider);
         if (repository == null) return const Err(DeniedFailure());
-        final sent = await repository.send(
-          id: item.message.id,
-          conversationId: conversationId,
-          ciphertext: value.ciphertext,
-          olmType: value.olmType,
-          replyTo: item.message.replyTo,
+        final sent = await sendWithFreshKeys(
+          value,
+          send: (locked) {
+            if (blind) item.locked = locked;
+            return repository.send(
+              id: item.message.id,
+              conversationId: conversationId,
+              ciphertext: locked.ciphertext,
+              olmType: locked.olmType,
+              replyTo: item.message.replyTo,
+            );
+          },
+          again: seal,
         );
         if (_over(run)) return const Err(DeniedFailure());
         // The stored row only holds the placeholder: this phone keeps the text, and the card without its picture (a locked chat never uploads it).

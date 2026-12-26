@@ -530,6 +530,7 @@ final class DriftMessageStore
   Future<void> reconcilePage(
     String conversationId,
     List<Message> page, {
+    required Set<String> asked,
     required bool reachedStart,
   }) => _write(
     (db) => db.transaction(() async {
@@ -556,24 +557,33 @@ final class DriftMessageStore
       final pageNewest = page.isEmpty
           ? null
           : page.last.createdAt.microsecondsSinceEpoch;
-      // Stored rows the server no longer returns for the range this page covers (never newer than its pageNewest row); a held chat keeps its placeholders.
-      await (db.delete(db.messages)..where((t) {
-            final stale =
-                t.conversationId.equals(conversationId) &
-                t.id.isNotIn(ids) &
-                (held
-                    ? t.body.equals(lockedBodyPlaceholder).not()
-                    : const Constant(true));
-            // An empty page covers no range: it deletes all only as the server's "chat is empty" (reachedStart).
-            if (pageNewest == null) {
-              return reachedStart ? stale : const Constant(false);
-            }
-            final upTo = stale & t.createdAt.isSmallerOrEqualValue(pageNewest);
-            return reachedStart
-                ? upTo
-                : upTo & t.createdAt.isBiggerOrEqualValue(oldest!);
-          }))
-          .go();
+      // Stored rows the server no longer returns for the range this page covers (never newer than its pageNewest row); a held chat keeps its placeholders. Only rows stored when the page was asked for (asked) are deleted.
+      Expression<bool> gone($MessagesTable t) {
+        final stale =
+            t.conversationId.equals(conversationId) &
+            t.id.isNotIn(ids) &
+            (held
+                ? t.body.equals(lockedBodyPlaceholder).not()
+                : const Constant(true));
+        // An empty page covers no range: it deletes all only as the server's "chat is empty" (reachedStart).
+        if (pageNewest == null) {
+          return reachedStart ? stale : const Constant(false);
+        }
+        final upTo = stale & t.createdAt.isSmallerOrEqualValue(pageNewest);
+        // A row at the same instant may be only cut off by the page, so keep it.
+        return reachedStart
+            ? upTo
+            : upTo & t.createdAt.isBiggerThanValue(oldest!);
+      }
+
+      final staleRows = await (db.select(db.messages)..where(gone)).get();
+      final toDelete = [
+        for (final row in staleRows)
+          if (asked.contains(row.id)) row.id,
+      ];
+      if (toDelete.isNotEmpty) {
+        await (db.delete(db.messages)..where((t) => t.id.isIn(toDelete))).go();
+      }
       for (final m in page) {
         // one upsert per row, same as upsertAll
         final writable = await _writable(db, [m]);
@@ -863,6 +873,15 @@ final class DriftMessageStore
     final b = value.substring(i + 1);
     return ChangeCursor(DateTime.fromMicrosecondsSinceEpoch(int.parse(a)), b);
   });
+
+  @override
+  Future<Set<String>> messageIds(String conversationId) =>
+      _run<Set<String>>(const {}, (db) async {
+        final q = db.selectOnly(db.messages)
+          ..addColumns([db.messages.id])
+          ..where(db.messages.conversationId.equals(conversationId));
+        return {for (final r in await q.get()) r.read(db.messages.id)!};
+      });
 
   @override
   Future<Set<String>> conversationIds() => _run<Set<String>>(const {}, (

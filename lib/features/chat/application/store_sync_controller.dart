@@ -184,25 +184,19 @@ class StoreSyncController {
     if (sync == null) {
       await _yieldToOpenChat();
       if (_halted(store)) return;
-      // What is stored before the question: only that may be dropped by the answer.
-      final asked = await store.newest(id, limit: messagePageSize);
+      // Read before the request: only these may be dropped. A read that fails for good is empty, so nothing is.
+      final asked = await store.messageIds(id);
       final r = await _ref.read(chatRepositoryProvider).messages(id);
       if (r is! Ok<List<Message>> || _halted(store)) return;
-      final known = {for (final m in asked) m.id};
-      final answered = {for (final m in r.value) m.id};
-      final page = [
-        ...r.value,
-        for (final m in await store.newest(id, limit: messagePageSize))
-          if (!known.contains(m.id) &&
-              !answered.contains(m.id) &&
-              (r.value.isEmpty ||
-                  !m.createdAt.isBefore(r.value.first.createdAt)))
-            m,
-      ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-      await store.reconcilePage(id, [
-        for (final m in page)
-          if (m.deletion != MessageDeletion.vanished) m,
-      ], reachedStart: r.value.length < messagePageSize);
+      await store.reconcilePage(
+        id,
+        [
+          for (final m in r.value)
+            if (m.deletion != MessageDeletion.vanished) m,
+        ],
+        asked: asked,
+        reachedStart: r.value.length < messagePageSize,
+      );
       sync = await store.syncState(id);
     }
     while (sync != null && !sync.complete && sync.contiguousFrom != null) {

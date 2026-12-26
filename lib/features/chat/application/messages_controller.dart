@@ -230,6 +230,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     });
     // The server read starts now; the stored newest page shows meanwhile (only
     // when this chat shows nothing yet), so a cold open is not blank.
+    final askStore = _storeOf(ref);
+    // Read before the request goes out: only these rows may be dropped by its answer (a busy read retries inside the store first; one that fails for good answers empty, so nothing is dropped).
+    final asked = askStore == null
+        ? const <String>{}
+        : await askStore.messageIds(conversationId);
+    if (!alive) return const [];
     final landed = <String, Message>{};
     _landed.add(landed);
     ref.onDispose(() => _landed.remove(landed));
@@ -344,8 +350,28 @@ class MessagesController extends AsyncNotifier<List<Message>> {
 
     // The read answered Ok here (a failure returned or threw above).
     final answered = (read as Ok<List<Message>>).value;
+    final later = <Message>[];
+    if (askStore != null) {
+      final answeredIds = {for (final m in answered) m.id};
+      bool isLater(String id) =>
+          !asked.contains(id) &&
+          !answeredIds.contains(id) &&
+          !landed.containsKey(id);
+      // The rows are read only when there is one: the usual open reads nothing more.
+      if ((await askStore.messageIds(conversationId)).any(isLater)) {
+        final newest = await askStore.newest(
+          conversationId,
+          limit: messagePageSize,
+        );
+        later.addAll(newest.where((m) => isLater(m.id)));
+      }
+      if (!alive) return const [];
+    }
     _landed.remove(landed);
-    final value = _sinceAsked(conversationId, landed.values, answered);
+    final value = _sinceAsked(conversationId, [
+      ...later,
+      ...landed.values,
+    ], answered);
     loaded = true;
     final known = {
       for (final m in shownBefore)
@@ -399,12 +425,17 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final pageStore = _storeOf(ref);
     if (pageStore != null) {
       storeWrite(
-        pageStore.reconcilePage(conversationId, [
-          for (final m in shown)
-            if (value.isNotEmpty &&
-                !m.createdAt.isBefore(value.first.createdAt))
-              m,
-        ], reachedStart: answered.length < messagePageSize),
+        pageStore.reconcilePage(
+          conversationId,
+          [
+            for (final m in shown)
+              if (value.isNotEmpty &&
+                  !m.createdAt.isBefore(value.first.createdAt))
+                m,
+          ],
+          asked: asked,
+          reachedStart: answered.length < messagePageSize,
+        ),
       );
     }
     final pending = ref.read(sendQueueProvider)[conversationId] ?? const [];

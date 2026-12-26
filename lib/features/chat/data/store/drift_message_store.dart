@@ -373,9 +373,29 @@ final class DriftMessageStore
   @override
   Future<void> upsertAll(List<Message> messages) => _write((db) async {
     final stored = await _writable(db, messages);
-    await db.batch((b) {
+    Future<void> rows() => db.batch((b) {
       for (final c in stored) {
         b.insert(db.messages, c, onConflict: _upsertClause(c));
+      }
+    });
+    final written = {for (final c in stored) c.id.value};
+    final hashes = [
+      for (final m in messages)
+        if (m.sentHash != null &&
+            !isLockedPlaceholder(m.body) &&
+            written.contains(m.id))
+          BackupSentCompanion.insert(
+            messageId: m.id,
+            cipherHash: m.sentHash!,
+            contentHash: backupContentHash(m),
+          ),
+    ];
+    if (hashes.isEmpty) return rows();
+    // The text and both hashes are written in one transaction.
+    await db.transaction(() async {
+      await rows();
+      for (final h in hashes) {
+        await db.into(db.backupSent).insertOnConflictUpdate(h);
       }
     });
   });

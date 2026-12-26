@@ -1394,7 +1394,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             olmType: value.olmType,
             forwarded: true,
           );
-          if (sent case Err(:final failure)) return Err(failure);
+          switch (sent) {
+            case Err(:final failure):
+              return Err(failure);
+            case Ok(:final value):
+              // The sender cannot open its own locked row: keep the text now.
+              _persist([value.withPlain(message.body, null)]);
+          }
       }
     }
     return const Ok(null);

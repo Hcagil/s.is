@@ -4,7 +4,7 @@ import 'tables.dart';
 
 part 'store_database.g.dart';
 
-/// The on-phone message database (see MessageStore). Schema version 6.
+/// The on-phone message database (see MessageStore). Schema version 7.
 @DriftDatabase(
   tables: [
     Messages,
@@ -17,13 +17,15 @@ part 'store_database.g.dart';
     ReactionPlains,
     PushInbox,
     Drafts,
+    BackupSent,
+    BackupSaved,
   ],
 )
 class StoreDatabase extends _$StoreDatabase {
   StoreDatabase(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -33,6 +35,9 @@ class StoreDatabase extends _$StoreDatabase {
         await customStatement(sql);
       }
       for (final sql in _pushInboxTriggers) {
+        await customStatement(sql);
+      }
+      for (final sql in _backupTriggers) {
         await customStatement(sql);
       }
     },
@@ -55,6 +60,14 @@ class StoreDatabase extends _$StoreDatabase {
       }
       // v6 added drafts (the unsent text and reply target of one chat of one account).
       if (from < 6) await m.createTable(drafts);
+      // v7 added backup_sent and backup_saved (message backup) and the trigger that empties them.
+      if (from < 7) {
+        await m.createTable(backupSent);
+        await m.createTable(backupSaved);
+        for (final sql in _backupTriggers) {
+          await customStatement(sql);
+        }
+      }
     },
   );
 }
@@ -63,6 +76,12 @@ class StoreDatabase extends _$StoreDatabase {
 const _pushInboxTriggers = <String>[
   'CREATE TRIGGER IF NOT EXISTS push_inbox_ai AFTER INSERT ON messages BEGIN DELETE FROM push_inbox WHERE message_id = new.id; END',
   'CREATE TRIGGER IF NOT EXISTS push_inbox_au AFTER UPDATE ON messages BEGIN DELETE FROM push_inbox WHERE message_id = new.id; END',
+];
+
+/// A message removed from the phone takes its backup rows with it, whichever
+/// Dart path removed it.
+const _backupTriggers = <String>[
+  'CREATE TRIGGER IF NOT EXISTS messages_backup_delete AFTER DELETE ON messages BEGIN DELETE FROM backup_sent WHERE message_id = old.id; DELETE FROM backup_saved WHERE message_id = old.id; END',
 ];
 
 /// Full-text index over the folded body: FTS5 with the trigram tokenizer, so a

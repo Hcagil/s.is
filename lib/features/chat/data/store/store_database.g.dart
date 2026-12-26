@@ -3945,6 +3945,597 @@ class DraftsCompanion extends UpdateCompanion<StoredDraftRow> {
   }
 }
 
+class $BackupSentTable extends BackupSent
+    with TableInfo<$BackupSentTable, StoredBackupSentRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BackupSentTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _messageIdMeta = const VerificationMeta(
+    'messageId',
+  );
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+    'message_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cipherHashMeta = const VerificationMeta(
+    'cipherHash',
+  );
+  @override
+  late final GeneratedColumn<String> cipherHash = GeneratedColumn<String>(
+    'cipher_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentHashMeta = const VerificationMeta(
+    'contentHash',
+  );
+  @override
+  late final GeneratedColumn<String> contentHash = GeneratedColumn<String>(
+    'content_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [messageId, cipherHash, contentHash];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'backup_sent';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StoredBackupSentRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('message_id')) {
+      context.handle(
+        _messageIdMeta,
+        messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('cipher_hash')) {
+      context.handle(
+        _cipherHashMeta,
+        cipherHash.isAcceptableOrUnknown(data['cipher_hash']!, _cipherHashMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cipherHashMeta);
+    }
+    if (data.containsKey('content_hash')) {
+      context.handle(
+        _contentHashMeta,
+        contentHash.isAcceptableOrUnknown(
+          data['content_hash']!,
+          _contentHashMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_contentHashMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {messageId};
+  @override
+  StoredBackupSentRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StoredBackupSentRow(
+      messageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message_id'],
+      )!,
+      cipherHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cipher_hash'],
+      )!,
+      contentHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_hash'],
+      )!,
+    );
+  }
+
+  @override
+  $BackupSentTable createAlias(String alias) {
+    return $BackupSentTable(attachedDatabase, alias);
+  }
+}
+
+class StoredBackupSentRow extends DataClass
+    implements Insertable<StoredBackupSentRow> {
+  final String messageId;
+  final String cipherHash;
+  final String contentHash;
+  const StoredBackupSentRow({
+    required this.messageId,
+    required this.cipherHash,
+    required this.contentHash,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['message_id'] = Variable<String>(messageId);
+    map['cipher_hash'] = Variable<String>(cipherHash);
+    map['content_hash'] = Variable<String>(contentHash);
+    return map;
+  }
+
+  BackupSentCompanion toCompanion(bool nullToAbsent) {
+    return BackupSentCompanion(
+      messageId: Value(messageId),
+      cipherHash: Value(cipherHash),
+      contentHash: Value(contentHash),
+    );
+  }
+
+  factory StoredBackupSentRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StoredBackupSentRow(
+      messageId: serializer.fromJson<String>(json['messageId']),
+      cipherHash: serializer.fromJson<String>(json['cipherHash']),
+      contentHash: serializer.fromJson<String>(json['contentHash']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'messageId': serializer.toJson<String>(messageId),
+      'cipherHash': serializer.toJson<String>(cipherHash),
+      'contentHash': serializer.toJson<String>(contentHash),
+    };
+  }
+
+  StoredBackupSentRow copyWith({
+    String? messageId,
+    String? cipherHash,
+    String? contentHash,
+  }) => StoredBackupSentRow(
+    messageId: messageId ?? this.messageId,
+    cipherHash: cipherHash ?? this.cipherHash,
+    contentHash: contentHash ?? this.contentHash,
+  );
+  StoredBackupSentRow copyWithCompanion(BackupSentCompanion data) {
+    return StoredBackupSentRow(
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      cipherHash: data.cipherHash.present
+          ? data.cipherHash.value
+          : this.cipherHash,
+      contentHash: data.contentHash.present
+          ? data.contentHash.value
+          : this.contentHash,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StoredBackupSentRow(')
+          ..write('messageId: $messageId, ')
+          ..write('cipherHash: $cipherHash, ')
+          ..write('contentHash: $contentHash')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(messageId, cipherHash, contentHash);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StoredBackupSentRow &&
+          other.messageId == this.messageId &&
+          other.cipherHash == this.cipherHash &&
+          other.contentHash == this.contentHash);
+}
+
+class BackupSentCompanion extends UpdateCompanion<StoredBackupSentRow> {
+  final Value<String> messageId;
+  final Value<String> cipherHash;
+  final Value<String> contentHash;
+  final Value<int> rowid;
+  const BackupSentCompanion({
+    this.messageId = const Value.absent(),
+    this.cipherHash = const Value.absent(),
+    this.contentHash = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BackupSentCompanion.insert({
+    required String messageId,
+    required String cipherHash,
+    required String contentHash,
+    this.rowid = const Value.absent(),
+  }) : messageId = Value(messageId),
+       cipherHash = Value(cipherHash),
+       contentHash = Value(contentHash);
+  static Insertable<StoredBackupSentRow> custom({
+    Expression<String>? messageId,
+    Expression<String>? cipherHash,
+    Expression<String>? contentHash,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (messageId != null) 'message_id': messageId,
+      if (cipherHash != null) 'cipher_hash': cipherHash,
+      if (contentHash != null) 'content_hash': contentHash,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BackupSentCompanion copyWith({
+    Value<String>? messageId,
+    Value<String>? cipherHash,
+    Value<String>? contentHash,
+    Value<int>? rowid,
+  }) {
+    return BackupSentCompanion(
+      messageId: messageId ?? this.messageId,
+      cipherHash: cipherHash ?? this.cipherHash,
+      contentHash: contentHash ?? this.contentHash,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (cipherHash.present) {
+      map['cipher_hash'] = Variable<String>(cipherHash.value);
+    }
+    if (contentHash.present) {
+      map['content_hash'] = Variable<String>(contentHash.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BackupSentCompanion(')
+          ..write('messageId: $messageId, ')
+          ..write('cipherHash: $cipherHash, ')
+          ..write('contentHash: $contentHash, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BackupSavedTable extends BackupSaved
+    with TableInfo<$BackupSavedTable, StoredBackupSavedRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BackupSavedTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
+  @override
+  late final GeneratedColumn<int> version = GeneratedColumn<int>(
+    'version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _messageIdMeta = const VerificationMeta(
+    'messageId',
+  );
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+    'message_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actorMeta = const VerificationMeta('actor');
+  @override
+  late final GeneratedColumn<String> actor = GeneratedColumn<String>(
+    'actor',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _savedHashMeta = const VerificationMeta(
+    'savedHash',
+  );
+  @override
+  late final GeneratedColumn<String> savedHash = GeneratedColumn<String>(
+    'saved_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [version, messageId, actor, savedHash];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'backup_saved';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StoredBackupSavedRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_versionMeta);
+    }
+    if (data.containsKey('message_id')) {
+      context.handle(
+        _messageIdMeta,
+        messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('actor')) {
+      context.handle(
+        _actorMeta,
+        actor.isAcceptableOrUnknown(data['actor']!, _actorMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actorMeta);
+    }
+    if (data.containsKey('saved_hash')) {
+      context.handle(
+        _savedHashMeta,
+        savedHash.isAcceptableOrUnknown(data['saved_hash']!, _savedHashMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_savedHashMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {version, messageId, actor};
+  @override
+  StoredBackupSavedRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StoredBackupSavedRow(
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}version'],
+      )!,
+      messageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message_id'],
+      )!,
+      actor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actor'],
+      )!,
+      savedHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}saved_hash'],
+      )!,
+    );
+  }
+
+  @override
+  $BackupSavedTable createAlias(String alias) {
+    return $BackupSavedTable(attachedDatabase, alias);
+  }
+}
+
+class StoredBackupSavedRow extends DataClass
+    implements Insertable<StoredBackupSavedRow> {
+  final int version;
+  final String messageId;
+  final String actor;
+  final String savedHash;
+  const StoredBackupSavedRow({
+    required this.version,
+    required this.messageId,
+    required this.actor,
+    required this.savedHash,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['version'] = Variable<int>(version);
+    map['message_id'] = Variable<String>(messageId);
+    map['actor'] = Variable<String>(actor);
+    map['saved_hash'] = Variable<String>(savedHash);
+    return map;
+  }
+
+  BackupSavedCompanion toCompanion(bool nullToAbsent) {
+    return BackupSavedCompanion(
+      version: Value(version),
+      messageId: Value(messageId),
+      actor: Value(actor),
+      savedHash: Value(savedHash),
+    );
+  }
+
+  factory StoredBackupSavedRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StoredBackupSavedRow(
+      version: serializer.fromJson<int>(json['version']),
+      messageId: serializer.fromJson<String>(json['messageId']),
+      actor: serializer.fromJson<String>(json['actor']),
+      savedHash: serializer.fromJson<String>(json['savedHash']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'version': serializer.toJson<int>(version),
+      'messageId': serializer.toJson<String>(messageId),
+      'actor': serializer.toJson<String>(actor),
+      'savedHash': serializer.toJson<String>(savedHash),
+    };
+  }
+
+  StoredBackupSavedRow copyWith({
+    int? version,
+    String? messageId,
+    String? actor,
+    String? savedHash,
+  }) => StoredBackupSavedRow(
+    version: version ?? this.version,
+    messageId: messageId ?? this.messageId,
+    actor: actor ?? this.actor,
+    savedHash: savedHash ?? this.savedHash,
+  );
+  StoredBackupSavedRow copyWithCompanion(BackupSavedCompanion data) {
+    return StoredBackupSavedRow(
+      version: data.version.present ? data.version.value : this.version,
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      actor: data.actor.present ? data.actor.value : this.actor,
+      savedHash: data.savedHash.present ? data.savedHash.value : this.savedHash,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StoredBackupSavedRow(')
+          ..write('version: $version, ')
+          ..write('messageId: $messageId, ')
+          ..write('actor: $actor, ')
+          ..write('savedHash: $savedHash')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(version, messageId, actor, savedHash);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StoredBackupSavedRow &&
+          other.version == this.version &&
+          other.messageId == this.messageId &&
+          other.actor == this.actor &&
+          other.savedHash == this.savedHash);
+}
+
+class BackupSavedCompanion extends UpdateCompanion<StoredBackupSavedRow> {
+  final Value<int> version;
+  final Value<String> messageId;
+  final Value<String> actor;
+  final Value<String> savedHash;
+  final Value<int> rowid;
+  const BackupSavedCompanion({
+    this.version = const Value.absent(),
+    this.messageId = const Value.absent(),
+    this.actor = const Value.absent(),
+    this.savedHash = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BackupSavedCompanion.insert({
+    required int version,
+    required String messageId,
+    required String actor,
+    required String savedHash,
+    this.rowid = const Value.absent(),
+  }) : version = Value(version),
+       messageId = Value(messageId),
+       actor = Value(actor),
+       savedHash = Value(savedHash);
+  static Insertable<StoredBackupSavedRow> custom({
+    Expression<int>? version,
+    Expression<String>? messageId,
+    Expression<String>? actor,
+    Expression<String>? savedHash,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (version != null) 'version': version,
+      if (messageId != null) 'message_id': messageId,
+      if (actor != null) 'actor': actor,
+      if (savedHash != null) 'saved_hash': savedHash,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BackupSavedCompanion copyWith({
+    Value<int>? version,
+    Value<String>? messageId,
+    Value<String>? actor,
+    Value<String>? savedHash,
+    Value<int>? rowid,
+  }) {
+    return BackupSavedCompanion(
+      version: version ?? this.version,
+      messageId: messageId ?? this.messageId,
+      actor: actor ?? this.actor,
+      savedHash: savedHash ?? this.savedHash,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (version.present) {
+      map['version'] = Variable<int>(version.value);
+    }
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (actor.present) {
+      map['actor'] = Variable<String>(actor.value);
+    }
+    if (savedHash.present) {
+      map['saved_hash'] = Variable<String>(savedHash.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BackupSavedCompanion(')
+          ..write('version: $version, ')
+          ..write('messageId: $messageId, ')
+          ..write('actor: $actor, ')
+          ..write('savedHash: $savedHash, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$StoreDatabase extends GeneratedDatabase {
   _$StoreDatabase(QueryExecutor e) : super(e);
   $StoreDatabaseManager get managers => $StoreDatabaseManager(this);
@@ -3958,6 +4549,8 @@ abstract class _$StoreDatabase extends GeneratedDatabase {
   late final $ReactionPlainsTable reactionPlains = $ReactionPlainsTable(this);
   late final $PushInboxTable pushInbox = $PushInboxTable(this);
   late final $DraftsTable drafts = $DraftsTable(this);
+  late final $BackupSentTable backupSent = $BackupSentTable(this);
+  late final $BackupSavedTable backupSaved = $BackupSavedTable(this);
   late final Index messagesConversationCreated = Index(
     'messages_conversation_created',
     'CREATE INDEX messages_conversation_created ON messages (conversation_id, created_at)',
@@ -3977,6 +4570,8 @@ abstract class _$StoreDatabase extends GeneratedDatabase {
     reactionPlains,
     pushInbox,
     drafts,
+    backupSent,
+    backupSaved,
     messagesConversationCreated,
   ];
 }
@@ -6213,6 +6808,381 @@ typedef $$DraftsTableProcessedTableManager =
       StoredDraftRow,
       PrefetchHooks Function()
     >;
+typedef $$BackupSentTableCreateCompanionBuilder = BackupSentCompanion Function({
+  required String messageId,
+  required String cipherHash,
+  required String contentHash,
+  Value<int> rowid,
+});
+typedef $$BackupSentTableUpdateCompanionBuilder = BackupSentCompanion Function({
+  Value<String> messageId,
+  Value<String> cipherHash,
+  Value<String> contentHash,
+  Value<int> rowid,
+});
+
+class $$BackupSentTableFilterComposer
+    extends Composer<_$StoreDatabase, $BackupSentTable> {
+  $$BackupSentTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cipherHash => $composableBuilder(
+    column: $table.cipherHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BackupSentTableOrderingComposer
+    extends Composer<_$StoreDatabase, $BackupSentTable> {
+  $$BackupSentTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cipherHash => $composableBuilder(
+    column: $table.cipherHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BackupSentTableAnnotationComposer
+    extends Composer<_$StoreDatabase, $BackupSentTable> {
+  $$BackupSentTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get messageId =>
+      $composableBuilder(column: $table.messageId, builder: (column) => column);
+
+  GeneratedColumn<String> get cipherHash => $composableBuilder(
+    column: $table.cipherHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => column,
+  );
+}
+
+class $$BackupSentTableTableManager
+    extends
+        RootTableManager<
+          _$StoreDatabase,
+          $BackupSentTable,
+          StoredBackupSentRow,
+          $$BackupSentTableFilterComposer,
+          $$BackupSentTableOrderingComposer,
+          $$BackupSentTableAnnotationComposer,
+          $$BackupSentTableCreateCompanionBuilder,
+          $$BackupSentTableUpdateCompanionBuilder,
+          (
+            StoredBackupSentRow,
+            BaseReferences<
+              _$StoreDatabase,
+              $BackupSentTable,
+              StoredBackupSentRow
+            >,
+          ),
+          StoredBackupSentRow,
+          PrefetchHooks Function()
+        > {
+  $$BackupSentTableTableManager(_$StoreDatabase db, $BackupSentTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BackupSentTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BackupSentTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BackupSentTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> messageId = const Value.absent(),
+                Value<String> cipherHash = const Value.absent(),
+                Value<String> contentHash = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BackupSentCompanion(
+                messageId: messageId,
+                cipherHash: cipherHash,
+                contentHash: contentHash,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String messageId,
+                required String cipherHash,
+                required String contentHash,
+                Value<int> rowid = const Value.absent(),
+              }) => BackupSentCompanion.insert(
+                messageId: messageId,
+                cipherHash: cipherHash,
+                contentHash: contentHash,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BackupSentTable, StoredBackupSentRow>(table),
+                  BaseReferences<
+                    _$StoreDatabase,
+                    $BackupSentTable,
+                    StoredBackupSentRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BackupSentTableProcessedTableManager =
+    ProcessedTableManager<
+      _$StoreDatabase,
+      $BackupSentTable,
+      StoredBackupSentRow,
+      $$BackupSentTableFilterComposer,
+      $$BackupSentTableOrderingComposer,
+      $$BackupSentTableAnnotationComposer,
+      $$BackupSentTableCreateCompanionBuilder,
+      $$BackupSentTableUpdateCompanionBuilder,
+      (
+        StoredBackupSentRow,
+        BaseReferences<_$StoreDatabase, $BackupSentTable, StoredBackupSentRow>,
+      ),
+      StoredBackupSentRow,
+      PrefetchHooks Function()
+    >;
+typedef $$BackupSavedTableCreateCompanionBuilder =
+    BackupSavedCompanion Function({
+      required int version,
+      required String messageId,
+      required String actor,
+      required String savedHash,
+      Value<int> rowid,
+    });
+typedef $$BackupSavedTableUpdateCompanionBuilder =
+    BackupSavedCompanion Function({
+      Value<int> version,
+      Value<String> messageId,
+      Value<String> actor,
+      Value<String> savedHash,
+      Value<int> rowid,
+    });
+
+class $$BackupSavedTableFilterComposer
+    extends Composer<_$StoreDatabase, $BackupSavedTable> {
+  $$BackupSavedTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actor => $composableBuilder(
+    column: $table.actor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get savedHash => $composableBuilder(
+    column: $table.savedHash,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BackupSavedTableOrderingComposer
+    extends Composer<_$StoreDatabase, $BackupSavedTable> {
+  $$BackupSavedTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actor => $composableBuilder(
+    column: $table.actor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get savedHash => $composableBuilder(
+    column: $table.savedHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BackupSavedTableAnnotationComposer
+    extends Composer<_$StoreDatabase, $BackupSavedTable> {
+  $$BackupSavedTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
+
+  GeneratedColumn<String> get messageId =>
+      $composableBuilder(column: $table.messageId, builder: (column) => column);
+
+  GeneratedColumn<String> get actor =>
+      $composableBuilder(column: $table.actor, builder: (column) => column);
+
+  GeneratedColumn<String> get savedHash =>
+      $composableBuilder(column: $table.savedHash, builder: (column) => column);
+}
+
+class $$BackupSavedTableTableManager
+    extends
+        RootTableManager<
+          _$StoreDatabase,
+          $BackupSavedTable,
+          StoredBackupSavedRow,
+          $$BackupSavedTableFilterComposer,
+          $$BackupSavedTableOrderingComposer,
+          $$BackupSavedTableAnnotationComposer,
+          $$BackupSavedTableCreateCompanionBuilder,
+          $$BackupSavedTableUpdateCompanionBuilder,
+          (
+            StoredBackupSavedRow,
+            BaseReferences<
+              _$StoreDatabase,
+              $BackupSavedTable,
+              StoredBackupSavedRow
+            >,
+          ),
+          StoredBackupSavedRow,
+          PrefetchHooks Function()
+        > {
+  $$BackupSavedTableTableManager(_$StoreDatabase db, $BackupSavedTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BackupSavedTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BackupSavedTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BackupSavedTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> version = const Value.absent(),
+                Value<String> messageId = const Value.absent(),
+                Value<String> actor = const Value.absent(),
+                Value<String> savedHash = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BackupSavedCompanion(
+                version: version,
+                messageId: messageId,
+                actor: actor,
+                savedHash: savedHash,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int version,
+                required String messageId,
+                required String actor,
+                required String savedHash,
+                Value<int> rowid = const Value.absent(),
+              }) => BackupSavedCompanion.insert(
+                version: version,
+                messageId: messageId,
+                actor: actor,
+                savedHash: savedHash,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BackupSavedTable, StoredBackupSavedRow>(table),
+                  BaseReferences<
+                    _$StoreDatabase,
+                    $BackupSavedTable,
+                    StoredBackupSavedRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BackupSavedTableProcessedTableManager =
+    ProcessedTableManager<
+      _$StoreDatabase,
+      $BackupSavedTable,
+      StoredBackupSavedRow,
+      $$BackupSavedTableFilterComposer,
+      $$BackupSavedTableOrderingComposer,
+      $$BackupSavedTableAnnotationComposer,
+      $$BackupSavedTableCreateCompanionBuilder,
+      $$BackupSavedTableUpdateCompanionBuilder,
+      (
+        StoredBackupSavedRow,
+        BaseReferences<
+          _$StoreDatabase,
+          $BackupSavedTable,
+          StoredBackupSavedRow
+        >,
+      ),
+      StoredBackupSavedRow,
+      PrefetchHooks Function()
+    >;
 
 class $StoreDatabaseManager {
   final _$StoreDatabase _db;
@@ -6236,4 +7206,8 @@ class $StoreDatabaseManager {
       $$PushInboxTableTableManager(_db, _db.pushInbox);
   $$DraftsTableTableManager get drafts =>
       $$DraftsTableTableManager(_db, _db.drafts);
+  $$BackupSentTableTableManager get backupSent =>
+      $$BackupSentTableTableManager(_db, _db.backupSent);
+  $$BackupSavedTableTableManager get backupSaved =>
+      $$BackupSavedTableTableManager(_db, _db.backupSaved);
 }

@@ -216,3 +216,38 @@ class Drafts extends Table {
   @override
   String get tableName => 'drafts';
 }
+
+/// Own locked texts: the hash of the ciphertext this phone sent and of the
+/// content locked in it.
+@DataClassName('StoredBackupSentRow')
+class BackupSent extends Table {
+  TextColumn get messageId => text()();
+
+  TextColumn get cipherHash => text()();
+
+  TextColumn get contentHash => text()();
+
+  @override
+  Set<Column> get primaryKey => {messageId};
+
+  @override
+  String get tableName => 'backup_sent';
+}
+
+/// What the server has in each backup version: the hash that was sent.
+@DataClassName('StoredBackupSavedRow')
+class BackupSaved extends Table {
+  IntColumn get version => integer()();
+
+  TextColumn get messageId => text()();
+
+  TextColumn get actor => text()();
+
+  TextColumn get savedHash => text()();
+
+  @override
+  Set<Column> get primaryKey => {version, messageId, actor};
+
+  @override
+  String get tableName => 'backup_saved';
+}

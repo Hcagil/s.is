@@ -3,6 +3,7 @@
 // goes out locked once the other side is ready. Then the album card, which is
 // opened to its one chat before it is sent and closed when it is deleted.
 // Wired as production mounts it (see encrypted_send_controller_test.dart).
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Locale;
 
@@ -11,6 +12,7 @@ import 'package:sis/core/failure.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
+import 'package:sis/features/chat/domain/attachment_ref.dart';
 import 'package:sis/features/chat/domain/file_attachment.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/shared_contact.dart';
@@ -186,6 +188,37 @@ void main() {
       await t.pump(const Duration(minutes: 3));
     });
   }
+
+  testWidgets('a caption edited later keeps the photo: the new envelope still '
+      'names its file and key', (t) async {
+    final (a, _) = await start(t);
+    final told = kinds['photo']!(a);
+    await settle(t);
+    expect(await told, isNull);
+    final photo = a.shown().singleWhere((m) => m.isPhoto);
+    final before = envelopeOf(a.engine!.encrypts.last);
+    final edited = a.c
+        .read(messagesProvider.notifier)
+        .editMessage(photo, 'better words');
+    await settle(t);
+    expect(await edited, isA<Ok<Message>>());
+
+    expect(a.chat.edits, isEmpty, reason: 'nothing readable');
+    expect(a.enc.edits, hasLength(1));
+    final after = envelopeOf(a.engine!.encrypts.last);
+    expect(jsonEncode(after), contains('better words'));
+    expect(jsonEncode(after), isNot(contains('my caption')));
+    final key = AttachmentRef.parse(photo.attachmentPath!).key!;
+    expect(jsonEncode(before), contains(key));
+    expect(jsonEncode(after), contains(key));
+    expect(after.keys, unorderedEquals(before.keys));
+    final shown = a.shown().singleWhere((m) => m.id == photo.id);
+    expect(shown.body, 'better words');
+    expect(shown.isPhoto, isTrue);
+    expect(shown.attachmentPath, photo.attachmentPath);
+    a.c.dispose();
+    await t.pump(const Duration(minutes: 3));
+  });
 
   testWidgets('the album is opened to the chat before its card is sent; a '
       'refusal stops the card', (t) async {

@@ -203,7 +203,8 @@ void main() {
     );
   });
 
-  test('a photo\'s small copy opens on the other phone', () async {
+  test('a photo\'s small copy opens on the other phone, and a caption edited '
+      'later arrives without losing the photo', () async {
     final photo = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
     );
@@ -224,6 +225,21 @@ void main() {
     );
     expect(media.map((m) => m.id), contains(id));
     expect(media.where((m) => m.stickerId != null), isEmpty);
+
+    ana.c.read(openConversationProvider.notifier).open(chat);
+    ana.c.listen(messagesProvider, (_, _) {});
+    final sent = (await ana.c.read(messagesProvider.future))
+        .firstWhere((m) => m.id == id);
+    _ok(
+      await ana.c
+          .read(messagesProvider.notifier)
+          .editMessage(sent, '$mark later'),
+    );
+    expect(ana.wire.holds(utf8.encode('$mark later')), isFalse);
+    final again = await ben.read(chat, id);
+    expect(again.body, '$mark later');
+    expect(again.isPhoto, isTrue);
+    expect(again.attachmentPath, got.attachmentPath);
     expect(ben.wire.urls.join(), isNot(contains('%23k')));
     expect(ben.wire.urls.join(), isNot(contains('#k')));
   });

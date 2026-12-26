@@ -154,6 +154,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
             .setContentText(line ?: style.messages.lastOrNull()?.text)
             .setOnlyAlertOnce(true)
             .setSilent(true)
+            // Lines were dropped: the "N new messages" note counts what stays.
+            .apply { if (keep != null) setSubText(if (keep.size > 1) context.getString(R.string.summary_many, keep.size) else null) }
             .build()
         NotificationManagerCompat.from(context).notify(id, notification)
         return true

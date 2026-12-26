@@ -75,8 +75,7 @@ import UserNotifications
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = data
     NotificationActionRun.run(time: ApplicationBackgroundTime(), work: { done in
-      var idsAtTap: [String] = []
-      func finish(_ ok: Bool) {
+      func finish(_ ok: Bool, _ idsAtTap: [String]) {
         let turkish = Locale.preferredLanguages.first?.hasPrefix("tr") ?? false
         let out = NotificationActionResult.after(ok: ok, reply: reply, idsAtTap: idsAtTap, turkish: turkish)
         let center = UNUserNotificationCenter.current()
@@ -97,19 +96,19 @@ import UserNotifications
         }
         done(ok)
       }
-      func send(retry: Bool) {
+      func send(retry: Bool, idsAtTap: [String]) {
         URLSession.shared.dataTask(with: request) { _, response, error in
           let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-          if error == nil && status == 200 { return finish(true) }
+          if error == nil && status == 200 { return finish(true, idsAtTap) }
           // 429, 5xx and no answer are passing failures: try once more.
-          if retry && (error != nil || status == 429 || status >= 500) { return send(retry: false) }
-          finish(false)
+          if retry && (error != nil || status == 429 || status >= 500) { return send(retry: false, idsAtTap: idsAtTap) }
+          finish(false, idsAtTap)
         }.resume()
       }
       // Reading from here clears the chat's other delivered pushes too (matched by thread id), but only those there at the tap.
       UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
-        idsAtTap = delivered.filter { $0.request.content.threadIdentifier == conversation }.map { $0.request.identifier }
-        send(retry: true)
+        let idsAtTap = delivered.filter { $0.request.content.threadIdentifier == conversation }.map { $0.request.identifier }
+        send(retry: true, idsAtTap: idsAtTap)
       }
     }, completion: completion)
     return true

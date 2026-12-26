@@ -252,10 +252,11 @@ class StoreMessageOpener implements MessageOpener {
     for (final m in rows) {
       if (!_locked(m)) continue;
       try {
-        await memory.markHeld(m.conversationId, m.createdAt);
+        // The group mark first: whoever sees the other one sees that this is a group.
         if (m.olmType == groupOlmType) {
           await memory.markHeld(groupHeldSlot(m.conversationId), m.createdAt);
         }
+        await memory.markHeld(m.conversationId, m.createdAt);
       } catch (_) {}
     }
     return before;

@@ -532,5 +532,25 @@ void main() {
       b.c.read(groupLockerProvider).stale('g1');
       expect(await send(id2), isA<Err<QueuedCiphertext?>>());
     });
+
+    test('a send in a group while its first locked message comes in is not '
+        'refused', () async {
+      for (var turns = 0; turns < 12; turns++) {
+        final b = await RealPhone.make(ben, chats: [hikers]);
+        final opening = b.c.read(messageOpenerProvider).open([
+          groupRow(GroupOutbound(), 'first'),
+        ]);
+        for (var t = 0; t < turns; t++) {
+          await b.c
+              .read(cipherChatMemoryProvider)!
+              .heldSince(groupHeldSlot('other'));
+        }
+        final sent = await b.c
+            .read(textLockerProvider)
+            .lock(conversationId: 'g1', messageId: id2, text: 'hi');
+        expect(sent, isA<Ok<QueuedCiphertext?>>(), reason: '$turns turns in');
+        await opening;
+      }
+    });
   });
 }

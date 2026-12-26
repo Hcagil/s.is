@@ -76,13 +76,14 @@ class TextLocker {
     if (memory == null) return listed;
     final to = listed.value;
     final group = groupHeldSlot(conversationId);
+    // The group mark is written first and read last: a group's first locked message coming in now is never taken for a private chat.
+    final any =
+        await memory.heldSince(conversationId) ??
+        await memory.heldSince(sentLockedSlot(conversationId));
     final asGroup =
         await memory.heldSince(group) ??
         await memory.heldSince(sentLockedSlot(group));
-    final held =
-        asGroup ??
-        await memory.heldSince(conversationId) ??
-        await memory.heldSince(sentLockedSlot(conversationId));
+    final held = asGroup ?? any;
     if (held == null) return listed;
     final same = asGroup != null ? to.group : to.peer != null;
     if (!same) return const Err(PeerKeysMissingFailure());

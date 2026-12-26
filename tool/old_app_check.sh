@@ -10,9 +10,12 @@ replay_tag() {
   [ -z "$db" ] && db="supabase_db_s.is"
 
   # 1. Check for integration tests
-  if ! find "$dir/test/integration" -name '*.dart' 2>/dev/null | grep -q .; then
+  if [ ! -d "$dir/test/integration" ]; then
     return 3
   fi
+  local found
+  found=$(find "$dir/test/integration" -name '*.dart') || return 2
+  [ -n "$found" ] || return 3
 
   # 1b. Fresh database: the old suite expects a clean stack (rate limits, one-time identities).
   # New migrations, but the build's own seed.sql (test fixture data, never on production): a later seed may rename accounts the old suite signs in with.
@@ -74,7 +77,7 @@ replay_tag() {
   fi
 
   # 5. Run tests
-  log_file=$(mktemp)
+  log_file=$(mktemp) || return 2
   $compose run --rm -T -v "$dir":/workspace \
     -e TZ=JST-9 \
     -e SUPABASE_TEST_SERVICE_KEY="$key" \
@@ -114,14 +117,16 @@ replay_tag() {
     return 2
   fi
 
-  # Print test errors; a failure with no [E] line (e.g. the runner died) shows the end of the log instead.
-  if grep -qE ' \[E\]$' "$log_file"; then
-    grep -E ' \[E\]$' "$log_file" | head -40
-  else
-    tail -n 20 "$log_file"
+  # A real failure: exit 1, a named test, and the runner's end line. Anything else (the runner died, a build or docker error) is no result.
+  if [ "$rc" -eq 1 ] && grep -qE ' \[E\]$' "$log_file" && grep -qE '^[0-9]+:[0-9:]+ .*-[0-9]+: Some tests failed\.$' "$log_file"; then
+    grep -E ' \[E\]$' "$log_file"
+    rm -f "$log_file"
+    return 1
   fi
+  echo "old app check: the tests of $tag did not run to a failing end (exit $rc)" >&2
+  tail -n 20 "$log_file" >&2
   rm -f "$log_file"
-  return 1
+  return 2
 }
 
 say() { echo "$1"; [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
@@ -153,7 +158,8 @@ fi
 OLD_APP_HEAD="${OLD_APP_HEAD:-$(git rev-parse HEAD)}"
 
 # Tag selection
-tags=$(git tag -l 'v*+*' | grep -E '^v.+\+[0-9]+$' || true)
+all_tags=$(git tag -l 'v*+*') || exit 1
+tags=$(grep -E '^v.+\+[0-9]+$' <<< "$all_tags" || true)
 
 if [ -z "$tags" ]; then
   say "old app check: no build tags found"
@@ -248,12 +254,12 @@ excused() {
 check_tag() {
   local tag="$1"
   local dir
-  dir=$(mktemp -d)
+  dir=$(mktemp -d) || { say "ERROR $tag: no temporary folder"; return 2; }
   dirs+=("$dir")
-  git archive "$tag" | tar -x -C "$dir"
+  git archive "$tag" | tar -x -C "$dir" || { say "ERROR $tag: could not unpack the build"; rm -rf "$dir"; return 2; }
 
   local start end seconds rc out
-  out=$(mktemp)
+  out=$(mktemp) || { say "ERROR $tag: no temporary file"; rm -rf "$dir"; return 2; }
   start=$(date +%s)
   if [ -n "${OLD_APP_REPLAY:-}" ]; then
     if "$OLD_APP_REPLAY" "$dir" "$tag" >"$out"; then
@@ -269,6 +275,7 @@ check_tag() {
     fi
   fi
   end=$(date +%s)
+  rm -rf "$dir" || true
   seconds=$((end - start))
   cat "$out"
 
@@ -356,8 +363,10 @@ release_raise() {
 
   OLD_APP_EXCUSE=0
 
-  local arr
-  mapfile -t arr < <(printf '%s\n' "$tags" | awk -F+ -v m="$OLD_APP_MIN" '$NF+0 >= m+0' | sort -t+ -k2 -n)
+  local arr list
+  list=$(printf '%s\n' "$tags" | awk -F+ -v m="$OLD_APP_MIN" '$NF+0 >= m+0' | sort -t+ -k2 -n) || return 1
+  arr=()
+  [ -z "$list" ] || mapfile -t arr <<< "$list"
   if [ ${#arr[@]} -eq 0 ]; then
     say "old app raise: no build at or above the oldest allowed build $OLD_APP_MIN; nothing to replay"
     return 0
@@ -403,8 +412,7 @@ release_raise() {
   if [ -n "$raise" ] && [ "$raise" -gt "$OLD_APP_MIN" ]; then
     say "old app raise: raise the oldest allowed build from $OLD_APP_MIN to $raise ($reason)"
     if [ -n "${GITHUB_OUTPUT:-}" ]; then
-      echo "raise_to=$raise" >> "$GITHUB_OUTPUT"
-      echo "raise_reason=$reason" >> "$GITHUB_OUTPUT"
+      printf 'raise_to=%s\nraise_reason=%s\n' "$raise" "$reason" >> "$GITHUB_OUTPUT" || return 1
     fi
     echo "raise_to=$raise"
   else

@@ -214,7 +214,7 @@ jobs:
             [ -z "$job" ] || gh run view --job "$job" --log | { grep -oE 'PASS v[^ ]+ \([0-9]+s\)' || true; } >> "$RUNNER_TEMP/main_results.txt"
           done
           cat "$RUNNER_TEMP/main_results.txt"
-      # A failed old build is run once more on a stack started from nothing (tool/old_app_check.sh, OLD_APP_FRESH_CMD).
+      # A failed or errored old build is tried again, up to three tries, each repeat on a stack started from nothing (tool/old_app_check.sh, OLD_APP_FRESH_CMD).
       - name: Prepare the fresh stack command
         env:
           REGISTRY: ghcr.io/${{ github.repository_owner }}
@@ -236,7 +236,7 @@ jobs:
           compose="docker compose -f compose.yaml -f .github/compose.ci.yaml"
           rc=0
           OLD_APP_MODE=release OLD_APP_BASE="$prev" OLD_APP_COMPOSE="$compose" OLD_APP_DB_CONTAINER=supabase_db_s.is OLD_APP_RESET_CMD="$compose run --rm -T supabase db reset" OLD_APP_HEALTH_CMD="bash tool/stack_health.sh" OLD_APP_FRESH_CMD="bash $RUNNER_TEMP/fresh_stack.sh" OLD_APP_MAIN_RESULTS="$RUNNER_TEMP/main_results.txt" timeout -k 1m 330m tool/old_app_check.sh || rc=$?
-          if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "::error::RELEASE STOPPED, nothing raised: the old app check ran out of time (330 minutes)."; fi
+          if [ "$rc" = 124 ]; then echo "::error::RELEASE STOPPED, nothing raised: the old app check ran out of time (330 minutes)."; elif [ "$rc" = 137 ]; then echo "::error::RELEASE STOPPED, nothing raised: the old app check was killed (exit 137: out of memory, or still running after the 330 minute limit)."; fi
           exit "$rc"
       # A migration added since the last release can ask for the minimum to go to this release's own build (docs/DELIVERY.md, "Raise the minimum supported build", way 4). The raise itself waits for the iOS build (job raise_own).
       - name: Raise on request of a new migration

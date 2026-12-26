@@ -259,6 +259,35 @@ void main() {
     fake.failRead = (_, _) => true;
     await expectLater(() async => await store.read('a', await id(k1)), ks);
   });
+  test('an entry with a 31 byte key under its own key id is refused', () async {
+    await store.save('a', k1);
+    final raw = fake.get(null, await name('a', k1))!;
+    final short = Uint8List.fromList(k1.sublist(0, 31));
+    final idShort = await cipher.keyId(short);
+    final id1 = await cipher.keyId(k1);
+    final changed = raw
+        .replaceAll(base64Encode(k1), base64Encode(short))
+        .replaceAll(base64Encode(id1), base64Encode(idShort))
+        .replaceAll(bytesToHex(id1), bytesToHex(idShort));
+    fake.put(null, 'sis.backup.key.a.${bytesToHex(idShort)}', changed);
+    await expectLater(
+      () async => await store.read('a', idShort),
+      throwsA(isA<BackupException>()),
+    );
+  });
+  test('a key field that is not base64 text is a BackupException', () async {
+    await store.save('a', k1);
+    final n = await name('a', k1);
+    final raw = fake.get(null, n)!;
+    for (final bad in ['5', 'true', '"!!!"', '""']) {
+      fake.put(null, n, raw.replaceAll('"${base64Encode(k1)}"', bad));
+      await expectLater(
+        () async => await store.read('a', await id(k1)),
+        throwsA(isA<BackupException>()),
+        reason: bad,
+      );
+    }
+  });
   test('options on Android and iOS', () async {
     await store.save('a', k1);
     await store.read('a', await id(k1));

@@ -258,7 +258,7 @@ void main() {
     await a.open('c1');
     final m = a.q.enqueue('c1', body: 'old text');
     await settle();
-    final oldHash = (await backupSent(a.store)).single['content_hash'];
+    final oldCipherHash = (await backupSent(a.store)).single['cipher_hash'];
 
     a.enc.loseEditAnswer = true;
     final sent = a.shown().where((x) => x.id == m.id).single;
@@ -294,11 +294,11 @@ void main() {
       reason: 'setup: the echo was stored',
     );
     expect(
-      (await backupSent(
-        a.store,
-      )).where((x) => x['message_id'] == m.id && x['content_hash'] == oldHash),
+      (await backupSent(a.store)).where(
+        (x) => x['message_id'] == m.id && x['cipher_hash'] != oldCipherHash,
+      ),
       isEmpty,
-      reason: 'the old text is saved as current under the new editedAt',
+      reason: 'the old text is paired with the edited cipher hash',
     );
   });
 }

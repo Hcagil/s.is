@@ -243,7 +243,7 @@ check then failed. The planted changes are:
   - the notification not comparing the message id;
   - the notification not comparing the chat.
 - **Dart (13):**
-  - a key kept from a phone other than its maker;
+  - a key kept from a phone other than its maker (both places);
   - a key handed to someone outside the roster;
   - a locked group opening a private message;
   - an opened text cached without its chat;
@@ -257,8 +257,9 @@ check then failed. The planted changes are:
   - a copy for another row using up the message;
   - a failure remembered without its sender.
 
-The last run's table and count are in the commit that adds them, and in
-the report of that run.
+The last run caught 22 of 22 in 410 s, and all 10 unchanged checks passed.
+The app checks that a group key comes from its maker in two places. Each
+one alone is covered by the other, so that change removes both.
 
 ## What is not covered
 

@@ -9,6 +9,7 @@ import '../application/admin_panels_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_number.dart';
 
 /// Opens the mock of a card; a replaced card opens the newest version.
 void openAdminMockCard(WidgetRef ref, AdminFileEntry entry) {
@@ -119,7 +120,9 @@ class AdminMockRow extends ConsumerWidget {
           Semantics(
             button: true,
             label: adminPlainTitle(
-              replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
+              replaced
+                  ? l.adminFileReplacedA11y(entry.mockName!)
+                  : entry.mockName!,
             ),
             excludeSemantics: true,
             onTap: onTap,
@@ -132,7 +135,9 @@ class AdminMockRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    adminPlainTitle(text),
+                    adminPlainTitle(entry.mockName!),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyLarge
                         ?.copyWith(color: t.onTheirs),
                   ),
@@ -173,6 +178,7 @@ class AdminMockRow extends ConsumerWidget {
             _ApprovedMark(entryId: entry.id, approved: approved),
           ],
         ),
+        AdminNumber(l.adminMockLabel(adminMockNumber(entry.mock!))),
       ],
     );
     final key = ValueKey('admin-mock-row-${entry.id}');

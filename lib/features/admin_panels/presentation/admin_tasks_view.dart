@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
+import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_dashboard.dart';
@@ -132,7 +133,7 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
 
     return SingleChildScrollView(
       key: const PageStorageKey('admin-tasks-list'),
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: sisUnderBar(context, const EdgeInsets.only(bottom: 16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -187,7 +188,7 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
 
     return SingleChildScrollView(
       key: const PageStorageKey('admin-tasks-all-list'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: sisUnderBar(context, const EdgeInsets.fromLTRB(16, 0, 16, 16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

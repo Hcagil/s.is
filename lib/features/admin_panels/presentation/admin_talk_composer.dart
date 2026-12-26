@@ -25,6 +25,7 @@ import '../domain/admin_file_rules.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_cut_name.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({
@@ -227,9 +228,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                               materialTapTargetSize:
                                   MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.compact,
-                              label: Text(
+                              label: AdminCutName(
                                 _aboutText(l, a),
-                                overflow: TextOverflow.ellipsis,
+                                name: adminPlainTitle(a.name),
+                                numberStyle: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall,
                               ),
                               onDeleted: () =>
                                   setState(() => _aboutRemoved = true),
@@ -245,14 +249,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                       height: 48,
                       child: Tooltip(
                         message: l.adminTalkAboutRemove(
-                          l.adminMockLabel(adminMockNumber(a.mock)),
+                          adminPlainTitle(a.name),
                         ),
                         excludeFromSemantics: true,
                         child: Semantics(
                           container: true,
                           button: true,
                           label: l.adminTalkAboutRemove(
-                            l.adminMockLabel(adminMockNumber(a.mock)),
+                            adminPlainTitle(a.name),
                           ),
                           onTap: () => setState(() => _aboutRemoved = true),
                           child: GestureDetector(

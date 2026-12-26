@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 import 'dart:math';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -38,7 +39,7 @@ abstract interface class AdminAgeRail {
 }
 
 final class AdminTunnel
-    implements AdminDirectRail, AdminAgeRail, AdminRestable {
+    implements AdminDirectRail, AdminAgeRail, AdminRestable, AdminMissRail {
   AdminTunnel(
     this._keys, {
     this._timeout = const Duration(seconds: 3),
@@ -89,6 +90,17 @@ final class AdminTunnel
   /// A second failure counts only this long after the first.
   static const _windowSeconds = 300;
 
+  AdminDirectMiss? _miss;
+  AdminDirectWhy _probeWhy = AdminDirectWhy.noAnswer;
+
+  @override
+  AdminDirectMiss? get directMiss => _rail == AdminRail.direct ? null : _miss;
+
+  void _note(AdminDirectWhy why, {DateTime? at}) => _miss = AdminDirectMiss(
+    why,
+    at ?? DateTime.fromMillisecondsSinceEpoch(_nowSec() * 1000),
+  );
+
   /// How long a door that refused or did not answer is left alone, longer each time.
   static const _waits = [30, 60, 120, 300];
 
@@ -131,10 +143,12 @@ final class AdminTunnel
 
     if (keys == null || keys.pinned == null) {
       await reset();
+      _note(AdminDirectWhy.noKey);
       return AdminRail.cloud;
     }
     if (ep == null || ep.epoch != cloud.epoch || ep.exp <= now + 60) {
       _forgetStall();
+      _note(AdminDirectWhy.noKey);
       await drop();
       return AdminRail.cloud;
     }
@@ -142,6 +156,7 @@ final class AdminTunnel
     // A wipe during the key read: no client is built with the old token.
     if (generation != _generation) return AdminRail.cloud;
     if (_isStalled(ep)) {
+      _note(AdminDirectWhy.resting, at: _miss?.at);
       await drop();
       return AdminRail.cloud;
     }
@@ -178,6 +193,7 @@ final class AdminTunnel
       if (keys2 == null) {
         _discard(client);
         await reset();
+        _note(AdminDirectWhy.noKey);
         return AdminRail.cloud;
       }
       if (ep2 == null ||
@@ -185,6 +201,7 @@ final class AdminTunnel
           ep2.exp <= _nowSec() + 60) {
         _forgetStall();
         _discard(client);
+        _note(AdminDirectWhy.noKey);
         await drop();
         return AdminRail.cloud;
       }
@@ -231,12 +248,14 @@ final class AdminTunnel
         _lastGood = started;
         _computerAgeSec = age;
       }
+      _miss = null;
       _adopt(ep, client);
       return AdminRail.direct;
     }
     _discard(client);
     // A check that started before a good one says nothing new.
     if (r == AdminProbe.down && _lastGood > started) return _rail;
+    _note(_probeWhy);
     await drop();
     return AdminRail.cloud;
   }
@@ -292,6 +311,7 @@ final class AdminTunnel
   @override
   Future<void> reset() async {
     _resets++;
+    _miss = null;
     _failedDoor = null;
     _failedAt = null;
     _leaves = 0;
@@ -374,6 +394,7 @@ final class AdminTunnel
       final result = await f().timeout(_timeout);
 
       if (result.isEmpty) {
+        _probeWhy = AdminDirectWhy.noAnswer;
         return (AdminProbe.down, client, null);
       }
 
@@ -382,13 +403,10 @@ final class AdminTunnel
       final phonePub = byteaBytes(row['phone_pub']);
       final computerPub = byteaBytes(row['computer_pub']);
 
-      if (rowEpoch != epoch) {
-        return (AdminProbe.wrong, client, null);
-      }
-      if (!sameBytes(phonePub, keys.public)) {
-        return (AdminProbe.wrong, client, null);
-      }
-      if (!sameBytes(computerPub, keys.pinned)) {
+      if (rowEpoch != epoch ||
+          !sameBytes(phonePub, keys.public) ||
+          !sameBytes(computerPub, keys.pinned)) {
+        _probeWhy = AdminDirectWhy.refused;
         return (AdminProbe.wrong, client, null);
       }
 
@@ -401,10 +419,17 @@ final class AdminTunnel
     } on PostgrestException catch (e) {
       final code = e.code;
       if (code == '42501' || (code != null && code.startsWith('PGRST30'))) {
+        _probeWhy = AdminDirectWhy.refused;
         return (AdminProbe.unauthorized, client, null);
       }
+      _probeWhy = AdminDirectWhy.noAnswer;
       return (AdminProbe.down, client, null);
-    } catch (_) {
+    } catch (e) {
+      // By type only: the message of a failed lookup names the host.
+      _probeWhy =
+          e is SocketException && e.message.startsWith('Failed host lookup')
+          ? AdminDirectWhy.name
+          : AdminDirectWhy.noAnswer;
       return (AdminProbe.down, client, null);
     }
   }

@@ -3627,7 +3627,116 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminPreviewError => 'Bu önizleme açılamadı.';
 
   @override
-  String get adminMockTab => 'Mock';
+  String get adminMockTab => 'Mock\'lar';
+
+  @override
+  String adminMockChangingCount(int n) {
+    return 'Değiştiriliyor $n';
+  }
+
+  @override
+  String adminMockApprovedCount(int n) {
+    return 'Onaylandı $n';
+  }
+
+  @override
+  String adminMockGroupA11y(String group, int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mock',
+      one: '1 mock',
+    );
+    return '$group, $_temp0';
+  }
+
+  @override
+  String adminMockCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mock',
+      one: '1 mock',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminMockRowState(String state, String date, String mockId) {
+    return '$state · $date · $mockId';
+  }
+
+  @override
+  String get adminMockStateToCheck => 'Kontrol edilecek';
+
+  @override
+  String get adminMockStateChanging => 'Değiştiriliyor';
+
+  @override
+  String adminMockRowA11y(
+    String name,
+    String state,
+    String date,
+    String mockId,
+  ) {
+    return '$name, $state, $date, $mockId';
+  }
+
+  @override
+  String get adminMockNewA11y => 'Henüz açılmadı';
+
+  @override
+  String get adminMockChangingEmpty => 'Değiştirilen mock yok';
+
+  @override
+  String get adminMockFileWaits => 'Doğrudan bağlantı bekleniyor';
+
+  @override
+  String get adminMockFileGone => 'Artık bilgisayarda yok';
+
+  @override
+  String get adminTalkFileWaits =>
+      'Doğrudan bağlantı bekleniyor. Dosya kendiliğinden indirilir.';
+
+  @override
+  String get adminTalkFileWaitsTap => 'Doğrudan bağlantı yok';
+
+  @override
+  String get adminTalkFileGone =>
+      'Artık bilgisayarınızda değil. Talk\'tan tekrar isteyin.';
+
+  @override
+  String get adminConnNoDirect => 'Doğrudan bağlantı yok';
+
+  @override
+  String get adminConnWhyNoKey =>
+      'Bu telefonda henüz anahtar yok. Kendiliğinden alınır.';
+
+  @override
+  String get adminConnWhyResting =>
+      'Son denemeler başarısız oldu. Sonraki deneme 5 dakika içinde başlar.';
+
+  @override
+  String get adminConnWhyName =>
+      'Telefon bilgisayarınızı bulamıyor. Tailscale\'in açık olduğunu kontrol edin.';
+
+  @override
+  String get adminConnWhyNoAnswer =>
+      'Bilgisayarınız zamanında yanıt vermedi. Tailscale\'in açık olduğunu kontrol edin.';
+
+  @override
+  String get adminConnWhyRefused =>
+      'Bilgisayarınız anahtarı kabul etmedi. Telefon kendiliğinden yeni bir anahtar alır.';
+
+  @override
+  String adminConnLastTry(String time) {
+    return 'Son deneme: $time';
+  }
+
+  @override
+  String adminMockSheetTitle(String name, String mockId) {
+    return '$name · $mockId';
+  }
 
   @override
   String adminMockLabel(String n) {
@@ -3658,22 +3767,22 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminTalkAboutChip(String mockId, String name, int version) {
-    return '$mockId $name v$version hakkında';
+    return '$name v$version · $mockId hakkında';
   }
 
   @override
   String adminTalkAboutChipNoVersion(String mockId, String name) {
-    return '$mockId $name hakkında';
+    return '$name · $mockId hakkında';
   }
 
   @override
-  String adminTalkAboutRemove(String mockId) {
-    return '$mockId olmadan gönder';
+  String adminTalkAboutRemove(String name) {
+    return '$name olmadan gönder';
   }
 
   @override
   String adminTalkAboutLine(String mockId, String name) {
-    return '$mockId $name hakkında';
+    return '$name · $mockId hakkında';
   }
 
   @override
@@ -3725,4 +3834,162 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get adminMockMoreA11y => 'Daha fazla seçenek';
+
+  @override
+  String get adminPcTitle => 'Bu bilgisayar';
+
+  @override
+  String adminPcTime(String time) {
+    return 'saat $time';
+  }
+
+  @override
+  String get adminPcProcessor => 'İşlemci';
+
+  @override
+  String get adminPcMemory => 'Bellek';
+
+  @override
+  String adminPcGraphics(String name) {
+    return 'Ekran kartı $name';
+  }
+
+  @override
+  String get adminPcDisks => 'Diskler';
+
+  @override
+  String get adminPcNetwork => 'Ağ';
+
+  @override
+  String get adminPcBusy => 'Kullanım';
+
+  @override
+  String get adminPcHeat => 'Sıcaklık';
+
+  @override
+  String get adminPcUsed => 'Dolu';
+
+  @override
+  String adminPcCardMemory(String used, String total) {
+    return 'Bellek $used/$total GB';
+  }
+
+  @override
+  String get adminPcWarm => 'sıcak';
+
+  @override
+  String get adminPcTooHot => 'aşırı sıcak';
+
+  @override
+  String get adminPcNoReading => 'ölçüm yok';
+
+  @override
+  String adminPcSignal(String n) {
+    return 'Sinyal %$n';
+  }
+
+  @override
+  String adminPcSpeed(String down, String up) {
+    return 'İndirme $down · yükleme $up Mbps';
+  }
+
+  @override
+  String get adminPcCable => 'Kablo';
+
+  @override
+  String get adminPcNoNetwork => 'Ağ bağlantısı yok';
+
+  @override
+  String get adminPcNotYet => 'Bilgisayarınız bu değerleri henüz göndermedi.';
+
+  @override
+  String adminPcA11yTitle(String time) {
+    return 'Bu bilgisayar, saat $time değerleri';
+  }
+
+  @override
+  String adminPcA11yBusy(String part, String n) {
+    return '$part, kullanım %$n';
+  }
+
+  @override
+  String adminPcA11yMemory(String n) {
+    return 'Bellek, %$n dolu';
+  }
+
+  @override
+  String adminPcA11yCardMemory(String part, String used, String total) {
+    return '$part, bellek $used gigabayt, toplam $total gigabayt';
+  }
+
+  @override
+  String adminPcA11yHeat(String part, String n, String level) {
+    return '$part, sıcaklık $n derece, $level';
+  }
+
+  @override
+  String adminPcA11yDisk(String size) {
+    return 'Disk $size';
+  }
+
+  @override
+  String adminPcA11yNoBusy(String part) {
+    return '$part, kullanım: ölçüm yok';
+  }
+
+  @override
+  String adminPcA11yNoHeat(String part) {
+    return '$part, sıcaklık: ölçüm yok';
+  }
+
+  @override
+  String adminPcA11yNetwork(String name, String n) {
+    return 'Ağ $name, sinyal %$n';
+  }
+
+  @override
+  String adminPcA11ySpeed(String down, String up) {
+    return 'İndirme saniyede $down megabit, yükleme saniyede $up megabit';
+  }
+
+  @override
+  String get adminPcLevelNormal => 'normal';
+
+  @override
+  String adminPcAmount(String used, String total) {
+    return '$used/$total GB';
+  }
+
+  @override
+  String adminPcA11yAmount(String used, String total) {
+    return 'Dolu $used gigabayt, toplam $total gigabayt';
+  }
+
+  @override
+  String adminPcA11yHeatOnly(String part, String n) {
+    return '$part, sıcaklık $n derece';
+  }
+
+  @override
+  String adminMockNewer(String n) {
+    return 'Daha yeni bir sürüm ($n) var.';
+  }
+
+  @override
+  String adminMockNewerWaits(String n) {
+    return 'Daha yeni bir sürüm ($n) var. Doğrudan bağlantı bekleniyor.';
+  }
+
+  @override
+  String adminMockNewerExpired(String n) {
+    return 'Daha yeni bir sürüm ($n) var. Süresi doldu. Talk\'tan tekrar isteyin.';
+  }
+
+  @override
+  String adminMockNewerFailed(String n) {
+    return 'Daha yeni bir sürüm ($n) var. İndirilemedi. Mock\'lar sayfasında tekrar deneyin.';
+  }
+
+  @override
+  String get adminMockOpenNewer => 'Yeni sürümü aç';
 }

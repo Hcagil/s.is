@@ -19,7 +19,7 @@ const adminCloudStatusWait = Duration(seconds: 10);
 /// Tunnel is chosen once per [status] call; cloud is the fallback.
 /// No cross-rail retry is performed for fetch or send.
 final class SwitchingAdminPanelsRepository
-    implements AdminPanelsRepository, AdminRestable {
+    implements AdminPanelsRepository, AdminRestable, AdminMissRail {
   SwitchingAdminPanelsRepository(this._cloud, this._tunnel);
 
   final AdminCloudRepository _cloud;
@@ -51,6 +51,12 @@ final class SwitchingAdminPanelsRepository
 
   /// Orders a send and a forget against each other. The key record itself is guarded by the key store's own queue (inside each repository), so saveLastDownSeq does not use this one.
   final _queue = AdminQueue();
+
+  @override
+  AdminDirectMiss? get directMiss => switch (_tunnel) {
+    final AdminMissRail t => t.directMiss,
+    _ => null,
+  };
 
   @override
   void endRest() {

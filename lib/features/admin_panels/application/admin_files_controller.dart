@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:developer' as dev;
 import 'dart:io';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,6 +23,7 @@ import 'admin_chat_message.dart';
 import 'admin_copies.dart';
 import 'admin_mock_update.dart';
 import 'admin_panels_controller.dart';
+import 'admin_panels_state.dart';
 import 'admin_picture_size.dart';
 
 /// How long a download waits for the bridge uid of the snapshot before it fails (a retry starts it again when the uid shows up).
@@ -75,6 +76,12 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   // Replaced older mock pushes by item id: never listed, never downloaded again; saved with the entries.
   final Map<String, AdminFileEntry> _replaced = {};
   ProviderSubscription<Object?>? _uidSub;
+  ProviderSubscription<AdminConn>? _connSub;
+  Timer? _retryTimer;
+  int _retryStep = 0;
+
+  /// Seconds between own tries of failed downloads while the direct way is up.
+  static const _retryWaits = [30, 60, 120, 300];
   // The uid an ingest brought (the snapshot may not show it yet); wakes a waiting download.
   String? _hintUid;
   Completer<String?>? _uidWaiter;
@@ -107,6 +114,17 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   @override
   List<AdminFileEntry> build() {
+    ref.onDispose(() => _retryTimer?.cancel());
+    // Own tries run only with the app in front; coming back tries once at once.
+    ref.listen(appVisibleProvider, (_, shown) {
+      _retryTimer?.cancel();
+      _retryStep = 0;
+      if (shown &&
+          state.any((e) => e.state == AdminFileState.failed) &&
+          ref.read(adminPanelsProvider).conn == AdminConn.direct) {
+        unawaited(_retryFailed());
+      }
+    });
     unawaited(_load());
     return const [];
   }
@@ -728,8 +746,15 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   /// Remembers that the owner approved this mock version (kept with the entry, so it survives a restart).
-  Future<void> markApproved(String id) async {
-    _set(id, (e) => e.copyWith(approved: true, takeBack: AdminTakeBack.none));
+  Future<void> markApproved(String id, {String? approvalId}) async {
+    _set(
+      id,
+      (e) => e.copyWith(
+        approved: true,
+        takeBack: AdminTakeBack.none,
+        approvalId: approvalId,
+      ),
+    );
     await _persist();
   }
 
@@ -749,9 +774,13 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   Future<void> settleTakenBack(
     Map<int, int> listed, [
     Map<int, int> takenBack = const {},
+    Set<String> takenBackIds = const {},
   ]) async {
     if (!ref.mounted) return;
-    final next = [for (final e in state) adminMockSettle(e, listed, takenBack)];
+    final next = [
+      for (final e in state)
+        adminMockSettle(e, listed, takenBack, takenBackIds),
+    ];
     var same = true;
     for (var i = 0; i < next.length; i++) {
       if (!identical(next[i], state[i])) {
@@ -1079,12 +1108,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   /// True when [a] was sent after [b]: by the push's send order when both are
   /// known and differ, otherwise by when this phone first saw them.
-  bool _sentAfter(AdminFileEntry a, AdminFileEntry b) {
-    final sa = a.seq;
-    final sb = b.seq;
-    if (sa != null && sb != null && sa != sb) return sa > sb;
-    return a.at > b.at;
-  }
+  bool _sentAfter(AdminFileEntry a, AdminFileEntry b) => adminSentAfter(a, b);
 
   /// A ready entry of the same mock that was sent after [e] exists.
   bool _newerReady(AdminFileEntry e) => state.any(
@@ -1166,6 +1190,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   Future<void> wipe() async {
     _gen++;
+    _retryTimer?.cancel();
+    _retryStep = 0;
     // First of all: a transfer that fails from here on must not be tried again.
     countAdminWipe(ref.read(adminFileTransferProvider));
     final old = state;
@@ -1287,6 +1313,48 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     });
   }
 
+  /// Failed downloads run again when the direct way is back, then after growing pauses.
+  void _retryLater() {
+    _connSub ??= ref.listen(adminPanelsProvider.select((s) => s.conn), (
+      _,
+      next,
+    ) {
+      if (next == AdminConn.direct) {
+        _retryTimer?.cancel();
+        _retryStep = 0;
+        unawaited(_retryFailed());
+      } else if (next != AdminConn.connecting) {
+        _retryTimer?.cancel();
+      }
+    });
+    if (!ref.read(appVisibleProvider)) return;
+    if (_retryTimer?.isActive ?? false) return;
+    if (ref.read(adminPanelsProvider).conn != AdminConn.direct) return;
+    final wait = _retryWaits[min(_retryStep, _retryWaits.length - 1)];
+    _retryTimer = Timer(Duration(seconds: wait), () {
+      _retryStep++;
+      unawaited(_retryFailed());
+    });
+  }
+
+  /// One failed download after the other.
+  Future<void> _retryFailed() async {
+    final gen = _gen;
+    final ids = [
+      for (final e in state)
+        if (e.dir == AdminFileDir.down &&
+            e.state == AdminFileState.failed &&
+            e.pointer != null)
+          e.id,
+    ];
+    for (final id in ids) {
+      if (!ref.mounted || gen != _gen) return;
+      if (!ref.read(appVisibleProvider)) return;
+      if (await _dropIfOlder(id)) continue;
+      await _download(id);
+    }
+  }
+
   /// [knownUid]: the bridge uid the caller already has (ingest); without it the
   /// download waits for the snapshot's uid.
   /// [waited]: the caller has already waited for the uid; do not wait again.
@@ -1337,6 +1405,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       }
       switch (r) {
         case Ok(:final value):
+          _retryStep = 0;
           if (p.base != null) {
             _set(id, (x) => x.copyWith(progress: 1));
             await _settleDelta(id, value);
@@ -1362,11 +1431,18 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
             'admin files download failed: ${failure.runtimeType} ${reason ?? '-'}',
             name: 'sis.adminFiles',
           );
+          // Gone for good: the pointer goes, so nothing asks for it again.
+          final gone = reason == 'gone';
           _set(
             id,
-            (x) =>
-                x.copyWith(state: AdminFileState.failed, clearProgress: true),
+            (x) => x.copyWith(
+              state: AdminFileState.failed,
+              clearProgress: true,
+              clearPointer: gone,
+              gone: gone,
+            ),
           );
+          if (!gone) _retryLater();
       }
       await _persist();
     } finally {

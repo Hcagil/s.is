@@ -1,6 +1,7 @@
 import 'admin_dashboard.dart';
 import 'admin_item.dart';
 import 'admin_models.dart';
+import 'admin_pc.dart';
 
 /// What the four panels show, built from the computer's items.
 final class AdminSnapshot {
@@ -120,6 +121,12 @@ final class AdminSnapshot {
     final item = _items['dashboard'];
     if (item == null) return null;
     return AdminDashboard.fromFields(item.fields);
+  }
+
+  /// The computer's own numbers, or null when it never sent them.
+  AdminPc? get pc {
+    final item = _items['pc'];
+    return item == null ? null : AdminPc.fromFields(item.fields);
   }
 
   Map<String, Object?> toJson() => {

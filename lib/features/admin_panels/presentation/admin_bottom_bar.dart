@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../app/theme.dart';
+import '../../../app/floating_bar.dart';
 
 /// A bottom bar of tab buttons, one row that scrolls sideways, at most 5
-/// buttons visible, long-press-and-drag to reorder.
+/// buttons visible, long-press-and-drag to reorder, in the floating bar look.
 class AdminBottomBar extends StatelessWidget {
   const AdminBottomBar({
     super.key,
@@ -22,23 +22,24 @@ class AdminBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = SisBrand.of(context);
-
-    return Material(
+    return KeyedSubtree(
       key: const ValueKey('admin-bottom-bar'),
-      color: t.surface,
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: 80,
+        child: SisFloatingBar(
           child: LayoutBuilder(
             builder: (context, box) {
-              final w = box.maxWidth / 5;
-              return ReorderableListView.builder(
+              // Whole pixels: a sixth button is then fully out of sight, not
+              // left showing by a rounding rest.
+              final w = (box.maxWidth / 5).floorToDouble();
+              final list = ReorderableListView.builder(
                 scrollDirection: Axis.horizontal,
                 buildDefaultDragHandles: false,
                 itemCount: order.length,
                 itemExtent: w,
+                // No square behind the button while it is dragged.
+                proxyDecorator: (child, _, _) =>
+                    Material(type: MaterialType.transparency, child: child),
                 onReorderItem: (oldIndex, newIndex) {
                   final next = [...order];
                   next.insert(newIndex, next.removeAt(oldIndex));
@@ -51,58 +52,17 @@ class AdminBottomBar extends StatelessWidget {
                   return ReorderableDelayedDragStartListener(
                     key: ValueKey('admin-bar-$id'),
                     index: i,
-                    // Five names must fit side by side: large system text would
-                    // cut them.
-                    child: MediaQuery.withNoTextScaling(
-                      child: InkWell(
-                        // The pill alone shows the choice, no square behind it.
-                        overlayColor: const WidgetStatePropertyAll(
-                          Colors.transparent,
-                        ),
-                        onTap: () => onSelected(id),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 56,
-                              height: 32,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: on ? t.surfaceHigh : Colors.transparent,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              // Dark mode's light red needs a dark number.
-                              child: BadgeTheme(
-                                data: BadgeThemeData(
-                                  backgroundColor: t.danger,
-                                  textColor:
-                                      ThemeData.estimateBrightnessForColor(
-                                            t.danger,
-                                          ) ==
-                                          Brightness.light
-                                      ? Colors.black
-                                      : Colors.white,
-                                ),
-                                child: on ? (d.selectedIcon ?? d.icon) : d.icon,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            // Whole names on narrow phones: only there they shrink.
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                d.label,
-                                maxLines: 1,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: on ? t.text : t.muted),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    child: SisFloatingBarTab(
+                      selected: on,
+                      icon: on ? (d.selectedIcon ?? d.icon) : d.icon,
+                      label: d.label,
+                      onTap: () => onSelected(id),
                     ),
                   );
                 },
+              );
+              return Center(
+                child: SizedBox(width: w * 5, child: list),
               );
             },
           ),

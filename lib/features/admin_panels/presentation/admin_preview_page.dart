@@ -15,6 +15,7 @@ import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_mock_approval.dart';
+import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_plain_title.dart';
 import '../domain/preview_viewer.dart';
@@ -120,7 +121,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (entry == null || conv == null || entry.mock == null) return;
     final label = AppLocalizations.of(context)
         .adminMockLabel(adminMockNumber(entry.mock!));
-    final title = '$label: ${adminPlainTitle(entry.mockName!)}';
+    final title = AppLocalizations.of(context)
+        .adminMockSheetTitle(adminPlainTitle(entry.mockName!), label);
     final top = MediaQuery.paddingOf(context).top;
     unawaited(
       showModalBottomSheet<void>(
@@ -231,7 +233,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (entry == null ||
         entry.conv == null ||
         entry.mock == null ||
-        _approving) {
+        _approving ||
+        adminMockSuperseded(ref.read(adminFilesProvider), entry)) {
       return;
     }
     final panels = ref.read(adminPanelsProvider.notifier);
@@ -241,13 +244,15 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (!undo.startApprove(id)) return;
     _approving = true;
     try {
+      final answerId = panels.newAnswerId();
       final f = await panels.sendTalk(
         adminMockApprovalText(entry.mock!, entry.version),
         conv: entry.conv,
+        answerId: answerId,
       );
       if (f == null) {
         // _approving stays true: one approval, one close.
-        await files.markApproved(id);
+        await files.markApproved(id, approvalId: answerId);
         if (mounted && !_closing) await _close();
         undo.approved(id);
       } else {
@@ -393,6 +398,33 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         return e != null && adminMockIsShipping(e, shipping);
       }),
     );
+    // A newer version is known: this one cannot be approved any more.
+    final superseded = ref.watch(
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        return e != null && adminMockSuperseded(s, e);
+      }),
+    );
+    final newer = ref.watch(
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        if (e == null) return null;
+        AdminFileEntry? best;
+        for (final o in s) {
+          if (o.isMock &&
+              o.mock == e.mock &&
+              adminSentAfter(o, e) &&
+              (best == null || adminSentAfter(o, best))) {
+            best = o;
+          }
+        }
+        return best;
+      }),
+    );
+    final direct = ref.watch(
+      adminPanelsProvider.select((s) => s.conn == AdminConn.direct),
+    );
+    final version = '${newer?.version ?? ''}';
     final Widget body;
     if (_closing || (_handle == null && !_error)) {
       body = const Align(
@@ -462,6 +494,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                         ),
                       ),
                     )
+                  : superseded
+                  ? const SizedBox.shrink()
                   : Semantics(
                       label: l.adminMockApproveA11y,
                       button: true,
@@ -486,6 +520,60 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         ),
         body: Column(
           children: [
+            // Why there is no Approve button: a newer version is known.
+            if (newer != null && !approved && hasConv)
+              Container(
+                key: const ValueKey('admin-preview-newer'),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                child: Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      newer.opensPreview
+                          ? l.adminMockNewer(version)
+                          : newer.gone
+                          ? '${l.adminMockNewer(version)} ${l.adminMockFileGone}'
+                          : newer.state == AdminFileState.receiving
+                          ? '${l.adminMockNewer(version)} ${l.adminTalkFileDownloading}'
+                          : newer.state == AdminFileState.failed && !direct
+                          ? l.adminMockNewerWaits(version)
+                          : newer.state == AdminFileState.failed
+                          ? l.adminMockNewerFailed(version)
+                          : newer.state == AdminFileState.expired
+                          ? l.adminMockNewerExpired(version)
+                          : l.adminMockNewer(version),
+                    ),
+                    if (newer.opensPreview)
+                      OutlinedButton(
+                        key: const ValueKey('admin-preview-open-newer'),
+                        // The line's own colour: the accent is unreadable on it.
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Theme.of(context)
+                              .colorScheme
+                              .onSecondaryContainer,
+                          side: BorderSide(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSecondaryContainer,
+                          ),
+                        ),
+                        onPressed: () {
+                          ref
+                              .read(adminPanelsProvider.notifier)
+                              .markMockSeen(adminMockMark(newer));
+                          unawaited(_reload(newer.id));
+                        },
+                        child: Text(l.adminMockOpenNewer),
+                      ),
+                  ],
+                ),
+              ),
             if (_notice != null)
               Container(
                 key: const ValueKey('admin-preview-notice'),

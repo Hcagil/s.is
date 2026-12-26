@@ -16,6 +16,7 @@ import '../domain/admin_marks.dart';
 import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
 import 'admin_conn_icon.dart';
+import 'admin_conn_sheet.dart';
 import 'admin_dashboard_view.dart';
 import 'admin_english.dart';
 import 'admin_kept_pages.dart';
@@ -145,15 +146,20 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
         (s) => (
           s.snapshot.dashboard?.mockApproved,
           s.snapshot.dashboard?.mockTakenBack,
+          s.snapshot.dashboard?.mockTakenBackIds,
         ),
       ),
       (_, lists) {
-        final (listed, takenBack) = lists;
+        final (listed, takenBack, takenBackIds) = lists;
         if (listed == null) return;
         unawaited(
           ref
               .read(adminFilesProvider.notifier)
-              .settleTakenBack(listed, takenBack ?? const {}),
+              .settleTakenBack(
+                listed,
+                takenBack ?? const {},
+                takenBackIds ?? const {},
+              ),
         );
       },
     );
@@ -199,18 +205,35 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       appBar: full
           ? null
           : AppBar(
-              title: Text(l.adminTitle),
+              // The open panel's own name; "Admin Panels" while none is open.
+              title: Text(
+                gate != AdminGate.ready
+                    ? l.adminTitle
+                    : switch (_index) {
+                        0 => l.adminDashboard,
+                        1 => l.adminTalk,
+                        2 => l.adminQuestions,
+                        3 => l.adminTasks,
+                        4 => l.adminCards,
+                        _ => l.adminMockTab,
+                      },
+              ),
               actions: [
                 if (gate == AdminGate.ready)
-                  AdminConnIcon(
-                    panels.conn,
-                    () => unawaited(
-                      ref.read(adminPanelsProvider.notifier).reconnect(),
-                    ),
-                  ),
+                  AdminConnIcon(panels.conn, () async {
+                    final n = ref.read(adminPanelsProvider.notifier);
+                    await n.reconnect();
+                    final miss = n.directMiss;
+                    if (miss != null && context.mounted) {
+                      await showAdminConnSheet(context, miss);
+                    }
+                  }),
               ],
             ),
+      // Every page runs on behind the floating bar.
+      extendBody: true,
       body: SafeArea(
+        bottom: gate != AdminGate.ready,
         child: switch (gate) {
           AdminGate.checking => const Align(
             alignment: Alignment.topCenter,

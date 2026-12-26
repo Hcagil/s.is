@@ -7,6 +7,9 @@ final _adminIdPattern = RegExp(
   r'(?<![\w\[/-])(?:Mock-M|Q(?:-[A-Za-z]+)+)-\d{5}(?![\w\]-])',
 );
 
+/// [id] as shown: its hyphens never break a line. Read out and copied plain.
+String adminWholeId(String id) => id.replaceAll('-', '\u2011');
+
 /// Whether [text] is one question or mock id and nothing else.
 bool isAdminId(String text) =>
     _adminIdPattern.matchAsPrefix(text)?.end == text.length;

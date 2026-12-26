@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/floating_bar.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
@@ -9,6 +10,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_dashboard.dart';
+import 'admin_pc_box.dart';
 import 'admin_talk_time.dart';
 import 'admin_work_colors.dart';
 import 'admin_work_row.dart';
@@ -42,18 +44,31 @@ class AdminDashboardView extends ConsumerWidget {
         ),
       );
     }
+    final pc = s.snapshot.pc;
     if (d == null ||
         (d.working.isEmpty &&
             d.sessions.isEmpty &&
             d.usage.isEmpty &&
             d.ecoOn == null &&
             d.focusMode == null)) {
-      return Center(child: Text(l.adminDashEmpty));
+      return ListView(
+        padding: sisUnderBar(
+          context,
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        ),
+        children: [
+          if (pc == null) Center(child: Text(l.adminDashEmpty)),
+          AdminPcBox(pc: pc, nowSec: nowSec),
+        ],
+      );
     }
 
     final families = adminWorkFamilies(d.working);
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: sisUnderBar(
+        context,
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      ),
       children: [
         if (d.ecoOn != null || d.focusMode != null)
           Row(
@@ -147,6 +162,7 @@ class AdminDashboardView extends ConsumerWidget {
                   : null,
             ),
         ],
+        AdminPcBox(pc: pc, nowSec: nowSec),
       ],
     );
   }

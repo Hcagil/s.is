@@ -1141,6 +1141,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// A unique id for one answer (the computer applies an answer id once).
+  /// A new answer id, for a caller that has to remember it.
+  String newAnswerId() => _newAnswerId();
+
   String _newAnswerId() =>
       'a${ref.read(adminClockProvider)().microsecondsSinceEpoch}-${_answerCounter++}';
 
@@ -1500,8 +1503,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     String text, {
     String? conv,
     AdminMockAbout? about,
+    String? answerId,
   }) => _send({
-    'answer_id': _newAnswerId(),
+    'answer_id': answerId ?? _newAnswerId(),
     'kind': 'talk',
     'text': text,
     'conv': ?conv,
@@ -1695,6 +1699,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     final e = _pendingRead.entries.first;
     await _sendRead(e.key, e.value);
+  }
+
+  /// Why the last direct try did not work; null while the direct way is in use.
+  AdminDirectMiss? get directMiss {
+    final repo = ref.read(adminPanelsRepositoryProvider);
+    return repo is AdminMissRail ? (repo as AdminMissRail).directMiss : null;
   }
 
   /// The owner tapped the connection icon: the running try ends, the direct road's rest too, and one round starts.

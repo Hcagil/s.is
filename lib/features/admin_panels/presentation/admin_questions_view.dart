@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_panels_controller.dart';
@@ -396,7 +397,10 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               ? Center(child: Text(emptyText, textAlign: TextAlign.center))
               : SingleChildScrollView(
                   key: const PageStorageKey('admin-questions-list'),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  padding: sisUnderBar(
+                    context,
+                    const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -420,12 +424,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   void _showDraft() => WidgetsBinding.instance.addPostFrameCallback((_) {
     final c = _draftKey.currentContext;
     if (c == null) return;
-    for (final policy in const [
-      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-    ]) {
-      unawaited(Scrollable.ensureVisible(c, alignmentPolicy: policy));
-    }
+    final box = c.findRenderObject()!;
+    final b = box.paintBounds;
+    // The page's lowest part lies behind the floating bar.
+    final under = MediaQuery.paddingOf(c).bottom;
+    box.showOnScreen(
+      rect: Rect.fromLTRB(b.left, b.top, b.right, b.bottom + under),
+    );
   });
 
   /// The Send button of one group (a sub, or the no-sub group of a topic): it

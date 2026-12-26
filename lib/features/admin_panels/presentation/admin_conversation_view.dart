@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
+import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_talk_composer.dart';
 import 'admin_answer_status.dart';
+import 'admin_cut_name.dart';
 import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
 import '../application/admin_chat_overrides.dart';
@@ -194,12 +196,18 @@ class AdminConversationView extends ConsumerWidget {
                     onPressed: onBack,
                   ),
                   Expanded(
-                    child: Text(
-                      adminPlainTitle(topic),
-                      style: Theme.of(context).textTheme.titleLarge,
-                      // Inside a mock the name may take two lines, where there is height.
-                      maxLines: about == null || box.maxHeight < 320 ? 1 : 2,
-                      overflow: TextOverflow.ellipsis,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 16),
+                      child: AdminCutName(
+                        adminPlainTitle(topic),
+                        // The title is "name · number"; about.name may be shortened.
+                        name: about == null
+                            ? ''
+                            : adminPlainTitle(topic).split(' · ').first,
+                        style: Theme.of(context).textTheme.titleLarge,
+                        below: true,
+                        numberStyle: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
                   ),
                 ],
@@ -241,75 +249,90 @@ class AdminConversationView extends ConsumerWidget {
                 ),
               ),
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // The scope lets the chat's file widgets read the admin file store.
-                  AdminOwnSends(
-                    conv: conv,
-                    rows: [
-                      for (final item in feed) ...[
-                        ?item.file?.id,
-                        ?item.message?.id,
-                      ],
-                    ],
-                    opensAt: opensAt,
-                    builder: (sends, anchored, atOpened) {
-                      // Anchored at the asked message it opened at, else at the
-                      // row that was newest when it opened (or he sent): later
-                      // rows do not move what is being read.
-                      final at = rowOf[anchored] ?? rows.length - 1;
-                      final older = rows.sublist(0, at + 1);
-                      if (atOpened) {
-                        older[at] = AdminAnchorFlash(
-                          key: ValueKey('admin-anchor-$anchored'),
-                          child: older[at],
-                        );
-                      }
-                      return ProviderScope(
-                        overrides: _chatOverrides,
-                        child: AdminAnchoredList(
-                          // A new list starts at its anchor: the newest row,
-                          // or the asked one.
-                          key: ValueKey((sends, atOpened ? anchored : null)),
-                          // Reopened at the kept place, unless a question or
-                          // a send sets where it opens.
-                          start: sends == 0 && !atOpened ? place : 0,
-                          onPlace: onPlace,
-                          sends: sends,
-                          below: s.latestAnswer('talk', id: conv)?.status,
-                          padding: _listPadding,
-                          older: older.reversed.toList(),
-                          newer: rows.sublist(at + 1),
-                        ),
-                      );
-                    },
-                  ),
-                  // The notice lies over the messages: the chat keeps its
-                  // height, so nothing being read moves.
-                  if (showNotice)
-                    const Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: AdminUndoBar(safeBottom: false),
+              child: SisUnderDock(
+                dock: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (room == null)
+                      if (s.latestAnswer('talk', id: conv) case final a?
+                          when !(a.status == AdminAnswerStatus.sending &&
+                              adminIsMockLine('${a.message['text']}')))
+                        AdminAnswerStatusLine(answer: a),
+                    AdminTalkComposer(
+                      key: ValueKey('admin-composer-$conv'),
+                      conv: conv,
+                      about: about,
+                      compact: room != null,
+                      showChip:
+                          room == null ||
+                          room >=
+                              88 + MediaQuery.textScalerOf(context).scale(24),
                     ),
-                ],
+                  ],
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // The scope lets the chat's file widgets read the admin file store.
+                    AdminOwnSends(
+                      conv: conv,
+                      rows: [
+                        for (final item in feed) ...[
+                          ?item.file?.id,
+                          ?item.message?.id,
+                        ],
+                      ],
+                      opensAt: opensAt,
+                      builder: (sends, anchored, atOpened) {
+                        // Anchored at the asked message it opened at, else at the
+                        // row that was newest when it opened (or he sent): later
+                        // rows do not move what is being read.
+                        final at = rowOf[anchored] ?? rows.length - 1;
+                        final older = rows.sublist(0, at + 1);
+                        if (atOpened) {
+                          older[at] = AdminAnchorFlash(
+                            key: ValueKey('admin-anchor-$anchored'),
+                            child: older[at],
+                          );
+                        }
+                        return ProviderScope(
+                          overrides: _chatOverrides,
+                          child: AdminAnchoredList(
+                            // A new list starts at its anchor: the newest row,
+                            // or the asked one.
+                            key: ValueKey((sends, atOpened ? anchored : null)),
+                            // Reopened at the kept place, unless a question or
+                            // a send sets where it opens.
+                            start: sends == 0 && !atOpened ? place : 0,
+                            onPlace: onPlace,
+                            sends: sends,
+                            below: s.latestAnswer('talk', id: conv)?.status,
+                            padding: _listPadding,
+                            older: older.reversed.toList(),
+                            newer: rows.sublist(at + 1),
+                          ),
+                        );
+                      },
+                    ),
+                    // The notice lies over the messages: the chat keeps its
+                    // height, so nothing being read moves.
+                    if (showNotice)
+                      Positioned.fill(
+                        child: Builder(
+                          builder: (context) => Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                bottom: MediaQuery.paddingOf(context).bottom,
+                              ),
+                              child: const AdminUndoBar(safeBottom: false),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            if (room == null)
-              if (s.latestAnswer('talk', id: conv) case final a?
-                  when !(a.status == AdminAnswerStatus.sending &&
-                      adminIsMockLine('${a.message['text']}')))
-                AdminAnswerStatusLine(answer: a),
-            AdminTalkComposer(
-              key: ValueKey('admin-composer-$conv'),
-              conv: conv,
-              about: about,
-              compact: room != null,
-              showChip:
-                  room == null ||
-                  room >= 88 + MediaQuery.textScalerOf(context).scale(24),
             ),
           ],
         );
@@ -402,6 +425,7 @@ class _Bubble extends ConsumerWidget {
         : SisMarkdown(
             linkifyAdminIds(text, linkable),
             color: fg,
+            keepBreaks: true,
             onOtherLink: (id) => openAdminIdLink(context, ref, id),
           );
     final small = Theme.of(context).textTheme.bodySmall

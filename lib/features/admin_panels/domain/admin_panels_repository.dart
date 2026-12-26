@@ -104,6 +104,21 @@ abstract interface class AdminRestable {
   void endRest();
 }
 
+/// Why the last direct try did not happen or failed. A kind only: no name, address or key.
+enum AdminDirectWhy { noKey, resting, name, noAnswer, refused }
+
+final class AdminDirectMiss {
+  const AdminDirectMiss(this.why, this.at);
+  final AdminDirectWhy why;
+  final DateTime at;
+}
+
+/// A road that keeps why it is not direct.
+abstract interface class AdminMissRail {
+  /// Null while the direct way is in use or nothing was tried.
+  AdminDirectMiss? get directMiss;
+}
+
 abstract interface class AdminPanelsRepository {
   /// null = this account is not the owner (the server returned no row).
   Future<Result<AdminStatus?>> status();

@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:math';
+import 'dart:developer';
+import 'dart:math' show Random, min;
 import 'dart:typed_data';
 
 import '../domain/backup.dart';
@@ -43,6 +44,7 @@ final class BackupUploader {
   // shortcut: one extra look per app start, a mark in the store if it shows.
   final Set<String> _never = {};
   final Map<String, int> _skipped = {};
+  static bool _readFailureLogged = false;
 
   /// How many rows were left out, by reason. Numbers only.
   Map<String, int> get skipped => Map.unmodifiable(_skipped);
@@ -69,8 +71,20 @@ final class BackupUploader {
   }
 
   void listen() {
-    _sub ??= _source.changes().listen((_) => poke(), onError: (Object _) {});
+    _watch();
     poke();
+  }
+
+  // A watch that failed is dropped; the next run watches again.
+  void _watch() {
+    _sub ??= _source.changes().listen(
+      (_) => poke(),
+      onError: (Object _) {
+        unawaited(_sub?.cancel());
+        _sub = null;
+        _backOff();
+      },
+    );
   }
 
   /// Run soon. [fresh] (back in the app, reconnected) forgets the wait after a
@@ -105,6 +119,7 @@ final class BackupUploader {
     }
     _running = true;
     try {
+      _watch();
       do {
         _again = false;
         await _pass();
@@ -145,6 +160,30 @@ final class BackupUploader {
     } catch (_) {}
   }
 
+  // A local read that fails is counted and tried again, never "nothing".
+  Future<List<BackupItem>> _pending(
+    BackupRowKind kind,
+    String me,
+    BackupItem? after,
+  ) async {
+    try {
+      return await _source.pending(
+        kind,
+        me: me,
+        version: _target?.version,
+        after: after,
+      );
+    } catch (_) {
+      _skipped['readFailed'] = (_skipped['readFailed'] ?? 0) + 1;
+      if (!_readFailureLogged) {
+        _readFailureLogged = true;
+        // Never ids or error text.
+        log('${kind.name} read failed', name: 'sis.backup');
+      }
+      rethrow;
+    }
+  }
+
   bool _gone(String me) => _disposed || _person() != me;
 
   String _keyOf(BackupItem i) =>
@@ -173,12 +212,7 @@ final class BackupUploader {
       BackupItem? after;
       while (true) {
         if (_gone(me)) return;
-        final items = await _source.pending(
-          kind,
-          me: me,
-          version: _target?.version,
-          after: after,
-        );
+        final items = await _pending(kind, me, after);
         if (items.isEmpty) break;
         after = items.last;
         final ready = await _ready(me, items);
@@ -211,6 +245,10 @@ final class BackupUploader {
     final older = <BackupItem>[];
     for (final i in items) {
       if (_never.contains(_keyOf(i))) continue;
+      if (i.broken) {
+        _skip(i, 'unreadable');
+        continue;
+      }
       final hash = i.hash;
       if (i.changed) {
         _skip(i, 'changed');

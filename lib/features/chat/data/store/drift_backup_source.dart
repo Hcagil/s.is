@@ -11,6 +11,10 @@ import 'drift_message_store.dart';
 import 'message_row_mapper.dart';
 import 'store_database.dart';
 
+// Invalid JSON in one row must not fail the whole query.
+const _sh =
+    "CASE WHEN json_valid(m.extra) THEN json_extract(m.extra, '\$.sh') END";
+
 /// What the phone's encrypted store holds that the backup does not yet have.
 final class DriftBackupSource implements BackupSource {
   DriftBackupSource(this._store);
@@ -26,12 +30,17 @@ final class DriftBackupSource implements BackupSource {
     required int? version,
     BackupItem? after,
     int limit = 50,
-  }) => _store.run<List<BackupItem>>(
-    const [],
-    (db) => kind == BackupRowKind.message
-        ? _messages(db, me, version ?? -1, after, limit)
-        : _reactions(db, version ?? -1, after, limit),
-  );
+  }) async {
+    // null = the read failed (or the store is gone): never "nothing to save".
+    final result = await _store.run<List<BackupItem>?>(
+      null,
+      (db) => kind == BackupRowKind.message
+          ? _messages(db, me, version ?? -1, after, limit)
+          : _reactions(db, version ?? -1, after, limit),
+    );
+    if (result == null) throw StateError('backup read failed');
+    return result;
+  }
 
   // Only texts that were locked on the server: a received one (it carries the
   // hash it was opened from) or an own one. Every row is returned, so paging
@@ -47,15 +56,15 @@ final class DriftBackupSource implements BackupSource {
         .customSelect(
           '''
 SELECT m.*, s.cipher_hash AS b_cipher, s.content_hash AS b_content,
-  COALESCE(CASE WHEN m.sender_id = ?3 THEN s.cipher_hash ELSE json_extract(m.extra, '\$.sh') END, '') || '|' || COALESCE(m.edited_at, '') AS b_judged
+  COALESCE(CASE WHEN m.sender_id = ?3 THEN s.cipher_hash ELSE $_sh END, '') || '|' || COALESCE(m.edited_at, '') AS b_judged
 FROM messages m
 LEFT JOIN backup_sent s ON s.message_id = m.id
 LEFT JOIN backup_saved v ON v.version = ?1 AND v.message_id = m.id AND v.actor = ?2
 LEFT JOIN backup_skipped k ON k.message_id = m.id AND k.actor = ?2
-  AND k.judged = COALESCE(CASE WHEN m.sender_id = ?3 THEN s.cipher_hash ELSE json_extract(m.extra, '\$.sh') END, '') || '|' || COALESCE(m.edited_at, '')
+  AND k.judged = COALESCE(CASE WHEN m.sender_id = ?3 THEN s.cipher_hash ELSE $_sh END, '') || '|' || COALESCE(m.edited_at, '')
 WHERE m.deleted IS NULL
-  AND (json_extract(m.extra, '\$.sh') IS NOT NULL OR m.sender_id = ?3)
-  AND (v.saved_hash IS NULL OR v.saved_hash <> COALESCE(s.cipher_hash, json_extract(m.extra, '\$.sh'), v.saved_hash))
+  AND (json_valid(m.extra) = 0 OR $_sh IS NOT NULL OR m.sender_id = ?3)
+  AND (v.saved_hash IS NULL OR v.saved_hash <> COALESCE(s.cipher_hash, $_sh, v.saved_hash))
   AND k.message_id IS NULL
   AND (m.created_at > ?4 OR (m.created_at = ?4 AND m.id > ?5))
 ORDER BY m.created_at, m.id
@@ -73,32 +82,51 @@ LIMIT ?6
         .get();
     final items = <BackupItem>[];
     for (final r in rows) {
-      final stored = db.messages.map(r.data);
-      final m = messageFromRow(stored);
-      final own = m.senderId == me;
-      final noted = r.readNullable<String>('b_content');
-      items.add(
-        BackupItem(
-          chat: m.conversationId,
-          message: m.id,
-          sender: m.senderId,
-          actor: backupNoActor,
-          kind: BackupRowKind.message,
-          order: stored.createdAt,
-          // Own: the hash noted when it was sent, never one read back.
-          hash: own ? r.readNullable<String>('b_cipher') : m.sealed,
-          changed:
-              isLockedPlaceholder(m.body) ||
-              (own && noted != null && noted != backupContentHash(m)),
-          editedHere: m.editedAt != null,
-          judged: r.read<String>('b_judged'),
-          content: Uint8List.fromList(
-            utf8.encode(
-              encodeEnvelope(id: m.id, text: m.body, card: m.linkPreview),
+      try {
+        final stored = db.messages.map(r.data);
+        final m = messageFromRow(stored);
+        final own = m.senderId == me;
+        final noted = r.readNullable<String>('b_content');
+        items.add(
+          BackupItem(
+            chat: m.conversationId,
+            message: m.id,
+            sender: m.senderId,
+            actor: backupNoActor,
+            kind: BackupRowKind.message,
+            order: stored.createdAt,
+            // Own: the hash noted when it was sent, never one read back.
+            hash: own ? r.readNullable<String>('b_cipher') : m.sealed,
+            changed:
+                isLockedPlaceholder(m.body) ||
+                (own && noted != null && noted != backupContentHash(m)),
+            editedHere: m.editedAt != null,
+            judged: r.read<String>('b_judged'),
+            content: Uint8List.fromList(
+              utf8.encode(
+                encodeEnvelope(id: m.id, text: m.body, card: m.linkPreview),
+              ),
             ),
           ),
-        ),
-      );
+        );
+      } catch (_) {
+        items.add(
+          BackupItem(
+            chat: r.read<String>('conversation_id'),
+            message: r.read<String>('id'),
+            sender: r.read<String>('sender_id'),
+            actor: backupNoActor,
+            kind: BackupRowKind.message,
+            order: r.read<int>('created_at'),
+            hash: null,
+            changed: false,
+            editedHere: false,
+            judged: '',
+            content: Uint8List(0),
+            broken: true,
+          ),
+        );
+      }
     }
     return items;
   }
@@ -238,6 +266,7 @@ LIMIT ?4
           )
           .map((_) {}),
     );
-    if (s != null) yield* s;
+    if (s == null) throw StateError('backup read failed');
+    yield* s;
   }
 }

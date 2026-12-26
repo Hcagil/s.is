@@ -124,6 +124,7 @@ final class BackupItem {
     required this.editedHere,
     required this.content,
     required this.judged,
+    this.broken = false,
   });
 
   final String chat;
@@ -146,6 +147,9 @@ final class BackupItem {
   /// The hash and edit time a row is judged by; a row left out for good is
   /// looked at again when this changes. ('' for a reaction)
   final String judged;
+
+  /// The stored row cannot be read: left out, the others go on.
+  final bool broken;
 }
 
 /// What this phone holds that may be saved.

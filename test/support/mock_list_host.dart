@@ -128,7 +128,11 @@ class MockListHost extends TalkPickerHost {
 
   Future<void> openTab(WidgetTester t, String label) async {
     final bar = find.byKey(const ValueKey('admin-bottom-bar'));
-    final item = find.descendant(of: bar, matching: find.text(label));
+    // shortcut: callers still say 'Mock'; the button is called 'Mocks' (Mock-M-00013)
+    final item = find.descendant(
+      of: bar,
+      matching: find.text(label == 'Mock' ? 'Mocks' : label),
+    );
     if (label == 'Talk') {
       await t.drag(bar, const Offset(600, 0));
       await t.pump(const Duration(seconds: 1));

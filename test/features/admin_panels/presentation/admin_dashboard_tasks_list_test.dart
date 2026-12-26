@@ -116,7 +116,7 @@ Future<void> openAllTasks(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.textContaining('All tasks').first);
+  await tester.tap(find.textContaining('Other tasks').first);
   await tester.pumpAndSettle();
 }
 
@@ -157,8 +157,8 @@ void main() {
     await prepareDashboard(dash());
     await _pump(tester, container, size: const Size(412, 4000));
     await openAllTasks(tester);
-    expect(find.text('Your go 0'), findsOneWidget);
-    expect(find.text('All tasks 3'), findsOneWidget);
+    expect(find.text('Waits for you 0'), findsOneWidget);
+    expect(find.text('Other tasks 3'), findsOneWidget);
     for (final g in [
       'Goal running one',
       'Goal review two',

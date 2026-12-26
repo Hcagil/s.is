@@ -24,7 +24,9 @@ final _uuidShape = RegExp(
 /// Entry of the headless engine started for one encrypted push: asks Kotlin
 /// for the push fields ('take' returns a Map with String keys user_id,
 /// conversation_id, message_id, ct and ot (ot is a String like "0"), plus
-/// optional sk and si: a pre-key push's sender key and id, never logged, and
+/// optional sk and si: a pre-key push's sender key and id (si also for a group
+/// message), gk and gt: the key of a group message's session and its Olm type,
+/// never logged, and
 /// lang: 'tr' for a phone in Turkish), peeks,
 /// and always answers 'done' with a Map {text, reason, name, older}: the text, or null
 /// plus a fixed reason code (never text, ids or keys), the chat partner's
@@ -87,6 +89,10 @@ Future<void> peekMain() async {
           olmType: int.parse(a['ot']!),
           senderKey: a['sk'],
           senderId: a['si'],
+          groupKey: switch ((a['gk'], int.tryParse(a['gt'] ?? ''))) {
+            (final key?, final type?) => (ciphertext: key, olmType: type),
+            _ => null,
+          },
           olderIds: (a['older'] ?? '')
               .split(',')
               .where((s) => s.isNotEmpty)

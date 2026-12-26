@@ -7,6 +7,7 @@ import '../../chat/data/store/message_row_mapper.dart';
 import '../../chat/data/store/store_database.dart' show StoredMessageRow;
 import '../../chat/domain/encrypted_message_repository.dart';
 import '../../chat/domain/message.dart';
+import 'drift_group_engine.dart' show groupInMetaKey;
 
 final _uuidShape = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
@@ -74,6 +75,7 @@ final class PeekRows {
     this.storedSenderId,
     this.stored,
     this.storedSpecial = false,
+    this.groupHeld,
     this.older = const {},
   });
 
@@ -101,6 +103,9 @@ final class PeekRows {
   /// Text of the chat's OLDER messages (message id -> notification words) already in the store: push_inbox first, else a readable messages body sent by the peer. Empty unless olderIds was given.
   final Map<String, String> older;
 
+  /// What opens the messages of the group session given to readPeekRows (JSON, see drift_group_engine.dart); null when this phone does not have it.
+  final String? groupHeld;
+
   /// Meta key 'olm_account' (account pickle).
   final String? account;
 
@@ -121,6 +126,7 @@ PeekRows? readPeekRows({
   String? senderId,
   List<String> olderIds = const [],
   String Function(Message)? words,
+  String? groupSession,
 }) {
   // A busy or locked store (SQLITE_BUSY 5, SQLITE_LOCKED 6) is retried for at most about 1 s in total; PRAGMA busy_timeout alone fails at once on this build.
   final clock = Stopwatch()..start();
@@ -135,6 +141,7 @@ PeekRows? readPeekRows({
         senderId,
         olderIds,
         words ?? (m) => m.body,
+        groupSession,
       );
     } on SqliteException catch (e) {
       final busy = e.resultCode == 5 || e.resultCode == 6;
@@ -155,6 +162,7 @@ PeekRows? _readPeekRows(
   String? senderId,
   List<String> olderIds,
   String Function(Message) words,
+  String? groupSession,
 ) {
   {
     final db = sqlite3.open(path, mode: OpenMode.readOnly);
@@ -278,6 +286,9 @@ PeekRows? _readPeekRows(
           storedSenderId: storedSenderId,
           stored: stored,
           storedSpecial: storedSpecial,
+          groupHeld: groupSession == null
+              ? null
+              : meta(groupInMetaKey(groupSession)),
           account: meta('olm_account'),
           sessions: sessions,
           keyPeers: keyPeers,

@@ -48,6 +48,7 @@ final class AdminFileEntry {
     this.version,
     this.approved = false,
     this.gone = false,
+    this.waits = false,
     this.takeBack = AdminTakeBack.none,
     this.approvalId,
     this.seq,
@@ -104,6 +105,9 @@ final class AdminFileEntry {
   /// Down only: the computer no longer has the file; it is not asked again.
   final bool gone;
 
+  /// A received file that is failed only because the direct way is not there yet; not a real failure.
+  final bool waits;
+
   /// Set by a take-back; approving again clears it.
   final AdminTakeBack takeBack;
 
@@ -145,6 +149,7 @@ final class AdminFileEntry {
     bool clearProgress = false,
     bool? approved,
     bool? gone,
+    bool? waits,
     AdminTakeBack? takeBack,
     String? approvalId,
     AdminFileMeta? meta,
@@ -169,6 +174,7 @@ final class AdminFileEntry {
       version: version,
       approved: approved ?? this.approved,
       gone: gone ?? this.gone,
+      waits: waits ?? this.waits,
       takeBack: takeBack ?? this.takeBack,
       approvalId: approvalId ?? this.approvalId,
       seq: seq,
@@ -199,6 +205,7 @@ final class AdminFileEntry {
     if (version != null) map['version'] = version;
     if (approved) map['approved'] = true;
     if (gone) map['gone'] = true;
+    if (waits) map['waits'] = true;
     if (approvalId != null) map['approvalId'] = approvalId;
     if (takeBack != AdminTakeBack.none) map['takeBack'] = takeBack.name;
     if (seq != null) map['seq'] = seq;
@@ -292,6 +299,7 @@ final class AdminFileEntry {
       version: version,
       approved: isMock && j['approved'] == true,
       gone: dir == AdminFileDir.down && j['gone'] == true,
+      waits: dir == AdminFileDir.down && j['waits'] == true,
       approvalId: isMock && j['approvalId'] is String
           ? j['approvalId'] as String
           : null,

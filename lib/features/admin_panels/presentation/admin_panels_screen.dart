@@ -230,8 +230,9 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                   }),
               ],
             ),
-      // Every page runs on behind the floating bar.
-      extendBody: true,
+      // Every page runs on behind the floating bar, not behind a notice bar
+      // (Talk lays its notice over the messages itself).
+      extendBody: _index == 1 || ref.watch(adminMockUndoProvider) == null,
       body: SafeArea(
         bottom: gate != AdminGate.ready,
         child: switch (gate) {
@@ -379,8 +380,9 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
 }
 
 /// The icon with the number of new items on it; no badge at 0.
-Widget _badged(Widget icon, int n) =>
-    n == 0 ? icon : Badge(label: Text('$n'), child: icon);
+Widget _badged(Widget icon, int n) => n == 0
+    ? icon
+    : Badge(offset: const Offset(11, -4), label: Text('$n'), child: icon);
 
 class _Message extends StatelessWidget {
   const _Message({required this.text, this.buttonLabel, this.onPressed});

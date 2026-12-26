@@ -53,7 +53,11 @@ class AdminWorkRow extends StatelessWidget {
               child: entry.parent == null
                   ? null
                   : ColoredBox(
-                      color: adminThreadColor(family, entry.depth),
+                      color: adminThreadColor(
+                        family,
+                        entry.depth,
+                        dark: Theme.of(context).brightness == Brightness.dark,
+                      ),
                       key: ValueKey(
                         'admin-work-line-${entry.id ?? entry.title}',
                       ),

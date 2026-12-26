@@ -31,7 +31,7 @@ class AdminConnIcon extends StatelessWidget {
       AdminConn.connecting => (
         'connecting',
         Icons.sync_rounded,
-        Colors.orange,
+        light ? SisConnection.connectingOnLight : Colors.orange,
         l.adminConnConnecting,
       ),
       AdminConn.offline => (

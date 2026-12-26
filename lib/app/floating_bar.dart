@@ -119,7 +119,11 @@ class SisFloatingBarTab extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.labelSize,
   });
+
+  /// Letter size of the name; null = the theme's small size.
+  final double? labelSize;
 
   final bool selected;
   final Widget icon;
@@ -176,7 +180,7 @@ class SisFloatingBarTab extends StatelessWidget {
                     label,
                     maxLines: 1,
                     style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: color),
+                        ?.copyWith(color: color, fontSize: labelSize),
                   ),
                 ),
               ),

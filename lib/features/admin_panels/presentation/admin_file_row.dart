@@ -40,6 +40,7 @@ class AdminFileRow extends ConsumerWidget {
         !mine &&
         entry.state == AdminFileState.failed &&
         !entry.gone &&
+        entry.waits &&
         ref.watch(
           adminPanelsProvider.select((s) => s.conn != AdminConn.direct),
         );

@@ -18,9 +18,11 @@ const List<List<Color>> adminThreadShades = [
 ];
 
 /// The thread colour for a caller [family] (never negative) at call [depth]; depth 1, a direct call, is the darkest, deeper is lighter (clamped at 4 levels).
-Color adminThreadColor(int family, int depth) =>
+///
+/// In [dark] the two darkest shades are under 3:1, so the third is the first used.
+Color adminThreadColor(int family, int depth, {bool dark = false}) =>
     adminThreadShades[family % adminThreadShades.length][(depth - 1).clamp(
-      0,
+      dark ? 2 : 0,
       3,
     )];
 

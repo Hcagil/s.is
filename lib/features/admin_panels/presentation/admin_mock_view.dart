@@ -208,7 +208,7 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
           ? l.adminMockFileGone
           : m.state == AdminFileState.receiving
           ? l.adminTalkFileDownloading
-          : direct
+          : direct || (m.state == AdminFileState.failed && !m.waits)
           ? l.adminTalkFileDownloadFailed
           : l.adminMockFileWaits;
       // The row's title reads all of this out.
@@ -233,13 +233,7 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
           date,
           id,
         ),
-        child: ExcludeSemantics(
-          child: Text(
-            adminPlainTitle(m.mockName!),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        child: ExcludeSemantics(child: Text(adminPlainTitle(m.mockName!))),
       );
       final chevron = Icon(Icons.chevron_right, color: t.muted);
       return Column(
@@ -323,7 +317,7 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                   ? l.adminMockFileGone
                   : m.state == AdminFileState.receiving
                   ? l.adminTalkFileDownloading
-                  : !direct
+                  : !direct && !(m.state == AdminFileState.failed && !m.waits)
                   ? l.adminTalkFileWaitsTap
                   : null;
               if (why == null) {
@@ -408,31 +402,30 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Align(
             alignment: Alignment.centerLeft,
-            // Large letters on a narrow phone: the chips wrap.
-            child: Wrap(
-              spacing: 8,
-              // At very large letters the chips fill their rows and touch.
-              runSpacing: MediaQuery.textScalerOf(context).scale(10) > 15
-                  ? 8
-                  : 0,
-              children: [
-                chip(
-                  'admin-mock-filter-open',
-                  AdminMockState.toCheck,
-                  l.adminMockToCheckCount,
-                ),
-                chip(
-                  'admin-mock-filter-changing',
-                  AdminMockState.changing,
-                  l.adminMockChangingCount,
-                ),
-                chip(
-                  'admin-mock-filter-approved',
-                  AdminMockState.approved,
-                  l.adminMockApprovedCount,
-                ),
-                chip('admin-mock-filter-all', null, l.adminQuestionsAll),
-              ],
+            // One line; too wide (large letters): swipe sideways.
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 8,
+                children: [
+                  chip(
+                    'admin-mock-filter-open',
+                    AdminMockState.toCheck,
+                    l.adminMockToCheckCount,
+                  ),
+                  chip(
+                    'admin-mock-filter-changing',
+                    AdminMockState.changing,
+                    l.adminMockChangingCount,
+                  ),
+                  chip(
+                    'admin-mock-filter-approved',
+                    AdminMockState.approved,
+                    l.adminMockApprovedCount,
+                  ),
+                  chip('admin-mock-filter-all', null, l.adminQuestionsAll),
+                ],
+              ),
             ),
           ),
         ),

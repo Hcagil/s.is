@@ -1369,7 +1369,14 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
       final e = state.where((x) => x.id == id).firstOrNull;
       final p = e?.pointer;
       if (e == null || p == null) return;
-      _set(id, (x) => x.copyWith(state: AdminFileState.receiving, progress: 0));
+      _set(
+        id,
+        (x) => x.copyWith(
+          state: AdminFileState.receiving,
+          progress: 0,
+          waits: false,
+        ),
+      );
       final uid = knownUid ?? (waited ? null : await _awaitBridgeUid());
       if (gen != _gen) return;
       if (uid == null) {
@@ -1380,7 +1387,11 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         );
         _set(
           id,
-          (x) => x.copyWith(state: AdminFileState.failed, clearProgress: true),
+          (x) => x.copyWith(
+            state: AdminFileState.failed,
+            clearProgress: true,
+            waits: true,
+          ),
         );
         _retryWhenUidKnown(id);
         await _persist();
@@ -1440,6 +1451,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
               clearProgress: true,
               clearPointer: gone,
               gone: gone,
+              waits: reason == 'no_direct',
             ),
           );
           if (!gone) _retryLater();

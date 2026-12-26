@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../app/floating_bar.dart';
@@ -32,6 +34,22 @@ class AdminBottomBar extends StatelessWidget {
               // Whole pixels: a sixth button is then fully out of sight, not
               // left showing by a rounding rest.
               final w = (box.maxWidth / 5).floorToDouble();
+              final style = Theme.of(context).textTheme.bodySmall!;
+              var widest = 0.0;
+              for (final d in destinations.values) {
+                final p = TextPainter(
+                  text: TextSpan(text: d.label, style: style),
+                  textDirection: Directionality.of(context),
+                  maxLines: 1,
+                )..layout();
+                widest = math.max(widest, p.width);
+                p.dispose();
+              }
+              // The tab's room for its name: its width less padding and edge.
+              final base = style.fontSize ?? 12;
+              final size = widest <= w - 11
+                  ? base
+                  : math.max(11.0, (base * (w - 11) / widest * 2).floor() / 2);
               final list = ReorderableListView.builder(
                 scrollDirection: Axis.horizontal,
                 buildDefaultDragHandles: false,
@@ -56,6 +74,7 @@ class AdminBottomBar extends StatelessWidget {
                       selected: on,
                       icon: on ? (d.selectedIcon ?? d.icon) : d.icon,
                       label: d.label,
+                      labelSize: size,
                       onTap: () => onSelected(id),
                     ),
                   );

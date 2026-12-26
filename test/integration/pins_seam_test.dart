@@ -82,7 +82,12 @@ Failure _err<T>(Result<T> r, String what) {
 String _stamp(String what) => '$what ${DateTime.now().microsecondsSinceEpoch}';
 
 void main() {
-  LiveTestWidgetsFlutterBinding.ensureInitialized();
+  // The live binding takes the cancel Flutter sends when a menu opens for a
+  // device event and drops it; the long-pressed row then stays deaf to taps.
+  // A phone delivers it (checked with real touches), so deliver it here too.
+  LiveTestWidgetsFlutterBinding.ensureInitialized()
+          .shouldPropagateDevicePointerEvents =
+      true;
   HttpOverrides.global = null;
 
   late SupabaseClient pina;

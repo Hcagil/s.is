@@ -271,6 +271,11 @@ void main() {
       for (var s = 1; s <= 200; s++) {
         final before = a.dir.claims.length;
         await wait(t, 1);
+        // More real time per counted second: the work behind a question is real,
+        // and lag here would be counted as fake seconds.
+        for (var i = 0; i < 4; i++) {
+          await hop(t);
+        }
         if (a.dir.claims.length > before) asked.add(s);
       }
 
@@ -302,6 +307,12 @@ void main() {
       // 8.
       a.dir.limitFrom = 1000;
       await wait(t, 90);
+      // The send itself takes real time (encrypt, save): at most 30 s for it.
+      final sw = Stopwatch()..start();
+      while ((a.enc.sends.isEmpty || a.queued('c1').isNotEmpty) &&
+          sw.elapsed < const Duration(seconds: 30)) {
+        await hop(t);
+      }
       expect(a.enc.sends, hasLength(1));
       expect(a.queued('c1'), isEmpty);
       await wait(t, 200);

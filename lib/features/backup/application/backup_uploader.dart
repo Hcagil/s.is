@@ -258,7 +258,10 @@ final class BackupUploader {
       final text = row?.ciphertext;
       if (row == null || text == null) continue;
       if (row.sender != me || i.sender != me || row.chat != i.chat) continue;
-      if (row.edited || i.editedHere) _remember(i, 'edited');
+      // A stale text with a noted hash is not remembered for good.
+      if (i.hash == null && (row.edited || i.editedHere)) {
+        _remember(i, 'edited');
+      }
       if (row.edited || row.deleted || i.editedHere) continue;
       result[i.message] = await _cipher.textHash(text);
     }

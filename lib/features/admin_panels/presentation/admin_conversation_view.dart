@@ -182,10 +182,10 @@ class AdminConversationView extends ConsumerWidget {
     final waiting = <String>[];
     for (final a in s.unconfirmedTalk(conv)) {
       final id = '${a.message['answer_id']}';
+      // A mock line on its way does not move the chat; a waiting one shows.
       if (a.status != AdminAnswerStatus.sending ||
           msgs.any((m) => m.aid == id) ||
-          // A mock line on its way does not move the chat; a waiting one shows.
-          (adminIsMockLine('${a.message['text']}') && !a.held)) {
+          adminIsMockLine('${a.message['text']}') && !a.held) {
         continue;
       }
       waiting.add(id);
@@ -203,7 +203,6 @@ class AdminConversationView extends ConsumerWidget {
         );
       }
       prev = a.sentAt;
-      // The list anchors on it like on any row: an own Send goes to the end.
       rowOf[id] = rows.length;
       rows.add(
         _Bubble(
@@ -293,7 +292,7 @@ class AdminConversationView extends ConsumerWidget {
                     rows: [
                       for (final item in feed) ...[
                         ?item.file?.id,
-                        ?(item.message?.aid ?? item.message?.id),
+                        ?item.message?.aid ?? item.message?.id,
                       ],
                       ...waiting,
                     ],

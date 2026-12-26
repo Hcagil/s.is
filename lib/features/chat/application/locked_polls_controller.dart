@@ -11,7 +11,7 @@ import '../domain/poll_ballot.dart';
 import 'chat_controllers.dart';
 import 'locked_votes.dart';
 
-/// The locked polls of one direct chat, live. What a poll asks is on its message ([Message.lockedPoll]); what was said about it comes from the phone's own store, so it is there offline and after a restart.
+/// The locked polls of one chat, live. What a poll asks is on its message ([Message.lockedPoll]); what was said about it comes from the phone's own store, so it is there offline and after a restart.
 final lockedPollsProvider = NotifierProvider.autoDispose
     .family<LockedPollsController, LockedPolls, String>(
       LockedPollsController.new,
@@ -34,21 +34,25 @@ class LockedPollsController extends Notifier<LockedPolls> {
     final changes = votes.changes.listen(_reload);
     ref.onDispose(changes.cancel);
     ref.listen(conversationListProvider, (_, next) {
-      final peer = _peerIn(next.value);
-      if (peer != null && peer != state.peer) {
-        state = state.copyWith(peer: peer);
+      final chat = _chatIn(next.value);
+      if (chat == null) return;
+      final group = chat.title != null, peer = chat.other?.userId;
+      if (group != state.group || peer != state.peer) {
+        state = state.copyWith(peer: peer, group: group);
       }
     });
     unawaited(_load());
     unawaited(_join(votes));
+    final chat = _chatIn(ref.read(conversationListProvider).value);
     return LockedPolls(
       me: me,
-      peer: _peerIn(ref.read(conversationListProvider).value),
+      peer: chat?.other?.userId,
+      group: chat?.title != null,
     );
   }
 
-  String? _peerIn(List<Conversation>? list) =>
-      list?.where((c) => c.id == conversationId).firstOrNull?.other?.userId;
+  Conversation? _chatIn(List<Conversation>? list) =>
+      list?.where((c) => c.id == conversationId).firstOrNull;
 
   Future<void> _load() async {
     final all = await ref.read(ballotStoreProvider)?.ofChat(conversationId);
@@ -126,7 +130,9 @@ class LockedPollsController extends Notifier<LockedPolls> {
   Future<Result<void>> close(Message message) async {
     final poll = state.of(message);
     final peer = state.peer;
-    if (poll == null || peer == null || message.senderId != state.me) {
+    if (poll == null ||
+        (peer == null && !state.group) ||
+        message.senderId != state.me) {
       return const Err(DeniedFailure());
     }
     if (poll.closed) return const Ok(null);
@@ -139,8 +145,9 @@ class LockedPollsController extends Notifier<LockedPolls> {
         choices: now.choices,
         closed: true,
         counted: state.ballots[message.id]?[peer]?.choices ?? const {},
+        totals: state.group ? state.totalsOf(message) : null,
       ),
-      (votes) => votes.close(message, peer),
+      (votes) => votes.close(message, state.group ? null : peer),
     );
   }
 

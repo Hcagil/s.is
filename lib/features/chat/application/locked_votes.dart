@@ -9,6 +9,7 @@ import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
 import '../../crypto/application/key_directory_controller.dart';
 import '../../crypto/domain/key_directory.dart';
+import '../../crypto/domain/group_engine.dart';
 import '../../crypto/domain/session_engine.dart';
 import '../domain/ballot_store.dart';
 import '../domain/locked_vote_repository.dart';
@@ -17,6 +18,7 @@ import '../domain/poll_ballot.dart';
 import '../domain/send_queue_store.dart';
 import 'catch_up_mark.dart';
 import 'chat_controllers.dart';
+import 'group_locker.dart';
 import 'open_queue.dart';
 import 'peer_key_cache.dart';
 import 'text_locker.dart';
@@ -34,11 +36,17 @@ final lockedVotesProvider = Provider<LockedVotes>((ref) {
   final votes = LockedVotes(
     me: () => ref.read(currentUserIdProvider),
     engine: () => ref.read(sessionEngineProvider),
+    groups: () => ref.read(groupEngineProvider),
+    onMissing: (session) => ref.read(groupLockerProvider).missing(session),
     store: () => ref.read(ballotStoreProvider),
     repository: () => ref.read(lockedVoteRepositoryProvider),
-    lock: (conversationId, ballot) => ref
+    lock: (conversationId, ballot, after) => ref
         .read(textLockerProvider)
-        .lockBallot(conversationId: conversationId, ballot: ballot),
+        .lockBallot(
+          conversationId: conversationId,
+          ballot: ballot,
+          after: after,
+        ),
     // Always fresh: a ballot can be a pre-key message (as for reactions).
     peerKey: (id) => ref.read(peerKeyCacheProvider).get(id, fresh: true),
     queue: ref.read(openQueueProvider),
@@ -55,6 +63,8 @@ class LockedVotes {
   LockedVotes({
     required this._me,
     required this._engine,
+    this._groups = _noGroups,
+    this._onMissing,
     required this._store,
     required this._repository,
     required this._lock,
@@ -65,12 +75,19 @@ class LockedVotes {
   });
 
   final String? Function() _me;
+  static GroupEngine? _noGroups() => null;
+
   final SessionEngine? Function() _engine;
+  final GroupEngine? Function() _groups;
+
+  /// Told the session whose key a group's ballot waits for.
+  final void Function(String sessionId)? _onMissing;
   final BallotStore? Function() _store;
   final LockedVoteRepository? Function() _repository;
   final Future<Result<QueuedCiphertext?>> Function(
     String conversationId,
     PollBallot ballot,
+    GroupKeysStaleFailure? after,
   )
   _lock;
   final Future<Result<ClaimedKeys?>> Function(String userId) _peerKey;
@@ -86,6 +103,9 @@ class LockedVotes {
 
   /// Ballots waiting for a message catch-up that began after they were read.
   final _held = <String, LockedVote>{};
+
+  /// A group's ballots whose key is not here yet.
+  final _keyless = <String, LockedVote>{};
 
   /// Ballots used up without a result: tried once, never again.
   final _spent = <String>{};
@@ -109,6 +129,7 @@ class LockedVotes {
   void reset() {
     _readAt.clear();
     _held.clear();
+    _keyless.clear();
     _spent.clear();
     _misses.clear();
   }
@@ -161,6 +182,7 @@ class LockedVotes {
     bool done() {
       _readAt.remove(slot);
       _held.remove(slot);
+      _keyless.remove(slot);
       return true;
     }
 
@@ -172,6 +194,51 @@ class LockedVotes {
     if (_spent.contains(slot) ||
         await store.has(row.messageId, row.userId, hash)) {
       return done();
+    }
+    // In the engine's own transaction: the session never moves on without the ballot.
+    final save = PlaintextSave.write((text) async {
+      final ballot = decodePollBallot(
+        text,
+        messageId: row.messageId,
+        userId: row.userId,
+      );
+      if (ballot == null) return;
+      await store.put(ballot, conversationId: row.conversationId, sealed: hash);
+    });
+    bool taken(Result<String> result) {
+      switch (result) {
+        case Ok():
+          // The store answers from now on; one it did not take is spent too.
+          _spent.add(slot);
+          _changed(row.messageId);
+          return done();
+        case Err(failure: UnreadableMessageFailure()):
+          _spent.add(slot);
+          return done();
+        case Err(failure: SessionPendingFailure()):
+          // Its session may still come with a message that waits itself.
+          return missed();
+        case Err():
+          return false;
+      }
+    }
+
+    if (row.olmType == groupOlmType) {
+      // On no chain shared with anything else: nothing has to be opened before it.
+      final groups = _groups();
+      if (groups == null) return false;
+      final result = await groups.open(
+        conversationId: row.conversationId,
+        senderId: row.userId,
+        ciphertext: row.ciphertext,
+        save: save,
+      );
+      if (result case Err(failure: SessionPendingFailure())) {
+        _keyless[slot] = row;
+        final session = groupSessionOf(row.ciphertext);
+        if (session != null) _onMissing?.call(session);
+      }
+      return taken(result);
     }
     final engine = _engine();
     if (engine == null) return false;
@@ -191,41 +258,21 @@ class LockedVotes {
       case Ok(:final value?):
         peerKey = value;
     }
-    final result = await engine.decrypt(
-      peerUserId: row.userId,
-      peerIdentityKey: peerKey.identityKey,
-      ciphertext: row.ciphertext,
-      olmType: row.olmType,
-      // In the engine's own transaction: the session never moves on without the ballot.
-      save: PlaintextSave.write((text) async {
-        final ballot = decodePollBallot(
-          text,
-          messageId: row.messageId,
-          userId: row.userId,
-        );
-        if (ballot == null) return;
-        await store.put(
-          ballot,
-          conversationId: row.conversationId,
-          sealed: hash,
-        );
-      }),
+    return taken(
+      await engine.decrypt(
+        peerUserId: row.userId,
+        peerIdentityKey: peerKey.identityKey,
+        ciphertext: row.ciphertext,
+        olmType: row.olmType,
+        save: save,
+      ),
     );
-    switch (result) {
-      case Ok():
-        // The store answers from now on; one it did not take is spent too.
-        _spent.add(slot);
-        _changed(row.messageId);
-        return done();
-      case Err(failure: UnreadableMessageFailure()):
-        _spent.add(slot);
-        return done();
-      case Err(failure: SessionPendingFailure()):
-        // Its session may still come with a message that waits itself.
-        return missed();
-      case Err():
-        return false;
-    }
+  }
+
+  /// Keys of groups came in: opens the ballots that waited for one.
+  Future<void> openGroups() async {
+    await open(_keyless.values.toList());
+    if (!_swept.isClosed) _swept.add(null);
   }
 
   /// Reads the ballots of one chat again.
@@ -286,7 +333,9 @@ class LockedVotes {
 
   /// Waits (a few seconds at most) until no ballot of [messageId] is held back.
   Future<bool> _caughtUp(String messageId) async {
-    bool waiting() => _held.values.any((v) => v.messageId == messageId);
+    bool waiting() => _held.values
+        .followedBy(_keyless.values)
+        .any((v) => v.messageId == messageId);
     if (!waiting()) return true;
     try {
       await _swept.stream
@@ -302,16 +351,17 @@ class LockedVotes {
   Future<Result<void>> cast(Message poll, Set<int> choices) =>
       _next(() => _cast(poll, choices: choices));
 
-  /// Closes the member's own locked [poll] for good, stating what [peer] had chosen by then.
-  Future<Result<void>> close(Message poll, String peer) => _next(() async {
+  /// Closes the member's own locked [poll] for good, stating what [peer] had chosen by then, or the whole result in a group ([peer] null).
+  Future<Result<void>> close(Message poll, String? peer) => _next(() async {
     if (poll.senderId != _me()) return const Err(DeniedFailure());
     // What the server already has of the peer counts: it is read first.
     final read = await refresh(poll.conversationId);
     if (read is Err<void>) return read;
-    if (!await _caughtUp(poll.id)) {
+    // A group's ballot may never open here (its key was made before this phone): it does not hold the closing up for good.
+    if (!await _caughtUp(poll.id) && peer != null) {
       return Err(NetworkFailure.localized((s) => s.failGeneric));
     }
-    return _cast(poll, closeFor: peer);
+    return _cast(poll, closing: true, closeFor: peer);
   });
 
   /// One ballot at a time, in the order asked.
@@ -330,6 +380,7 @@ class LockedVotes {
   Future<Result<void>> _cast(
     Message poll, {
     Set<int>? choices,
+    bool closing = false,
     String? closeFor,
   }) async {
     final me = _me();
@@ -340,7 +391,7 @@ class LockedVotes {
     }
     final said = await store.ofMessage(poll.id);
     if (said[poll.senderId]?.closed ?? false) {
-      return closeFor == null ? const Err(PollClosedFailure()) : const Ok(null);
+      return closing ? const Ok(null) : const Err(PollClosedFailure());
     }
     final ballot = PollBallot(
       messageId: poll.id,
@@ -351,13 +402,22 @@ class LockedVotes {
         DateTime.now().millisecondsSinceEpoch,
       ),
       choices: choices ?? said[me]?.choices ?? const {},
-      closed: closeFor != null,
+      closed: closing,
       counted: closeFor == null
           ? const {}
           : said[closeFor]?.choices ?? const {},
+      totals: closing && closeFor == null
+          ? LockedPolls(
+              me: me,
+              group: true,
+              ballots: {poll.id: said},
+            ).totalsOf(poll)
+          : null,
     );
+    Future<Result<QueuedCiphertext?>> seal([GroupKeysStaleFailure? after]) =>
+        _lock(poll.conversationId, ballot, after);
     final QueuedCiphertext locked;
-    switch (await _lock(poll.conversationId, ballot)) {
+    switch (await seal()) {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: null):
@@ -367,20 +427,31 @@ class LockedVotes {
         locked = value;
     }
     if (_me() != me) return const Err(DeniedFailure());
-    // Kept first: if the answer gets lost or the app dies, the server's row still says which ballot counts.
-    final hash = _hash(locked.ciphertext);
-    await store.put(
-      ballot,
-      conversationId: poll.conversationId,
-      sealed: hash,
-      tried: true,
+    var hash = '';
+    final result = await sendWithFreshKeys<void>(
+      locked,
+      send: (now) async {
+        if (_me() != me) return const Err(DeniedFailure());
+        // The server refused the one before.
+        if (hash.isNotEmpty) await store.drop(poll.id, me, hash);
+        // Kept first: if the answer gets lost or the app dies, the server's row still says which ballot counts.
+        hash = _hash(now.ciphertext);
+        await store.put(
+          ballot,
+          conversationId: poll.conversationId,
+          sealed: hash,
+          tried: true,
+        );
+        Future<Result<void>> cast() =>
+            repository.cast(poll.id, now.ciphertext, now.olmType);
+        final sent = await cast();
+        return switch (sent) {
+          Err(failure: NetworkFailure(offline: true)) => cast(),
+          _ => sent,
+        };
+      },
+      again: seal,
     );
-    Future<Result<void>> send() =>
-        repository.cast(poll.id, locked.ciphertext, locked.olmType);
-    var result = await send();
-    if (result case Err(failure: NetworkFailure(offline: true))) {
-      result = await send();
-    }
     switch (result) {
       case Ok():
         await store.accept(poll.id, me, hash);

@@ -154,6 +154,9 @@ class PollBallots extends Table {
   /// The other member's choice as the closing sender counted it, same bits.
   IntColumn get counted => integer().withDefault(const Constant(0))();
 
+  /// A group's result as the closing sender counted it (encodePollTotals).
+  TextColumn get totals => text().nullable()();
+
   BoolColumn get accepted => boolean()();
 
   @override

@@ -69,6 +69,7 @@ import '../domain/video_gallery.dart';
 import '../domain/voice.dart';
 import 'catch_up_mark.dart';
 import 'chat_drafts.dart';
+import 'group_locker.dart';
 import 'locked_sender.dart';
 import 'locked_votes.dart';
 import 'message_notice_controller.dart';

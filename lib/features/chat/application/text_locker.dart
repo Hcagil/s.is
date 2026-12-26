@@ -355,13 +355,15 @@ class TextLocker {
     );
   }
 
-  /// Locks the caller's [ballot] on a locked poll of the direct chat [conversationId] for the other member (envelope: encodePollBallot). Same answers as [lock]; an app too old for locked polls gets none (PeerAppOldFailure).
+  /// Locks the caller's [ballot] on a locked poll of [conversationId] for whoever reads the chat (envelope: encodePollBallot). Same answers as [lock]; an app too old for locked polls gets none (PeerAppOldFailure).
   Future<Result<QueuedCiphertext?>> lockBallot({
     required String conversationId,
     required PollBallot ballot,
+    GroupKeysStaleFailure? after,
   }) => _seal(
     conversationId: conversationId,
     messageId: ballot.messageId,
+    after: after,
     level: lockLevelEveryKind,
     envelope: () => encodePollBallot(ballot),
   );

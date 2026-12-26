@@ -14,6 +14,7 @@ import '../../crypto/domain/session_engine.dart';
 import '../domain/send_queue_store.dart';
 import 'catch_up_mark.dart';
 import 'chat_controllers.dart';
+import 'locked_votes.dart';
 import 'message_opener.dart';
 import 'open_queue.dart';
 import 'peer_key_cache.dart';
@@ -375,6 +376,7 @@ class GroupLocker {
     await _ref.read(messageOpenerProvider).openGroups();
     // Reactions that waited for a key are read again.
     if (_ref.exists(reactionsProvider)) _ref.invalidate(reactionsProvider);
+    await _ref.read(lockedVotesProvider).openGroups();
   }
 
   /// A key travels on the same Olm chain as private messages, which keeps only its last 40 skipped keys: every private message sent before it is opened first (see [CatchUpMark]).

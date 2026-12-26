@@ -23,8 +23,10 @@ import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/poll.dart';
 import 'package:sis/features/chat/domain/poll_ballot.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
+import 'package:sis/features/crypto/domain/group_engine.dart';
+import 'package:sis/features/crypto/domain/session_engine.dart';
 
-import 'reaction_opener_olm_test.dart' show Phone, alice, bob, mid, ok;
+import 'reaction_opener_olm_test.dart' show Phone, alice, bob, carol, mid, ok;
 
 const chat = 'c1';
 const off = Err<void>(NetworkFailure('off', retryable: true));
@@ -97,6 +99,34 @@ class Door implements LockedVoteRepository {
       const Ok(Stream.empty());
 }
 
+/// A group's sessions as far as a ballot sees them: the voter's session opens
+/// what they locked once its key is [here].
+class Sessions implements GroupEngine {
+  final here = <String>{};
+  int opened = 0;
+
+  @override
+  Future<Result<String>> open({
+    required String conversationId,
+    required String senderId,
+    required String ciphertext,
+    PlaintextSave? save,
+  }) async {
+    final session = groupSessionOf(ciphertext)!;
+    if (!here.contains(session)) return const Err(SessionPendingFailure());
+    if (session != 'of $senderId') {
+      return const Err(UnreadableMessageFailure());
+    }
+    opened++;
+    final text = ciphertext.substring(session.length + 1);
+    await save?.writer?.call(text);
+    return Ok(text);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// One app run on [phone]; [restarted] is the next one over the same store.
 class App {
   App(this.phone, this.peer, this.server)
@@ -107,6 +137,8 @@ class App {
       engine: () => phone.engine,
       store: () => store,
       repository: () => door,
+      groups: () => groups,
+      onMissing: missing.add,
       lock: lock,
       peerKey: (_) async => peerKey ?? Ok(peer.identity),
       queue: OpenQueue(),
@@ -126,6 +158,11 @@ class App {
   final mark = CatchUpMark();
   late final LockedVotes votes;
   int held = 0;
+  GroupEngine? groups;
+  final missing = <String>[];
+
+  /// The refusals a ballot was locked again after.
+  final after = <GroupKeysStaleFailure>[];
 
   /// Catches up by itself when a ballot waits, as the running app does.
   bool online = false;
@@ -134,7 +171,17 @@ class App {
 
   App restarted() => App(phone, peer, server);
 
-  Future<Result<QueuedCiphertext?>> lock(String _, PollBallot b) async {
+  Future<Result<QueuedCiphertext?>> lock(
+    String _,
+    PollBallot b, [
+    GroupKeysStaleFailure? stale,
+  ]) async {
+    if (stale != null) after.add(stale);
+    if (groups != null) {
+      return Ok(
+        QueuedCiphertext('of ${phone.userId}:${encodePollBallot(b)}', 2),
+      );
+    }
     if (lockAnswer case final answer?) return answer;
     Future<Result<dynamic>> encrypt() => phone.engine.encrypt(
       peer.userId,
@@ -374,6 +421,94 @@ void main() {
       }
       expect(b.door.sent, isEmpty);
       expect(server.rows, isEmpty);
+    });
+  });
+
+  group('in a group', () {
+    late Sessions atA, atB;
+    setUp(() {
+      a.groups = atA = Sessions();
+      b.groups = atB = Sessions();
+    });
+
+    Future<Poll> inGroup(App app, Message m) async => LockedPolls(
+      me: app.phone.userId,
+      group: true,
+      ballots: {m.id: await app.store.ofMessage(m.id)},
+    ).of(m)!;
+
+    test('opens at once, no catch-up needed', () async {
+      atA.here.add('of $bob');
+      final m = pollBy(alice);
+      ok(await b.votes.cast(m, {1}));
+      ok(await a.votes.refresh(chat));
+      expect(counts(await inGroup(a, m)), [0, 1, 0]);
+      ok(await a.votes.refresh(chat));
+      expect(atA.opened, 1);
+    });
+
+    test('waits for its key, and does not hold back the ones after', () async {
+      final m = pollBy(alice), next = pollBy(alice, n: 2);
+      ok(await b.votes.cast(m, {1}));
+      server.store(
+        next.id,
+        carol,
+        'of $carol:${encodePollBallot(PollBallot(messageId: next.id, userId: carol, seq: 1, choices: const {0}))}',
+        2,
+      );
+      atA.here.add('of $carol');
+      await a.sync();
+      expect(a.missing.toSet(), {'of $bob'});
+      expect(counts(await inGroup(a, m)), [0, 0, 0]);
+      expect(counts(await inGroup(a, next)), [1, 0, 0]);
+      atA.here.add('of $bob');
+      await a.votes.openGroups();
+      expect(counts(await inGroup(a, m)), [0, 1, 0]);
+    });
+
+    test('a row under another name is no vote', () async {
+      atA.here.add('of $bob');
+      final m = pollBy(alice);
+      ok(await b.votes.cast(m, {1}));
+      final row = server.rows.remove((m.id, bob))!;
+      server.store(m.id, carol, row.ciphertext, 2);
+      await a.sync();
+      expect((await inGroup(a, m)).voters, 0);
+    });
+
+    test('keys out of date: locked again, and only that one counts', () async {
+      final m = pollBy(alice);
+      b.door.answers.addAll([
+        (const Err(GroupKeysStaleFailure(renew: true)), false),
+        (const Ok(null), true),
+      ]);
+      ok(await b.votes.cast(m, {1}));
+      expect(b.after.single.renew, isTrue);
+      expect(b.door.sent, hasLength(2));
+      expect((await inGroup(b, m)).mine, {'${m.id}:1'});
+      b.door.answers.addAll([
+        for (var i = 0; i < 4; i++) (const Err(GroupKeysStaleFailure()), false),
+      ]);
+      expect(await b.votes.cast(m, {2}), isA<Err<void>>());
+      expect((await inGroup(b, m)).mine, {'${m.id}:1'});
+    });
+
+    test('closed with the result as its sender counted it', () async {
+      atA.here.add('of $bob');
+      atB.here.add('of $alice');
+      final m = pollBy(alice);
+      ok(await a.votes.cast(m, {0}));
+      ok(await b.votes.cast(m, {1}));
+      ok(await a.votes.close(m, null));
+      ok(await b.votes.cast(m, {2})); // bob has not heard
+      for (final app in [a, b]) {
+        await app.sync();
+        final p = await inGroup(app, m);
+        expect(p.closed, isTrue);
+        expect(counts(p), [1, 1, 0]);
+      }
+      final again = await inGroup(a.restarted(), m);
+      expect(counts(again), [1, 1, 0]);
     });
   });
 

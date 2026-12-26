@@ -94,6 +94,7 @@ class BallotLocker implements TextLocker {
   Future<Result<QueuedCiphertext?>> lockBallot({
     required String conversationId,
     required PollBallot ballot,
+    GroupKeysStaleFailure? after,
   }) async {
     ballots.add(ballot);
     return answer ??

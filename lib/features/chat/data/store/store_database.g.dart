@@ -4036,6 +4036,15 @@ class $PollBallotsTable extends PollBallots
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _totalsMeta = const VerificationMeta('totals');
+  @override
+  late final GeneratedColumn<String> totals = GeneratedColumn<String>(
+    'totals',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _acceptedMeta = const VerificationMeta(
     'accepted',
   );
@@ -4060,6 +4069,7 @@ class $PollBallotsTable extends PollBallots
     choices,
     closed,
     counted,
+    totals,
     accepted,
   ];
   @override
@@ -4137,6 +4147,12 @@ class $PollBallotsTable extends PollBallots
         counted.isAcceptableOrUnknown(data['counted']!, _countedMeta),
       );
     }
+    if (data.containsKey('totals')) {
+      context.handle(
+        _totalsMeta,
+        totals.isAcceptableOrUnknown(data['totals']!, _totalsMeta),
+      );
+    }
     if (data.containsKey('accepted')) {
       context.handle(
         _acceptedMeta,
@@ -4186,6 +4202,10 @@ class $PollBallotsTable extends PollBallots
         DriftSqlType.int,
         data['${effectivePrefix}counted'],
       )!,
+      totals: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}totals'],
+      ),
       accepted: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}accepted'],
@@ -4215,6 +4235,9 @@ class StoredPollBallotRow extends DataClass
 
   /// The other member's choice as the closing sender counted it, same bits.
   final int counted;
+
+  /// A group's result as the closing sender counted it (encodePollTotals).
+  final String? totals;
   final bool accepted;
   const StoredPollBallotRow({
     required this.messageId,
@@ -4225,6 +4248,7 @@ class StoredPollBallotRow extends DataClass
     required this.choices,
     required this.closed,
     required this.counted,
+    this.totals,
     required this.accepted,
   });
   @override
@@ -4238,6 +4262,9 @@ class StoredPollBallotRow extends DataClass
     map['choices'] = Variable<int>(choices);
     map['closed'] = Variable<bool>(closed);
     map['counted'] = Variable<int>(counted);
+    if (!nullToAbsent || totals != null) {
+      map['totals'] = Variable<String>(totals);
+    }
     map['accepted'] = Variable<bool>(accepted);
     return map;
   }
@@ -4252,6 +4279,9 @@ class StoredPollBallotRow extends DataClass
       choices: Value(choices),
       closed: Value(closed),
       counted: Value(counted),
+      totals: totals == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totals),
       accepted: Value(accepted),
     );
   }
@@ -4270,6 +4300,7 @@ class StoredPollBallotRow extends DataClass
       choices: serializer.fromJson<int>(json['choices']),
       closed: serializer.fromJson<bool>(json['closed']),
       counted: serializer.fromJson<int>(json['counted']),
+      totals: serializer.fromJson<String?>(json['totals']),
       accepted: serializer.fromJson<bool>(json['accepted']),
     );
   }
@@ -4285,6 +4316,7 @@ class StoredPollBallotRow extends DataClass
       'choices': serializer.toJson<int>(choices),
       'closed': serializer.toJson<bool>(closed),
       'counted': serializer.toJson<int>(counted),
+      'totals': serializer.toJson<String?>(totals),
       'accepted': serializer.toJson<bool>(accepted),
     };
   }
@@ -4298,6 +4330,7 @@ class StoredPollBallotRow extends DataClass
     int? choices,
     bool? closed,
     int? counted,
+    Value<String?> totals = const Value.absent(),
     bool? accepted,
   }) => StoredPollBallotRow(
     messageId: messageId ?? this.messageId,
@@ -4308,6 +4341,7 @@ class StoredPollBallotRow extends DataClass
     choices: choices ?? this.choices,
     closed: closed ?? this.closed,
     counted: counted ?? this.counted,
+    totals: totals.present ? totals.value : this.totals,
     accepted: accepted ?? this.accepted,
   );
   StoredPollBallotRow copyWithCompanion(PollBallotsCompanion data) {
@@ -4322,6 +4356,7 @@ class StoredPollBallotRow extends DataClass
       choices: data.choices.present ? data.choices.value : this.choices,
       closed: data.closed.present ? data.closed.value : this.closed,
       counted: data.counted.present ? data.counted.value : this.counted,
+      totals: data.totals.present ? data.totals.value : this.totals,
       accepted: data.accepted.present ? data.accepted.value : this.accepted,
     );
   }
@@ -4337,6 +4372,7 @@ class StoredPollBallotRow extends DataClass
           ..write('choices: $choices, ')
           ..write('closed: $closed, ')
           ..write('counted: $counted, ')
+          ..write('totals: $totals, ')
           ..write('accepted: $accepted')
           ..write(')'))
         .toString();
@@ -4352,6 +4388,7 @@ class StoredPollBallotRow extends DataClass
     choices,
     closed,
     counted,
+    totals,
     accepted,
   );
   @override
@@ -4366,6 +4403,7 @@ class StoredPollBallotRow extends DataClass
           other.choices == this.choices &&
           other.closed == this.closed &&
           other.counted == this.counted &&
+          other.totals == this.totals &&
           other.accepted == this.accepted);
 }
 
@@ -4378,6 +4416,7 @@ class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
   final Value<int> choices;
   final Value<bool> closed;
   final Value<int> counted;
+  final Value<String?> totals;
   final Value<bool> accepted;
   final Value<int> rowid;
   const PollBallotsCompanion({
@@ -4389,6 +4428,7 @@ class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
     this.choices = const Value.absent(),
     this.closed = const Value.absent(),
     this.counted = const Value.absent(),
+    this.totals = const Value.absent(),
     this.accepted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -4401,6 +4441,7 @@ class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
     required int choices,
     this.closed = const Value.absent(),
     this.counted = const Value.absent(),
+    this.totals = const Value.absent(),
     required bool accepted,
     this.rowid = const Value.absent(),
   }) : messageId = Value(messageId),
@@ -4419,6 +4460,7 @@ class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
     Expression<int>? choices,
     Expression<bool>? closed,
     Expression<int>? counted,
+    Expression<String>? totals,
     Expression<bool>? accepted,
     Expression<int>? rowid,
   }) {
@@ -4431,6 +4473,7 @@ class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
       if (choices != null) 'choices': choices,
       if (closed != null) 'closed': closed,
       if (counted != null) 'counted': counted,
+      if (totals != null) 'totals': totals,
       if (accepted != null) 'accepted': accepted,
       if (rowid != null) 'rowid': rowid,
     });
@@ -4445,6 +4488,7 @@ class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
     Value<int>? choices,
     Value<bool>? closed,
     Value<int>? counted,
+    Value<String?>? totals,
     Value<bool>? accepted,
     Value<int>? rowid,
   }) {
@@ -4457,6 +4501,7 @@ class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
       choices: choices ?? this.choices,
       closed: closed ?? this.closed,
       counted: counted ?? this.counted,
+      totals: totals ?? this.totals,
       accepted: accepted ?? this.accepted,
       rowid: rowid ?? this.rowid,
     );
@@ -4489,6 +4534,9 @@ class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
     if (counted.present) {
       map['counted'] = Variable<int>(counted.value);
     }
+    if (totals.present) {
+      map['totals'] = Variable<String>(totals.value);
+    }
     if (accepted.present) {
       map['accepted'] = Variable<bool>(accepted.value);
     }
@@ -4509,6 +4557,7 @@ class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
           ..write('choices: $choices, ')
           ..write('closed: $closed, ')
           ..write('counted: $counted, ')
+          ..write('totals: $totals, ')
           ..write('accepted: $accepted, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -6796,6 +6845,7 @@ typedef $$PollBallotsTableCreateCompanionBuilder =
       required int choices,
       Value<bool> closed,
       Value<int> counted,
+      Value<String?> totals,
       required bool accepted,
       Value<int> rowid,
     });
@@ -6809,6 +6859,7 @@ typedef $$PollBallotsTableUpdateCompanionBuilder =
       Value<int> choices,
       Value<bool> closed,
       Value<int> counted,
+      Value<String?> totals,
       Value<bool> accepted,
       Value<int> rowid,
     });
@@ -6859,6 +6910,11 @@ class $$PollBallotsTableFilterComposer
 
   ColumnFilters<int> get counted => $composableBuilder(
     column: $table.counted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get totals => $composableBuilder(
+    column: $table.totals,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6917,6 +6973,11 @@ class $$PollBallotsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get totals => $composableBuilder(
+    column: $table.totals,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get accepted => $composableBuilder(
     column: $table.accepted,
     builder: (column) => ColumnOrderings(column),
@@ -6957,6 +7018,9 @@ class $$PollBallotsTableAnnotationComposer
 
   GeneratedColumn<int> get counted =>
       $composableBuilder(column: $table.counted, builder: (column) => column);
+
+  GeneratedColumn<String> get totals =>
+      $composableBuilder(column: $table.totals, builder: (column) => column);
 
   GeneratedColumn<bool> get accepted =>
       $composableBuilder(column: $table.accepted, builder: (column) => column);
@@ -7005,6 +7069,7 @@ class $$PollBallotsTableTableManager
                 Value<int> choices = const Value.absent(),
                 Value<bool> closed = const Value.absent(),
                 Value<int> counted = const Value.absent(),
+                Value<String?> totals = const Value.absent(),
                 Value<bool> accepted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PollBallotsCompanion(
@@ -7016,6 +7081,7 @@ class $$PollBallotsTableTableManager
                 choices: choices,
                 closed: closed,
                 counted: counted,
+                totals: totals,
                 accepted: accepted,
                 rowid: rowid,
               ),
@@ -7029,6 +7095,7 @@ class $$PollBallotsTableTableManager
                 required int choices,
                 Value<bool> closed = const Value.absent(),
                 Value<int> counted = const Value.absent(),
+                Value<String?> totals = const Value.absent(),
                 required bool accepted,
                 Value<int> rowid = const Value.absent(),
               }) => PollBallotsCompanion.insert(
@@ -7040,6 +7107,7 @@ class $$PollBallotsTableTableManager
                 choices: choices,
                 closed: closed,
                 counted: counted,
+                totals: totals,
                 accepted: accepted,
                 rowid: rowid,
               ),

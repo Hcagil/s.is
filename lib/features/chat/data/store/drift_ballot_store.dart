@@ -20,6 +20,7 @@ final class DriftBallotStore implements BallotStore {
     choices: pollPositions(r.choices),
     closed: r.closed,
     counted: pollPositions(r.counted),
+    totals: decodePollTotals(r.totals),
   );
 
   static Expression<bool> _of(
@@ -104,6 +105,7 @@ final class DriftBallotStore implements BallotStore {
         choices: pollBits(ballot.choices),
         closed: Value(ballot.closed),
         counted: Value(pollBits(ballot.counted)),
+        totals: Value(encodePollTotals(ballot.totals)),
         accepted: !tried,
       );
       if (tried) {

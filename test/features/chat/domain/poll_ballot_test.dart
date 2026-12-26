@@ -20,6 +20,7 @@ PollBallot say(
   Set<int> choices = const {},
   bool closed = false,
   Set<int> counted = const {},
+  PollTotals? totals,
 }) => PollBallot(
   messageId: id,
   userId: user,
@@ -27,6 +28,7 @@ PollBallot say(
   choices: choices,
   closed: closed,
   counted: counted,
+  totals: totals,
 );
 
 /// ann's poll with three answers.
@@ -65,6 +67,12 @@ void main() {
         say(ann, choices: {11}),
         say(ann, choices: all),
         say(ann, choices: all, closed: true, counted: all),
+        say(
+          ann,
+          choices: all,
+          closed: true,
+          totals: (votes: List.filled(pollMaxOptions, 1001), voters: 1001),
+        ),
         say(ann, seq: DateTime(2200).millisecondsSinceEpoch, closed: true),
       ]) {
         final text = encodePollBallot(b);
@@ -73,6 +81,8 @@ void main() {
         expect(back.seq, b.seq);
         expect(back.choices, b.choices);
         expect(back.closed, b.closed);
+        expect(back.totals?.votes, b.totals?.votes);
+        expect(back.totals?.voters, b.totals?.voters);
         expect(back.counted, b.counted);
       }
     });
@@ -178,6 +188,85 @@ void main() {
       ]);
       expect(p.voters, 2);
       expect([for (final v in p.votes!) v.userId], [ann]);
+    });
+
+    group('in a group', () {
+      LockedPolls all(String me, List<PollBallot> ballots) => LockedPolls(
+        me: me,
+        group: true,
+        ballots: {
+          id: {for (final b in ballots) b.userId: b},
+        },
+      );
+
+      test('every member counts', () {
+        final p = all(bob, [
+          say(ann, choices: {0}),
+          say(bob, choices: {1}),
+          say(eve, choices: {1}),
+        ]).of(poll())!;
+        expect(counts(p), [1, 2, 0]);
+        expect(p.voters, 3);
+        expect(p.mine, {'$id:1'});
+        expect(p.votes!.map((v) => v.userId), [ann, bob, eve]);
+      });
+
+      test('anonymous: counted, and nobody but me named', () {
+        final p = all(bob, [
+          say(bob, choices: {1}),
+          say(eve, choices: {1}),
+        ]).of(poll(anonymous: true))!;
+        expect(counts(p), [0, 2, 0]);
+        expect(p.votes!.map((v) => v.userId), [bob]);
+      });
+
+      test('the sender closes it, with one result for everybody', () {
+        final before = all(ann, [
+          say(ann, choices: {0}),
+          say(bob, choices: {1}),
+        ]);
+        final closing = say(
+          ann,
+          seq: 2,
+          choices: {0},
+          closed: true,
+          totals: before.totalsOf(poll()),
+        );
+        for (final said in [
+          [closing],
+          [
+            closing,
+            say(bob, seq: 9, choices: {2}),
+          ],
+          [
+            closing,
+            say(bob, choices: {1}),
+            say(eve, choices: {2}),
+          ],
+        ]) {
+          final p = all(eve, said).of(poll())!;
+          expect(p.closed, isTrue);
+          expect(counts(p), [1, 1, 0]);
+          expect(p.voters, 2);
+        }
+        expect(all(ann, [say(bob, closed: true)]).of(poll())!.closed, isFalse);
+      });
+
+      test('totals that cannot be are refused', () {
+        final good = encodePollTotals((votes: [1, 2], voters: 2))!;
+        expect(decodePollTotals(good)!.votes.take(2), [1, 2]);
+        for (final bad in [
+          null,
+          5,
+          '',
+          good.substring(2),
+          '${good}00',
+          good.toUpperCase().replaceFirst('0', '-'),
+          encodePollTotals((votes: [3], voters: 2)),
+        ]) {
+          expect(decodePollTotals(bad), isNull);
+        }
+      });
     });
 
     test('a message that is no locked poll has none', () {

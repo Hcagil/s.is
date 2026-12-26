@@ -18,6 +18,7 @@ import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/chat/application/group_locker.dart';
 import 'package:sis/features/chat/application/locked_polls_controller.dart';
 import 'package:sis/features/chat/application/locked_votes.dart';
 import 'package:sis/features/chat/application/message_opener.dart';
@@ -32,9 +33,11 @@ import 'package:sis/features/chat/data/supabase_poll_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/poll.dart';
 import 'package:sis/features/crypto/application/key_directory_controller.dart';
+import 'package:sis/features/crypto/data/drift_group_engine.dart';
 import 'package:sis/features/crypto/data/drift_olm_pickle_store.dart';
 import 'package:sis/features/crypto/data/drift_session_engine.dart';
 import 'package:sis/features/crypto/data/olm_key_engine.dart';
+import 'package:sis/features/crypto/data/supabase_group_key_server.dart';
 import 'package:sis/features/crypto/data/supabase_key_directory.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
 import 'package:sis/features/notifications/application/push_controller.dart';
@@ -50,7 +53,7 @@ import '../support/video_fakes.dart';
 
 /// Locked polls between two real phones over the real server: ana asks, both
 /// vote, change, retract, ana closes, and both see the same, live and after a
-/// restart. REAL: screen controllers, locker, Olm, stores, database, Realtime.
+/// restart; then the same in a group of three. REAL: screen controllers, locker, Olm, stores, database, Realtime.
 /// FAKE: notifications and presence.
 ///
 /// The question and every answer carry [mark]. It must be in no request, no
@@ -192,6 +195,16 @@ class Phone {
             pickleKey: FakePickleKeys(),
           ),
         ),
+        groupEngineProvider.overrideWithValue(
+          DriftGroupEngine(
+            store: store,
+            accounts: olm,
+            pickleKey: FakePickleKeys(),
+          ),
+        ),
+        groupKeyServerProvider.overrideWithValue(
+          SupabaseGroupKeyServer(client),
+        ),
         encryptedMessageRepositoryProvider.overrideWithValue(
           SupabaseEncryptedMessageRepository(client),
         ),
@@ -200,6 +213,7 @@ class Phone {
     c.listen(sessionControllerProvider, (_, _) {});
     c.listen(currentUserIdProvider, (_, _) {});
     c.listen(conversationListProvider, (_, _) {});
+    c.listen(groupKeysListenerProvider, (_, _) {});
     await c.read(sessionControllerProvider.future);
     await c.read(storeSyncProvider).run();
   }
@@ -281,7 +295,7 @@ String mine(Poll? p) => [
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
-  late Phone ana, ben;
+  late Phone ana, ben, cem, dan;
   late String chat;
   final said = StringBuffer();
   final began = DateTime.now().toUtc();
@@ -293,6 +307,8 @@ void main() {
       ..onRecord.listen((r) => said.writeln('$r ${r.object} ${r.error}'));
     ana = await Phone.make('lpo-ana@mail.test');
     ben = await Phone.make('lpo-ben@mail.test');
+    cem = await Phone.make('lpo-cem@mail.test');
+    dan = await Phone.make('lpo-dan@mail.test');
     final repo = SupabaseChatRepository(ana.client);
     var r = await repo.startDirectConversation(ben.id);
     if (r is Err) {
@@ -302,18 +318,23 @@ void main() {
     chat = _ok(r);
   });
   tearDownAll(() async {
-    for (final p in [ana, ben]) {
+    for (final p in [ana, ben, cem, dan]) {
       await p.quit();
       await p.client.dispose();
       await p.dir.delete(recursive: true);
     }
   });
 
-  Future<void> both(String id, String result) async {
-    for (final (name, p) in [('ana', ana), ('ben', ben)]) {
-      await until(() => look(p.poll(id)) == result, '$name: $result');
+  Future<void> on(List<Phone> phones, String id, String result) async {
+    for (final p in phones) {
+      await until(
+        () => look(p.poll(id)) == result,
+        '${p.client.auth.currentUser!.email}: $result',
+      );
     }
   }
+
+  Future<void> both(String id, String result) => on([ana, ben], id, result);
 
   test('ask, vote, change, retract, close: both see the same, live and after '
       'a restart', () async {
@@ -470,8 +491,83 @@ void main() {
     );
   });
 
-  test('the words are in no request, no table and no log', () async {
+  test('a group: everybody\'s vote counts, live and after a restart, and the '
+      'closing gives everybody one result', () async {
+    await findByTag(ana.client, [ben.client, cem.client, dan.client]);
+    final group = await ana.client.rpc(
+      'start_group_conversation',
+      params: {
+        'title': 'Lunch',
+        'members': [ben.id, cem.id],
+      },
+    ) as String;
+    final three = [ana, ben, cem];
+    for (final p in three) {
+      await p.restart();
+      await p.open(group);
+    }
+    final id = await ana.ask(multiple: true);
+    for (final p in [ben, cem]) {
+      await until(() => p.poll(id) != null, 'the group gets the poll');
+    }
+    final row = await ben.client
+        .from('messages')
+        .select()
+        .eq('id', id)
+        .single();
+    expect((row['poll'], row['olm_type']), (false, 2));
+
+    _ok(await ben.vote(id, {0, 1}));
+    await on(three, id, '1 1 0 of 1');
+    _ok(await cem.vote(id, {1}));
+    await on(three, id, '1 2 0 of 2');
+    _ok(await ana.vote(id, {2}));
+    await on(three, id, '1 2 1 of 3');
+    _ok(await cem.vote(id, {}));
+    await on(three, id, '1 1 1 of 2');
+    _ok(await cem.vote(id, {0}));
+    await on(three, id, '2 1 1 of 3');
+    expect(
+      {for (final v in cem.poll(id)!.votes!) '${v.userId}${v.optionId}'},
+      {'${ben.id}$id:0', '${ben.id}$id:1', '${ana.id}$id:2', '${cem.id}$id:0'},
+    );
+
+    for (final p in three) {
+      await p.restart();
+      await p.open(group);
+    }
+    await on(three, id, '2 1 1 of 3');
+    expect([for (final p in three) mine(p.poll(id))], ['2', '01', '0']);
+
+    // cem leaves: ben's next vote needs a new key, which cem does not get.
+    await ana.client.rpc(
+      'remove_member',
+      params: {'conversation': group, 'member': cem.id},
+    );
+    _ok(await ben.vote(id, {1}));
+    await on([ana, ben], id, '1 1 1 of 3');
+
+    _ok(await ana.c.read(pollActionsProvider).close(ana.message(id)!));
+    await on([ana, ben], id, '1 1 1 of 3 closed');
+    expect(
+      ((await ben.vote(id, {0})) as Err<void>).failure,
+      isA<PollClosedFailure>(),
+    );
     for (final p in [ana, ben]) {
+      await p.restart();
+      await p.open(group);
+    }
+    await on([ana, ben], id, '1 1 1 of 3 closed');
+
+    final rows = await ben.client
+        .from('locked_poll_votes')
+        .select()
+        .eq('message_id', id);
+    expect({for (final r in rows) r['olm_type']}, {2});
+  });
+
+  test('the words are in no request, no table and no log', () async {
+    for (final p in [ana, ben, cem]) {
       final sent = latin1.decode(p.wire.sent.toBytes());
       expect(sent, contains('set_poll_vote_encrypted'));
       expect(sent, isNot(contains(mark)));

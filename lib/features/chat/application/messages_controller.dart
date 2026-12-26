@@ -1243,20 +1243,27 @@ class MessagesController extends AsyncNotifier<List<Message>> {
           ),
         );
     _append(pending);
-    final locked = await _sendLockedPoll(
-      pending,
-      PollDraft(
-        question: question,
-        options: options,
-        multiple: draft.multiple,
-        anonymous: draft.anonymous,
-      ),
+    final clean = PollDraft(
+      question: question,
+      options: options,
+      multiple: draft.multiple,
+      anonymous: draft.anonymous,
     );
-    final Result<void> result =
+    var locked = await _sendLockedPoll(pending, clean);
+    Result<void> result =
         locked ??
         await ref
             .read(pollRepositoryProvider)
             .createPoll(conversationId, id, draft);
+    if (locked == null &&
+        result is Err<void> &&
+        result.failure is GroupKeysStaleFailure &&
+        ref.mounted) {
+      // A group that was locked while the phone still thought it was not.
+      ref.read(groupLockerProvider).stale(conversationId);
+      locked = await _sendLockedPoll(pending, clean);
+      if (locked != null) result = locked;
+    }
     if (locked case Ok(:final value)) _persist([value]);
     if (!ref.mounted) return result;
     if (locked case Ok(:final value)) {

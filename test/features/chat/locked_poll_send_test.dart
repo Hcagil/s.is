@@ -134,6 +134,14 @@ void main() {
     expect(shown(), hasLength(1));
   });
 
+  test('a group locked in the meantime: locked on the second go', () async {
+    sender.answers.addAll([(_) => null, (m) => Ok(stored(m))]);
+    server.onCreate = (_, _, _) async => const Err(GroupKeysStaleFailure());
+    expect(await send(), isA<Ok<void>>());
+    expect(server.createCalls, hasLength(1));
+    expect(shown().single.lockedPoll!.options, ['Pizza', 'Soup']);
+  });
+
   test('not a private chat: created as ever', () async {
     sender.answers.add((_) => null);
     expect(await send(), isA<Ok<void>>());

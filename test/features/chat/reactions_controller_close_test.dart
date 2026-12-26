@@ -74,6 +74,7 @@ class _Locker implements TextLocker {
   Future<Result<QueuedCiphertext?>> lockBallot({
     required String conversationId,
     required PollBallot ballot,
+    GroupKeysStaleFailure? after,
   }) => throw StateError('a reaction must never lock as a ballot');
 
   @override

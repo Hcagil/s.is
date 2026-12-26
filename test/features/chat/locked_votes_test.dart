@@ -302,6 +302,32 @@ void main() {
     expect((await a.poll(m)).voters, 0);
   });
 
+  test('what is no ballot is dropped after one try', () async {
+    final m = pollBy(alice);
+    ok(await b.votes.cast(m, {1}));
+    await a.sync();
+    // Broken bytes, then something else bob did lock.
+    server.store(m.id, bob, base64Encode(List.filled(300, 9)), 1);
+    await a.sync();
+    final other = ok(
+      await b.phone.engine.encrypt(
+        alice,
+        'not a ballot',
+        peerIdentityKey: a.phone.identity.identityKey,
+      ),
+    );
+    server.store(m.id, bob, other.ciphertext, other.olmType);
+    await a.sync();
+    final tries = a.phone.engine.decrypts.length, held = a.held;
+    for (var i = 0; i < 4; i++) {
+      await a.catchUp();
+      ok(await a.votes.refresh(chat));
+    }
+    expect(a.phone.engine.decrypts, hasLength(tries));
+    expect(a.held, held);
+    expect(counts(await a.poll(m)), [0, 1, 0]);
+  });
+
   group('the way to the server', () {
     test('the answer is lost twice: the vote counts as soon as the server is '
         'read', () async {
@@ -385,6 +411,29 @@ void main() {
       await b.sync();
       expect(counts(await a.poll(m)), [1, 0, 0]);
       expect(counts(await b.poll(m)), [1, 0, 0]);
+    });
+
+    test('one from the other member is not believed', () async {
+      final m = pollBy(alice);
+      final row = ok(
+        await b.lock(
+          chat,
+          PollBallot(
+            messageId: m.id,
+            userId: bob,
+            seq: 5,
+            choices: const {1},
+            closed: true,
+            counted: const {0},
+          ),
+        ),
+      )!;
+      server.store(m.id, bob, row.ciphertext, row.olmType);
+      await a.sync();
+      final p = await a.poll(m);
+      expect(p.closed, isFalse);
+      expect(counts(p), [0, 1, 0]);
+      ok(await a.votes.cast(m, {2}));
     });
 
     test('only the sender may, and not without reading first', () async {

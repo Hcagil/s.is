@@ -11,6 +11,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+// ignore: depend_on_referenced_packages, the server client logs through it
+import 'package:logging/logging.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';
@@ -286,6 +288,9 @@ void main() {
 
   setUpAll(() async {
     debugPrint = (String? line, {int? wrapWidth}) => said.writeln(line);
+    Logger.root
+      ..level = Level.ALL
+      ..onRecord.listen((r) => said.writeln('$r ${r.object} ${r.error}'));
     ana = await Phone.make('lpo-ana@mail.test');
     ben = await Phone.make('lpo-ben@mail.test');
     final repo = SupabaseChatRepository(ana.client);
@@ -467,8 +472,11 @@ void main() {
 
   test('the words are in no request, no table and no log', () async {
     for (final p in [ana, ben]) {
-      expect(latin1.decode(p.wire.sent.toBytes()), isNot(contains(mark)));
+      final sent = latin1.decode(p.wire.sent.toBytes());
+      expect(sent, contains('set_poll_vote_encrypted'));
+      expect(sent, isNot(contains(mark)));
     }
+    expect('$said', contains(chat), reason: 'the log of this run');
     expect('$said', isNot(contains(mark)));
 
     Future<String> docker(List<String> args) async {
@@ -478,6 +486,7 @@ void main() {
         stdoutEncoding: latin1,
         stderrEncoding: latin1,
       );
+      expect(r.exitCode, 0, reason: args.first);
       return '${r.stdout}${r.stderr}';
     }
 
@@ -489,6 +498,7 @@ void main() {
     expect(dump, contains('COPY public.locked_poll_votes'));
     expect(dump, contains(chat), reason: 'the dump holds this run');
     expect(dump, isNot(contains(mark)));
+    var dbLog = '';
     final project = _db.substring('supabase_db_'.length);
     for (final name in names.split('\n').where((n) => n.endsWith(project))) {
       final log = await docker([
@@ -498,6 +508,8 @@ void main() {
         name,
       ]);
       expect(log, isNot(contains(mark)), reason: name);
+      if (name == _db) dbLog = log;
     }
+    expect(dbLog, isNotEmpty);
   });
 }

@@ -147,7 +147,9 @@ void main() {
     expect(k('poll-mine-m1:0'), findsOneWidget);
     await t.longPress(k('message-m1'));
     await t.pumpAndSettle();
-    expect(k('menu-forward'), findsNothing);
+    for (final key in ['menu-forward', 'menu-edit', 'menu-copy']) {
+      expect(k(key), findsNothing);
+    }
     expect(k('menu-stop-poll'), findsNothing);
     await t.tap(k('menu-retract-vote'));
     await t.pumpAndSettle();

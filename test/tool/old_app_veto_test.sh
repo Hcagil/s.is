@@ -72,7 +72,7 @@ eqv a1-ntag "$(ntag v1.0.641+641)" 1
 # a2
 mkrepo 101 641; mkstub; mkfresh
 failtag v1.0.641+641
-echo 'PASS v1.0.6410+6410 (10s)' > "$tmp/main.txt"
+echo 'PASS v1.0.641+6410 (10s)' > "$tmp/main.txt"
 go_rel 700
 eqv a2-code "$code" 0
 has a2 "raise_to=700"

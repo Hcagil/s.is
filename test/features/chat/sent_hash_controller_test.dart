@@ -2,7 +2,6 @@
 // REAL on-phone store. Written from the contract, never from the implementation.
 //
 // Plain test(): the store does real file IO.
-import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,8 +11,6 @@ import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
-import 'package:sis/features/chat/application/message_opener.dart'
-    show messageStoreProvider;
 import 'package:sis/features/chat/application/text_locker.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/conversation.dart';

@@ -216,40 +216,39 @@ void main() {
     );
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('control: zane sees yara again after the background', () async {
-    final y = yara.container();
-    y.listen(onlineMembersProvider, (_, _) {});
-    final z = zane.container();
-    z.listen(onlineMembersProvider, (_, _) {});
-
-    await eventually(
-      () => y.read(onlineMembersProvider),
-      (s) => s.contains(zane.id),
-      reason: 'yara never saw zane online',
-    );
-
-    background();
-
-    await eventually(
-      () => y.read(onlineMembersProvider),
-      (s) => !s.contains(zane.id),
-      reason: 'yara still sees zane in the background',
-    );
-
-    foreground();
-
-    await eventually(
-      joined,
-      (j) => j,
-      timeout: const Duration(seconds: 45),
-      reason: 'zane never rejoined',
-    );
-
-    await eventually(
-      () => z.read(onlineMembersProvider),
-      (s) => s.contains(yara.id),
-      timeout: const Duration(seconds: 20),
-      reason: 'zane never announced again',
-    );
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  test(
+    'control: zane sees yara who came online while he was in the background',
+    () async {
+      final z = zane.container();
+      z.listen(onlineMembersProvider, (_, _) {});
+      await eventually(
+        () => z.read(onlineMembersProvider),
+        (s) => s.contains(zane.id),
+        reason: 'zane never online',
+      );
+      background();
+      await Future<void>.delayed(const Duration(seconds: 3));
+      final y = yara.container();
+      y.listen(onlineMembersProvider, (_, _) {});
+      await eventually(
+        () => y.read(onlineMembersProvider),
+        (s) => s.contains(yara.id),
+        reason: 'yara never online',
+      );
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(
+        z.read(onlineMembersProvider),
+        isNot(contains(yara.id)),
+        reason: 'zane saw yara while in the background',
+      );
+      foreground();
+      await eventually(
+        () => z.read(onlineMembersProvider),
+        (s) => s.contains(yara.id),
+        timeout: const Duration(seconds: 45),
+        reason: 'zane never reconnected',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }

@@ -75,6 +75,7 @@ class NotificationActionDuringTest {
         ShadowLog.clear()
         gate = null
         requested = CountDownLatch(1)
+        status = "200 OK"
     }
 
     private fun push(token: String? = DURING_TOK, url: String? = DURING_URL, msg: String = M1, body: String = "hello there") =
@@ -146,6 +147,8 @@ class NotificationActionDuringTest {
         tapMarkRead(DURING_URL)
         assertTrue(requested.await(10, TimeUnit.SECONDS))
         arrives(msg = D2, body = "second one")
+        ShadowLooper.idleMainLooper()
+        assertTrue("both drawn before the answer: ${lines(posted()!!)}", lines(posted()!!).any { it.contains("first one") } && lines(posted()!!).any { it.contains("second one") })
         gate!!.countDown()
         val until = System.currentTimeMillis() + 3000
         while (System.currentTimeMillis() < until) {
@@ -153,8 +156,8 @@ class NotificationActionDuringTest {
             Thread.sleep(25)
         }
         assertNotNull("the newer message keeps its notification", posted())
-        assertTrue(lines(posted()!!).any { it.contains("second one") })
-        assertTrue(lines(posted()!!).none { it.contains("first one") })
+        assertTrue("have ${lines(posted()!!)}", lines(posted()!!).any { it.contains("second one") })
+        assertTrue("have ${lines(posted()!!)}", lines(posted()!!).none { it.contains("first one") })
     }
 
     @Test
@@ -164,6 +167,8 @@ class NotificationActionDuringTest {
         tapReply(DURING_URL, "my answer")
         assertTrue(requested.await(10, TimeUnit.SECONDS))
         arrives(msg = D2, body = "second one")
+        ShadowLooper.idleMainLooper()
+        assertTrue("both drawn before the answer: ${lines(posted()!!)}", lines(posted()!!).any { it.contains("first one") } && lines(posted()!!).any { it.contains("second one") })
         gate!!.countDown()
         val until = System.currentTimeMillis() + 3000
         while (System.currentTimeMillis() < until) {
@@ -171,13 +176,26 @@ class NotificationActionDuringTest {
             Thread.sleep(25)
         }
         assertNotNull("the newer message keeps its notification", posted())
-        assertTrue(lines(posted()!!).any { it.contains("second one") })
-        assertTrue(lines(posted()!!).none { it.contains("first one") })
+        assertTrue("have ${lines(posted()!!)}", lines(posted()!!).any { it.contains("second one") })
+        assertTrue("have ${lines(posted()!!)}", lines(posted()!!).none { it.contains("first one") })
+    }
+
+    @Test
+    fun `a server that refuses leaves the messages and says not marked`() {
+        status = "403 Forbidden"
+        arrives()
+        tapMarkRead(DURING_URL)
+        assertTrue(requested.await(10, TimeUnit.SECONDS))
+        waitFor("the failure line, have ${posted()?.let { lines(it) }}") {
+            posted()?.let { n -> lines(n).any { it.contains("Not marked as read") } } == true
+        }
+        assertTrue(lines(posted()!!).any { it.contains("hello there") })
     }
 
     companion object {
         @Volatile var gate: CountDownLatch? = null
         @Volatile var requested = CountDownLatch(1)
+        @Volatile var status = "200 OK"
         private lateinit var socket: ServerSocket
         private lateinit var serverThread: Thread
 
@@ -238,7 +256,7 @@ class NotificationActionDuringTest {
                         gate?.await(10, TimeUnit.SECONDS)
                         out.write(
                             (
-                                "HTTP/1.1 200 OK\r\n" +
+                                "HTTP/1.1 $status\r\n" +
                                 "Content-Length: 0\r\n" +
                                 "Connection: close\r\n\r\n"
                             ).toByteArray()

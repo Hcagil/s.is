@@ -119,11 +119,12 @@ class SisFloatingBarTab extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.labelSize,
+    this.labelWidth,
   });
 
-  /// Letter size of the name; null = the theme's small size.
-  final double? labelSize;
+  /// The width every name is laid in, so that all names shrink by the same
+  /// factor; null = its own width.
+  final double? labelWidth;
 
   final bool selected;
   final Widget icon;
@@ -176,11 +177,15 @@ class SisFloatingBarTab extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4.5),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: color, fontSize: labelSize),
+                  child: SizedBox(
+                    width: labelWidth,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: color),
+                    ),
                   ),
                 ),
               ),

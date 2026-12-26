@@ -45,11 +45,6 @@ class AdminBottomBar extends StatelessWidget {
                 widest = math.max(widest, p.width);
                 p.dispose();
               }
-              // The tab's room for its name: its width less padding and edge.
-              final base = style.fontSize ?? 12;
-              final size = widest <= w - 11
-                  ? base
-                  : math.max(11.0, (base * (w - 11) / widest * 2).floor() / 2);
               final list = ReorderableListView.builder(
                 scrollDirection: Axis.horizontal,
                 buildDefaultDragHandles: false,
@@ -74,7 +69,7 @@ class AdminBottomBar extends StatelessWidget {
                       selected: on,
                       icon: on ? (d.selectedIcon ?? d.icon) : d.icon,
                       label: d.label,
-                      labelSize: size,
+                      labelWidth: widest.ceilToDouble(),
                       onTap: () => onSelected(id),
                     ),
                   );

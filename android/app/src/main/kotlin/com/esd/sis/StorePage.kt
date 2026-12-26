@@ -1,6 +1,5 @@
 package com.esd.sis
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -15,7 +14,8 @@ internal object StorePage {
             val uri = Uri.parse("market://details?id=com.esd.sis")
             context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             result.success(true)
-        } catch (e: ActivityNotFoundException) {
+        } catch (e: Exception) {
+            // No Play, or starting it was refused: false, so the web page comes next.
             result.success(false)
         }
     }

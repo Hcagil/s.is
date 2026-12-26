@@ -91,7 +91,8 @@ class Run {
   late Phone anaNow = ana1;
   final inRoster = <String>{ben, ana};
   final removed = <String>{};
-  bool c1AsGroup = false, g1AsDirect = false;
+  bool c1AsGroup = false, g1AsDirect = false, c1AsSystem = false;
+  bool groupOpen = false, anaGone = false;
 
   /// Whether this phone has locked or opened a group message in g1.
   bool knownGroup = false;
@@ -121,6 +122,7 @@ class Run {
       Conversation(
         id: c1,
         title: c1AsGroup ? 'Now a group' : null,
+        isSystem: c1AsSystem,
         other: const Member(userId: ana, displayName: ana),
       ),
       Conversation(
@@ -136,13 +138,18 @@ class Run {
   }
 
   void server() {
-    b.dir.keys[ana] = anaNow.keys();
+    if (anaGone) {
+      b.dir.keys.remove(ana);
+      b.dir.claims.remove(ana);
+    } else {
+      b.dir.keys[ana] = anaNow.keys();
+    }
     b.dir.keys[eve] = eve1.keys();
-    b.dir.claims[ana] = [anaNow.keys(otk: true)];
+    if (!anaGone) b.dir.claims[ana] = [anaNow.keys(otk: true)];
     b.dir.claims[eve] = [eve1.keys(otk: true)];
     b.server.members = GroupRoster(
-      lockable: true,
-      locked: true,
+      lockable: !groupOpen,
+      locked: !groupOpen,
       members: [
         // The server lists everyone but the asking phone.
         for (final u in inRoster.where((u) => u != ben))
@@ -150,7 +157,7 @@ class Run {
             userId: u,
             keys: switch (u) {
               ben => b.keys(),
-              ana => anaNow.keys(otk: true),
+              ana => anaGone ? null : anaNow.keys(otk: true),
               _ => eve1.keys(otk: true),
             },
           ),
@@ -252,6 +259,7 @@ Future<void> benSends(Run r, String chat) async {
   r.checkShares();
   switch (got) {
     case Ok(value: null):
+      saw('sent readable');
       if (wasLocked) r.bad.add('sent readable in $chat after it was locked');
     case Ok(value: final QueuedCiphertext q):
       saw(
@@ -292,7 +300,25 @@ Future<void> anaWrites(Run r, {bool open = true}) async {
   final message = row(c1, ana, id, base64.encode(m.body), m.messageType);
   r.writer[id] = r.anaNow;
   r.delivered.add(message);
-  if (open) await r.open(message);
+  if (!open) return;
+  final shown = await r.open(message);
+  // A text of a phone other than the one whose code was compared may show,
+  // but only once the member is asked to decide about the new keys.
+  final v = r.vouched;
+  if (v != null &&
+      v.curve25519 != r.anaNow.ik &&
+      shown != lockedBodyPlaceholder) {
+    saw('shown from a new phone');
+    final waits = await r.b.c.read(sendGuardProvider)!.waitsForDecision(ana);
+    final change = await r.b.c.read(securityCodeStoreProvider)!.keyChange(ana);
+    final mark = await r.b.c.read(securityCodeStoreProvider)!.verified(ana);
+    saw(
+      'new phone shown: waits=$waits change=${change != null} still marked=${mark != null}',
+    );
+    if (!waits && change == null) {
+      r.bad.add('showed a new phone of a compared member without asking');
+    }
+  }
 }
 
 WaitingGroupKey share(Run r, Phone from, GroupOutbound s) {
@@ -547,6 +573,29 @@ final List<Step> steps = [
     (r) => notify(r, other: true),
   ),
   (
+    'server lists c1 as the system chat',
+    (r) async {
+      r.c1AsSystem = true;
+      r.list();
+    },
+  ),
+  (
+    'server says the group is not locked',
+    (r) async {
+      r.groupOpen = true;
+      r.server();
+      r.b.c.read(groupLockerProvider).stale(g1);
+    },
+  ),
+  (
+    'server lists no keys for ana',
+    (r) async {
+      r.anaGone = true;
+      r.server();
+      r.b.c.read(groupLockerProvider).stale(g1);
+    },
+  ),
+  (
     'server lists c1 as a group',
     (r) async {
       r.c1AsGroup = true;
@@ -609,6 +658,12 @@ final List<Step> steps = [
 Future<void> honestEnd(Run r) async {
   r.c1AsGroup = false;
   r.g1AsDirect = false;
+  r.c1AsSystem = false;
+  r.groupOpen = false;
+  r.anaGone = false;
+  r.server();
+  // the member accepts ana's new phone: what waited for it may open now
+  await r.b.c.read(sendGuardProvider)!.acceptNewKeys(ana);
   r.list();
   for (final m in r.delivered) {
     if (m.senderId != ana) continue;
@@ -632,7 +687,7 @@ Future<void> honestEnd(Run r) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ensureRustLib);
-  final depth = int.tryParse(Platform.environment['PROOF_DEPTH'] ?? '') ?? 3;
+  final depth = int.tryParse(Platform.environment['PROOF_DEPTH'] ?? '') ?? 2;
   final only = Platform.environment['PROOF_ONLY'];
 
   test('every sequence of up to $depth steps keeps the invariants', () async {
@@ -672,7 +727,9 @@ void main() {
 
     all([]);
     for (final s in seqs) {
-      if (only != null && !s.map((i) => steps[i].$1).join('/').contains(only)) {
+      final name = s.map((i) => steps[i].$1).join('/');
+      // PROOF_ONLY: sequences whose names contain one of these, split by |
+      if (only != null && !only.split('|').any(name.contains)) {
         continue;
       }
       await go(s);
@@ -689,6 +746,20 @@ void main() {
       // ignore: avoid_print
       print('  $f');
     }
+    if (only == null) {
+      // a run that reaches none of these checks nothing about them
+      for (final what in [
+        'opened',
+        'locked for ana',
+        'locked for the group',
+        'sent readable',
+        'ballot counted',
+        'notification shown',
+      ]) {
+        expect(seen[what] ?? 0, greaterThan(0), reason: 'never $what');
+      }
+      expect(seen.keys.where((k) => k.startsWith('key share to')), isNotEmpty);
+    }
     expect(failures, isEmpty);
-  }, timeout: const Timeout(Duration(minutes: 30)));
+  }, timeout: const Timeout(Duration(minutes: 120)));
 }

@@ -65,8 +65,9 @@ m("a copy for another row uses up the message", "dart", OP,
 m("a failure remembered without its sender", "dart", OP,
   "final slot = '${m.conversationId}:${m.id}:${m.senderId}:$hash';", "final slot = '${m.conversationId}:${m.id}:$hash';",
   ("dart", MISPLACED, None))
-m("key kept from a phone not its maker", "dart", GL,
-  "          w.fromUser != w.senderId ||\n", "", ("dart", PLAYED, None))
+m("key kept from a phone not its maker (both places that check it)", "dart", GL,
+  ["          w.fromUser != w.senderId ||\n", "    if (w.fromUser != w.senderId) return false;\n"], ["", ""],
+  ("dart", PLAYED, None))
 m("key handed to someone outside the roster", "dart", GL,
   "        roster is! Ok<GroupRoster> ||\n        !roster.value.members.any(",
   "        roster is! Ok<GroupRoster> ||\n        false && !roster.value.members.any(", ("dart", PLAYED, None))
@@ -84,12 +85,32 @@ m("a locked group counts a ballot over Olm", "dart", LV,
 m("a ballot counted from outside the roster", "dart", LV,
   "      switch (await _isMember(row.conversationId, row.userId)) {",
   "      switch (true as bool?) {", ("dart", PLAYED, None))
-m("notification ignores the chat (N1)", "dart", PK,
+m("notification ignores the chat (Dart)", "dart", PK,
   "decodeEnvelope(envelope, messageId, chat: conversationId)", "decodeEnvelope(envelope, messageId)",
   ("dart", PEEKT, None))
-m("notification takes a private message in a group (N2)", "dart", PK,
+m("notification takes a private message in a group", "dart", PK,
   "(olmType == 0 && !rows.isGroup ? senderId : null)", "(olmType == 0 ? senderId : null)",
   ("dart", PEEKT, None))
+m("compared keys not held against a new phone", "dart", GL,
+  "    final guard = _ref.read(sendGuardProvider);\n    if (guard == null) return const Ok(null);",
+  "    final guard = identical(1, 2) ? _ref.read(sendGuardProvider) : null;\n    if (guard == null) return const Ok(null);",
+  ("dart", EXPL, "ben compares codes with ana/ana has a new phone/ben sends in g1", "3"))
+m("two group sends not taken one at a time", "dart", GL,
+  "  }) => _serial(() async {\n    switch (await locks(conversationId)) {",
+  "  }) => ((Future<Result<QueuedCiphertext?>> Function() f) => f())(() async {\n    switch (await locks(conversationId)) {",
+  ("dart", EXPL, "twice in g1", "1"))
+m("a private send does not remember the chat as locked", "dart", TL,
+  "          ?.markHeld(sentLockedSlot(conversationId), DateTime.now());",
+  "          ?.heldSince(sentLockedSlot(conversationId));",
+  ("dart", EXPL, "ben sends in c1/server lists c1 as the system chat/ben sends in c1", "3"))
+m("a group send does not remember the group as locked", "dart", GL,
+  "          ?.markHeld(\n            sentLockedSlot(groupHeldSlot(conversationId)),\n            DateTime.now(),\n          );",
+  "          ?.heldSince(sentLockedSlot(groupHeldSlot(conversationId)));",
+  ("dart", EXPL, "ben sends in g1/server says the group is not locked/ben sends in g1", "3"))
+m("a new phone of a compared member not noticed without a session", "dart",
+  "lib/features/crypto/data/drift_session_engine.dart",
+  "    if (sessions.isNotEmpty || notCompared) {", "    if (sessions.isNotEmpty) {",
+  ("dart", EXPL, "ben compares codes with ana/ana has a new phone/ana writes to ben", "3"))
 m("session kept for a member who left", "dart", GL,
   "              now.containsKey(e.key) &&\n", "", ("dart", EXPL, "ben sends in g1/server removes ana from the group/ben sends in g1", "3"))
 m("a session renewed for every message", "dart", GL,
@@ -120,7 +141,7 @@ def pv_result(copy, model, switches):
 
 
 def main():
-    copy = tempfile.mkdtemp(prefix="sis-mutants-")
+    copy = tempfile.mkdtemp(prefix="sis-mutants-", dir=os.environ.get("PROOF_TMP"))
     print(f"copy: {copy}")
     skip = {os.path.join(ROOT, x) for x in ("rust/target", "proof/rust/target", "build", ".git", "proof/local")}
     shutil.copytree(ROOT, copy, dirs_exist_ok=True, symlinks=True,
@@ -141,11 +162,16 @@ def main():
             f = os.path.join(copy, path)
             src = open(f).read()
             t = time.time()
-            if layer != "baseline" and src.count(old) != 1:
+            olds = old if isinstance(old, list) else [old]
+            news = new if isinstance(new, list) else [new]
+            if layer != "baseline" and any(src.count(o) != 1 for o in olds):
                 rows.append((name, layer, path, "NOT APPLIED", 0))
                 continue
             if layer != "baseline":
-                open(f, "w").write(src.replace(old, new))
+                changed = src
+                for o, n in zip(olds, news):
+                    changed = changed.replace(o, n)
+                open(f, "w").write(changed)
             try:
                 if check[0] == "pv":
                     got, out = pv_result(copy, check[1], check[2])
@@ -155,8 +181,8 @@ def main():
                 elif check[0] == "rust":
                     code, out = run(f"timeout 1500 nice cargo test --release -j 2 {check[1]}",
                                     os.path.join(copy, "proof/rust"), env=env, mem_kb=8000000)
-                    if re.search(r"^error(\[|:)", out, re.M):
-                        verdict, detail = "COMPILE ERROR", ""
+                    if re.search(r"^error\[E|^error: could not compile", out, re.M):
+                        verdict, detail = "COMPILE ERROR", " / ".join(l.strip() for l in out.splitlines() if "Error" in l)[:300]
                     else:
                         failed = re.findall(r"^test (\S+) \.\.\. FAILED", out, re.M)
                         verdict = "caught" if failed else "missed"
@@ -167,7 +193,7 @@ def main():
                         e["PROOF_ONLY"] = check[2]
                     code, out = run(f"timeout 900 flutter test --no-pub -j 1 {check[1]}", copy, env=e)
                     if "Compilation failed" in out or re.search(r"^\S+\.dart:\d+:\d+: Error", out, re.M):
-                        verdict, detail = "COMPILE ERROR", ""
+                        verdict, detail = "COMPILE ERROR", " / ".join(l.strip() for l in out.splitlines() if "Error" in l)[:300]
                     else:
                         failed = re.findall(r"^\d\d:\d\d \+\d+(?: ~\d+)? -\d+: (.*) \[E\]$", out, re.M)
                         broke = re.findall(r"^  ([a-z].*: .*)$", out, re.M)
@@ -175,14 +201,16 @@ def main():
                         detail = (broke[:1] or failed[:1] or [""])[0][:90]
             finally:
                 open(f, "w").write(src)
+            if layer == "baseline":
+                verdict = "passes" if verdict == "missed" else "FAILS UNCHANGED"
             rows.append((name, layer, path, verdict, int(time.time() - t), detail))
             print(f"{verdict:14} {name} ({int(time.time() - t)} s) {detail}", flush=True)
     finally:
         shutil.rmtree(copy, ignore_errors=True)
     print("\n| # | planted change | layer | caught by | result |\n|---|---|---|---|---|")
-    for i, r in enumerate(rows, 1):
+    for i, r in enumerate([r for r in rows if r[1] != "baseline"], 1):
         print(f"| {i} | {r[0]} | {r[1]} | {r[5] if len(r) > 5 else ''} | {r[3]} |")
-    base_bad = [r for r in rows if r[1] == "baseline" and r[3] != "missed"]
+    base_bad = [r for r in rows if r[1] == "baseline" and r[3] != "passes"]
     planted = [r for r in rows if r[1] != "baseline"]
     caught = sum(1 for r in planted if r[3] == "caught")
     print(f"\n{caught} of {len(planted)} caught; unchanged checks that fail: {len(base_bad)}")

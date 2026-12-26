@@ -199,7 +199,7 @@ jobs:
           min=$(supabase db query --linked -o csv "select min_supported_build from public.app_config where id = 1" 2>/dev/null | tail -n 1)
           [[ "$min" =~ ^[0-9]+$ ]] || { echo "::error::could not read the production minimum supported build"; exit 1; }
           echo "min=$min" >> "$GITHUB_OUTPUT"
-          # The link files would make the local CLI use production's service versions at the next database reset.
+          # Likely cause of release 644's failed storage, not proven: the link files can make the next local database reset use production's service versions.
           rm -rf supabase/.temp
       # What main's check of this same commit said. Missing is fine: the health check and the repeat still hold.
       - name: Read the result of the main check of this commit

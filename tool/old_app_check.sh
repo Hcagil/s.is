@@ -303,20 +303,21 @@ warn() { say "WARNING: $1"; [ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning::$1"
 # check_tag for a raise: a failure counts only when nothing contradicts it.
 # 0 passes, 1 fails for sure, 2 error, 4 contradicting results (no raise, the release goes on).
 judge_tag() {
-  local tag="$1" rc=0
+  local tag="$1" rc=0 first
   check_tag "$tag" || rc=$?
-  [ "$rc" -eq 1 ] || return "$rc"
-  if main_passed "$tag"; then
+  first=$rc
+  [ "$rc" -eq 1 ] || [ "$rc" -eq 2 ] || return "$rc"
+  if [ "$rc" -eq 1 ] && main_passed "$tag"; then
     warn "old app raise: NO RAISE: $tag failed here but passed the check of this commit on main; look at the test environment"
     return 4
   fi
-  [ -n "${OLD_APP_FRESH_CMD:-}" ] || return 1
+  [ -n "${OLD_APP_FRESH_CMD:-}" ] || return "$first"
   if ! $OLD_APP_FRESH_CMD >&2; then
     say "ERROR: could not start a fresh stack to repeat $tag"
     return 2
   fi
   rc=0; check_tag "$tag" || rc=$?
-  if [ "$rc" -eq 0 ]; then
+  if [ "$first" -eq 1 ] && [ "$rc" -eq 0 ]; then
     warn "old app raise: NO RAISE: $tag failed, then passed on a fresh stack; look at the test environment"
     return 4
   fi

@@ -18,6 +18,7 @@ typedef struct {
   char *stored_special; /* "1" when that stored row is a poll, a contact or a shared place (its body holds a phone number or address), else NULL */
   char *stored_content; /* when that stored row is not a text: a JSON object in the shape of its envelope, with the key of its file (for sis_notice_text and sis_notice_picture), else NULL */
   char *group_held;     /* meta 'group_in:<group_session>' (what opens that group session's messages, for sis_peek_group), or NULL */
+  char *group_chat;     /* "1" when the phone knows this chat and it is not one-to-one, else NULL */
 } SisPeekRows;
 
 /* 0 ok; 1 not readable (missing file, not a database, wrong key, no cipher build); 2 still busy after about 1 second; 3 any other error. Opens read-only and never writes. Sessions are read for peer_user_id, or for sender_id when the chat has no known peer; sender_key and sender_id may be NULL; group_session is NULL unless the push is a group message. */

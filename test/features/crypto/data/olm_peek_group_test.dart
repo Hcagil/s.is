@@ -202,6 +202,42 @@ void main() {
     );
   });
 
+  test('what was locked for one person shows only in its own chat, and never '
+      'in a group', () async {
+    const unknown = '88888888-8888-4888-8888-888888888888';
+    // The chat the message names, the chat of the push, what is shown.
+    for (final (named, pushed, shown) in [
+      (direct, direct, 'hi'),
+      (direct, group, null),
+      (direct, unknown, null),
+      (unknown, unknown, 'hi'),
+      (group, group, null),
+      (null, group, null),
+    ]) {
+      final m = ok(
+        await a.engine.encrypt(
+          bob,
+          encodeEnvelope(id: id, text: 'hi', chat: named),
+          peerIdentityKey: b.identityKey,
+        ),
+      );
+      expect(m.olmType, 0);
+      final text = await peekEncryptedText(
+        storePath: b.h.file.path,
+        storeKeyHex: b.keyHex,
+        pickleKey: b.pk,
+        ownerId: bob,
+        conversationId: pushed,
+        messageId: id,
+        ciphertext: m.ciphertext,
+        olmType: m.olmType,
+        senderId: ann,
+        senderKey: a.identityKey,
+      );
+      expect(text, shown, reason: '$named shown in $pushed');
+    }
+  });
+
   test('it opens as nobody else\'s, in no other chat and for no other '
       'message', () async {
     await bobHolds();

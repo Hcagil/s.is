@@ -3,10 +3,12 @@ import 'dart:io' show sleep;
 
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../chat/data/store/drift_message_store.dart' show heldMetaKey;
 import '../../chat/data/store/message_row_mapper.dart';
 import '../../chat/data/store/store_database.dart' show StoredMessageRow;
 import '../../chat/domain/encrypted_message_repository.dart';
 import '../../chat/domain/message.dart';
+import '../domain/security_code_store.dart' show groupHeldSlot;
 import 'drift_group_engine.dart' show groupInMetaKey;
 
 final _uuidShape = RegExp(
@@ -76,6 +78,7 @@ final class PeekRows {
     this.stored,
     this.storedSpecial = false,
     this.groupHeld,
+    this.isGroup = false,
     this.older = const {},
   });
 
@@ -105,6 +108,9 @@ final class PeekRows {
 
   /// What opens the messages of the group session given to readPeekRows (JSON, see drift_group_engine.dart); null when this phone does not have it.
   final String? groupHeld;
+
+  /// The phone knows this chat, and it is not one-to-one.
+  final bool isGroup;
 
   /// Meta key 'olm_account' (account pickle).
   final String? account;
@@ -289,6 +295,9 @@ PeekRows? _readPeekRows(
           groupHeld: groupSession == null
               ? null
               : meta(groupInMetaKey(groupSession)),
+          isGroup:
+              (conv.isNotEmpty && peerUserId == null) ||
+              meta(heldMetaKey(groupHeldSlot(conversationId))) != null,
           account: meta('olm_account'),
           sessions: sessions,
           keyPeers: keyPeers,

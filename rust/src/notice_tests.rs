@@ -103,6 +103,41 @@ fn a_text_and_anything_unknown_have_no_notice() {
 }
 
 #[test]
+fn a_message_opens_only_under_the_chat_it_names() {
+    // What the envelope names, the chat of the push (null: not asked), the answer.
+    for (named, pushed, code) in [
+        (json!("c1"), Some("c1"), 0),
+        (json!("c1"), Some("c2"), 4),
+        (json!("c1"), None, 0),
+        (json!(null), Some("c2"), 0),
+        (json!(7), Some("c1"), 4),
+    ] {
+        for kind in [json!({"v": 1, "i": ID, "t": "words", "g": named}), json!({"v": 2, "i": ID, "t": "", "k": vectors()[0]["envelope"]["k"], "g": named})] {
+            let rich = kind["v"] == 2;
+            let alice = OlmAccount::new();
+            let mut bob = OlmAccount::new();
+            let otk = bob.generate_one_time_key().unwrap();
+            let account = c(&bob.pickle(PICKLE.to_vec()).unwrap());
+            let mut a = alice.create_outbound_session(bob.identity_key(), otk).unwrap();
+            let first: OlmCiphertext = a.encrypt(kind.to_string().into_bytes()).unwrap();
+            let ct = c(&vodozemac::base64_encode(&first.body));
+            let chat = pushed.map(c);
+            let chat = chat.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+            let want = if code == 0 && rich { 7 } else { code };
+            let (mut buf, mut len) = (vec![0u8; 4096], 0);
+            let got = unsafe { sis_peek_inbound(PICKLE.as_ptr(), 32, account.as_ptr(), c(&alice.identity_key()).as_ptr(), c(ID).as_ptr(), chat, ct.as_ptr(), 0, buf.as_mut_ptr(), buf.len(), &mut len) };
+            assert_eq!(got, want, "{kind} {pushed:?}");
+            let session = bob.create_inbound_session(alice.identity_key(), first).unwrap().session;
+            let pickle = c(&session.pickle(PICKLE.to_vec()).unwrap());
+            let second = a.encrypt(kind.to_string().into_bytes()).unwrap();
+            let ct = c(&vodozemac::base64_encode(&second.body));
+            let got = unsafe { sis_peek_session(PICKLE.as_ptr(), 32, pickle.as_ptr(), c(ID).as_ptr(), chat, ct.as_ptr(), second.message_type as i32, buf.as_mut_ptr(), buf.len(), &mut len) };
+            assert_eq!(got, want, "{kind} {pushed:?}");
+        }
+    }
+}
+
+#[test]
 fn a_push_of_another_kind_gives_its_envelope_with_code_7_and_a_text_its_text() {
     for (plain, code, out) in [
         (vectors()[0]["envelope"].to_string(), 7, vectors()[0]["envelope"].to_string()),
@@ -117,7 +152,7 @@ fn a_push_of_another_kind_gives_its_envelope_with_code_7_and_a_text_its_text() {
         let first: OlmCiphertext = a.encrypt(plain.clone().into_bytes()).unwrap();
         let ct = c(&vodozemac::base64_encode(&first.body));
         let (mut buf, mut len) = (vec![0u8; 4096], 0);
-        let got = unsafe { sis_peek_inbound(PICKLE.as_ptr(), 32, account.as_ptr(), c(&alice.identity_key()).as_ptr(), c(ID).as_ptr(), ct.as_ptr(), 0, buf.as_mut_ptr(), buf.len(), &mut len) };
+        let got = unsafe { sis_peek_inbound(PICKLE.as_ptr(), 32, account.as_ptr(), c(&alice.identity_key()).as_ptr(), c(ID).as_ptr(), std::ptr::null(), ct.as_ptr(), 0, buf.as_mut_ptr(), buf.len(), &mut len) };
         assert_eq!((got, String::from_utf8(buf[..len].to_vec()).unwrap()), (code, out.clone()));
 
         let session = bob.create_inbound_session(alice.identity_key(), first).unwrap().session;
@@ -125,7 +160,7 @@ fn a_push_of_another_kind_gives_its_envelope_with_code_7_and_a_text_its_text() {
         let second = a.encrypt(plain.into_bytes()).unwrap();
         let ct = c(&vodozemac::base64_encode(&second.body));
         let (mut buf, mut len) = (vec![0u8; 4096], 0);
-        let got = unsafe { sis_peek_session(PICKLE.as_ptr(), 32, pickle.as_ptr(), c(ID).as_ptr(), ct.as_ptr(), second.message_type as i32, buf.as_mut_ptr(), buf.len(), &mut len) };
+        let got = unsafe { sis_peek_session(PICKLE.as_ptr(), 32, pickle.as_ptr(), c(ID).as_ptr(), std::ptr::null(), ct.as_ptr(), second.message_type as i32, buf.as_mut_ptr(), buf.len(), &mut len) };
         assert_eq!((got, String::from_utf8(buf[..len].to_vec()).unwrap()), (code, out));
     }
 }

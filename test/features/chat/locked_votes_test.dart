@@ -139,6 +139,8 @@ class App {
       repository: () => door,
       groups: () => groups,
       onMissing: missing.add,
+      isGroup: (_) async => groups != null,
+      isMember: (_, who) async => !strangers.contains(who),
       lock: lock,
       peerKey: (_) async => peerKey ?? Ok(peer.identity),
       queue: OpenQueue(),
@@ -159,6 +161,9 @@ class App {
   late final LockedVotes votes;
   int held = 0;
   GroupEngine? groups;
+
+  /// Voters who are not in the group.
+  final strangers = <String>{};
   final missing = <String>[];
 
   /// The refusals a ballot was locked again after.
@@ -464,6 +469,23 @@ void main() {
       atA.here.add('of $bob');
       await a.votes.openGroups();
       expect(counts(await inGroup(a, m)), [0, 1, 0]);
+    });
+
+    test('a stranger\'s vote is none, and no one-to-one lock opens', () async {
+      final m = pollBy(alice);
+      atA.here.addAll({'of $carol', 'of $bob'});
+      a.strangers.add(carol);
+      server.store(
+        m.id,
+        carol,
+        'of $carol:${encodePollBallot(PollBallot(messageId: m.id, userId: carol, seq: 1, choices: const {0}))}',
+        2,
+      );
+      b.groups = null;
+      ok(await b.votes.cast(m, {1}));
+      expect(server.rows[(m.id, bob)]!.olmType, isNot(2));
+      await a.sync();
+      expect((await inGroup(a, m)).voters, 0);
     });
 
     test('a row under another name is no vote', () async {

@@ -101,7 +101,7 @@ void main() {
     expect(await stickers(ben).image(sticker), isA<Err<Uint8List>>());
   });
 
-  test('ben passes it on: locked to ana, and as his own to a group', () async {
+  test('ben passes it on: locked, to ana and to a group', () async {
     final got = await receivedSticker();
     ben.c.read(openConversationProvider.notifier).open(chat);
     ben.c.listen(messagesProvider, (_, _) {});
@@ -128,13 +128,24 @@ void main() {
       webp,
     );
 
-    final inGroup = newest(
-      _ok(await dan.c.read(chatRepositoryProvider).messages(group)),
-    );
+    // The group is locked too: dan reads it once ben's key is in.
+    late List<Message> read;
+    for (var i = 0; i < 50; i++) {
+      read = _ok(await dan.c.read(chatRepositoryProvider).messages(group));
+      if (read.any((m) => m.stickerId != null)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    final inGroup = newest(read);
     expect(inGroup.senderId, ben.id);
-    expect(inGroup.attachmentPath, isNull);
-    expect(inGroup.stickerId, isNot(sticker));
-    expect(_ok(await stickers(dan).image(inGroup.stickerId!)), webp);
+    expect(
+      _ok(
+        await dan.c
+            .read(chatRepositoryProvider)
+            .attachmentBytes(inGroup.attachmentPath!),
+      ),
+      webp,
+    );
+    expect(dan.wire.holds(utf8.encode(sticker)), isFalse);
   });
 
   test('an album card: ben opens and adds it, dan may not, and it closes when '
@@ -181,10 +192,14 @@ void main() {
       await stickers(dan).addSharedAlbum(album),
       await stickers(dan).openAlbumTo(chat, album),
       await stickers(ben).openAlbumTo(chat, album),
-      await stickers(ana).openAlbumTo(group, album),
     ]) {
       expect(refused, isA<Err<Object?>>());
     }
+    // A locked group is a chat like that one: its members may open it.
+    _ok(await stickers(ana).openAlbumTo(group, album));
+    expect(_ok(await stickers(dan).albumStickers(album)), [sticker]);
+    _ok(await stickers(ana).closeAlbumTo(group, album));
+    expect(await stickers(dan).albumStickers(album), isA<Err<List<String>>>());
 
     final mine = ana.c
         .read(messagesProvider)

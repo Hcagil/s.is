@@ -5,8 +5,8 @@ import Foundation
 /// Every method returns the envelope text (for a message that is not a text its notification words, see content) or nil. Nothing is ever saved.
 protocol PeekDecryptor {
   func prekeySessionId(ct: String) -> String?
-  func decrypt(sessionPickle: String, pickleKey: [UInt8], messageId: String, ct: String, olmType: Int32) -> String?
-  func decryptInbound(accountPickle: String, pickleKey: [UInt8], identityKey: String, messageId: String, ct: String) -> String?
+  func decrypt(sessionPickle: String, pickleKey: [UInt8], conversationId: String, messageId: String, ct: String, olmType: Int32) -> String?
+  func decryptInbound(accountPickle: String, pickleKey: [UInt8], identityKey: String, conversationId: String, messageId: String, ct: String) -> String?
   func decryptReaction(sessionPickle: String, pickleKey: [UInt8], messageId: String, reactorId: String, ct: String, olmType: Int32) -> String?
   /// Opens a group message as [senderId]'s in [conversationId]; stored: PeekData.groupHeld or what groupKey returned. With a reactorId it is a reaction and the emoji comes back.
   func decryptGroup(stored: String, pickleKey: [UInt8], conversationId: String, senderId: String, messageId: String, reactorId: String?, ct: String) -> String?
@@ -102,6 +102,8 @@ struct PeekData: Equatable {
   var storedContent: String? = nil
   /// What opens the messages of the group session the push names, or nil.
   var groupHeld: String? = nil
+  /// The phone knows this chat, and it is not one-to-one.
+  var isGroup = false
 }
 
 /// A text a push opened, and whether it may be saved into push_inbox: opened by a stored session, or by an inbound session built with a stored peer key or with the push's own sender key after the shape, peer and key checks (first contact). Only an already stored body never qualifies.
@@ -120,7 +122,7 @@ enum PeekCore {
   /// 1. data.ownerId must equal push.userId, else nil.
   /// 2. A stored body that is not the placeholder is returned as is (no Olm; for a row that is not a text its notification words) only when data.storedSenderId == data.peerUserId (non-nil; in a group: == push.senderId); otherwise rules 3-5 apply.
   /// 2b. olmType 2 (a group): see openedGroup.
-  /// 3. data.peerUserId must be non-nil, else nil; for olmType 0 it falls back to push.senderId. A push senderId that differs from a known peer => nil.
+  /// 3. data.peerUserId must be non-nil, else nil; for olmType 0 it falls back to push.senderId, never in a chat the phone knows as a group (that one is locked with group keys only). A push senderId that differs from a known peer => nil.
   /// 4. olmType 1: try each session whose peerUserId == the peer, in order; the first non-nil decrypt wins; none => nil.
   /// 5. olmType 0: id = decryptor.prekeySessionId(ct) (nil => nil). If a session has sessionId == id: it must have peerUserId == the peer (else nil); return decryptor.decrypt for it. Otherwise data.account must be non-nil and the result is decryptor.decryptInbound with the newest session's identity key; with no session, push.senderKey is used only if it and senderId are well-formed, senderId == peer and data.keyElsewhere is false.
   static func opened(push: PeekPush, data: PeekData, pickleKey: [UInt8], decryptor: PeekDecryptor) -> PeekOpened? {
@@ -131,13 +133,13 @@ enum PeekCore {
       return decryptor.words(content: content, messageId: push.messageId).map { PeekOpened(text: $0, storedKey: false, content: content) }
     }
     if push.olmType == 2 { return openedGroup(push: push, data: data, pickleKey: pickleKey, decryptor: decryptor) }
-    guard let peer = data.peerUserId ?? (push.olmType == 0 ? push.senderId : nil) else { return nil }
+    guard let peer = data.peerUserId ?? (push.olmType == 0 && !data.isGroup ? push.senderId : nil) else { return nil }
     if let si = push.senderId, let known = data.peerUserId, si != known { return nil }
 
     let text: String? = olmOpened(ct: push.ct, olmType: push.olmType, peer: peer, push: push, data: data, decryptor: decryptor, session: { pickle in
-      decryptor.decrypt(sessionPickle: pickle, pickleKey: pickleKey, messageId: push.messageId, ct: push.ct, olmType: push.olmType)
+      decryptor.decrypt(sessionPickle: pickle, pickleKey: pickleKey, conversationId: push.conversationId, messageId: push.messageId, ct: push.ct, olmType: push.olmType)
     }, inbound: { account, identityKey in
-      decryptor.decryptInbound(accountPickle: account, pickleKey: pickleKey, identityKey: identityKey, messageId: push.messageId, ct: push.ct)
+      decryptor.decryptInbound(accountPickle: account, pickleKey: pickleKey, identityKey: identityKey, conversationId: push.conversationId, messageId: push.messageId, ct: push.ct)
     })
     // storedKey also for the push's own sk: it passed the shape, peer and key checks; the app re-opens the message itself and replaces the saved text.
     return text.map { PeekOpened(text: $0, storedKey: true, content: decryptor.content) }

@@ -23,9 +23,12 @@ import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 
 import 'package:sis/features/crypto/data/drift_group_engine.dart';
+import 'package:sis/features/crypto/data/drift_security_code_store.dart';
 import 'package:sis/features/crypto/domain/group_engine.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
+import 'package:sis/features/crypto/domain/security_code_store.dart';
 
+import '../../../support/key_directory_fakes.dart';
 import '../../chat/data/store/store_harness.dart';
 import '../../crypto/data/olm_peek_store_test.dart' show Phone, ok;
 import 'peek_c_build.dart';
@@ -47,6 +50,7 @@ final class SisPeekRows extends Struct {
   external Pointer<Uint8> storedSpecial;
   external Pointer<Uint8> storedContent;
   external Pointer<Uint8> groupHeld;
+  external Pointer<Uint8> groupChat;
 }
 
 typedef _ReadC = Int32 Function(
@@ -146,6 +150,7 @@ class Rows {
       storedSender = _s(r.storedSender),
       storedContent = _s(r.storedContent),
       groupHeld = _s(r.groupHeld),
+      groupChat = _s(r.groupChat),
       sessionPeers = [
         for (var i = 0; i < r.sessionCount; i++) _s(r.sessionPeerIds[i]),
       ],
@@ -154,7 +159,7 @@ class Rows {
       ];
   final int rc;
   final String? ownerId, peerUserId, peerName, storedBody, account;
-  final String? keyElsewhere, storedSender, storedContent, groupHeld;
+  final String? keyElsewhere, storedSender, storedContent, groupHeld, groupChat;
   final List<String?> sessionPeers, sessionKeys;
 }
 
@@ -280,6 +285,23 @@ void main() {
 
   test('peer_name is NULL for a chat not in the copy', () {
     expect(peek(conv: 'c9', id: 'none').peerName, isNull);
+  });
+
+  test('group_chat: a chat the phone knows without one other member, or one '
+      'locked as a group', () async {
+    expect(peek().groupChat, isNull);
+    expect(peek(conv: 'c9', id: 'none').groupChat, isNull);
+    bob.reopen();
+    await DriftChatListSnapshotStore(bob.store)
+        .save('bob', const [Conversation(id: 'g1', title: 'Family')]);
+    await DriftSecurityCodeStore(
+      store: bob.store,
+      sessions: bob.olm,
+      pickleKey: FakePickleKeys(),
+    ).markHeld(groupHeldSlot('g2'), DateTime.utc(2026, 1, 2));
+    await bob.store.close();
+    expect(peek(conv: 'g1', id: 'none').groupChat, '1');
+    expect(peek(conv: 'g2', id: 'none').groupChat, '1');
   });
 
   test('a wrong store key is "not readable" (1)', () {

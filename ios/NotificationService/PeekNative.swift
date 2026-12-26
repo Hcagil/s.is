@@ -6,9 +6,9 @@ final class RustPeekDecryptor: PeekDecryptor {
 
   func prekeySessionId(ct: String) -> String? { run { out, cap, len in sis_peek_prekey_session_id(ct, 0, out, cap, len) } }
 
-  func decrypt(sessionPickle: String, pickleKey: [UInt8], messageId: String, ct: String, olmType: Int32) -> String? {
+  func decrypt(sessionPickle: String, pickleKey: [UInt8], conversationId: String, messageId: String, ct: String, olmType: Int32) -> String? {
     pickleKey.withUnsafeBufferPointer { key in
-      opened(messageId) { out, cap, len in sis_peek_session(key.baseAddress, key.count, sessionPickle, messageId, ct, olmType, out, cap, len) }
+      opened(messageId) { out, cap, len in sis_peek_session(key.baseAddress, key.count, sessionPickle, messageId, conversationId, ct, olmType, out, cap, len) }
     }
   }
 
@@ -18,9 +18,9 @@ final class RustPeekDecryptor: PeekDecryptor {
     }
   }
 
-  func decryptInbound(accountPickle: String, pickleKey: [UInt8], identityKey: String, messageId: String, ct: String) -> String? {
+  func decryptInbound(accountPickle: String, pickleKey: [UInt8], identityKey: String, conversationId: String, messageId: String, ct: String) -> String? {
     pickleKey.withUnsafeBufferPointer { key in
-      opened(messageId) { out, cap, len in sis_peek_inbound(key.baseAddress, key.count, accountPickle, identityKey, messageId, ct, 0, out, cap, len) }
+      opened(messageId) { out, cap, len in sis_peek_inbound(key.baseAddress, key.count, accountPickle, identityKey, messageId, conversationId, ct, 0, out, cap, len) }
     }
   }
 
@@ -102,7 +102,7 @@ enum PeekStoreReader {
             let pickle = text(rows.session_pickles?[i]) else { continue }
       sessions.append(PeekSessionRow(sessionId: id, peerUserId: peer, identityKey: key, pickle: pickle))
     }
-    return PeekData(ownerId: text(rows.owner_id), peerUserId: text(rows.peer_user_id), storedBody: text(rows.stored_body), account: text(rows.account), sessions: sessions, keyElsewhere: rows.key_elsewhere != nil, peerName: text(rows.peer_name), storedSenderId: text(rows.stored_sender), storedSpecial: rows.stored_special != nil, storedContent: text(rows.stored_content), groupHeld: text(rows.group_held))
+    return PeekData(ownerId: text(rows.owner_id), peerUserId: text(rows.peer_user_id), storedBody: text(rows.stored_body), account: text(rows.account), sessions: sessions, keyElsewhere: rows.key_elsewhere != nil, peerName: text(rows.peer_name), storedSenderId: text(rows.stored_sender), storedSpecial: rows.stored_special != nil, storedContent: text(rows.stored_content), groupHeld: text(rows.group_held), isGroup: rows.group_chat != nil)
   }
 
   private static func text(_ p: UnsafeMutablePointer<CChar>?) -> String? {

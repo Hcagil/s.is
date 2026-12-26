@@ -204,21 +204,25 @@ final class FakeDecryptor: PeekDecryptor {
   /// account pickle + identity key -> text
   var inboundTexts: [String: String] = [:]
   var seenKeys: [[UInt8]] = []
+  /// The chat each message was opened for.
+  var chats: [String] = []
 
   func prekeySessionId(ct: String) -> String? {
     log.append("prekey \(ct)")
     return prekeyIds[ct]
   }
 
-  func decrypt(sessionPickle: String, pickleKey: [UInt8], messageId: String, ct: String, olmType: Int32) -> String? {
+  func decrypt(sessionPickle: String, pickleKey: [UInt8], conversationId: String, messageId: String, ct: String, olmType: Int32) -> String? {
     log.append("decrypt \(sessionPickle) \(messageId) \(olmType)")
     seenKeys.append(pickleKey)
+    chats.append(conversationId)
     return sessionTexts[sessionPickle]
   }
 
-  func decryptInbound(accountPickle: String, pickleKey: [UInt8], identityKey: String, messageId: String, ct: String) -> String? {
+  func decryptInbound(accountPickle: String, pickleKey: [UInt8], identityKey: String, conversationId: String, messageId: String, ct: String) -> String? {
     log.append("inbound \(accountPickle) \(identityKey) \(messageId)")
     seenKeys.append(pickleKey)
+    chats.append(conversationId)
     return inboundTexts["\(accountPickle)+\(identityKey)"]
   }
 
@@ -564,6 +568,25 @@ final class PeekSenderKeyTests: XCTestCase {
 
     XCTAssertEqual(result, "inbound text")
     XCTAssertEqual(dec.log, ["prekey CT", "inbound ACC \(validSk) m1"])
+  }
+
+  func testOt0GroupOpensNoOlmMessage() {
+    let dec = FakeDecryptor()
+    dec.prekeyIds["CT"] = "new"
+    dec.inboundTexts["ACC+\(validSk)"] = "inbound text"
+    var d = data(peer: nil)
+    d.isGroup = true
+    XCTAssertNil(text(push(ot: "0", sk: validSk, si: peer), d, dec))
+    XCTAssertEqual(dec.log, [])
+  }
+
+  func testOlmMessageIsOpenedForThePushedChat() {
+    let dec = FakeDecryptor()
+    dec.prekeyIds["CT"] = "new"
+    _ = text(push(ot: "0", sk: validSk, si: peer), data(peer: peer), dec)
+    let session = PeekSessionRow(sessionId: "s1", peerUserId: peer, identityKey: "IK-s1", pickle: "P-s1")
+    _ = text(push(ot: "1", si: peer), data(peer: peer, sessions: [session]), dec)
+    XCTAssertEqual(dec.chats, ["c1", "c1"])
   }
 
   func testOt0StoredSessionOverridesSk() {

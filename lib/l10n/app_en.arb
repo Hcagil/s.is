@@ -2501,8 +2501,10 @@
   "@adminPcA11yHeatOnly": {"description": "This PC box on the Admin dashboard", "placeholders": {"part": {"type": "String"}, "n": {"type": "String"}}},
   "adminMockNewer": "Version {n} is newer.",
   "@adminMockNewer": {"description": "Mock preview", "placeholders": {"n": {"type": "String"}}},
-  "adminMockNewerReady": "Version {n} is newer. You can approve that one.",
-  "@adminMockNewerReady": {"description": "Mock preview", "placeholders": {"n": {"type": "String"}}},
   "adminMockNewerWaits": "Version {n} is newer. Waiting for the direct connection.",
-  "@adminMockNewerWaits": {"description": "Mock preview", "placeholders": {"n": {"type": "String"}}}
+  "@adminMockNewerWaits": {"description": "Mock preview", "placeholders": {"n": {"type": "String"}}},
+  "adminMockNewerFailed": "Version {n} is newer. Download failed. Try again on the Mocks page.",
+  "@adminMockNewerFailed": {"description": "Mock preview", "placeholders": {"n": {"type": "String"}}},
+  "adminMockOpenNewer": "Open new version",
+  "@adminMockOpenNewer": {"description": "Mock preview: button that opens the newer version"}
 }

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../domain/admin_id_links.dart';
 
 /// The number of a question, mock or task, small; a long press offers Copy.
 /// With [below] set, the press area reaches down instead of up.
@@ -18,7 +19,10 @@ class AdminNumber extends StatelessWidget {
       label: number,
       below: below,
       onLongPress: (at) => _menu(context, at),
-      child: Text(number, style: Theme.of(context).textTheme.bodySmall),
+      child: Text(
+        adminWholeId(number),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
     );
   }
 

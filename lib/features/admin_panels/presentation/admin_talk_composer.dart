@@ -231,6 +231,9 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                               label: AdminCutName(
                                 _aboutText(l, a),
                                 name: adminPlainTitle(a.name),
+                                numberStyle: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall,
                               ),
                               onDeleted: () =>
                                   setState(() => _aboutRemoved = true),

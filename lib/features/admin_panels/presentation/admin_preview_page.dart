@@ -530,18 +530,50 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                   vertical: 8,
                 ),
                 color: Theme.of(context).colorScheme.secondaryContainer,
-                child: Text(
-                  newer.opensPreview
-                      ? l.adminMockNewerReady(version)
-                      : !newer.gone &&
-                            newer.state != AdminFileState.receiving &&
-                            !direct
-                      ? l.adminMockNewerWaits(version)
-                      : '${l.adminMockNewer(version)} ${newer.gone
-                            ? l.adminMockFileGone
-                            : newer.state == AdminFileState.receiving
-                            ? l.adminTalkFileDownloading
-                            : l.adminTalkFileDownloadFailed}',
+                child: Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      newer.opensPreview
+                          ? l.adminMockNewer(version)
+                          : newer.gone
+                          ? '${l.adminMockNewer(version)} ${l.adminMockFileGone}'
+                          : newer.state == AdminFileState.receiving
+                          ? '${l.adminMockNewer(version)} ${l.adminTalkFileDownloading}'
+                          : newer.state == AdminFileState.failed && !direct
+                          ? l.adminMockNewerWaits(version)
+                          : newer.state == AdminFileState.failed
+                          ? l.adminMockNewerFailed(version)
+                          : newer.state == AdminFileState.updateNeeded
+                          ? '${l.adminMockNewer(version)} ${l.adminTalkFileUpdateNeeded}'
+                          : newer.state == AdminFileState.expired
+                          ? '${l.adminMockNewer(version)} ${l.adminTalkFileExpired}'
+                          : l.adminMockNewer(version),
+                    ),
+                    if (newer.opensPreview)
+                      OutlinedButton(
+                        key: const ValueKey('admin-preview-open-newer'),
+                        // The line's own colour: the accent is unreadable on it.
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Theme.of(context)
+                              .colorScheme
+                              .onSecondaryContainer,
+                          side: BorderSide(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSecondaryContainer,
+                          ),
+                        ),
+                        onPressed: () {
+                          ref
+                              .read(adminPanelsProvider.notifier)
+                              .markMockSeen(adminMockMark(newer));
+                          unawaited(_reload(newer.id));
+                        },
+                        child: Text(l.adminMockOpenNewer),
+                      ),
+                  ],
                 ),
               ),
             if (_notice != null)

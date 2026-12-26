@@ -86,6 +86,9 @@ class AdminFileRow extends ConsumerWidget {
           child: Icon(
             entry.gone
                 ? Icons.hourglass_disabled_rounded
+                // The try-again arrow only after a failure, not while it waits.
+                : waits
+                ? Icons.schedule_rounded
                 : Icons.refresh_rounded,
             color: fg,
           ),

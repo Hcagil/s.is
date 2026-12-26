@@ -4037,12 +4037,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String adminMockNewerReady(String n) {
-    return 'Version $n is newer. You can approve that one.';
-  }
-
-  @override
   String adminMockNewerWaits(String n) {
     return 'Version $n is newer. Waiting for the direct connection.';
   }
+
+  @override
+  String adminMockNewerFailed(String n) {
+    return 'Version $n is newer. Download failed. Try again on the Mocks page.';
+  }
+
+  @override
+  String get adminMockOpenNewer => 'Open new version';
 }

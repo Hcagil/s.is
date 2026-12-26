@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../domain/admin_id_links.dart';
+
 /// [whole] with only its [name] part cut when there is no room.
 class AdminCutName extends StatelessWidget {
   const AdminCutName(
@@ -11,12 +13,16 @@ class AdminCutName extends StatelessWidget {
     required this.name,
     this.style,
     this.maxLines = 1,
+    this.below = false,
+    this.numberStyle,
   });
 
   final String whole;
   final String name;
   final TextStyle? style;
   final int maxLines;
+  final bool below;
+  final TextStyle? numberStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +45,7 @@ class AdminCutName extends StatelessWidget {
         label: whole,
         excludeSemantics: true,
         child: Text(
-          number,
+          adminWholeId(number),
           style: style,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -50,7 +56,7 @@ class AdminCutName extends StatelessWidget {
     return Semantics(
       label: whole,
       excludeSemantics: true,
-      child: large
+      child: large || below
           ? Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,7 +71,10 @@ class AdminCutName extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(number, style: style),
+                  child: Text(
+                    adminWholeId(number),
+                    style: numberStyle ?? style,
+                  ),
                 ),
               ],
             )
@@ -77,7 +86,7 @@ class AdminCutName extends StatelessWidget {
                   maxLines: maxLines,
                   overflow: TextOverflow.ellipsis,
                 ),
-                Text(tail, style: style),
+                Text(adminWholeId(tail), style: numberStyle ?? style),
               ],
             ),
     );

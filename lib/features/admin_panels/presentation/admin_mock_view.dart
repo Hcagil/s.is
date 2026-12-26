@@ -15,6 +15,7 @@ import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_groups.dart';
 import '../domain/admin_plain_title.dart';
+import '../domain/admin_id_links.dart';
 import 'admin_english.dart';
 import 'admin_file_flow.dart';
 import 'admin_kept_pages.dart';
@@ -211,8 +212,8 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
       final note = ExcludeSemantics(
         child: Text(
           _filter == null
-              ? l.adminMockRowState(stateName, date, id)
-              : [date, id].where((s) => s.isNotEmpty).join(' · '),
+              ? l.adminMockRowState(stateName, date, adminWholeId(id))
+              : [date, adminWholeId(id)].where((s) => s.isNotEmpty).join(' · '),
           style: Theme.of(context).textTheme.bodySmall,
         ),
       );
@@ -221,34 +222,41 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
         children: [
           ListTile(
             key: ValueKey('admin-mock-${m.id}'),
-            leading:
-                m.opensPreview &&
+            title: Row(
+              children: [
+                Flexible(
+                  child: Semantics(
+                    label: l.adminMockRowA11y(
+                      adminPlainTitle(m.mockName!),
+                      stateName,
+                      date,
+                      id,
+                    ),
+                    child: ExcludeSemantics(
+                      child: Text(
+                        adminPlainTitle(m.mockName!),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+                if (m.opensPreview &&
                     seen != null &&
                     !(seen['mock'] ?? const <String>{}).contains(
                       adminMockMark(m),
-                    )
-                ? Icon(
-                    Icons.circle,
-                    key: ValueKey('admin-mock-dot-${m.id}'),
-                    size: 10,
-                    color: t.brand,
-                    semanticLabel: l.adminMockNewA11y,
-                  )
-                : const SizedBox(width: 10),
-            title: Semantics(
-              label: l.adminMockRowA11y(
-                adminPlainTitle(m.mockName!),
-                stateName,
-                date,
-                id,
-              ),
-              child: ExcludeSemantics(
-                child: Text(
-                  adminPlainTitle(m.mockName!),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+                    ))
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Icon(
+                      Icons.circle,
+                      key: ValueKey('admin-mock-dot-${m.id}'),
+                      size: 10,
+                      color: t.brand,
+                      semanticLabel: l.adminMockNewA11y,
+                    ),
+                  ),
+              ],
             ),
             subtitle:
                 (ships && state == AdminMockState.approved) || file != null
@@ -291,7 +299,9 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
                       chevron,
                     ],
                   )
-                : chevron,
+                : m.opensPreview
+                ? chevron
+                : null,
             onTap: () {
               if (m.opensPreview) {
                 ref

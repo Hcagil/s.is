@@ -6814,14 +6814,20 @@ abstract class AppLocalizations {
   /// Mock preview
   ///
   /// In en, this message translates to:
-  /// **'Version {n} is newer. You can approve that one.'**
-  String adminMockNewerReady(String n);
+  /// **'Version {n} is newer. Waiting for the direct connection.'**
+  String adminMockNewerWaits(String n);
 
   /// Mock preview
   ///
   /// In en, this message translates to:
-  /// **'Version {n} is newer. Waiting for the direct connection.'**
-  String adminMockNewerWaits(String n);
+  /// **'Version {n} is newer. Download failed. Try again on the Mocks page.'**
+  String adminMockNewerFailed(String n);
+
+  /// Mock preview: button that opens the newer version
+  ///
+  /// In en, this message translates to:
+  /// **'Open new version'**
+  String get adminMockOpenNewer;
 }
 
 class _AppLocalizationsDelegate

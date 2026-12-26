@@ -3973,16 +3973,19 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminMockNewer(String n) {
-    return 'Daha yeni bir sürüm var: $n.';
-  }
-
-  @override
-  String adminMockNewerReady(String n) {
-    return 'Daha yeni bir sürüm var: $n. Onu onaylayabilirsiniz.';
+    return 'Daha yeni bir sürüm ($n) var.';
   }
 
   @override
   String adminMockNewerWaits(String n) {
-    return 'Daha yeni bir sürüm var: $n. Doğrudan bağlantı bekleniyor.';
+    return 'Daha yeni bir sürüm ($n) var. Doğrudan bağlantı bekleniyor.';
   }
+
+  @override
+  String adminMockNewerFailed(String n) {
+    return 'Daha yeni bir sürüm ($n) var. İndirilemedi. Mock\'lar sayfasında tekrar deneyin.';
+  }
+
+  @override
+  String get adminMockOpenNewer => 'Yeni sürümü aç';
 }

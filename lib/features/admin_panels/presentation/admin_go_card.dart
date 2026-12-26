@@ -7,6 +7,7 @@ import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
+import '../domain/admin_id_links.dart';
 import 'admin_answer_status.dart';
 import 'admin_number.dart';
 import 'admin_tasks_left.dart';
@@ -127,8 +128,9 @@ class AdminGoCard extends ConsumerWidget {
               children: [
                 if (t.basis.isNotEmpty)
                   Text(
-                    '${l.adminBasis}: ${t.basis.join(', ')}',
+                    '${l.adminBasis}: ${t.basis.map(adminWholeId).join(', ')}',
                     style: Theme.of(context).textTheme.bodySmall,
+                    semanticsLabel: '${l.adminBasis}: ${t.basis.join(', ')}',
                   ),
                 const SizedBox(height: 8),
                 Row(

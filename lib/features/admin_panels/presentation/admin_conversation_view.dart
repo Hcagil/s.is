@@ -195,15 +195,18 @@ class AdminConversationView extends ConsumerWidget {
                     onPressed: onBack,
                   ),
                   Expanded(
-                    child: AdminCutName(
-                      adminPlainTitle(topic),
-                      // The title is "name · number"; about.name may be shortened.
-                      name: about == null
-                          ? ''
-                          : adminPlainTitle(topic).split(' · ').first,
-                      style: Theme.of(context).textTheme.titleLarge,
-                      // The name is cut; inside a mock its number may take a
-                      // second line.
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 16),
+                      child: AdminCutName(
+                        adminPlainTitle(topic),
+                        // The title is "name · number"; about.name may be shortened.
+                        name: about == null
+                            ? ''
+                            : adminPlainTitle(topic).split(' · ').first,
+                        style: Theme.of(context).textTheme.titleLarge,
+                        below: true,
+                        numberStyle: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
                   ),
                 ],

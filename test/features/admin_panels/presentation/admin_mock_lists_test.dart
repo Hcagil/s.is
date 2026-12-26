@@ -34,7 +34,7 @@ void main() {
     (t) async {
       final h = await two(t);
       expect(label(toCheck, ids.toCheck(2)), findsOneWidget);
-      expect(label(approvedChip, 'Approved'), findsOneWidget);
+      expect(label(approvedChip, 'Approved 0'), findsOneWidget);
       expect(mockRow('f1'), findsOneWidget);
       expect(mockRow('f2'), findsOneWidget);
       await press(t, h, approvedChip);
@@ -121,6 +121,7 @@ void main() {
     await h.openPanels(t);
     await h.openTab(t, 'Mock');
     expect(label(toCheck, ids.toCheck(0)), findsOneWidget);
+    await press(t, h, toCheck);
     expect(find.text('Nothing to check'), findsOneWidget);
     expect(find.text('No mocks yet'), findsNothing);
     await press(t, h, approvedChip);

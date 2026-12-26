@@ -398,7 +398,7 @@ void main() {
       expect(
         find.descendant(
           of: sheet(),
-          matching: find.textContaining('Mock-M-00012'),
+          matching: find.textContaining('Mock\u2011M\u201100012'),
         ),
         findsWidgets,
       );

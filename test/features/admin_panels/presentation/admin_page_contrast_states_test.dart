@@ -11,6 +11,9 @@ void main() {
     for (final theme in Brightness.values) {
       rig.scene('page contrast state: ${e.key} ${theme.name}', (tester) async {
         rig.brightness = theme;
+        // the panels follow the phone's brightness, not the app theme
+        tester.platformDispatcher.platformBrightnessTestValue = theme;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
         rig.load(e.value.data());
         e.value.before?.call();
         await rig.open(
@@ -19,6 +22,11 @@ void main() {
           locked: e.value.locked,
         );
         await e.value.go(tester);
+        expect(
+          Theme.of(tester.element(find.byType(Scaffold).last)).brightness,
+          theme,
+          reason: 'the page is really ${theme.name}',
+        );
         final faults = await pageFaults(
           tester,
           allowKind: (_, _) => true,

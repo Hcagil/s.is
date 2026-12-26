@@ -156,6 +156,8 @@ void main() {
       await r.go(t, 40);
       await r.back(t);
       await c.openMockTab(t);
+      await r.go(t, 5);
+      await r.tapKey(t, 'admin-mock-filter-open');
       for (var i = 0; i < 40; i++) {
         await c.step(t);
         expect(byK('admin-mock-f1'), findsNothing, reason: 'no late movement');

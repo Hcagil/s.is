@@ -1,11 +1,15 @@
 import 'dart:convert';
+import 'dart:ui' show Locale;
 
 import 'package:characters/characters.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/encrypted_message_repository.dart';
+import '../../chat/domain/message.dart';
 import '../../chat/domain/message_envelope.dart';
+import '../../chat/domain/notice_text.dart';
 import '../../chat/domain/reaction_envelope.dart';
 import '../domain/key_engine.dart';
 import 'olm_key_engine.dart';
@@ -20,6 +24,7 @@ final _uuidShape = RegExp(
 
 /// Decrypts a message using session data from [rows] without persisting the result. [onFail] gets a fixed reason code (never text, ids or keys) when it returns null.
 /// [onStoredKey] is called when the text was opened and passed every check (a stored session, or the push's own [senderKey] after the shape/peer/key checks); only then may the text be saved by the push.
+/// [onContent] gets everything the opened message says and the envelope itself; the returned text alone is empty for, say, a photo.
 /// [senderKey] and [senderId] (from a pre-key push) are used only for olmType 0 with no stored session of that peer; they are never returned or logged.
 Future<String?> peekDecrypt({
   required PeekRows rows,
@@ -32,6 +37,7 @@ Future<String?> peekDecrypt({
   String? senderKey,
   String? senderId,
   void Function()? onStoredKey,
+  void Function(LockedContent content, String envelope)? onContent,
 }) async {
   try {
     final peer = rows.peerUserId ?? (olmType == 0 ? senderId : null);
@@ -54,20 +60,24 @@ Future<String?> peekDecrypt({
     final cipher = OlmCipher(olmType, base64.decode(ciphertext));
 
     engine ??= OlmKeyEngine();
+    String? opened(List<int> plain) {
+      final envelope = utf8.decode(plain);
+      final content = decodeEnvelope(envelope, messageId);
+      if (content == null) {
+        onFail?.call('decrypt_fail');
+        return null;
+      }
+      onContent?.call(content, envelope);
+      onStoredKey?.call();
+      return content.text;
+    }
 
     if (olmType == 1) {
       for (final s in rows.sessions) {
         if (s.peerUserId != peer) continue;
         try {
           final session = await engine.restoreSession(s.pickle, pickleKey);
-          final plain = session.decrypt(cipher);
-          final text = decodeEnvelope(utf8.decode(plain), messageId);
-          if (text == null) {
-            onFail?.call('decrypt_fail');
-          } else {
-            onStoredKey?.call();
-          }
-          return text?.text;
+          return opened(session.decrypt(cipher));
         } on KeyEngineException {
           continue;
         }
@@ -90,13 +100,7 @@ Future<String?> peekDecrypt({
           onFail?.call('decrypt_fail');
           return null;
         }
-        final text = decodeEnvelope(utf8.decode(plain), messageId);
-        if (text == null) {
-          onFail?.call('decrypt_fail');
-        } else {
-          onStoredKey?.call();
-        }
-        return text?.text;
+        return opened(plain);
       } else {
         if (rows.account == null) {
           onFail?.call('no_session');
@@ -134,13 +138,7 @@ Future<String?> peekDecrypt({
           onFail?.call('decrypt_fail');
           return null;
         }
-        final text = decodeEnvelope(utf8.decode(plain), messageId);
-        if (text == null) {
-          onFail?.call('decrypt_fail');
-        } else {
-          onStoredKey?.call();
-        }
-        return text?.text;
+        return opened(plain);
       }
     }
   } catch (e) {
@@ -152,6 +150,7 @@ Future<String?> peekDecrypt({
 /// Reads peek rows and decrypts a message using them without persisting the result.
 /// When [budgetLeftMs] is given (Android: the push time left, read at write time) and the text was opened by an stored session or by the push's own sender key after the shape, peer and key checks (the app re-opens the message and replaces the saved text), the text is also saved into push_inbox of the store; [onInbox] gets the fixed result code of that write (see writePushInbox).
 /// The saved sender is the chat's peer from the store, never the push's sender.
+/// The returned text is what the notification says (see noticeText), in Turkish with [turkish]; [onPicture] gets the key of the small picture a photo or video has. A message that is not a text is saved with its whole envelope.
 /// [olderIds] (message ids of the chat's older notification lines) get their text from the store into [onOlder]; nothing is decrypted or written for them.
 Future<String?> peekEncryptedText({
   required String storePath,
@@ -170,7 +169,10 @@ Future<String?> peekEncryptedText({
   void Function(String code)? onInbox,
   void Function(Map<String, String> older)? onOlder,
   List<String> olderIds = const [],
+  bool turkish = false,
+  void Function(({String key, bool video}) picture)? onPicture,
 }) async {
+  final l10n = lookupAppLocalizations(Locale(turkish ? 'tr' : 'en'));
   final rows = readPeekRows(
     path: storePath,
     keyHex: storeKeyHex,
@@ -179,6 +181,7 @@ Future<String?> peekEncryptedText({
     senderKey: senderKey,
     senderId: senderId,
     olderIds: olderIds,
+    words: (m) => noticeText(m, l10n),
   );
   if (rows == null) {
     onFail?.call('rows_null');
@@ -197,10 +200,15 @@ Future<String?> peekEncryptedText({
       !isLockedPlaceholder(rows.storedBody!) &&
       rows.peerUserId != null &&
       rows.storedSenderId == rows.peerUserId) {
-    return rows.storedBody;
+    final stored = rows.stored;
+    if (stored == null) return rows.storedBody;
+    if (noticePicture(stored) case final picture?) onPicture?.call(picture);
+    return noticeText(stored, l10n);
   }
   var storedKey = false;
-  final text = await peekDecrypt(
+  LockedContent? content;
+  String? envelope;
+  var text = await peekDecrypt(
     rows: rows,
     pickleKey: pickleKey,
     messageId: messageId,
@@ -210,7 +218,24 @@ Future<String?> peekEncryptedText({
     senderKey: senderKey,
     senderId: senderId,
     onStoredKey: () => storedKey = true,
+    onContent: (c, e) {
+      content = c;
+      if (c.rich) envelope = e;
+    },
   );
+  if (content case final c?) {
+    final message = c.onOwnPath(
+      Message(
+        id: messageId,
+        conversationId: conversationId,
+        senderId: rows.peerUserId ?? '',
+        body: '',
+        createdAt: DateTime.now(),
+      ),
+    );
+    text = noticeText(message, l10n);
+    if (noticePicture(message) case final picture?) onPicture?.call(picture);
+  }
   final peer = rows.peerUserId;
   // Debug builds only; fixed words and booleans, never text, ids or keys.
   if (kDebugMode) {
@@ -229,6 +254,7 @@ Future<String?> peekEncryptedText({
       messageId: messageId,
       peerUserId: peer,
       body: text,
+      content: envelope,
       // Same hash as the app's own opener (message_opener.dart _openOne).
       sealed: sha256.convert(utf8.encode(ciphertext)).toString(),
       receivedAtMicros: DateTime.now().microsecondsSinceEpoch,

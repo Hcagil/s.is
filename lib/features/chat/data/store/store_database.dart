@@ -23,7 +23,7 @@ class StoreDatabase extends _$StoreDatabase {
   StoreDatabase(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -55,6 +55,13 @@ class StoreDatabase extends _$StoreDatabase {
       }
       // v6 added drafts (the unsent text and reply target of one chat of one account).
       if (from < 6) await m.createTable(drafts);
+      // v7 added push_inbox.content (an opened photo, file, place...). A table made just above has it already.
+      if (from < 7) {
+        final has = await customSelect(
+          "SELECT 1 FROM pragma_table_info('push_inbox') WHERE name = 'content'",
+        ).get();
+        if (has.isEmpty) await m.addColumn(pushInbox, pushInbox.content);
+      }
     },
   );
 }

@@ -3,7 +3,10 @@ import 'dart:io' show sleep;
 
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../chat/data/store/message_row_mapper.dart';
+import '../../chat/data/store/store_database.dart' show StoredMessageRow;
 import '../../chat/domain/encrypted_message_repository.dart';
+import '../../chat/domain/message.dart';
 
 final _uuidShape = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
@@ -17,6 +20,29 @@ bool _extraHasLat(Object? extra) {
     return x is Map && x['lat'] != null;
   } on FormatException {
     return false;
+  }
+}
+
+/// The message of a row of the messages table (all columns); null when it cannot be read.
+Message? _message(Row r) {
+  try {
+    return messageFromRow(
+      StoredMessageRow(
+        id: r['id'] as String,
+        conversationId: r['conversation_id'] as String,
+        senderId: r['sender_id'] as String,
+        createdAt: r['created_at'] as int,
+        body: r['body'] as String,
+        bodyFolded: '',
+        forwarded: false,
+        poll: r['poll'] != 0,
+        contact: r['contact'] != 0,
+        photoGroup: r['photo_group'] as String?,
+        extra: r['extra'] as String?,
+      ),
+    );
+  } catch (_) {
+    return null;
   }
 }
 
@@ -46,6 +72,7 @@ final class PeekRows {
     this.keyPeers = const [],
     this.peerName,
     this.storedSenderId,
+    this.stored,
     this.storedSpecial = false,
     this.older = const {},
   });
@@ -65,10 +92,13 @@ final class PeekRows {
   /// messages.sender_id of that same row; null when no row or deleted.
   final String? storedSenderId;
 
+  /// That same row as a message (a photo with its file, a place...); null when no row, deleted or unreadable.
+  final Message? stored;
+
   /// True when the stored row is a poll, a contact or a shared place: its body carries more than text (phone number, address), so no alert quotes it.
   final bool storedSpecial;
 
-  /// Text of the chat's OLDER messages (message id -> body) already in the store: push_inbox first, else a readable messages body sent by the peer. Empty unless olderIds was given.
+  /// Text of the chat's OLDER messages (message id -> notification words) already in the store: push_inbox first, else a readable messages body sent by the peer. Empty unless olderIds was given.
   final Map<String, String> older;
 
   /// Meta key 'olm_account' (account pickle).
@@ -90,6 +120,7 @@ PeekRows? readPeekRows({
   String? senderKey,
   String? senderId,
   List<String> olderIds = const [],
+  String Function(Message)? words,
 }) {
   // A busy or locked store (SQLITE_BUSY 5, SQLITE_LOCKED 6) is retried for at most about 1 s in total; PRAGMA busy_timeout alone fails at once on this build.
   final clock = Stopwatch()..start();
@@ -103,6 +134,7 @@ PeekRows? readPeekRows({
         senderKey,
         senderId,
         olderIds,
+        words ?? (m) => m.body,
       );
     } on SqliteException catch (e) {
       final busy = e.resultCode == 5 || e.resultCode == 6;
@@ -122,6 +154,7 @@ PeekRows? _readPeekRows(
   String? senderKey,
   String? senderId,
   List<String> olderIds,
+  String Function(Message) words,
 ) {
   {
     final db = sqlite3.open(path, mode: OpenMode.readOnly);
@@ -157,7 +190,7 @@ PeekRows? _readPeekRows(
         }
 
         final msg = db.select(
-          'SELECT body, deleted, sender_id, poll, contact, extra FROM messages WHERE id = ? AND conversation_id = ?;',
+          'SELECT * FROM messages WHERE id = ? AND conversation_id = ?;',
           [messageId, conversationId],
         );
         final storedBody = msg.isNotEmpty && msg.first['deleted'] == null
@@ -166,6 +199,7 @@ PeekRows? _readPeekRows(
         final storedSenderId = msg.isNotEmpty && msg.first['deleted'] == null
             ? msg.first['sender_id'] as String
             : null;
+        final stored = storedBody == null ? null : _message(msg.first);
         final storedSpecial =
             msg.isNotEmpty &&
             msg.first['deleted'] == null &&
@@ -223,14 +257,16 @@ PeekRows? _readPeekRows(
             }
           }
           final m = db.select(
-            'SELECT body, sender_id FROM messages WHERE id = ? AND conversation_id = ? AND deleted IS NULL;',
+            'SELECT * FROM messages WHERE id = ? AND conversation_id = ? AND deleted IS NULL;',
             [id, conversationId],
           );
           if (m.isNotEmpty &&
               peerUserId != null &&
               m.first['sender_id'] == peerUserId) {
             final b = m.first['body'] as String;
-            if (!isLockedPlaceholder(b)) older[id] = b;
+            if (isLockedPlaceholder(b)) continue;
+            final message = _message(m.first);
+            older[id] = message == null ? b : words(message);
           }
         }
 
@@ -240,6 +276,7 @@ PeekRows? _readPeekRows(
           peerName: peerName,
           storedBody: storedBody,
           storedSenderId: storedSenderId,
+          stored: stored,
           storedSpecial: storedSpecial,
           account: meta('olm_account'),
           sessions: sessions,

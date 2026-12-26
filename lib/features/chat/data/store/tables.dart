@@ -186,6 +186,9 @@ class PushInbox extends Table {
 
   TextColumn get body => text()();
 
+  /// The whole opened envelope of a message that is not a text (see encodeContent), so the first frame shows a photo as a photo; null for a text.
+  TextColumn get content => text().nullable()();
+
   /// sha256 hex of the ciphertext the body was opened from.
   TextColumn get sealed => text()();
 

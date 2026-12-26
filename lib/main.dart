@@ -132,6 +132,7 @@ import 'features/crypto/data/pickle_key.dart';
 import 'features/crypto/data/pickle_key_guard.dart';
 import 'features/crypto/data/supabase_key_directory.dart';
 import 'features/chat/data/supabase_contact_share_repository.dart';
+import 'features/chat/data/tiny_preview.dart';
 import 'features/chat/data/url_launcher_link_opener.dart';
 import 'features/chat/data/video_player_playback.dart';
 import 'features/chat/data/webview_video_embed.dart';
@@ -484,6 +485,7 @@ Future<void> main() async {
           lockedFileRepositoryProvider.overrideWithValue(
             SupabaseLockedFileRepository(client, attachmentCache),
           ),
+          lockedPreviewProvider.overrideWithValue(lockedPreview),
           stickerRepositoryProvider.overrideWithValue(
             SupabaseStickerRepository(client),
           ),

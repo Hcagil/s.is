@@ -753,6 +753,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quoteDeleted => 'This message was deleted';
 
   @override
+  String get noticePhoto => 'Photo';
+
+  @override
+  String get noticeVideo => 'Video';
+
+  @override
+  String get noticeVoice => 'Voice message';
+
+  @override
+  String noticeFile(String name) {
+    return 'File: $name';
+  }
+
+  @override
+  String get noticePlace => 'Location';
+
+  @override
+  String noticeContact(String name) {
+    return 'Contact: $name';
+  }
+
+  @override
+  String get noticeSticker => 'Sticker';
+
+  @override
+  String get noticeAlbum => 'Sticker album';
+
+  @override
+  String noticePoll(String question) {
+    return 'Poll: $question';
+  }
+
+  @override
   String get quotePhoto => 'Photo';
 
   @override

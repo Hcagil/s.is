@@ -24,6 +24,13 @@ final lockedFileRepositoryProvider = Provider<LockedFileRepository?>(
   (_) => null,
 );
 
+/// Makes a photo's blurred preview small enough to travel in a locked message whose notification still has room for its words and picture; null when it cannot be made. Main wires the real one.
+final lockedPreviewProvider =
+    Provider<Future<Uint8List?> Function(Uint8List preview)>(
+      (_) =>
+          (preview) async => preview,
+    );
+
 /// The one way anything but a text leaves the phone for a private chat. See [LockedSender.send].
 final lockedSenderProvider = Provider<LockedSender>(LockedSender.new);
 
@@ -67,7 +74,12 @@ class LockedSender {
             AttachmentRef.pathOf(message.conversationId, message.id),
             fileKey ?? newFileKey(),
           );
-    final content = LockedContent.of(message.withAttachment(at?.toString()));
+    final preview = message.attachmentPreview;
+    final small = preview == null
+        ? null
+        : await _ref.read(lockedPreviewProvider)(preview);
+    final content = LockedContent.of(message.withAttachment(at?.toString()))
+        .withPreview(small);
     final lock = kept != null
         ? Ok<QueuedCiphertext?>(kept)
         : await _ref

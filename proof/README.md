@@ -19,7 +19,7 @@ You need:
 - **Rust**, with cargo. The crate in proof/rust uses the same pinned crates as
   rust/.
 - **Flutter and Dart**, as for the app. Run `flutter pub get` once.
-- `python3` and `rsync`.
+- `python3`.
 
 Then:
 

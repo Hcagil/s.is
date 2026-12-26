@@ -122,9 +122,9 @@ def pv_result(copy, model, switches):
 def main():
     copy = tempfile.mkdtemp(prefix="sis-mutants-")
     print(f"copy: {copy}")
-    subprocess.run(["rsync", "-a", "--exclude", "rust/target", "--exclude", "proof/rust/target",
-                    "--exclude", "build", "--exclude", ".git", "--exclude", "proof/local",
-                    ROOT + "/", copy + "/"], check=True)
+    skip = {os.path.join(ROOT, x) for x in ("rust/target", "proof/rust/target", "build", ".git", "proof/local")}
+    shutil.copytree(ROOT, copy, dirs_exist_ok=True, symlinks=True,
+                    ignore=lambda d, names: [n for n in names if os.path.join(d, n) in skip])
     os.makedirs(os.path.join(copy, "rust"), exist_ok=True)
     # the app's compiled library, unchanged, for the Dart runs
     os.symlink(os.path.join(ROOT, "rust", "target"), os.path.join(copy, "rust", "target"))

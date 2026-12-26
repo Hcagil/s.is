@@ -5,8 +5,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../domain/backup.dart';
 
-/// The backup key in the platform's secure storage (Keystore / Keychain), one
-/// entry with its owner. Sign-out does not delete it.
+/// The backup keys in the platform's secure storage (Keystore / Keychain), one
+/// entry per person, named and checked by user id. Sign-out does not delete it.
 final class SecureBackupKeyStore implements BackupKeyStore {
   SecureBackupKeyStore([FlutterSecureStorage? storage])
     : _storage =
@@ -21,7 +21,7 @@ final class SecureBackupKeyStore implements BackupKeyStore {
             ),
           );
 
-  static const _name = 'sis.backup.key';
+  static const _prefix = 'sis.backup.key.';
   static Future<void> _tail = Future<void>.value();
   final FlutterSecureStorage _storage;
 
@@ -40,16 +40,16 @@ final class SecureBackupKeyStore implements BackupKeyStore {
     return run;
   }
 
-  Future<({String owner, Uint8List key})?> _load() async {
-    final raw = await _keyStore(() => _storage.read(key: _name));
+  Future<Uint8List?> _load(String userId) async {
+    final raw = await _keyStore(() => _storage.read(key: '$_prefix$userId'));
     if (raw == null) return null;
     // A FormatException quotes its input (the key): it never leaves here.
     try {
       if (jsonDecode(raw)
           case {'v': 1, 'u': final String u, 'k': final String k}
-          when u.isNotEmpty) {
+          when u == userId) {
         final key = base64Decode(k);
-        if (key.length == 32) return (owner: u, key: key);
+        if (key.length == 32) return key;
       }
     } on FormatException {
       throw const BackupException();
@@ -60,22 +60,21 @@ final class SecureBackupKeyStore implements BackupKeyStore {
   @override
   Future<Uint8List?> read(String userId) async {
     if (userId.isEmpty) return null;
-    final e = await _load();
-    return e != null && e.owner == userId ? e.key : null;
+    return _load(userId);
   }
 
   @override
   Future<void> save(String userId, Uint8List key) async {
     if (userId.isEmpty || key.length != 32) throw const BackupException();
     return _queued(() async {
-      final e = await _load();
-      if (e != null && e.owner == userId) {
-        if (base64Encode(e.key) == base64Encode(key)) return;
+      final e = await _load(userId);
+      if (e != null) {
+        if (base64Encode(e) == base64Encode(key)) return;
         throw const BackupException();
       }
       await _keyStore(
         () => _storage.write(
-          key: _name,
+          key: '$_prefix$userId',
           value: jsonEncode({'v': 1, 'u': userId, 'k': base64Encode(key)}),
         ),
       );
@@ -86,13 +85,26 @@ final class SecureBackupKeyStore implements BackupKeyStore {
   Future<void> delete(String userId) async {
     if (userId.isEmpty) return;
     return _queued(() async {
-      final e = await _load();
-      if (e == null || e.owner != userId) return;
-      await _keyStore(() => _storage.delete(key: _name));
+      if (await _load(userId) == null) return;
+      await _keyStore(() => _storage.delete(key: '$_prefix$userId'));
     });
   }
 
   @override
-  Future<void> eraseAnyPersonsKey() =>
-      _queued(() => _keyStore(() => _storage.delete(key: _name)));
+  Future<void> discard(String userId, Uint8List key) async {
+    if (userId.isEmpty) return;
+    return _queued(() async {
+      final e = await _load(userId);
+      if (e == null || base64Encode(e) != base64Encode(key)) return;
+      await _keyStore(() => _storage.delete(key: '$_prefix$userId'));
+    });
+  }
+
+  @override
+  Future<void> eraseAnyPersonsKey() => _queued(() async {
+    final all = await _keyStore(() => _storage.readAll());
+    for (final name in all.keys.where((n) => n.startsWith(_prefix))) {
+      await _keyStore(() => _storage.delete(key: name));
+    }
+  });
 }

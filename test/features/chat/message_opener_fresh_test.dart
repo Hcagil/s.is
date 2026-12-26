@@ -372,6 +372,26 @@ void main() {
       expect(await shown('n3', 6), lockedBodyPlaceholder);
     });
 
+    test('a group made while the phone was off: what was said before the '
+        'locking shows, also after its first locked message', () async {
+      engine.answer[ct('g5')] = () => Ok(encodeEnvelope(id: 'g5', text: 'now'));
+      final o = make();
+      await o.open([locked('g5', t: 5)], fresh: true);
+      await memory.markHeld(groupHeldSlot('c1'), at(5));
+      Future<String> shown(String id, int t) async => (await o.open([
+        plain(id, t: t, body: 'before'),
+      ], fresh: true)).single.body;
+      expect(await shown('n1', 2), 'before');
+      expect(await shown('n2', 6), lockedBodyPlaceholder);
+      // From now on the phone holds the chat from t3: nothing new gets in there.
+      await real.reconcilePage('c1', [
+        plain('n3', t: 3, body: 'before'),
+        locked('g5', t: 5),
+      ], reachedStart: false);
+      expect(await shown('n4', 4), lockedBodyPlaceholder);
+      expect(await shown('n5', 1), 'before');
+    });
+
     test(
       'once their app locks every kind, a readable one is not theirs',
       () async {

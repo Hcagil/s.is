@@ -318,7 +318,12 @@ class StoreMessageOpener implements MessageOpener {
       }
       if (m.createdAt.isAfter(first) ||
           // One that came with the very first locked message is what was said before it.
-          (heldBefore.contains(m.conversationId) && await _doubted(m, fresh))) {
+          (heldBefore.contains(m.conversationId) &&
+              // A group may have talked for days before this phone hears of it: older than what it holds, the date decides, as in its history pages.
+              await _doubted(
+                m,
+                fresh && await held(groupHeldSlot(m.conversationId)) == null,
+              ))) {
         out[i] = _shut(m);
       }
     }

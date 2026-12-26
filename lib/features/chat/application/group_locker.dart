@@ -391,6 +391,8 @@ class GroupLocker {
 
   /// True: stored. False: it is no use, and a new one may be asked for. Null: not now.
   Future<bool?> _take(WaitingGroupKey w) async {
+    // Only the maker's own word counts for whose session it is.
+    if (w.fromUser != w.senderId) return false;
     final looked = await _ref
         .read(peerKeyCacheProvider)
         .get(w.fromUser, fresh: true);
@@ -402,6 +404,21 @@ class GroupLocker {
         return false;
       case Err():
         return null;
+    }
+    if (_off) return null;
+    // A person whose code was compared and who has new keys now: not before the member decided.
+    final guard = _ref.read(sendGuardProvider);
+    if (guard != null) {
+      final may = await guard.mayLockFor(
+        w.fromUser,
+        VerifiedKeys(curve25519: from.identityKey, ed25519: from.signingKey),
+      );
+      if (may is! Ok<bool>) return null;
+      if (!may.value) {
+        _ref.invalidate(keyChangeProvider(w.fromUser));
+        _ref.invalidate(securityCodeProvider(w.fromUser));
+        return null;
+      }
     }
     if (_off) return null;
     if (w.olmType == 0) {
@@ -436,7 +453,7 @@ class GroupLocker {
     };
   }
 
-  /// The key in an opened share; null when it says anything but what the server said of it. The one who made the session signs with the key of their own phone; when another member hands it on, that member vouches for the maker's.
+  /// The key in an opened share; null when it says anything but what the server said of it. The maker hands it out in person: what is inside came over their own Olm session, signed with the key of the phone they are on.
   static GroupKey? _read(String text, WaitingGroupKey w, ClaimedKeys from) {
     try {
       final map = jsonDecode(text) as Map<String, dynamic>;
@@ -445,7 +462,8 @@ class GroupLocker {
           map['g'] != w.conversationId ||
           map['u'] != w.senderId ||
           map['sk'] != w.signingKey ||
-          (w.fromUser == w.senderId && w.signingKey != from.signingKey)) {
+          w.fromUser != w.senderId ||
+          w.signingKey != from.signingKey) {
         return null;
       }
       return GroupKey(
@@ -474,6 +492,7 @@ class GroupLocker {
     final server = _ref.read(groupKeyServerProvider)!;
     final asked = await server.requests();
     if (asked is! Ok<List<GroupKeyRequest>>) return;
+    asked.value.map((r) => r.conversationId).toSet().forEach(stale);
     for (final r in asked.value) {
       if (_off) return;
       await _serial(() => _hand(server, r));
@@ -484,17 +503,21 @@ class GroupLocker {
   Future<void> _hand(GroupKeyServer server, GroupKeyRequest r) async {
     final engine = _ref.read(groupEngineProvider);
     if (_disposed || engine == null) return;
+    if (r.senderId != _ref.read(currentUserIdProvider)) return;
     final maker = await engine.makerOf(r.sessionId);
-    if (maker == null || maker.senderId != r.senderId) return;
     final handed = await engine.handedTo(r.sessionId);
-    final had = handed?[r.userId];
+    if (maker == null || handed == null) return;
+    final had = handed[r.userId];
     if (had != null && had != r.keys.identityKey) return;
-    if (handed == null) {
-      // Another member's session: this phone cannot know who had it, so a person whose keys changed is left to the maker.
-      final change = await _ref
-          .read(securityCodeStoreProvider)
-          ?.keyChange(r.userId);
-      if (change != null) return;
+    // The group as this phone knows the session, and only its members.
+    final roster = await _roster(maker.conversationId);
+    if (r.conversationId != maker.conversationId ||
+        roster is! Ok<GroupRoster> ||
+        !roster.value.members.any(
+          (m) =>
+              m.userId == r.userId && m.keys?.identityKey == r.keys.identityKey,
+        )) {
+      return;
     }
     if (await _trusts(r.userId, r.keys) is Err) return;
     final key = await engine.keyFrom(r.sessionId, r.first);

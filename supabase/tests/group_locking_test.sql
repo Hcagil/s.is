@@ -1,5 +1,5 @@
 begin;
-select plan(68);
+select plan(69);
 
 -- Locked groups (20261226160000_group_locking.sql).
 --
@@ -10,8 +10,8 @@ select plan(68);
 --   member left (else GKEY1) and handed to every phone that can open it (else
 --   GKEY2). Keys go only to the current phones of current members, are listed
 --   only for that phone and lose their ciphertext once kept. A member may ask
---   for the key of a message they may read; the maker answers, others only when
---   the maker is gone or silent for ten minutes. No bot gets in.
+--   for the key of a message they may read; only the maker is asked and only the
+--   maker can answer. No bot gets in.
 --
 --   ann admin, bob, cat   the group    dee joins later    eve outsider
 --   old  app at level 2 in group G2    bot  enabled bot
@@ -164,13 +164,13 @@ select as_('ann');
 select is((select array_agg(user_id) from public.group_key_requests()), array[u('dee')], 'ann''s phone is asked');
 reset role;
 select as_('bob');
-select is((select count(*)::int from public.group_key_requests()), 0, 'bob''s is not, yet');
-select is(try(format('select public.share_group_keys(%L, %L::jsonb)', k('a-2'), share('dee'))), '42501', 'and cannot hand on what nobody asked for');
+select is((select count(*)::int from public.group_key_requests()), 0, 'bob''s is not');
+select is(try(format('select public.share_group_keys(%L, %L::jsonb)', k('a-2'), share('dee'))), '42501', 'and cannot hand on the current one');
+select is(try(format('select public.share_group_keys(%L, %L::jsonb)', k('a-1'), share('dee'))), '42501', 'nor the old one');
 reset role;
-update app_private.group_key_wants set asked_at = now() - interval '11 minutes';
-select as_('bob');
-select is((select first from public.group_key_requests()), k('a-1') || ':TWVn', 'after ten minutes bob''s phone may answer, from the first message dee may read');
-select is(try(format('select public.share_group_keys(%L, %L::jsonb)', k('a-1'), share('dee'))), 'ok', 'it does');
+select as_('ann');
+select is((select first from public.group_key_requests()), k('a-1') || ':TWVn', 'from the first message dee may read');
+select is(try(format('select public.share_group_keys(%L, %L::jsonb)', k('a-1'), share('dee'))), 'ok', 'ann''s phone answers');
 select is((select count(*)::int from public.group_key_requests()), 0, 'and the question is settled');
 reset role;
 

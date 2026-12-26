@@ -135,13 +135,19 @@ String encodeEnvelope({
   required String id,
   required String text,
   LinkPreview? card,
-}) => encodeContent(id, LockedContent(text: text, card: card));
+  String? chat,
+}) => encodeContent(
+  id,
+  LockedContent(text: text, card: card),
+  chat: chat,
+);
 
 /// The JSON text that is locked (Olm-encrypted) for the message [id] (its row id; the receiver rejects a locked message whose id differs from its row).
 ///
 /// A text is `{"v":1,"i":id,"t":text,"lp":card or null}`, which every version reads. Any other kind has `"v":2` and the fields it needs: `k` file key, `pv` blurred preview, `pg` album group, `f` file, `c` contact, `loc` place, `st` sticker, `al` album card, `p` poll.
+/// `g` is the [chat] it was written in, so it cannot be shown in another one; versions from before it leave it out and read past it.
 /// The card carries url, title, description, site and video only, each capped; its picture path is never included, and a card whose url is longer than [maxEnvelopeUrl] is left out.
-String encodeContent(String id, LockedContent c) {
+String encodeContent(String id, LockedContent c, {String? chat}) {
   final card = c.card;
   final file = c.file;
   final poll = c.poll;
@@ -149,6 +155,7 @@ String encodeContent(String id, LockedContent c) {
   final Map<String, Object?> map = {
     'v': c.rich ? 2 : 1,
     'i': id,
+    'g': ?chat,
     't': c.text,
     'lp': card == null || card.url.toString().length > maxEnvelopeUrl
         ? null
@@ -190,8 +197,8 @@ String encodeContent(String id, LockedContent c) {
   return jsonEncode(map);
 }
 
-/// Reads the JSON text [json] that [encodeContent] made for the message [id]. Null (never a throw) when it is not valid JSON, not an object, `v` is not 1 or 2, `i` is not exactly [id] (a copy of another message replayed into this row), or a field is not what this app would have sent. The card is null when `lp` is absent or not a valid card (LinkPreview.fromJson); it never has a picture.
-LockedContent? decodeEnvelope(String json, String id) {
+/// Reads the JSON text [json] that [encodeContent] made for the message [id]. Null (never a throw) when it is not valid JSON, not an object, `v` is not 1 or 2, `i` is not exactly [id] (a copy of another message replayed into this row), it names another chat than [chat], or a field is not what this app would have sent. The card is null when `lp` is absent or not a valid card (LinkPreview.fromJson); it never has a picture.
+LockedContent? decodeEnvelope(String json, String id, {String? chat}) {
   final Object? map;
   try {
     map = jsonDecode(json);
@@ -199,6 +206,8 @@ LockedContent? decodeEnvelope(String json, String id) {
     return null;
   }
   if (map is! Map || map['i'] != id) return null;
+  final from = map['g'];
+  if (from != null && chat != null && from != chat) return null;
   final text = map['t'];
   if (text is! String) return null;
   final card = LinkPreview.fromJson(map['lp']);

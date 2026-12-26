@@ -55,6 +55,9 @@ abstract interface class SecurityCodeStore {
   Future<KeyChange?> keyChange(String peerUserId);
 }
 
+/// Where [CipherChatMemory] keeps since when a group is locked: such a chat takes nothing readable of any kind, and stays a group.
+String groupHeldSlot(String conversationId) => 'every:$conversationId';
+
 /// Remembers per chat that it has held a locked (encrypted) text.
 abstract interface class CipherChatMemory {
   /// When the first locked text of [conversationId] was created (earliest one remembered); null when the chat never held one.

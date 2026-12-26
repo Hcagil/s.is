@@ -14,10 +14,9 @@
 --    who left: the sender's phone makes a new session, so who left cannot read on.
 --  * It is refused (GKEY2) while a member's phone that has keys was not handed the
 --    session's key: nobody gets a message they cannot open.
---  * A member who cannot open a message asks (want_group_keys); the phone of the
---    one who made the session answers, or any member's when that one left or does
---    not answer for ten minutes. The signature proves whose session it is, no
---    matter who hands the key on.
+--  * A member who cannot open a message asks (want_group_keys); the phone that
+--    made the session answers, and no other: a key handed on by somebody else
+--    would leave the asker with only that person's word for whose it is.
 
 create table app_private.group_sessions (
   session_id      text primary key check (session_id ~ '^[A-Za-z0-9+/]{43}$'),
@@ -328,25 +327,17 @@ end $$;
 revoke all on function public.start_group_session(uuid, text, text, jsonb) from public, anon;
 grant execute on function public.start_group_session(uuid, text, text, jsonb) to authenticated;
 
--- Hands an announced session's key to more phones: its maker's, or any member's
--- who holds it and was asked.
+-- Hands the caller's own announced session's key to more phones.
 create function public.share_group_keys(session text, shares jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   gs app_private.group_sessions;
 begin
   select * into gs from app_private.group_sessions g where g.session_id = session;
-  if not found then
+  if not found or gs.sender_id is distinct from auth.uid() then
     raise exception 'not permitted' using errcode = '42501';
   end if;
   perform app_private.group_key_gate(gs.conversation_id);
-  if gs.sender_id <> auth.uid()
-     and exists (select 1 from jsonb_to_recordset(shares) as x(user_id uuid, identity_key text)
-                  where not exists (select 1 from app_private.group_key_wants w
-                                     where w.session_id = session and w.user_id = x.user_id
-                                       and w.identity_key = x.identity_key)) then
-    raise exception 'not permitted' using errcode = '42501';
-  end if;
   perform app_private.put_group_shares(session, gs.conversation_id, shares);
 end $$;
 revoke all on function public.share_group_keys(text, jsonb) from public, anon;
@@ -437,8 +428,7 @@ end $$;
 revoke all on function public.want_group_keys(text[]) from public, anon;
 grant execute on function public.want_group_keys(text[]) to authenticated;
 
--- What others ask of this phone: for its own sessions at once, for another
--- member's when that one is gone or has not answered for ten minutes. [first] is
+-- What others ask of this phone, for the sessions it made. [first] is
 -- the earliest message of the session the asker may read: its index is where the
 -- handed key starts. A member gets a key once: a new phone reads what comes from now
 -- on (its backup has the rest), so nobody gets old messages by claiming to be one.
@@ -464,15 +454,11 @@ begin
            and m.conversation_id = g.conversation_id
            and m.created_at >= cm.history_from
          order by m.created_at limit 1) f
-     where w.user_id <> auth.uid()
+     where w.user_id <> auth.uid() and g.sender_id = auth.uid()
        and not exists (select 1 from app_private.group_key_shares k
                         where k.session_id = g.session_id and k.to_user = w.user_id and k.to_identity <> w.identity_key)
        and p.user_id = w.user_id and p.identity_key = w.identity_key
        and app_private.is_member(g.conversation_id)
-       and (g.sender_id = auth.uid()
-            or w.asked_at < now() - interval '10 minutes'
-            or not exists (select 1 from app_private.group_phones(g.conversation_id) o
-                            where o.user_id = g.sender_id and o.identity_key = g.identity_key))
      order by w.asked_at limit 200;
 end $$;
 revoke all on function public.group_key_requests() from public, anon;

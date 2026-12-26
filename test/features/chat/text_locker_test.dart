@@ -13,6 +13,7 @@ import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/message_opener.dart';
+import 'package:sis/features/chat/application/security_code_controller.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
@@ -23,6 +24,7 @@ import 'package:sis/features/chat/domain/reaction_envelope.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sis/features/crypto/application/key_directory_controller.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
+import 'package:sis/features/crypto/domain/security_code_store.dart';
 import 'package:sis/features/notifications/application/push_controller.dart';
 import 'package:sis/features/presence/application/presence_controllers.dart';
 
@@ -30,6 +32,7 @@ import '../../support/encrypted_send_fakes.dart';
 import '../../support/fakes.dart';
 import '../../support/key_directory_fakes.dart';
 import '../../support/memory_send_queue_store.dart';
+import '../../support/security_code_fakes.dart';
 import '../../support/video_fakes.dart';
 
 const me = Member(userId: 'u1', displayName: 'Maya');
@@ -87,6 +90,7 @@ class World {
         keyEngineProvider.overrideWithValue(keys),
         queuedCiphertextsProvider.overrideWithValue(queue),
         if (wired) sessionEngineProvider.overrideWithValue(engine),
+        cipherChatMemoryProvider.overrideWithValue(memory),
         if (opener != null) messageOpenerProvider.overrideWithValue(opener),
       ],
     );
@@ -94,6 +98,7 @@ class World {
 
   final chat = ChatFake(self: me.userId);
   final log = <String>[];
+  final memory = FakeSecurityCodeStore();
   late final dir = FakeKeyDirectory(log);
   late final keys = _Verify(log);
   final queue = MemorySendQueueStore();
@@ -194,6 +199,33 @@ void main() {
     });
   }
 
+  group('a chat this phone knows as locked keeps its kind', () {
+    for (final (name, conv, asGroup) in [
+      ('a private one listed as the system chat', 's1', false),
+      ('a private one listed as an admin chat', 'a1', false),
+      ('a private one listed as a group', 'g1', false),
+      ('a group listed as a private chat', 'c1', true),
+      ('a group listed as the system chat', 's1', true),
+    ]) {
+      test('$name: nothing goes, locked or readable', () async {
+        final w = World()..session();
+        final at = DateTime(2026);
+        w.memory.held[conv] = at;
+        if (asGroup) w.memory.held[groupHeldSlot(conv)] = at;
+        expect(failureOf(await w.lock(conv)), isA<PeerKeysMissingFailure>());
+        final may = await w.c.read(textLockerProvider).mayLock(conv);
+        expect(may, isA<Err<bool>>());
+        expect(w.engine.encrypts, isEmpty);
+      });
+    }
+
+    test('a private one listed as it is: locked as before', () async {
+      final w = World()..session();
+      w.memory.held['c1'] = DateTime(2026);
+      expect(lockedOf(await w.lock('c1')), isNotNull);
+    });
+  });
+
   group('a chat missing from the list', () {
     int listReads(World w) =>
         w.chat.calls.where((c) => c == 'conversations').length;
@@ -258,7 +290,9 @@ void main() {
     expect(call.peerIdentityKey, 'idk-bob');
     expect(
       jsonDecode(call.plaintext),
-      jsonDecode(encodeEnvelope(id: 'm1', text: 'see 😀', card: card)),
+      jsonDecode(
+        encodeEnvelope(id: 'm1', text: 'see 😀', card: card, chat: 'c1'),
+      ),
     );
     expect((call.queue?.userId, call.queue?.queueId), ('u1', 'm1'));
     expect(w.queue.cipher[('u1', 'm1')]?.ciphertext, locked!.ciphertext);

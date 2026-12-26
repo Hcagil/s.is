@@ -75,9 +75,13 @@ class StoreMessageOpener implements MessageOpener {
     OpenQueue? queue,
     this._cache,
     this._onOpening,
+    this.maxWaiting = 2000,
   }) : _groups = groups ?? _noGroups,
        _memory = memory ?? _noMemory,
        _queue = queue ?? OpenQueue();
+
+  /// How many rows wait for a key at once; the oldest are let go first.
+  final int maxWaiting;
 
   final String? Function() _me;
   final SessionEngine? Function() _engine;
@@ -217,7 +221,7 @@ class StoreMessageOpener implements MessageOpener {
   Message _shut(Message m) =>
       const LockedContent(text: lockedBodyPlaceholder).on(m);
 
-  /// A readable message from someone else, of a kind a locked chat may not take in: text anywhere, and every kind in a group ([_everyKind]). In a private chat an older app still sends the other kinds readable.
+  /// A readable message from someone else, of a kind a locked chat may not take in: text anywhere, and every kind in a group ([groupHeldSlot]). In a private chat an older app still sends the other kinds readable.
   bool _plainSuspect(Message m) =>
       m.ciphertext == null &&
       m.olmType == null &&
@@ -234,9 +238,6 @@ class StoreMessageOpener implements MessageOpener {
       m.albumCard ||
       m.stickerId != null;
 
-  /// Where the memory keeps since when a chat takes nothing readable at all.
-  static String _everyKind(String conversationId) => 'every:$conversationId';
-
   /// Remembers per chat when it first held a locked text.
   Future<void> _markHeld(List<Message> rows, CipherChatMemory? memory) async {
     if (memory == null) return;
@@ -245,7 +246,7 @@ class StoreMessageOpener implements MessageOpener {
       try {
         await memory.markHeld(m.conversationId, m.createdAt);
         if (m.olmType == groupOlmType) {
-          await memory.markHeld(_everyKind(m.conversationId), m.createdAt);
+          await memory.markHeld(groupHeldSlot(m.conversationId), m.createdAt);
         }
       } catch (_) {}
     }
@@ -264,7 +265,7 @@ class StoreMessageOpener implements MessageOpener {
       final m = rows[i];
       if (!_plainSuspect(m)) continue;
       final slot = _otherKind(m)
-          ? _everyKind(m.conversationId)
+          ? groupHeldSlot(m.conversationId)
           : m.conversationId;
       if (!since.containsKey(slot)) {
         try {
@@ -340,12 +341,17 @@ class StoreMessageOpener implements MessageOpener {
     if (have != null && have.sealed == hash) {
       return LockedContent.of(have).on(m, sealed: hash);
     }
+    // A group is locked with its own keys only: a private chat's message has no place in it.
+    if (m.olmType != groupOlmType &&
+        await _memory()?.heldSince(groupHeldSlot(m.conversationId)) != null) {
+      return fallback;
+    }
     var savedByEngine = false;
     // Written inside the engine's transaction (the store and the engine share one database), so the session never advances without the text; a throw rolls the step back. An unreadable envelope or a hidden row is never written.
     final save = store == null
         ? null
         : PlaintextSave.write((decrypted) async {
-            final env = decodeEnvelope(decrypted, m.id);
+            final env = decodeEnvelope(decrypted, m.id, chat: m.conversationId);
             if (env == null || _forgotten.contains(m.id)) return;
             await store.upsertAll([env.on(m, sealed: hash)]);
             // Hidden while this write waited on the disk: take the row out again.
@@ -396,7 +402,7 @@ class StoreMessageOpener implements MessageOpener {
     }
     switch (result) {
       case Ok(:final value):
-        final env = decodeEnvelope(value, m.id);
+        final env = decodeEnvelope(value, m.id, chat: m.conversationId);
         if (env == null) {
           _remember(slot, unreadable);
           return fallback;
@@ -437,7 +443,7 @@ class StoreMessageOpener implements MessageOpener {
 
   void _wait(Message m) {
     _cache?.drop(m.senderId);
-    if (!_pending.containsKey(m.id) && _pending.length >= 2000) {
+    if (!_pending.containsKey(m.id) && _pending.length >= maxWaiting) {
       _pending.remove(_pending.keys.first);
     }
     _pending[m.id] = m;

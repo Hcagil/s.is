@@ -51,7 +51,7 @@ final class WaitingGroupKey {
   final String sessionId;
   final String conversationId;
 
-  /// Who made the session; [fromUser] handed it on.
+  /// Who made the session; [fromUser] handed its key out and has to be the same person.
   final String senderId;
   final String signingKey;
   final String signature;

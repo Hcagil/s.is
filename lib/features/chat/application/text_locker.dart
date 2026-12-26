@@ -67,8 +67,22 @@ class TextLocker {
 
   final Ref _ref;
 
-  /// The one other member of a direct human chat [conversationId], or that it is a group; neither for the system chat and an admin chat; Err when the chat is not in the list, even after one re-read (a chat just started may not be in it yet).
+  /// [_listed], held against what this phone remembers of the chat: once locked it is never one that is not, and a private chat never becomes a group or a group a private chat, whatever the server's list says.
   Future<Result<_Readers>> _readersOf(String conversationId) async {
+    final listed = await _listed(conversationId);
+    if (listed is! Ok<_Readers>) return listed;
+    final memory = _ref.read(cipherChatMemoryProvider);
+    if (memory == null) return listed;
+    final to = listed.value;
+    final asGroup = await memory.heldSince(groupHeldSlot(conversationId));
+    final held = asGroup ?? await memory.heldSince(conversationId);
+    if (held == null) return listed;
+    final same = asGroup != null ? to.group : to.peer != null;
+    return !same ? const Err(PeerKeysMissingFailure()) : listed;
+  }
+
+  /// The one other member of a direct human chat [conversationId], or that it is a group; neither for the system chat and an admin chat; Err when the chat is not in the list, even after one re-read (a chat just started may not be in it yet).
+  Future<Result<_Readers>> _listed(String conversationId) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       if (attempt == 1) {
         await _ref.read(conversationListProvider.notifier).reloadQuietly();
@@ -142,7 +156,7 @@ class TextLocker {
     queued: queued,
     after: after,
     level: content.rich ? lockLevelEveryKind : lockLevelTexts,
-    envelope: () => encodeContent(messageId, content),
+    envelope: () => encodeContent(messageId, content, chat: conversationId),
   );
 
   /// The shared body of [lock] and [lockReaction]: [envelope] builds the JSON that is locked.

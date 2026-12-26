@@ -251,11 +251,15 @@ final class DriftGroupEngine implements GroupEngine {
       _held(sessionId, (of) => of['to'] == null ? null : _phones(of));
 
   @override
-  Future<({String senderId, String signingKey})?> makerOf(String sessionId) =>
-      _held(
-        sessionId,
-        (of) => (senderId: of['u'] as String, signingKey: of['k'] as String),
-      );
+  Future<({String senderId, String conversationId, String signingKey})?>
+  makerOf(String sessionId) => _held(
+    sessionId,
+    (of) => (
+      senderId: of['u'] as String,
+      conversationId: of['c'] as String,
+      signingKey: of['k'] as String,
+    ),
+  );
 
   @override
   Future<Result<void>> keep(GroupKey key) => _tx((db, pickleKey) async {

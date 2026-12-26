@@ -95,8 +95,9 @@ abstract interface class GroupEngine {
   /// Stores a received key; one that reaches further back wins over the one held. Err(UnreadableMessageFailure) when the signature, the key and the session id do not belong together, or the session is held for another group or member.
   Future<Result<void>> keep(GroupKey key);
 
-  /// The maker's key as [keep] got it, so it can be handed on; null when it is not held.
-  Future<({String senderId, String signingKey})?> makerOf(String sessionId);
+  /// Whose session this is, of which group, and the key it is signed with; null when it is not held.
+  Future<({String senderId, String conversationId, String signingKey})?>
+  makerOf(String sessionId);
 
   /// Opens a message of [senderId] in [conversationId]; the same message opens as often as asked. Err(SessionPendingFailure): its key is not here, or starts after this message. Err(UnreadableMessageFailure): it is not theirs, not of this group, or changed on the way. [save] is awaited in the same transaction.
   Future<Result<String>> open({

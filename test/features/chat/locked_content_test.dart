@@ -105,6 +105,15 @@ LockedContent? read(Map<String, Object?> map, {String at = id}) =>
     decodeEnvelope(jsonEncode(map), at);
 
 void main() {
+  test('a message opens only in the chat it was written in', () {
+    final json = encodeEnvelope(id: 'm1', text: 'hi', chat: 'c1');
+    expect(decodeEnvelope(json, 'm1', chat: 'c1')?.text, 'hi');
+    expect(decodeEnvelope(json, 'm1', chat: 'c2'), isNull);
+    // From a version that did not say it.
+    final older = encodeEnvelope(id: 'm1', text: 'hi');
+    expect(decodeEnvelope(older, 'm1', chat: 'c2')?.text, 'hi');
+  });
+
   group('every kind', () {
     for (final MapEntry(key: name, value: content) in kinds.entries) {
       test('$name comes back whole, only for its own message', () {

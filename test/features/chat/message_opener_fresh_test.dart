@@ -16,6 +16,7 @@ import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 import 'package:sis/features/chat/domain/message_store.dart';
 import 'package:sis/features/chat/domain/shared_location.dart';
+import 'package:sis/features/crypto/domain/security_code_store.dart';
 
 import '../../support/opener_fakes.dart';
 import '../../support/security_code_fakes.dart';
@@ -327,6 +328,15 @@ void main() {
         });
       });
     }
+    test('a locked group opens nothing locked for a private chat', () async {
+      memory.held['c1'] = at(1);
+      memory.held[groupHeldSlot('c1')] = at(1);
+      opens('p1', 'said in private');
+      final res = await make().open([locked('p1', t: 3)]);
+      expect(res.single.body, lockedBodyPlaceholder);
+      expect(engine.calls, isEmpty);
+    });
+
     kinds.forEach((kind, msg) {
       final still = kind == 'admin note' || kind == 'own row';
       test('$kind in a locked group: ${still ? 'shown' : 'not'}', () async {

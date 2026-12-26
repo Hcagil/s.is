@@ -14,6 +14,8 @@ import 'package:sis/features/chat/application/text_locker.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/crypto/data/supabase_key_directory.dart';
+import 'package:sis/features/crypto/domain/key_directory.dart';
 
 import '../support/locked_phone.dart';
 import '../support/reach.dart';
@@ -198,6 +200,69 @@ void main() {
       expect(bodies.where((b) => b == '$mark a$i').length, 1);
       expect(bodies.where((b) => b == '$mark b$i').length, 1);
     }
+  });
+
+  group('a member with an older app', () {
+    // Dan's phone says it cannot open group messages, as an older app does.
+    Future<void> older() async => okOf(
+      await SupabaseKeyDirectory(dan.client).setLockLevel(lockLevelGroups - 1),
+    );
+    Future<void> updated() async => okOf(
+      await SupabaseKeyDirectory(dan.client).setLockLevel(lockLevelGroups),
+    );
+    tearDown(updated);
+
+    test('a new group stays readable until they update, then locks', () async {
+      await older();
+      final mixed = await ana.client.rpc(
+        'start_group_conversation',
+        params: {
+          'title': 'Mixed',
+          'members': [ben.id, dan.id],
+        },
+      ) as String;
+      Future<Map<String, dynamic>> sent(App who, String text) async {
+        final id = who.queue.enqueue(mixed, body: text).id;
+        await who.drained(mixed);
+        return ana.client.from('messages').select().eq('id', id).single();
+      }
+
+      final plain = await sent(ana, 'readable for now');
+      expect(plain['ciphertext'], isNull);
+      expect((await dan.read(mixed, plain['id'])).body, 'readable for now');
+
+      await updated();
+      ana.c.read(groupLockerProvider).stale(mixed);
+      final locked = await sent(ana, '$mark locked now');
+      expect(locked['olm_type'], 2);
+      // Ben's phone still thinks the group is readable: the server refuses, it locks and sends by itself.
+      final late = await sent(ben, '$mark me as well');
+      expect(late['olm_type'], 2);
+      for (final (r, text) in [
+        (locked, '$mark locked now'),
+        (late, '$mark me as well'),
+      ]) {
+        await dan.read(mixed, r['id']);
+        await dan.c.read(groupLockerProvider).exchange();
+        expect((await dan.read(mixed, r['id'])).body, text);
+      }
+      // What was said before stays as it was.
+      expect((await dan.read(mixed, plain['id'])).body, 'readable for now');
+    });
+
+    test('in a locked group they read it all once they update', () async {
+      await older();
+      final id = await say(ana, 'for later');
+      expect((await row(id))['olm_type'], 2);
+      final now = await dan.read(chat, id);
+      expect(now.body, anyOf(lockedBodyPlaceholder, '$mark for later'));
+      await updated();
+      await dan.read(chat, id);
+      await dan.c.read(groupLockerProvider).exchange();
+      await ana.c.read(groupLockerProvider).exchange();
+      await dan.c.read(groupLockerProvider).exchange();
+      expect((await dan.read(chat, id)).body, '$mark for later');
+    });
   });
 
   test('no request held a readable word', () {

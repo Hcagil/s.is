@@ -409,14 +409,14 @@ void main() {
     });
     await s1.close();
 
-    // Reopen the store and verify upgrade to 6
+    // Reopen the store and verify upgrade to 7
     final s2 = dbStore();
     expect(
       await s2.run<int>(-1, (db) async {
         final row = await db.customSelect('PRAGMA user_version').getSingle();
         return row.read<int>('user_version');
       }),
-      6,
+      7,
     );
 
     // Verify draft and send queue contents are preserved

@@ -73,14 +73,15 @@ const _pushInboxTriggers = <String>[
   'CREATE TRIGGER IF NOT EXISTS push_inbox_au AFTER UPDATE ON messages BEGIN DELETE FROM push_inbox WHERE message_id = new.id; END',
 ];
 
-/// Full-text index over the folded body: FTS5 with the trigram tokenizer, so a
-/// query of 3+ characters matches anywhere inside a word. External-content table
-/// kept in sync by triggers.
+/// A ballot goes with its message: removed from the phone, or deleted for everyone.
 const _pollBallotTriggers = <String>[
   'CREATE TRIGGER IF NOT EXISTS poll_ballots_ad AFTER DELETE ON messages BEGIN DELETE FROM poll_ballots WHERE message_id = old.id; END',
   'CREATE TRIGGER IF NOT EXISTS poll_ballots_au AFTER UPDATE ON messages WHEN new.deleted IS NOT NULL BEGIN DELETE FROM poll_ballots WHERE message_id = new.id; END',
 ];
 
+/// Full-text index over the folded body: FTS5 with the trigram tokenizer, so a
+/// query of 3+ characters matches anywhere inside a word. External-content table
+/// kept in sync by triggers.
 const _ftsStatements = <String>[
   "CREATE VIRTUAL TABLE messages_fts USING fts5(body_folded, content='messages', content_rowid='rowid', tokenize='trigram')",
   'CREATE TRIGGER messages_fts_ai AFTER INSERT ON messages BEGIN INSERT INTO messages_fts(rowid, body_folded) VALUES (new.rowid, new.body_folded); END',

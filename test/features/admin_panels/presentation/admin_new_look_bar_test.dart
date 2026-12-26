@@ -64,4 +64,33 @@ void main() {
     expect(barRect.right, lessThanOrEqualTo(640));
     expect(barRect.bottom, lessThanOrEqualTo(320));
   });
+
+  for (final b in Brightness.values) {
+    rig.scene('connecting orange reads on the panels background ${b.name}', (
+      tester,
+    ) async {
+      rig.brightness = b;
+      rig.load([rig.q('Q-9', at: 1)]);
+      await rig.open(tester, size: const Size(360, 800));
+      final theme = Theme.of(tester.element(find.byType(Scaffold).last));
+      // the panels' scaffold and app bar are see-through: the page colour is surface
+      final back = theme.colorScheme.surface;
+      expect(
+        back,
+        b == Brightness.light
+            ? const Color(0xFFFBF7F4)
+            : const Color(0xFF171210),
+      );
+      final icon = b == Brightness.light
+          ? const Color(0xFFE65100)
+          : Colors.orange;
+      final x = icon.computeLuminance() + 0.05;
+      final y = back.computeLuminance() + 0.05;
+      final contrast = x > y ? x / y : y / x;
+      debugPrint(
+        'connecting contrast ${b.name}: ${contrast.toStringAsFixed(2)}',
+      );
+      expect(contrast, greaterThanOrEqualTo(3.0));
+    });
+  }
 }

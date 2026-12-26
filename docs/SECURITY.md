@@ -490,7 +490,7 @@ and "Only who it is from" settings; "No details" carries neither (DECISIONS
 
 A private (encrypted) chat's push is different. Its `body` is only the
 placeholder. Only when the recipient's preview is "Name and message" does it also
-carry the ciphertext (`ct`, base64) and `ot` (0 or 1), and only if the whole FCM
+carry the ciphertext (`ct`, base64) and `ot` (0 or 1; 2 for a group, see "Notifications of the other kinds and of groups"), and only if the whole FCM
 message fits the byte budget (else it is resent once without `ct`). FCM and APNs
 see ciphertext, never the text; the text is opened on the phone (Android: a
 read-only peek in a short-lived engine; iPhone: the notification service
@@ -500,6 +500,16 @@ cannot open the text is one fallback text, identical on both platforms: "New
 message" (Turkish "Yeni mesaj"); Android takes it from `notification_fallback`,
 the iPhone extension sets it for every encrypted push (mutable-content is set for
 them all; it is also set for every iPhone push of a chat with a direct_key (1:1 chats, and also system, admin and staff chats), so the extension can mark the message delivered, see "Extension delivery").
+
+### Notifications of the other kinds and of groups
+
+- A locked photo, video, voice note, file, place, contact, sticker, album or poll says the same words as a readable one, in the phone's language. The words are made on the phone from the opened envelope (`lib/features/chat/domain/notice_text.dart`, `rust/src/notice.rs`; both are checked against `test/fixtures/locked_notice_vectors.json`). The server's text stays "New message" for every kind.
+- The small picture: the push carries the signed link to the locked `.t` object (see "Notification picture link"). The phone downloads the ciphertext and opens it in memory with the key inside the envelope. The opened picture is written only where a readable one's is, for as long. If anything fails, the words stay and there is no picture.
+- `push_inbox.content` holds the opened envelope of a message that is not a text, in the same encrypted store and with the same life as the row, so the first frame shows a photo as a photo.
+- Groups: a push with `ot` 2 names the sender (`si`). The phone opens it with a copy of the group session it holds, and only when that session belongs to this group and this sender and the message id inside is the push's; never in a chat it knows as one-to-one. The sender's and the group's name come from the push, as for a readable group.
+- While the key of a group session waits for a phone (`app_private.group_key_shares`), that phone's own copy rides in the push (`gk`, `gt`), only when the sender handed it out. It is an Olm ciphertext for that phone. The phone opens it on a copy of its Olm session with the sender, with the first-message checks above, and stores neither: the app fetches the key itself. FCM and APNs see only ciphertext, and that a session is new.
+- When all of it is over the byte budget, the picture link is left out first, then the group key, then `ct`.
+- With any setting but "Name and message" none of these fields is in the push.
 
 ### Extension delivery (iPhone delivered tick)
 

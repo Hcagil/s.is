@@ -14,13 +14,18 @@ import 'package:sis/features/chat/application/text_locker.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/crypto/data/olm_peek.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../support/drift_stores.dart';
+import '../support/key_directory_fakes.dart';
 import '../support/locked_phone.dart';
 import '../support/reach.dart';
+import '../support/service_key.dart';
 
 /// Groups between real phones over the real server: what one writes the others
 /// read, the server cannot, who left cannot, and who joins can from where they
-/// may. Everything written carries [mark]; it must be in no request.
+/// may. The notification of a message says it too. Everything written carries [mark]; it must be in no request.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
@@ -64,10 +69,62 @@ void main() {
   Future<Map<String, dynamic>> row(String id) =>
       ana.client.from('messages').select().eq('id', id).single();
 
+  /// What the notification of message [id] says on [who]'s phone: the server's own push targets, opened with nothing but that phone's store. [key]: whether the session's key came along; [picture] gets the key of its small picture.
+  Future<String?> notice(
+    App who,
+    String id, {
+    required bool key,
+    void Function(String key)? picture,
+  }) async {
+    final service = SupabaseClient(
+      const String.fromEnvironment(
+        'SUPABASE_TEST_URL',
+        defaultValue: 'http://host.docker.internal:54321',
+      ),
+      serviceKey(),
+    );
+    addTearDown(service.dispose);
+    final targets =
+        await service.rpc('push_targets', params: {'message_id': id}) as List;
+    final t = targets.singleWhere(
+      (t) => t['user_id'] == who.id,
+    ) as Map<String, dynamic>;
+    expect(jsonEncode(t), isNot(contains(mark)));
+    expect(t['key_ciphertext'], key ? isNotNull : isNull);
+    return peekEncryptedText(
+      storePath: storeFileIn(who.dir).path,
+      storeKeyHex: 'cd' * 32,
+      pickleKey: FakePickleKeys.key,
+      ownerId: who.id,
+      conversationId: chat,
+      messageId: id,
+      ciphertext: t['ciphertext'] as String,
+      olmType: t['olm_type'] as int,
+      senderKey: t['sender_key'] as String?,
+      senderId: t['sender_id'] as String?,
+      groupKey: key
+          ? (
+              ciphertext: t['key_ciphertext'] as String,
+              olmType: t['key_olm_type'] as int,
+            )
+          : null,
+      onPicture: (p) => picture?.call(p.key),
+    );
+  }
+
   late String first, second;
 
   test('a text reaches every phone and says nothing to the server', () async {
+    await ben.client.rpc(
+      'register_device_token',
+      params: {
+        'device_token': 'gs-push-${ben.id}',
+        'device_platform': 'android',
+        'shows_itself': true,
+      },
+    );
     first = await say(ana, 'one');
+    expect(await notice(ben, first, key: true), '$mark one');
     second = await say(ben, 'two');
     for (final id in [first, second]) {
       final r = await row(id);
@@ -89,8 +146,14 @@ void main() {
     );
     final id = ana.c.read(sendQueueProvider)[chat]!.single.id;
     await ana.drained(chat);
+    String? opens;
+    expect(
+      await notice(ben, id, key: false, picture: (k) => opens = k),
+      '$mark caption',
+    );
     expect(await heard(cem, id), '$mark caption');
     final got = await cem.read(chat, id);
+    expect(got.attachmentPath, endsWith('#k=$opens'));
     expect(
       okOf(
         await cem.c

@@ -278,9 +278,6 @@ void main() {
     }
     expect(await peek(m.ciphertext, came: next, sender: cat), isNull);
     expect(await peek(m.ciphertext, came: next, conversation: other), isNull);
-    printOnFailure(
-      'share sizes ${first.ciphertext.length} ${next.ciphertext.length}',
-    );
   });
 
   test(

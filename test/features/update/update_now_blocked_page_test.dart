@@ -23,6 +23,7 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 
 import '../../support/fakes.dart';
 import '../../support/url_launcher_platform.dart';
+import '../../support/store_channel.dart';
 
 const _inAppUpdate = MethodChannel('de.ffuf.in_app_update/methods');
 
@@ -104,6 +105,7 @@ class FakePlay {
 
 late FakePlay play;
 late FakeUrlLauncherPlatform urls;
+late FakeStore store;
 late SupabaseClient dead;
 
 ProviderContainer make() => ProviderContainer.test(
@@ -163,10 +165,13 @@ Future<void> stillBlocked(WidgetTester t, ProviderContainer c) async {
 }
 
 void storeOpened() {
-  expect(
-    urls.launches.map((l) => l.url),
-    contains('market://details?id=com.esd.sis'),
-  );
+  expect(store.calls, ['openPlayListing']);
+  expect(urls.launches, isEmpty);
+}
+
+void storeNotOpened() {
+  expect(store.calls, isEmpty);
+  expect(urls.launches, isEmpty);
 }
 
 void main() {
@@ -177,12 +182,16 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_inAppUpdate, play.handle);
     UrlLauncherPlatform.instance = urls = FakeUrlLauncherPlatform();
+    store = FakeStore()..install();
     info();
   });
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_inAppUpdate, null);
+  });
+  tearDown(() {
+    store.remove();
   });
 
   setUp(() {
@@ -204,7 +213,7 @@ void main() {
       final c = await mount(t);
       await tap(t);
       expect(play.windows, 1);
-      expect(urls.launches, isEmpty);
+      storeNotOpened();
       await stillBlocked(t, c);
     },
   );
@@ -231,7 +240,7 @@ void main() {
     play.offers = true;
     await tap(t);
     expect(play.windows, 1);
-    expect(urls.launches, isEmpty);
+    storeNotOpened();
     await stillBlocked(t, c);
   });
 
@@ -253,6 +262,7 @@ void main() {
         expect(play.windows, 1);
         play.close(code);
         await second(t);
+        store.calls.clear();
         urls.launches.clear();
         await tap(t);
         expect(play.windows, 2);
@@ -279,7 +289,7 @@ void main() {
     expect(play.windows, 1);
     play.close();
     await second(t);
-    expect(urls.launches, isEmpty);
+    storeNotOpened();
     await stillBlocked(t, c);
   });
 
@@ -290,7 +300,7 @@ void main() {
     final c = await mount(t);
     await tap(t);
     expect(play.windows, 1);
-    expect(urls.launches, isEmpty);
+    storeNotOpened();
     await stillBlocked(t, c);
   });
 
@@ -302,7 +312,7 @@ void main() {
       await tap(t);
       await second(t);
       storeOpened();
-      expect(urls.launches, hasLength(1));
+
       expect(play.windows, 0);
       expect(play.calls, isNot(contains('performImmediateUpdate')));
       await stillBlocked(t, c);
@@ -324,7 +334,7 @@ void main() {
     final c = await mount(t);
     await tap(t);
     expect(play.windows, 1);
-    expect(urls.launches, isEmpty);
+    storeNotOpened();
     await stillBlocked(t, c);
   });
 
@@ -347,6 +357,36 @@ void main() {
     await t.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('the store channel never answers: web page within 1 second', (
+    t,
+  ) async {
+    play.checkFails = true;
+    store.answer = StoreAnswer.silent;
+    final c = await mount(t);
+    await tap(t);
+    expect(
+      urls.launches.map((l) => l.url).join(),
+      startsWith('https://play.google.com/'),
+    );
+    await stillBlocked(t, c);
+  });
+
+  testWidgets('the store channel never answers, no web page: the notice', (
+    t,
+  ) async {
+    play.checkFails = true;
+    store.answer = StoreAnswer.silent;
+    urls.handles = (_) => false;
+    final c = await mount(t);
+    Set<String> texts() =>
+        t.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '').toSet();
+    final before = texts();
+    await tap(t);
+    expect(texts().difference(before).join(' '), contains('Play'));
+    await t.pump(const Duration(seconds: 5));
+    await stillBlocked(t, c);
+  });
+
   for (final pair in [const Locale('en'), const Locale('tr')]) {
     final locale = pair;
     final label = locale.languageCode == 'en' ? 'Update now' : 'Şimdi güncelle';
@@ -354,6 +394,7 @@ void main() {
       '${locale.languageCode}: nothing can be opened: the notice names Google Play',
       (t) async {
         play.checkFails = true;
+        store.answer = StoreAnswer.noPlay;
         urls.handles = (_) => false;
         final c = await mount(t, locale: locale);
         Set<String> texts() => t

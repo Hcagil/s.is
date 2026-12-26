@@ -73,7 +73,8 @@ abstract interface class BackupKeyStore {
   /// server refused).
   Future<void> discard(String userId, Uint8List key);
 
-  /// Removes every person's entry, readable or not.
+  /// Removes every person's entry, readable or not. It lists the phone's whole
+  /// secure storage first, and throws when that listing fails.
   Future<void> eraseAnyPersonsKey();
 }
 

@@ -273,6 +273,42 @@ void main() {
     });
   }
 
+  testWidgets('window closed with success: no store page', (t) async {
+    final c = await mount(t);
+    await tap(t);
+    expect(play.windows, 1);
+    play.close();
+    await second(t);
+    expect(urls.launches, isEmpty);
+    await stillBlocked(t, c);
+  });
+
+  testWidgets('Play answers just inside the limit (699 ms): its update opens', (
+    t,
+  ) async {
+    play.checkDelay = const Duration(milliseconds: 699);
+    final c = await mount(t);
+    await tap(t);
+    expect(play.windows, 1);
+    expect(urls.launches, isEmpty);
+    await stillBlocked(t, c);
+  });
+
+  testWidgets(
+    'Play answers just past the limit (701 ms): store page, the late answer does nothing',
+    (t) async {
+      play.checkDelay = const Duration(milliseconds: 701);
+      final c = await mount(t);
+      await tap(t);
+      await second(t);
+      storeOpened();
+      expect(urls.launches, hasLength(1));
+      expect(play.windows, 0);
+      expect(play.calls, isNot(contains('performImmediateUpdate')));
+      await stillBlocked(t, c);
+    },
+  );
+
   testWidgets('no Google services: the store page opens', (t) async {
     play.checkFails = true;
     final c = await mount(t);

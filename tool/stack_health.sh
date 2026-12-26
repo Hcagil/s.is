@@ -42,21 +42,23 @@ check() {
     echo "health: storage bucket creation failed" >&2
     return 1
   fi
+  local rc=0
   if ! curl -fsS -m 20 -X POST "$api/storage/v1/object/$bucket/probe.txt" -H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: text/plain" --data-binary "$body" > /dev/null; then
     echo "health: storage upload failed" >&2
-    return 1
-  fi
-  local downloaded
-  downloaded=$(curl -fsS -m 20 -H "apikey: $key" -H "Authorization: Bearer $key" "$api/storage/v1/object/$bucket/probe.txt")
-  if [[ "$downloaded" != "$body" ]]; then
-    echo "health: storage download mismatch" >&2
-    return 1
+    rc=1
+  else
+    local downloaded
+    downloaded=$(curl -fsS -m 20 -H "apikey: $key" -H "Authorization: Bearer $key" "$api/storage/v1/object/$bucket/probe.txt")
+    if [[ "$downloaded" != "$body" ]]; then
+      echo "health: storage download mismatch" >&2
+      rc=1
+    fi
   fi
 
   curl -fsS -m 20 -X DELETE "$api/storage/v1/object/$bucket/probe.txt" -H "apikey: $key" -H "Authorization: Bearer $key" > /dev/null 2>&1 || true
   curl -fsS -m 20 -X DELETE "$api/storage/v1/bucket/$bucket" -H "apikey: $key" -H "Authorization: Bearer $key" > /dev/null 2>&1 || true
 
-  return 0
+  return $rc
 }
 
 i=0

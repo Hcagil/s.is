@@ -56,7 +56,7 @@ replay_tag() {
     echo "old app check: no service key from the local stack" >&2
     return 2
   fi
-  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$key"
+  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$key" >&2
 
   # 4. Load fixtures
   for f in staff_registry admin_view; do
@@ -301,30 +301,50 @@ main_passed() {
 warn() { say "WARNING: $1"; [ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning::$1"; }
 
 # check_tag for a raise: a failure counts only when nothing contradicts it.
-# 0 passes, 1 fails for sure, 2 error, 4 contradicting results (no raise, the release goes on).
+# 0 passes, 1 proven broken (two real failures), 2 no result, 4 not proven (contradicting results: counts as not broken).
+# A fail and a pass contradict each other, also when an error came first. At most three tries.
 judge_tag() {
-  local tag="$1" rc=0 first
-  check_tag "$tag" || rc=$?
-  first=$rc
-  [ "$rc" -eq 1 ] || [ "$rc" -eq 2 ] || return "$rc"
-  if [ "$rc" -eq 1 ] && main_passed "$tag"; then
-    warn "old app raise: NO RAISE: $tag failed here but passed the check of this commit on main; look at the test environment"
-    return 4
-  fi
-  [ -n "${OLD_APP_FRESH_CMD:-}" ] || return "$first"
-  if ! $OLD_APP_FRESH_CMD >&2; then
-    say "ERROR: could not start a fresh stack to repeat $tag"
-    return 2
-  fi
-  rc=0; check_tag "$tag" || rc=$?
-  if [ "$first" -eq 1 ] && [ "$rc" -eq 0 ]; then
-    warn "old app raise: NO RAISE: $tag failed, then passed on a fresh stack; look at the test environment"
-    return 4
-  fi
-  if [ "$rc" -eq 2 ]; then
-    warn "old app raise: RELEASE STOPPED, nothing raised: the check of $tag could not finish twice, the second time on a fresh stack. Do: read the 'health:' lines and the storage log above in this job, fix that fault, then use 'Re-run failed jobs' on this release run."
-  fi
-  return "$rc"
+  local tag="$1" rc=0 fails=0 errors=0 n=0
+  while [ "$n" -lt 3 ]; do
+    n=$((n+1))
+    if [ "$n" -gt 1 ]; then
+      if ! $OLD_APP_FRESH_CMD >&2; then
+        say "ERROR: could not start a fresh stack to repeat $tag"
+        return 2
+      fi
+    fi
+    rc=0
+    check_tag "$tag" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      if [ "$fails" -eq 0 ]; then
+        return 0
+      else
+        warn "old app raise: NO RAISE for this build: $tag failed, then passed on a fresh stack; look at the test environment"
+        return 4
+      fi
+    fi
+    if [ "$rc" -eq 1 ]; then
+      if main_passed "$tag"; then
+        warn "old app raise: NO RAISE for this build: $tag failed here but passed the check of this commit on main; look at the test environment"
+        return 4
+      fi
+      fails=$((fails+1))
+      if [ "$fails" -eq 2 ]; then
+        return 1
+      fi
+    fi
+    if [ "$rc" -eq 2 ]; then
+      errors=$((errors+1))
+      if [ "$errors" -eq 2 ]; then
+        warn "old app raise: RELEASE STOPPED, nothing raised: the check of $tag could not finish twice, the second time on a fresh stack. Do: read the 'health:' lines and the storage log above in this job, fix that fault, then use 'Re-run failed jobs' on this release run."
+        return 2
+      fi
+    fi
+    if [ -z "${OLD_APP_FRESH_CMD:-}" ]; then
+      return "$rc"
+    fi
+  done
+  return 2
 }
 
 release_raise() {
@@ -349,7 +369,6 @@ release_raise() {
 
   local rc
   rc=0; judge_tag "${arr[$hi]}" || rc=$?
-  if [ "$rc" -eq 4 ]; then return 0; fi
   if [ "$rc" -eq 2 ]; then return 1; fi
   if [ "$rc" -eq 1 ]; then
     raise="$build"
@@ -358,23 +377,21 @@ release_raise() {
 
   if [ -z "$raise" ] && [ "$hi" -gt 0 ]; then
     rc=0; judge_tag "${arr[0]}" || rc=$?
-    if [ "$rc" -eq 4 ]; then return 0; fi
     if [ "$rc" -eq 2 ]; then return 1; fi
     if [ "$rc" -eq 1 ]; then
       local lo=0
       while [ $((hi - lo)) -gt 1 ]; do
         local mid=$(( (lo + hi) / 2 ))
         rc=0; judge_tag "${arr[$mid]}" || rc=$?
-        if [ "$rc" -eq 4 ]; then return 0; fi
         if [ "$rc" -eq 2 ]; then return 1; fi
-        if [ "$rc" -eq 0 ]; then
+        if [ "$rc" -eq 0 ] || [ "$rc" -eq 4 ]; then
           hi=$mid
         else
           lo=$mid
         fi
       done
       raise="${arr[$hi]##*+}"
-      reason="build ${arr[$lo]} fails and ${arr[$hi]} passes against the new server"
+      reason="build ${arr[$lo]} fails against the new server; ${arr[$hi]} is the next build not proven to fail"
     fi
   fi
 

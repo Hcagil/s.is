@@ -152,7 +152,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.ship == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     environment: play-internal
     permissions:
       contents: read
@@ -234,7 +234,10 @@ jobs:
           export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
           prev=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')
           compose="docker compose -f compose.yaml -f .github/compose.ci.yaml"
-          OLD_APP_MODE=release OLD_APP_BASE="$prev" OLD_APP_COMPOSE="$compose" OLD_APP_DB_CONTAINER=supabase_db_s.is OLD_APP_RESET_CMD="$compose run --rm -T supabase db reset" OLD_APP_HEALTH_CMD="bash tool/stack_health.sh" OLD_APP_FRESH_CMD="bash $RUNNER_TEMP/fresh_stack.sh" OLD_APP_MAIN_RESULTS="$RUNNER_TEMP/main_results.txt" tool/old_app_check.sh
+          rc=0
+          OLD_APP_MODE=release OLD_APP_BASE="$prev" OLD_APP_COMPOSE="$compose" OLD_APP_DB_CONTAINER=supabase_db_s.is OLD_APP_RESET_CMD="$compose run --rm -T supabase db reset" OLD_APP_HEALTH_CMD="bash tool/stack_health.sh" OLD_APP_FRESH_CMD="bash $RUNNER_TEMP/fresh_stack.sh" OLD_APP_MAIN_RESULTS="$RUNNER_TEMP/main_results.txt" timeout -k 1m 220m tool/old_app_check.sh || rc=$?
+          if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "::error::RELEASE STOPPED, nothing raised: the old app check ran out of time (220 minutes)."; fi
+          exit "$rc"
       # A migration added since the last release can ask for the minimum to go to this release's own build (docs/DELIVERY.md, "Raise the minimum supported build", way 4). The raise itself waits for the iOS build (job raise_own).
       - name: Raise on request of a new migration
         id: force

@@ -10,6 +10,8 @@ import '../domain/admin_assembler.dart';
 import '../domain/admin_item.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
+import '../domain/admin_mock_approval.dart';
+import '../domain/admin_file_entry.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_panels_repository.dart';
 import '../domain/admin_push.dart';
@@ -155,6 +157,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   bool _flushing = false;
   final _retryAfter = <String, DateTime>{};
+  final _delay = <String, Duration>{};
 
   /// Results that matched no answer, as 'epoch:upSeq:ok:code'.
   final _early = <String>{};
@@ -451,6 +454,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _resyncDue = false;
     _pendingRead.clear();
     _retryAfter.clear();
+    _delay.clear();
     _assembler.reset();
     state = const AdminPanelsState();
     unawaited(ref.read(adminDraftsProvider).forget());
@@ -747,6 +751,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         );
       }
     }
+    // The connection is back: waiting messages go without sitting out their wait.
+    if (state.failure != null) {
+      _retryAfter.clear();
+      _delay.clear();
+    }
     state = state.copyWith(
       snapshot: snap,
       hasSnapshot: has,
@@ -1001,12 +1010,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     for (final r in out) {
       final kind = r.sent.message['kind'];
       // Questions come back from their own records above.
-      if (kind == 'question' ||
+      if ((kind == 'question' && r.code == null) ||
           (kind == 'task' && r.sent.upSeq != 0) ||
           answers.any((a) => a.message['answer_id'] == r.answerId)) {
         continue;
       }
-      if (kind == 'task') tasks = {...tasks, r.sent.message['id'] as String};
+      if (kind == 'task' && r.code == null) {
+        tasks = {...tasks, r.sent.message['id'] as String};
+      }
       final refused = r.code;
       answers.add(
         AdminAnswer(
@@ -1014,6 +1025,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           upSeq: r.sent.upSeq,
           message: r.sent.message,
           sentAt: DateTime.fromMillisecondsSinceEpoch(r.sent.at, isUtc: true),
+          held: r.sent.upSeq == 0,
           status: refused == null
               ? AdminAnswerStatus.sending
               : AdminAnswerStatus.notSent,
@@ -1207,7 +1219,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final repo = ref.read(adminPanelsRepositoryProvider);
     final lockedAt = _lockCount;
     // Read marks have their own server limit; an attempt counts even when its answer is lost.
-    if (message['kind'] != 'read') {
+    if (message['kind'] != 'read' && !flush) {
       ref.read(adminSendLogProvider).own(ref.read(adminClockProvider)());
     }
     final wipedAt = _wipeCount;
@@ -1241,18 +1253,22 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     // Written at the tap: a lock during the send loses nothing.
     if (kept && epoch != null && !flush) {
       stored = drafts.putOut(record(epoch, 0), tapped);
-      // The newest wish per question or task counts: an older waiting one goes.
+      // The newest wish per question, task or mock counts: an older waiting one goes.
+      final mockEntry = kind == 'talk' ? _mockOf(message) : null;
       final answers = <AdminAnswer>[];
       for (final a in state.answers) {
         // A Resend of the same message replaces its line.
         if (a.upSeq == 0 && a.message['answer_id'] == message['answer_id']) {
           continue;
         }
-        if (kind != 'talk' &&
-            a.upSeq == 0 &&
-            a.kind == kind &&
-            a.targetId == message['id'] &&
-            !_inFlight.contains(a.message['answer_id'])) {
+        if (a.upSeq == 0 &&
+            !_inFlight.contains(a.message['answer_id']) &&
+            ((kind != 'talk' &&
+                    a.kind == kind &&
+                    a.targetId == message['id']) ||
+                (mockEntry != null &&
+                    a.kind == 'talk' &&
+                    _mockOf(a.message)?.id == mockEntry.id))) {
           unawaited(drafts.updateOut('${a.message['answer_id']}', (_) => null));
         } else {
           answers.add(a);
@@ -1282,6 +1298,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               a.conv == message['conv'] &&
               a.message['answer_id'] != message['answer_id'],
         )) {
+      _hold(message['answer_id']);
       unawaited(Future(_flushWaiting));
       return null;
     }
@@ -1318,6 +1335,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           await stored;
           // Not stored on the phone: the text stays in its box.
           if (await drafts.hasOut(answerId)) {
+            if (!flush) {
+              // Stored as waiting again, also after an earlier accepted send.
+              unawaited(drafts.updateOut(answerId, (_) => record(epoch, 0)));
+              _backOff(_laneOf(message), failure.retryAfter);
+              _hold(message['answer_id']);
+            }
             if (ref.mounted && _lockCount == lockedAt) {
               if (kind == 'task') {
                 state = state.copyWith(
@@ -1329,42 +1352,23 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               }
               _schedule();
             }
-            return null;
+            return flush ? failure : null;
           }
         }
-        if (flush && kind == 'talk' && ref.mounted) {
-          final answers = [...state.answers];
-          final i = answers.indexWhere(
-            (a) => a.message['answer_id'] == message['answer_id'],
+        if (flush) {
+          if (ref.mounted && _wipeCount == wipedAt) _refuse(message);
+          return failure;
+        }
+        unawaited(
+          drafts.updateOut(answerId, (r) => r.sent.upSeq == 0 ? null : r),
+        );
+        if (ref.mounted && kept && _wipeCount == wipedAt) {
+          _dropPending(message['answer_id']);
+        }
+        if (kind == 'task' && !hadTask && ref.mounted) {
+          state = state.copyWith(
+            decidedTasks: {...state.decidedTasks}..remove(message['id']),
           );
-          if (i >= 0) {
-            answers[i] = answers[i].copyWith(
-              status: AdminAnswerStatus.notSent,
-              code: AdminAnswerCode.badRequest,
-            );
-            state = state.copyWith(answers: answers);
-            unawaited(
-              drafts.updateOut(
-                answerId,
-                (r) => AdminOutRecord(
-                  r.sent,
-                  code: AdminAnswerCode.badRequest.name,
-                ),
-              ),
-            );
-          }
-        } else {
-          unawaited(
-            drafts.updateOut(answerId, (r) => r.sent.upSeq == 0 ? null : r),
-          );
-          if (ref.mounted && kept && _wipeCount == wipedAt) {
-            _dropPending(message['answer_id']);
-          }
-          if (kind == 'task' && !hadTask && ref.mounted) {
-            state = state.copyWith(
-              decidedTasks: {...state.decidedTasks}..remove(message['id']),
-            );
-          }
         }
         if (ref.mounted && question != null && _wipeCount == wipedAt) {
           unawaited(ref.read(adminDraftsProvider).unmarkSent(question));
@@ -1377,6 +1381,24 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         }
         return failure;
       case Ok(value: final sent):
+        // A success ends the back-off of its lane.
+        _delay.remove(_laneOf(message));
+        // A waiting mock line marks the mock only once it has really left.
+        final mock = flush ? _mockOf(message) : null;
+        if (mock != null && ref.mounted && _wipeCount == wipedAt) {
+          final files = ref.read(adminFilesProvider.notifier);
+          unawaited(
+            message['text'] == adminMockApprovalText(mock.mock!, mock.version)
+                ? files.markApproved(mock.id)
+                : files.markTakenBack(
+                    mock.id,
+                    listed: adminMockUpTo(
+                      mock,
+                      state.snapshot.dashboard?.mockApproved ?? const {},
+                    ),
+                  ),
+          );
+        }
         // A question or task has its own kept record or the computer's list.
         if (kept) {
           unawaited(
@@ -1423,7 +1445,53 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
   }
 
-  /// Sends what waits, oldest first; a conversation that fails stops for half a minute, the others go on.
+  /// Waiting messages of one conversation, question or task share their retry time.
+  String _laneOf(Map<String, Object?> message) =>
+      '${message['conv'] ?? message['id'] ?? ''}';
+
+  /// Marks a waiting message as not sent; a refused question or task is open again.
+  void _refuse(Map<String, Object?> message) {
+    final answers = [...state.answers];
+    final i = answers.indexWhere(
+      (a) => a.message['answer_id'] == message['answer_id'],
+    );
+    if (i >= 0) {
+      answers[i] = answers[i].copyWith(
+        status: AdminAnswerStatus.notSent,
+        code: AdminAnswerCode.badRequest,
+      );
+    }
+    final id = message['id'];
+    state = state.copyWith(
+      answers: answers,
+      sentQuestions: message['kind'] == 'question'
+          ? ({...state.sentQuestions}..remove(id))
+          : state.sentQuestions,
+      decidedTasks: message['kind'] == 'task'
+          ? ({...state.decidedTasks}..remove(id))
+          : state.decidedTasks,
+    );
+    final drafts = ref.read(adminDraftsProvider);
+    unawaited(
+      drafts.updateOut(
+        '${message['answer_id']}',
+        (r) => AdminOutRecord(r.sent, code: AdminAnswerCode.badRequest.name),
+      ),
+    );
+    if (message['kind'] == 'question') unawaited(drafts.unmarkSent('$id'));
+  }
+
+  /// Sets the wait of a lane: 30 s, doubled up to 5 min, or the server's longer wait.
+  void _backOff(String lane, Duration? server) {
+    final last = _delay[lane];
+    var next = last == null ? const Duration(seconds: 30) : last * 2;
+    if (next > const Duration(minutes: 5)) next = const Duration(minutes: 5);
+    _delay[lane] = next;
+    final wait = server != null && server > next ? server : next;
+    _retryAfter[lane] = ref.read(adminClockProvider)().add(wait);
+  }
+
+  /// Sends what waits, oldest first; a conversation that fails waits, the others go on.
   Future<void> _flushWaiting() async {
     if (_flushing || !_unlocked || state.gate != AdminGate.ready) return;
     _flushing = true;
@@ -1438,20 +1506,26 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       final stuck = <String>{};
       for (final a in waiting) {
         if (!ref.mounted || _lockCount != lockedAt) return;
-        final lane = a.conv ?? a.targetId ?? '';
+        final lane = _laneOf(a.message);
         final now = ref.read(adminClockProvider)();
         if (stuck.contains(lane) ||
             (_retryAfter[lane]?.isAfter(now) ?? false) ||
             !state.answers.contains(a)) {
           continue;
         }
-        await _send(a.message, flush: true);
+        // A message kept past its time is not sent any more.
+        if (now.difference(a.sentAt) > adminOutKeep) {
+          _refuse(a.message);
+          continue;
+        }
+        if (!ref.read(adminSendLogProvider).takeAuto(now)) return;
+        final failure = await _send(a.message, flush: true);
         if (!ref.mounted || _lockCount != lockedAt) return;
         if (state.answers.any(
           (x) => waits(x) && x.message['answer_id'] == a.message['answer_id'],
         )) {
           stuck.add(lane);
-          _retryAfter[lane] = now.add(const Duration(seconds: 30));
+          _backOff(lane, failure is NetworkFailure ? failure.retryAfter : null);
         }
       }
     } finally {
@@ -1481,6 +1555,42 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             .updateOut('${a.message['answer_id']}', (_) => null),
       );
     }
+  }
+
+  /// True while a talk line with this text still waits on the phone.
+  bool talkWaits(String text, String? conv) => state.answers.any(
+    (a) =>
+        a.kind == 'talk' &&
+        a.upSeq == 0 &&
+        a.status == AdminAnswerStatus.sending &&
+        a.conv == conv &&
+        a.message['text'] == text,
+  );
+
+  /// The mock whose approval or take-back line this message is, or null.
+  AdminFileEntry? _mockOf(Map<String, Object?> message) {
+    final text = message['text'];
+    if (text is! String || !adminIsMockLine(text)) return null;
+    for (final e in ref.read(adminFilesProvider)) {
+      final mock = e.mock;
+      if (mock == null || e.conv != message['conv']) continue;
+      if (text == adminMockApprovalText(mock, e.version) ||
+          text == adminMockTakeBackText(mock, e.version)) {
+        return e;
+      }
+    }
+    return null;
+  }
+
+  /// Marks the waiting entry of one send as one that could not leave.
+  void _hold(Object? answerId) {
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      answers: [
+        for (final a in state.answers)
+          a.message['answer_id'] == answerId ? a.copyWith(held: true) : a,
+      ],
+    );
   }
 
   /// Removes the not-yet-taken entry of one send.

@@ -17,6 +17,7 @@ import '../domain/admin_answer.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_mock_about.dart';
+import '../domain/admin_mock_approval.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
 import '../domain/admin_talk_feed.dart';
@@ -171,18 +172,39 @@ class AdminConversationView extends ConsumerWidget {
             m.text.contains(anchorId!);
         if (isAnchor) opensAt = m.id;
         rowOf[m.id] = rows.length;
+        rowOf[m.aid ?? m.id] = rows.length;
         if (f != null) rowOf[f.id] = rows.length;
         rows.add(bubble);
       }
     }
 
     // What is on its way stands here at once, until the computer's own row (its aid) takes its place.
+    final waiting = <String>[];
     for (final a in s.unconfirmedTalk(conv)) {
       final id = '${a.message['answer_id']}';
       if (a.status != AdminAnswerStatus.sending ||
-          msgs.any((m) => m.aid == id)) {
+          msgs.any((m) => m.aid == id) ||
+          // A mock line on its way does not move the chat; a waiting one shows.
+          (adminIsMockLine('${a.message['text']}') && !a.held)) {
         continue;
       }
+      waiting.add(id);
+      if (prev == null || !isSameLocalDay(prev, a.sentAt)) {
+        rows.add(
+          DayChip(
+            textStyle: Theme.of(context).textTheme.bodySmall,
+            key: ValueKey(
+              'admin-day-${a.sentAt.toLocal().toIso8601String().substring(0, 10)}',
+            ),
+            at: a.sentAt,
+            now: now,
+            label: adminDayLabel(l, a.sentAt, now),
+          ),
+        );
+      }
+      prev = a.sentAt;
+      // The list anchors on it like on any row: an own Send goes to the end.
+      rowOf[id] = rows.length;
       rows.add(
         _Bubble(
           key: ValueKey('admin-msg-$id'),
@@ -271,8 +293,9 @@ class AdminConversationView extends ConsumerWidget {
                     rows: [
                       for (final item in feed) ...[
                         ?item.file?.id,
-                        ?item.message?.id,
+                        ?(item.message?.aid ?? item.message?.id),
                       ],
+                      ...waiting,
                     ],
                     opensAt: opensAt,
                     builder: (sends, anchored, atOpened) {

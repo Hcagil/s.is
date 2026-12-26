@@ -276,12 +276,14 @@ class AdminDrafts {
         e.key: ?AdminOutRecord.tryParse(e.value),
   };
 
-  /// Removes records older than [adminOutKeep] and, past [adminOutMax] taken
-  /// ones, the oldest of those. A waiting one is never dropped by the count.
+  /// Removes taken records older than [adminOutKeep] and, past [adminOutMax],
+  /// the oldest of those. A waiting one is never dropped: it ends as "Not sent".
   bool _dropOld(Map<String, String> m, DateTime now) {
     final limit = now.subtract(adminOutKeep).millisecondsSinceEpoch;
     final alive =
-        _outs(m).entries.where((e) => e.value.sent.at >= limit).toList()
+        _outs(m).entries
+            .where((e) => e.value.sent.upSeq == 0 || e.value.sent.at >= limit)
+            .toList()
           ..sort((a, b) => a.value.sent.at.compareTo(b.value.sent.at));
     final taken = alive.where((e) => e.value.sent.upSeq > 0).length;
     var over = taken > adminOutMax ? taken - adminOutMax : 0;

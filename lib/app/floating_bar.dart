@@ -84,7 +84,10 @@ class SisFloatingBar extends StatelessWidget {
           ),
           child: SizedBox(
             height: 68,
-            child: Padding(padding: const EdgeInsets.all(6), child: child),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+              child: child,
+            ),
           ),
         ),
       ),
@@ -120,20 +123,23 @@ class SisFloatingBarTab extends StatelessWidget {
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         onTap: onTap,
         child: Container(
-          decoration: selected
-              ? BoxDecoration(
-                  borderRadius: radius,
-                  color: c.selected.length == 1 ? c.selected.first : null,
-                  gradient: c.selected.length > 1
-                      ? LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: c.selected,
-                        )
-                      : null,
-                  border: Border.all(color: c.selectedStroke),
-                )
-              : null,
+          // Unchosen keeps the edge, unseen, so the name never changes size.
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            color: selected && c.selected.length == 1 ? c.selected.first : null,
+            gradient: selected && c.selected.length > 1
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: c.selected,
+                  )
+                : null,
+            border: Border.all(
+              color: selected ? c.selectedStroke : const Color(0x00000000),
+            ),
+          ),
+          // Lifts the name to where the round ends leave it room.
+          padding: const EdgeInsets.only(bottom: 10),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -143,20 +149,19 @@ class SisFloatingBarTab extends StatelessWidget {
                   textColor: c.onBadge,
                 ),
                 child: IconTheme.merge(
-                  data: IconThemeData(color: color),
+                  data: IconThemeData(color: color, size: 22),
                   child: icon,
                 ),
               ),
-              const SizedBox(height: 2),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 4.5),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     label,
                     maxLines: 1,
                     style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: color),
+                        ?.copyWith(color: color, height: 1.1),
                   ),
                 ),
               ),

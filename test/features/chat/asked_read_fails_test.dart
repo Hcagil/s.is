@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/domain/message.dart';
+
 import '../../support/store_spy.dart';
 import 'stale_page_controller_test.dart' hide main;
 
@@ -44,7 +45,10 @@ void main() {
     await quiet();
 
     expect(spy.asks, greaterThan(0), reason: 'setup: the ids were asked for');
-    final rows = await select(a.store, "SELECT body FROM messages WHERE id = 'old1'");
+    final rows = await select(
+      a.store,
+      "SELECT body FROM messages WHERE id = 'old1'",
+    );
     expect([for (final r in rows) r['body']], ['earlier']);
   });
 }

@@ -22,6 +22,7 @@ Future<MockListHost> two(WidgetTester t) async {
 }
 
 Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
+  await showChip(t, f);
   await t.tap(f);
   await h.go(t);
 }

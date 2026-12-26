@@ -169,6 +169,14 @@ class MockListHost extends TalkPickerHost {
 
 Finder k(String key) => find.byKey(ValueKey(key));
 
+/// A filter button may stand off screen: the row swipes.
+Future<void> showChip(WidgetTester t, Finder f) async {
+  if (f == toCheck || f == approvedChip) {
+    await t.ensureVisible(f);
+    await t.pump();
+  }
+}
+
 Finder mockRow(String id) => k('admin-mock-$id');
 
 final toCheck = k('admin-mock-filter-open');

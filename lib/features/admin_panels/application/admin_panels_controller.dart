@@ -1329,7 +1329,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         if (kept &&
             epoch != null &&
             failure is NetworkFailure &&
-            failure.retryable &&
+            // Already waiting: a sleeping computer or a rate limit refuses nothing.
+            (failure.retryable ||
+                (flush &&
+                    (failure.reason == 'door' || failure.reason == 'rate'))) &&
             ref.mounted &&
             _wipeCount == wipedAt) {
           await stored;

@@ -76,6 +76,10 @@ class TakeBackHost extends MockListHost {
   }
 
   Future<void> press(WidgetTester t, Finder f) async {
+    if (f == toCheck || f == approvedChip) {
+      await t.ensureVisible(f);
+      await t.pump();
+    }
     await t.tap(f);
     await go(t);
   }

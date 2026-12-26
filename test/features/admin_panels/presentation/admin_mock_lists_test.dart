@@ -19,6 +19,10 @@ Future<MockListHost> two(WidgetTester t) async {
 }
 
 Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
+  if (f == toCheck || f == approvedChip) {
+    await t.ensureVisible(f);
+    await t.pump();
+  }
   await t.tap(f);
   await h.go(t);
 }

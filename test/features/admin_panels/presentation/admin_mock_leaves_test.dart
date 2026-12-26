@@ -78,6 +78,8 @@ void main() {
       expect(after.any((f) => f.viewer), isFalse);
       expectLeaves(after);
       expect(k('admin-panel-5'), findsOneWidget);
+      await t.ensureVisible(approvedChip);
+      await t.pump();
       await t.tap(approvedChip);
       await h.go(t);
       expect(mockRow('f1'), findsOneWidget);
@@ -106,6 +108,8 @@ void main() {
         expect(f.light, 1);
       }
       expect(k('admin-panel-5'), findsOneWidget);
+      await t.ensureVisible(approvedChip);
+      await t.pump();
       await t.tap(approvedChip);
       await h.go(t);
       expect(mockRow('f1'), findsOneWidget);

@@ -254,7 +254,7 @@ void main() {
         tester.widget<Icon>(find.byKey(ValueKey('admin-conn-$k'))).color;
     repo.fetchHold = Completer();
     await _pump(tester, container);
-    expect(colorOf('connecting'), Colors.orange);
+    expect(colorOf('connecting'), const Color(0xFFE65100));
     repo.fetchHold!.complete(Ok([snapRow1()]));
     repo.fetchHold = null;
     await tester.pump();
@@ -263,12 +263,37 @@ void main() {
     expect(hsvCloud.hue, inInclusiveRange(190, 250));
     repo.fetchFail = Err(NetworkFailure('x'));
     await advance(tester, 5);
-    expect(colorOf('connecting'), Colors.orange);
+    expect(colorOf('connecting'), const Color(0xFFE65100));
     await advance(tester, 21);
     final off = colorOf('offline');
     final hue = HSVColor.fromColor(off!).hue;
     expect(hue < 20 || hue > 340, isTrue, reason: 'offline is red');
   });
+  for (final b in Brightness.values) {
+    scene('connecting orange reads in ${b.name}', (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = b;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      repo.fetchHold = Completer();
+      await _pump(tester, container, brightness: b);
+      final at = find.byKey(const ValueKey('admin-conn-connecting'));
+      final theme = Theme.of(tester.element(at));
+      expect(theme.brightness, b);
+      final icon = tester.widget<Icon>(at).color!;
+      expect(
+        icon,
+        b == Brightness.light ? const Color(0xFFE65100) : Colors.orange,
+      );
+      final back =
+          theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor;
+      final x = icon.computeLuminance() + 0.05;
+      final y = back.computeLuminance() + 0.05;
+      final contrast = x > y ? x / y : y / x;
+      debugPrint(
+        'connecting contrast ${b.name}: ${contrast.toStringAsFixed(2)} on $back',
+      );
+      expect(contrast, greaterThanOrEqualTo(3.0));
+    });
+  }
 }
 
 /// Fake repository that allows controlled failures and holds.

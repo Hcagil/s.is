@@ -168,6 +168,8 @@ class TalkPickerHost {
       if (root.existsSync()) root.deleteSync(recursive: true);
     });
     await container.read(sessionControllerProvider.future);
+    t.platformDispatcher.platformBrightnessTestValue = brightness;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
     await t.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -262,6 +264,10 @@ class TalkPickerHost {
       );
 
   Future<void> tap(WidgetTester t, String key) async {
+    if (key.startsWith('admin-mock-filter')) {
+      await t.ensureVisible(find.byKey(ValueKey(key)));
+      await t.pump();
+    }
     await t.tap(find.byKey(ValueKey(key)));
     await go(t);
   }

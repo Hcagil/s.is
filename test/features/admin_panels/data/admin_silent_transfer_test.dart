@@ -193,23 +193,19 @@ void main() {
     },
   );
 
-  test(
-    'a direct download that never gets an answer ends and the cloud takes over',
-    () async {
-      final x = make();
-      final r = await fastTimers(() => receive(x)).timeout(
-        limit,
-        onTimeout: () => fail('the direct download did not end; hits $hits'),
-      );
-      expect(hits, greaterThan(0), reason: 'the direct road was tried');
-      expect(cloud.receives, hasLength(1));
-      expect(r, isA<Ok<String>>());
-      expect((r as Ok<String>).value, '/cloud/in.bin');
-    },
-  );
+  test('a direct download that never gets an answer ends and never takes the cloud', () async {
+    final x = make();
+    final r = await fastTimers(() => receive(x)).timeout(
+      limit,
+      onTimeout: () => fail('the direct download did not end; hits $hits'),
+    );
+    expect(hits, greaterThan(0), reason: 'the direct road was tried');
+    expect(cloud.receives, isEmpty);
+    expect(r, isA<Err<String>>());
+  });
 
   test(
-    'a direct download that stops half way ends and the cloud takes over',
+    'a direct download that stops half way ends and never takes the cloud',
     () async {
       answer = (r) async {
         r.response.bufferOutput = false;
@@ -224,9 +220,8 @@ void main() {
         onTimeout: () => fail('the direct download did not end; hits $hits'),
       );
       expect(hits, greaterThan(0), reason: 'the direct road was tried');
-      expect(cloud.receives, hasLength(1));
-      expect(r, isA<Ok<String>>());
-      expect((r as Ok<String>).value, '/cloud/in.bin');
+      expect(cloud.receives, isEmpty);
+      expect(r, isA<Err<String>>());
     },
   );
 

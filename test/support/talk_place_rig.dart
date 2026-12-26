@@ -154,7 +154,21 @@ class TalkPlaceRig {
     final box =
         position(t).context.storageContext.findRenderObject() as RenderBox;
     final topLeft = box.localToGlobal(Offset.zero);
-    return topLeft & box.size;
+    // the list runs behind the message box: what he sees ends at its top
+    final input = find.byKey(const ValueKey('admin-talk-input'));
+    final rect = topLeft & box.size;
+    return Rect.fromLTRB(
+      rect.left,
+      rect.top,
+      rect.right,
+      [
+        rect.bottom,
+        t.getTopLeft(input.last).dy,
+        for (final e
+            in find.byKey(const ValueKey('admin-talk-about')).evaluate())
+          (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+      ].reduce(math.min),
+    );
   }
 
   Map<String, double> tops(WidgetTester t) {

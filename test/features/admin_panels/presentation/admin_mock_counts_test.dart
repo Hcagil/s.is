@@ -5,6 +5,10 @@ import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_list_host.dart';
 
 Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
+  if (f == toCheck || f == approvedChip) {
+    await t.ensureVisible(f);
+    await t.pump();
+  }
   await t.tap(f);
   await h.go(t);
 }

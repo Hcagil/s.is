@@ -2943,6 +2943,15 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminQuestionNewestFirst => 'Önce yeniler';
 
   @override
+  String get adminQuestionYourAnswer => 'Yanıtınız';
+
+  @override
+  String get adminQuestionClosedNoAnswer => 'Yanıtlanmadan kapatıldı';
+
+  @override
+  String get adminQuestionTalkDeleted => 'Talk: silinmiş konuşma';
+
+  @override
   String get adminQuestionWhy => 'Neden soruyoruz';
 
   @override
@@ -3524,6 +3533,37 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminMockEmpty => 'Henüz mock yok';
 
   @override
+  String adminMockToCheckCount(int count) {
+    return 'Kontrol edilecek · $count';
+  }
+
+  @override
+  String get adminMockToCheckEmpty => 'Kontrol edilecek bir şey yok';
+
+  @override
+  String get adminMockApprovedEmpty => 'Henüz onaylanan mock yok';
+
+  @override
+  String adminTalkAboutChip(String mockId, String name, int version) {
+    return '$mockId $name v$version hakkında';
+  }
+
+  @override
+  String adminTalkAboutChipNoVersion(String mockId, String name) {
+    return '$mockId $name hakkında';
+  }
+
+  @override
+  String adminTalkAboutRemove(String mockId) {
+    return '$mockId olmadan gönder';
+  }
+
+  @override
+  String adminTalkAboutLine(String mockId, String name) {
+    return '$mockId $name hakkında';
+  }
+
+  @override
   String get adminMockUpdated => 'Mock güncellendi';
 
   @override
@@ -3551,4 +3591,25 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get adminMockApproveNotSent =>
       'Onay gönderilemedi. Tekrar denemek için Onayla\'ya dokunun.';
+
+  @override
+  String get adminMockUndo => 'Geri al';
+
+  @override
+  String get adminMockTakeBack => 'Onayı geri al';
+
+  @override
+  String get adminMockTakenBack => 'Geri alındı';
+
+  @override
+  String get adminMockShippingStarted => 'Yayınlama başladı';
+
+  @override
+  String get adminMockTakeBackNotSent => 'Gönderilemedi. Onay hâlâ geçerli.';
+
+  @override
+  String get adminMockTryAgain => 'Tekrar dene';
+
+  @override
+  String get adminMockMoreA11y => 'Daha fazla seçenek';
 }

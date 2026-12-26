@@ -5144,6 +5144,24 @@ abstract class AppLocalizations {
   /// **'Newest first'**
   String get adminQuestionNewestFirst;
 
+  /// Admin panels, decided question page
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer'**
+  String get adminQuestionYourAnswer;
+
+  /// Admin panels, decided question page
+  ///
+  /// In en, this message translates to:
+  /// **'Closed without an answer'**
+  String get adminQuestionClosedNoAnswer;
+
+  /// Admin question pages: the conversation of the question no longer exists
+  ///
+  /// In en, this message translates to:
+  /// **'Talk: deleted conversation'**
+  String get adminQuestionTalkDeleted;
+
   /// Admin question page: heading of the why box
   ///
   /// In en, this message translates to:
@@ -6122,6 +6140,48 @@ abstract class AppLocalizations {
   /// **'No mocks yet'**
   String get adminMockEmpty;
 
+  /// Admin panels, Mock tab text
+  ///
+  /// In en, this message translates to:
+  /// **'To check · {count}'**
+  String adminMockToCheckCount(int count);
+
+  /// Admin panels, Mock tab text
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to check'**
+  String get adminMockToCheckEmpty;
+
+  /// Admin panels, Mock tab text
+  ///
+  /// In en, this message translates to:
+  /// **'No approved mocks yet'**
+  String get adminMockApprovedEmpty;
+
+  /// Admin panels, Talk text
+  ///
+  /// In en, this message translates to:
+  /// **'About {mockId} {name} v{version}'**
+  String adminTalkAboutChip(String mockId, String name, int version);
+
+  /// Admin panels, Talk text
+  ///
+  /// In en, this message translates to:
+  /// **'About {mockId} {name}'**
+  String adminTalkAboutChipNoVersion(String mockId, String name);
+
+  /// Admin panels, Talk text
+  ///
+  /// In en, this message translates to:
+  /// **'Send without {mockId}'**
+  String adminTalkAboutRemove(String mockId);
+
+  /// Admin panels, Talk text
+  ///
+  /// In en, this message translates to:
+  /// **'About {mockId} {name}'**
+  String adminTalkAboutLine(String mockId, String name);
+
   /// Open mock: short line when a newer version replaced it
   ///
   /// In en, this message translates to:
@@ -6175,6 +6235,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Approval not sent. Tap Approve to try again.'**
   String get adminMockApproveNotSent;
+
+  /// Mock tab: button that takes back a just-made approval
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get adminMockUndo;
+
+  /// Mock menu: take back an earlier approval
+  ///
+  /// In en, this message translates to:
+  /// **'Take back approval'**
+  String get adminMockTakeBack;
+
+  /// Bar after an approval was taken back
+  ///
+  /// In en, this message translates to:
+  /// **'Taken back'**
+  String get adminMockTakenBack;
+
+  /// Line on an approved mock that can no longer be taken back
+  ///
+  /// In en, this message translates to:
+  /// **'Shipping has started'**
+  String get adminMockShippingStarted;
+
+  /// Bar when the take-back could not be sent
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. The approval still counts.'**
+  String get adminMockTakeBackNotSent;
+
+  /// Bar button to send the take-back again
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get adminMockTryAgain;
+
+  /// Screen reader label of the row menu button of an approved mock
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get adminMockMoreA11y;
 }
 
 class _AppLocalizationsDelegate

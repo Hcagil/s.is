@@ -18,13 +18,26 @@ import '../domain/admin_write_option.dart';
 import 'admin_end_summary.dart';
 import 'admin_question_group_header.dart';
 import 'admin_question_page.dart';
+import 'admin_conversation_page.dart';
 import 'admin_question_row.dart';
 import 'admin_questions_pager.dart';
 import 'admin_send_button.dart';
 import 'admin_answer_status.dart';
 
 class AdminQuestionsView extends ConsumerStatefulWidget {
-  const AdminQuestionsView({super.key, this.onOpenTalk, this.onQuestionPage});
+  const AdminQuestionsView({
+    super.key,
+    this.onOpenTalk,
+    this.onQuestionPage,
+    this.onlyQuestionId,
+    this.onShown,
+  });
+
+  /// Told the number on screen in the question pages, null on the last page.
+  final ValueChanged<String?>? onShown;
+
+  /// Set when this view is a pushed page for one question (an id link in Talk): it opens that question's page at once and closing the page pops the route.
+  final String? onlyQuestionId;
 
   /// Called when a conversation is opened in the Talk tab: the screen switches to it.
   final VoidCallback? onOpenTalk;
@@ -49,6 +62,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   final Map<String, int> _sel = {};
   final Map<String, TextEditingController> _ctl = {};
   bool _sending = false;
+  int _drops = 0; // counts dropped snapshots: an older draft load is ignored
   final Set<String> _saved = {}; // written answers saved with Save
   // The question (fingerprint) the choice and text in memory belong to.
   final Map<String, String> _for = {};
@@ -59,6 +73,18 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   List<String> _round = const [];
   int? _page;
   int _pagerGen = 0; // new value = the pager restarts on _page
+  bool _onlyTried = false; // onlyQuestionId was looked up once
+  bool _covered = false; // a page above covered this one last time
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
+    // A page above may have changed a draft: forget it here, so the next build
+    // loads it again.
+    if (_covered && !covered) _forgetDrafts();
+    _covered = covered;
+  }
 
   TextEditingController _controller(String id) =>
       _ctl.putIfAbsent(id, TextEditingController.new);
@@ -69,12 +95,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   }
 
   Future<void> _load(AdminQuestion q) async {
+    final drops = _drops;
     final fp = adminQuestionFingerprint(q);
     final t = await _drafts.read(adminQuestionDraftKey(q.id));
     final choice = AdminQuestionChoice.tryParse(
       await _drafts.read(adminChoiceDraftKey(q.id)),
     );
-    if (!mounted) return;
+    if (!mounted || drops != _drops) return;
     if (choice != null && choice.fingerprint != fp) {
       unawaited(_drafts.removeQuestion(q.id));
       return;
@@ -167,10 +194,27 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     super.dispose();
   }
 
+  void _forgetDrafts() {
+    _drops++;
+    _restored.clear();
+    _sel.clear();
+    _saved.clear();
+    _for.clear();
+    for (final c in _ctl.values) {
+      c.clear();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(adminPanelsProvider);
     final l = AppLocalizations.of(context);
+    // The snapshot was dropped (new link, wipe, lock): nothing typed or chosen
+    // stays in memory; saved drafts load again.
+    ref.listen(adminPanelsProvider.select((s) => s.hasSnapshot), (was, now) {
+      if (was != true || now) return;
+      _forgetDrafts();
+    });
 
     if (!s.hasSnapshot) {
       return const Align(
@@ -207,6 +251,22 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             if (!q.waiting && !s.sentQuestions.contains(q.id)) q,
     ];
 
+    final only = widget.onlyQuestionId;
+    if (only != null && !_onlyTried) {
+      _onlyTried = true;
+      final i = _pageable.indexWhere((x) => x.id == only);
+      if (i >= 0) {
+        _pageList = List.of(_pageable);
+        _round = [for (final q in _pageList) q.id];
+        _page = i;
+      } else {
+        // The question is gone (answered meanwhile): nothing to show.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) Navigator.of(context).pop();
+        });
+      }
+    }
+
     if (_page != null) {
       return PopScope(
         canPop: false,
@@ -223,6 +283,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             needAll: false,
           ),
           onBack: _closePage,
+          onShown: widget.onShown,
           endBuilder: (context) => _endList(s),
           pageBuilder: (context, q, advance) => AdminQuestionPage(
             question: q,
@@ -256,12 +317,18 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               _persist(q);
             }),
             onTalk: _managerQuestion.hasMatch(q.id) ? () => _talk(q.id) : null,
-            onOpenConv: q.conv == null
+            convTitle: _convTitle(s, q.conv),
+            onOpenConv: _convTitle(s, q.conv) == null
                 ? null
-                : () {
-                    _closePage();
-                    _openConv(q.conv!);
-                  },
+                // The navigator's context: this page can be removed while the
+                // chat stays open.
+                : () => unawaited(
+                    pushAdminConversation(
+                      Navigator.of(context).context,
+                      q.conv!,
+                      anchorId: q.id,
+                    ),
+                  ),
           ),
         ),
       );
@@ -545,7 +612,22 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
     });
   }
 
+  /// The topic (name) of conversation [conv] when it is on the phone, else null.
+  String? _convTitle(AdminPanelsState s, String? conv) => conv == null
+      ? null
+      : s.snapshot.conversations.where((c) => c.id == conv).firstOrNull?.topic;
+
   void _closePage() {
+    if (widget.onlyQuestionId != null) {
+      // This page's own route: another page may lie over it by now.
+      final route = ModalRoute.of(context);
+      if (route == null || route.isCurrent) {
+        Navigator.of(context).pop();
+      } else if (route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
+      return;
+    }
     setState(() => _page = null);
     widget.onQuestionPage?.call(false);
   }
@@ -567,6 +649,21 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       );
       return;
     }
+    // A page opened by a number may have no Talk tab under it: open the new chat
+    // itself, and take the request so a tab below does not open it a second time.
+    if (widget.onlyQuestionId != null) {
+      final conv = ref.read(adminPanelsProvider).talkOpenConv;
+      if (conv != null) {
+        ref.read(adminPanelsProvider.notifier).clearTalkOpen();
+        unawaited(
+          pushAdminConversation(
+            Navigator.of(context).context,
+            conv,
+            anchorId: id,
+          ),
+        );
+      }
+    }
     _closePage();
     widget.onOpenTalk?.call();
   }
@@ -577,12 +674,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   }
 
   Future<void> _send(List<AdminQuestion> ready, {bool fromEnd = false}) async {
+    // The answers as they are at the tap: nothing picked or typed afterwards, on
+    // any page, goes out with this Send.
+    final tapped = [for (final q in ready) (q, _answerOf(q))];
     setState(() => _sending = true);
     var failed = false;
     final done = <String>{};
-    for (final q in ready) {
-      final a = _answerOf(q);
-      if (a == null) continue;
+    for (final (q, a) in tapped) {
       // Only for the exact question and option the owner saw.
       final now = ref
           .read(adminPanelsProvider)
@@ -594,6 +692,9 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
           adminQuestionFingerprint(now) != adminQuestionFingerprint(q)) {
         continue;
       }
+      // A page above may have sent it already.
+      if (ref.read(adminPanelsProvider).sentQuestions.contains(q.id)) continue;
+      if (a == null) continue;
       final f = await ref
           .read(adminPanelsProvider.notifier)
           .answerQuestion(q.id, a);

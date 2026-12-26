@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as dev;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,14 +9,17 @@ import '../../../app/loading.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
+import '../application/admin_mock_undo.dart';
 import '../application/admin_mock_update.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
+import '../domain/admin_mock_about.dart';
 import '../domain/admin_mock_approval.dart';
 import '../domain/admin_marks.dart';
 import '../domain/preview_viewer.dart';
 import 'admin_conversation_view.dart';
 import 'admin_english.dart';
+import 'admin_undo_bar.dart';
 
 /// Opens a received preview file (the real one is set in main.dart).
 final previewOpenerProvider = Provider<PreviewOpener>(
@@ -116,25 +120,100 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     final label = AppLocalizations.of(context)
         .adminMockLabel(adminMockNumber(entry.mock!));
     final title = '$label: ${entry.mockName}';
+    final top = MediaQuery.paddingOf(context).top;
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
+        showDragHandle: false,
         builder: (ctx) {
           _sheet = ModalRoute.of(ctx) as Route<void>?;
+          final keyboard = MediaQuery.viewInsetsOf(ctx).bottom;
+          final free = MediaQuery.sizeOf(ctx).height - keyboard - top;
+          // Phone on its side with the keyboard open: only what writing needs.
+          final tight = keyboard > 0 && free < 220;
+          // Material's drag handle, drawn here so that it can give way.
+          final handle = Semantics(
+            label: MaterialLocalizations.of(ctx).modalBarrierDismissLabel,
+            container: true,
+            button: true,
+            onTap: () => Navigator.of(ctx).pop(),
+            child: SizedBox(
+              width: kMinInteractiveDimension,
+              height: kMinInteractiveDimension,
+              child: Center(
+                child: Container(
+                  width: 32,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+          );
           return adminEnglish(
             context,
             Padding(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.viewInsetsOf(ctx).bottom,
               ),
-              child: SizedBox(
-                height: MediaQuery.sizeOf(ctx).height * 0.5,
-                child: AdminConversationView(
-                  conv: conv,
-                  topic: title,
-                  onBack: () => Navigator.of(ctx).pop(),
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!tight) handle,
+                  Flexible(
+                    child: SizedBox(
+                      // Half the screen; higher with large letters, so that the
+                      // message list does not get too low.
+                      height: tight
+                          ? free
+                          : math.min(
+                              MediaQuery.sizeOf(ctx).height * 0.9,
+                              math.max(
+                                MediaQuery.sizeOf(ctx).height * 0.5,
+                                MediaQuery.textScalerOf(ctx).scale(260),
+                              ),
+                            ),
+                      child: AdminConversationView(
+                        conv: conv,
+                        about: AdminMockAbout.fromEntry(entry),
+                        topic: title,
+                        onBack: () => Navigator.of(ctx).pop(),
+                        // The notice belongs to the page under the mock.
+                        showNotice: false,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ).whenComplete(() => _sheet = null),
+    );
+  }
+
+  void _openTakeBack() {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (ctx) {
+          _sheet = ModalRoute.of(ctx) as Route<void>?;
+          return adminEnglish(
+            context,
+            SafeArea(
+              child: ListTile(
+                key: const ValueKey('admin-mock-take-back'),
+                leading: const Icon(Icons.undo_rounded),
+                title: Text(AppLocalizations.of(context).adminMockTakeBack),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  unawaited(
+                    ref.read(adminMockUndoProvider.notifier).takeBack(_entryId),
+                  );
+                },
               ),
             ),
           );
@@ -154,19 +233,28 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         _approving) {
       return;
     }
-    _approving = true;
     final panels = ref.read(adminPanelsProvider.notifier);
     final files = ref.read(adminFilesProvider.notifier);
     final id = entry.id;
-    final f = await panels.sendTalk(
-      adminMockApprovalText(entry.mock!, entry.version),
-      conv: entry.conv,
-    );
-    _approving = false;
-    if (f == null) {
-      await files.markApproved(id);
-    } else {
-      _showNotice('approveFailed');
+    final undo = ref.read(adminMockUndoProvider.notifier);
+    if (!undo.startApprove(id)) return;
+    _approving = true;
+    try {
+      final f = await panels.sendTalk(
+        adminMockApprovalText(entry.mock!, entry.version),
+        conv: entry.conv,
+      );
+      if (f == null) {
+        // _approving stays true: one approval, one close.
+        await files.markApproved(id);
+        if (mounted && !_closing) await _close();
+        undo.approved(id);
+      } else {
+        _approving = false;
+        _showNotice('approveFailed');
+      }
+    } finally {
+      undo.endApprove(id);
     }
   }
 
@@ -282,10 +370,27 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         (s) => s.where((e) => e.id == _entryId).firstOrNull?.conv != null,
       ),
     );
+    final listed =
+        ref.watch(
+          adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockApproved),
+        ) ??
+        const <int, int>{};
+    final shipping =
+        ref.watch(
+          adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockShipping),
+        ) ??
+        const <int, int>{};
     final approved = ref.watch(
-      adminFilesProvider.select(
-        (s) => s.where((e) => e.id == _entryId).firstOrNull?.approved ?? false,
-      ),
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        return e != null && adminMockIsApproved(e, listed, shipping);
+      }),
+    );
+    final shippingNow = ref.watch(
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        return e != null && adminMockIsShipping(e, shipping);
+      }),
     );
     final Widget body;
     if (_closing || (_handle == null && !_error)) {
@@ -321,7 +426,23 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
           title: Text(l.adminPreviewTitle),
           actions: [
             if (hasConv && _handle != null && !_closing)
-              approved
+              approved && !shippingNow
+                  ? Semantics(
+                      label: l.adminMockApprovedA11y,
+                      button: true,
+                      excludeSemantics: true,
+                      onTap: _openTakeBack,
+                      child: TextButton(
+                        key: const ValueKey('admin-preview-approved-menu'),
+                        onPressed: _openTakeBack,
+                        child: Text(
+                          l.adminMockApproved,
+                          key: const ValueKey('admin-preview-approved'),
+                          style: TextStyle(color: SisBrand.of(context).muted),
+                        ),
+                      ),
+                    )
+                  : approved
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -376,6 +497,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                 }),
               ),
             Expanded(child: body),
+            const AdminUndoBar(),
           ],
         ),
       ),

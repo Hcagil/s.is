@@ -5,6 +5,7 @@
 
 import 'api/admin_file_crypto.dart';
 import 'api/admin_view_crypto.dart';
+import 'api/backup_crypto.dart';
 import 'api/olm.dart';
 
 import 'dart:async';
@@ -71,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1925560295;
+  int get rustContentHash => -1601398294;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -207,6 +208,31 @@ abstract class RustLibApi extends BaseApi {
     required BigInt seq,
     required List<int> plaintext,
   });
+
+  Uint8List crateApiBackupCryptoBackupJoinKey({
+    required List<int> d,
+    required List<int> s,
+  });
+
+  Uint8List crateApiBackupCryptoBackupKeyId({required List<int> key});
+
+  Uint8List crateApiBackupCryptoBackupLockRow({
+    required List<int> key,
+    required BackupRowBinding binding,
+    required List<int> content,
+  });
+
+  Uint8List crateApiBackupCryptoBackupMakeKey();
+
+  Uint8List crateApiBackupCryptoBackupOpenRow({
+    required List<int> key,
+    required BackupRowBinding binding,
+    required List<int> row,
+  });
+
+  BackupKeyHalves crateApiBackupCryptoBackupSplitKey({required List<int> key});
+
+  Uint8List crateApiBackupCryptoBackupTextHash({required String ciphertext});
 
   Future<void> crateApiOlmInitApp();
 
@@ -1168,6 +1194,191 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Uint8List crateApiBackupCryptoBackupJoinKey({
+    required List<int> d,
+    required List<int> s,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(d, serializer);
+          sse_encode_list_prim_u_8_loose(s, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiBackupCryptoBackupJoinKeyConstMeta,
+        argValues: [d, s],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBackupCryptoBackupJoinKeyConstMeta =>
+      const TaskConstMeta(debugName: "backup_join_key", argNames: ["d", "s"]);
+
+  @override
+  Uint8List crateApiBackupCryptoBackupKeyId({required List<int> key}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiBackupCryptoBackupKeyIdConstMeta,
+        argValues: [key],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBackupCryptoBackupKeyIdConstMeta =>
+      const TaskConstMeta(debugName: "backup_key_id", argNames: ["key"]);
+
+  @override
+  Uint8List crateApiBackupCryptoBackupLockRow({
+    required List<int> key,
+    required BackupRowBinding binding,
+    required List<int> content,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          sse_encode_box_autoadd_backup_row_binding(binding, serializer);
+          sse_encode_list_prim_u_8_loose(content, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiBackupCryptoBackupLockRowConstMeta,
+        argValues: [key, binding, content],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBackupCryptoBackupLockRowConstMeta =>
+      const TaskConstMeta(
+        debugName: "backup_lock_row",
+        argNames: ["key", "binding", "content"],
+      );
+
+  @override
+  Uint8List crateApiBackupCryptoBackupMakeKey() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiBackupCryptoBackupMakeKeyConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBackupCryptoBackupMakeKeyConstMeta =>
+      const TaskConstMeta(debugName: "backup_make_key", argNames: []);
+
+  @override
+  Uint8List crateApiBackupCryptoBackupOpenRow({
+    required List<int> key,
+    required BackupRowBinding binding,
+    required List<int> row,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          sse_encode_box_autoadd_backup_row_binding(binding, serializer);
+          sse_encode_list_prim_u_8_loose(row, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiBackupCryptoBackupOpenRowConstMeta,
+        argValues: [key, binding, row],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBackupCryptoBackupOpenRowConstMeta =>
+      const TaskConstMeta(
+        debugName: "backup_open_row",
+        argNames: ["key", "binding", "row"],
+      );
+
+  @override
+  BackupKeyHalves crateApiBackupCryptoBackupSplitKey({required List<int> key}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_backup_key_halves,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiBackupCryptoBackupSplitKeyConstMeta,
+        argValues: [key],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBackupCryptoBackupSplitKeyConstMeta =>
+      const TaskConstMeta(debugName: "backup_split_key", argNames: ["key"]);
+
+  @override
+  Uint8List crateApiBackupCryptoBackupTextHash({required String ciphertext}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(ciphertext, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBackupCryptoBackupTextHashConstMeta,
+        argValues: [ciphertext],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBackupCryptoBackupTextHashConstMeta =>
+      const TaskConstMeta(
+        debugName: "backup_text_hash",
+        argNames: ["ciphertext"],
+      );
+
+  @override
   Future<void> crateApiOlmInitApp() {
     return handler.executeNormal(
       NormalTask(
@@ -1176,7 +1387,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1201,7 +1412,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_olm_ciphertext(message, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1233,7 +1444,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(signingKey, serializer);
           sse_encode_String(message, serializer);
           sse_encode_String(signature, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1370,15 +1581,69 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BackupKeyHalves dco_decode_backup_key_halves(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BackupKeyHalves(
+      d: dco_decode_list_prim_u_8_strict(arr[0]),
+      s: dco_decode_list_prim_u_8_strict(arr[1]),
+    );
+  }
+
+  @protected
+  BackupRowBinding dco_decode_backup_row_binding(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return BackupRowBinding(
+      owner: dco_decode_String(arr[0]),
+      version: dco_decode_i_64(arr[1]),
+      chat: dco_decode_String(arr[2]),
+      message: dco_decode_String(arr[3]),
+      sender: dco_decode_String(arr[4]),
+      kind: dco_decode_backup_row_kind(arr[5]),
+      actor: dco_decode_String(arr[6]),
+      hash: dco_decode_list_prim_u_8_strict(arr[7]),
+    );
+  }
+
+  @protected
+  BackupRowKind dco_decode_backup_row_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BackupRowKind.values[raw as int];
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
   }
 
   @protected
+  BackupRowBinding dco_decode_box_autoadd_backup_row_binding(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_backup_row_binding(raw);
+  }
+
+  @protected
   OlmCiphertext dco_decode_box_autoadd_olm_ciphertext(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_olm_ciphertext(raw);
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeI64(raw);
   }
 
   @protected
@@ -1584,9 +1849,55 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BackupKeyHalves sse_decode_backup_key_halves(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_d = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_s = sse_decode_list_prim_u_8_strict(deserializer);
+    return BackupKeyHalves(d: var_d, s: var_s);
+  }
+
+  @protected
+  BackupRowBinding sse_decode_backup_row_binding(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_owner = sse_decode_String(deserializer);
+    var var_version = sse_decode_i_64(deserializer);
+    var var_chat = sse_decode_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    var var_sender = sse_decode_String(deserializer);
+    var var_kind = sse_decode_backup_row_kind(deserializer);
+    var var_actor = sse_decode_String(deserializer);
+    var var_hash = sse_decode_list_prim_u_8_strict(deserializer);
+    return BackupRowBinding(
+      owner: var_owner,
+      version: var_version,
+      chat: var_chat,
+      message: var_message,
+      sender: var_sender,
+      kind: var_kind,
+      actor: var_actor,
+      hash: var_hash,
+    );
+  }
+
+  @protected
+  BackupRowKind sse_decode_backup_row_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BackupRowKind.values[inner];
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  BackupRowBinding sse_decode_box_autoadd_backup_row_binding(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_backup_row_binding(deserializer));
   }
 
   @protected
@@ -1595,6 +1906,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_olm_ciphertext(deserializer));
+  }
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getPlatformInt64();
   }
 
   @protected
@@ -1680,12 +2003,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt sse_decode_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getBigUint64();
-  }
-
-  @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
   }
 
   @protected
@@ -1819,9 +2136,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_backup_key_halves(
+    BackupKeyHalves self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.d, serializer);
+    sse_encode_list_prim_u_8_strict(self.s, serializer);
+  }
+
+  @protected
+  void sse_encode_backup_row_binding(
+    BackupRowBinding self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.owner, serializer);
+    sse_encode_i_64(self.version, serializer);
+    sse_encode_String(self.chat, serializer);
+    sse_encode_String(self.message, serializer);
+    sse_encode_String(self.sender, serializer);
+    sse_encode_backup_row_kind(self.kind, serializer);
+    sse_encode_String(self.actor, serializer);
+    sse_encode_list_prim_u_8_strict(self.hash, serializer);
+  }
+
+  @protected
+  void sse_encode_backup_row_kind(
+    BackupRowKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_backup_row_binding(
+    BackupRowBinding self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_backup_row_binding(self, serializer);
   }
 
   @protected
@@ -1831,6 +2192,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_olm_ciphertext(self, serializer);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putPlatformInt64(self);
   }
 
   @protected
@@ -1918,12 +2291,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
-  }
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
   }
 }
 

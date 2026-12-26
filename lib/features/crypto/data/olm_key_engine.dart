@@ -1,19 +1,15 @@
 import 'dart:typed_data';
 
 import '../../../data/crypto/rust/api/olm.dart' as olm;
-import '../../../data/crypto/rust/frb_generated.dart';
+import '../../../data/crypto/rust_ready.dart';
 import '../domain/key_directory.dart';
 import '../domain/key_engine.dart';
 
 final class OlmKeyEngine implements KeyEngine, SessionKeyEngine {
-  static Future<void>? _ready;
-
-  // A failed init is forgotten so the next call retries; success stays memoised.
   static Future<void> _init() async {
     try {
-      await (_ready ??= RustLib.init());
+      await ensureRustLib();
     } catch (e, st) {
-      _ready = null;
       throw KeyEngineException(cause: e, causeStackTrace: st);
     }
   }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/theme.dart';
 import 'package:sis/features/admin_panels/application/admin_drafts.dart';
@@ -11,6 +12,7 @@ import 'package:sis/features/admin_panels/application/admin_owner_wipe.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_file_entry.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
+import 'package:sis/features/admin_panels/domain/admin_panels_repository.dart';
 import 'package:sis/features/admin_panels/presentation/admin_entry_button.dart';
 import 'package:sis/features/admin_panels/presentation/admin_panels_screen.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
@@ -76,9 +78,12 @@ class TalkPickerHost {
     AdminFileStore? store,
     Directory? root,
     this.realEntry = false,
+    this.panels,
+    this.brightness = Brightness.light,
     bool listening = true,
     SpyAdminDraftStore? drafts,
     SessionState session = const Allowed(talkMember),
+    List<Override> extra = const [],
   }) : root = root ?? Directory.systemTemp.createTempSync('talk_picker'),
        store = store ?? SavedAdminFileStore(),
        drafts = drafts ?? SpyAdminDraftStore(),
@@ -93,7 +98,7 @@ class TalkPickerHost {
         ...videoOverrides(videos: this.videos),
         chatRepositoryProvider.overrideWithValue(ChatFake()),
         if (!realEntry) adminEntryProvider.overrideWith((ref) async => true),
-        adminPanelsRepositoryProvider.overrideWithValue(repo),
+        adminPanelsRepositoryProvider.overrideWithValue(panels ?? repo),
         adminUnlockProvider.overrideWithValue(unlock),
         adminSnapshotStoreProvider.overrideWithValue(FakeAdminSnapshotStore()),
         adminSeenStoreProvider.overrideWithValue(FakeAdminSeenStore()),
@@ -109,6 +114,7 @@ class TalkPickerHost {
         videoGridEnabledProvider.overrideWithValue(videoGallery != null),
         if (videoGallery != null)
           videoGalleryProvider.overrideWithValue(videoGallery),
+        ...extra,
       ],
     );
     if (listening) {
@@ -129,6 +135,12 @@ class TalkPickerHost {
   /// The app itself asks the server who the owner is, as at home; false: yes without asking.
   /// With listening false nothing reads the panels or the file list before the app does.
   final bool realEntry;
+
+  /// The real repository, when a test brings one; null: the fake [repo].
+  final AdminPanelsRepository? panels;
+
+  /// The look of the app.
+  final Brightness brightness;
 
   final Directory root;
   final AdminFileStore store;
@@ -160,7 +172,7 @@ class TalkPickerHost {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: sisTheme(Brightness.light),
+          theme: sisTheme(brightness),
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,

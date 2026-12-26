@@ -16,6 +16,9 @@ enum AdminFileState {
   replaced,
 }
 
+/// The owner took the approval back; [listed] once the computer was seen still listing it.
+enum AdminTakeBack { none, sent, listed }
+
 /// One file row of a Talk conversation (either direction).
 /// Above this a picture stays a file row and is never decoded.
 const adminMaxPicturePixels = 40000000;
@@ -44,6 +47,7 @@ final class AdminFileEntry {
     this.mockName,
     this.version,
     this.approved = false,
+    this.takeBack = AdminTakeBack.none,
     this.seq,
   });
 
@@ -95,6 +99,9 @@ final class AdminFileEntry {
   /// The owner approved this mock version (only with [mock]); a newer version is a new entry, so it starts unapproved.
   final bool approved;
 
+  /// Set by a take-back; approving again clears it.
+  final AdminTakeBack takeBack;
+
   /// The send order of the push (the item's `seq`), when known; a higher number was sent later.
   final int? seq;
 
@@ -129,6 +136,8 @@ final class AdminFileEntry {
     bool clearSrcPath = false,
     bool clearProgress = false,
     bool? approved,
+    AdminTakeBack? takeBack,
+    AdminFileMeta? meta,
   }) {
     return AdminFileEntry(
       id: id,
@@ -143,12 +152,13 @@ final class AdminFileEntry {
       pointer: clearPointer ? null : pointer,
       localPath: localPath ?? this.localPath,
       progress: clearProgress ? null : (progress ?? this.progress),
-      meta: meta,
+      meta: meta ?? this.meta,
       preview: preview,
       mock: mock,
       mockName: mockName,
       version: version,
       approved: approved ?? this.approved,
+      takeBack: takeBack ?? this.takeBack,
       seq: seq,
     );
   }
@@ -176,6 +186,7 @@ final class AdminFileEntry {
     if (mockName != null) map['mockName'] = mockName;
     if (version != null) map['version'] = version;
     if (approved) map['approved'] = true;
+    if (takeBack != AdminTakeBack.none) map['takeBack'] = takeBack.name;
     if (seq != null) map['seq'] = seq;
     return map;
   }
@@ -266,6 +277,10 @@ final class AdminFileEntry {
       mockName: isMock ? mockName : null,
       version: version,
       approved: isMock && j['approved'] == true,
+      takeBack: isMock
+          ? (AdminTakeBack.values.asNameMap()[j['takeBack']] ??
+                AdminTakeBack.none)
+          : AdminTakeBack.none,
       seq: j['seq'] is int ? j['seq'] as int : null,
     );
   }

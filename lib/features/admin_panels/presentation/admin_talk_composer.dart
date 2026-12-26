@@ -16,21 +16,42 @@ import '../../chat/domain/video.dart';
 import '../../chat/presentation/attachment_sheet.dart';
 import '../../chat/presentation/video_grid_page.dart';
 import '../../chat/presentation/video_review_page.dart';
+import '../application/admin_copies.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_talk_sending.dart';
 import '../domain/admin_file_rules.dart';
+import '../domain/admin_marks.dart';
+import '../domain/admin_mock_about.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
-  const AdminTalkComposer({super.key, this.conv});
+  const AdminTalkComposer({
+    super.key,
+    this.conv,
+    this.about,
+    this.compact = false,
+    this.showChip = true,
+  });
+
+  /// Very little height: the box stays one line.
+  final bool compact;
+
+  /// False hides the chip only: the message still carries the mock.
+  final bool showChip;
   final String? conv;
+
+  /// The mock this box is about (opened from a mock), or null.
+  final AdminMockAbout? about;
 
   @override
   ConsumerState<AdminTalkComposer> createState() => _AdminTalkComposerState();
 }
 
 class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
+  bool _aboutRemoved = false;
+  AdminMockAbout? get _about => _aboutRemoved ? null : widget.about;
+
   final _c = TextEditingController();
   late final _drafts = ref.read(adminDraftsProvider);
   late final _key = adminTalkDraftKey(widget.conv);
@@ -48,6 +69,29 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         if (mounted && _c.text.isEmpty) _c.text = t;
       }),
     );
+  }
+
+  bool _covered = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
+    // A page above may have changed the draft: read it again when it closes.
+    if (_covered && !covered && ref.read(adminPanelsProvider).hasSnapshot) {
+      final before = _c.text;
+      unawaited(
+        _drafts.read(_key).then((t) {
+          if (!mounted || _c.text != before || t == before) return;
+          // The cursor goes to the end of the draft.
+          _c.value = TextEditingValue(
+            text: t,
+            selection: TextSelection.collapsed(offset: t.length),
+          );
+        }),
+      );
+    }
+    _covered = covered;
   }
 
   @override
@@ -75,6 +119,11 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         }),
       );
     });
+    // The snapshot was dropped (new link, lock): what is typed in the box goes,
+    // also when the box itself stays.
+    ref.listen(adminPanelsProvider.select((s) => s.hasSnapshot), (was, now) {
+      if (was == true && !now) _c.clear();
+    });
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
     // An old desk (no bridge uid) cannot take files: the object would wait for the sweep.
@@ -83,12 +132,17 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         (s) => s.snapshot.dashboard?.bridgeUid != null,
       ),
     );
-    return Material(
+    final box = Material(
       color: t.surface,
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          padding: EdgeInsets.fromLTRB(
+            12,
+            widget.compact ? 4 : 8,
+            8,
+            widget.compact ? 4 : 8,
+          ),
           child: Row(
             children: [
               KeyedSubtree(
@@ -110,7 +164,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                     LengthLimitingTextInputFormatter(adminDraftMax),
                   ],
                   minLines: 1,
-                  maxLines: 5,
+                  maxLines: widget.compact ? 1 : 5,
                   keyboardType: TextInputType.multiline,
                   textInputAction: TextInputAction.newline,
                   textCapitalization: TextCapitalization.sentences,
@@ -130,6 +184,44 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
           ),
         ),
       ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_about case final a? when widget.showChip)
+          Material(
+            color: t.surface,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 8, 0),
+                child: InputChip(
+                  key: const ValueKey('admin-talk-about'),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  label: Text(
+                    a.version == null
+                        ? l.adminTalkAboutChipNoVersion(
+                            l.adminMockLabel(adminMockNumber(a.mock)),
+                            a.name,
+                          )
+                        : l.adminTalkAboutChip(
+                            l.adminMockLabel(adminMockNumber(a.mock)),
+                            a.name,
+                            a.version!,
+                          ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onDeleted: () => setState(() => _aboutRemoved = true),
+                  deleteButtonTooltipMessage: l.adminTalkAboutRemove(
+                    l.adminMockLabel(adminMockNumber(a.mock)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        box,
+      ],
     );
   }
 
@@ -153,18 +245,31 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     }
   }
 
+  /// Asked now, answered later: true once any wipe ran since (sign-out, not the
+  /// owner any more, link changed).
+  bool Function() _wipeWatch(
+    AdminPanelsController panels,
+    AdminFilesController files,
+  ) {
+    final owner = panels.wipeCount;
+    final all = files.wipes;
+    return () => panels.wipeCount != owner || files.wipes != all;
+  }
+
   /// Picks files and sends each one (the file row in the conversation shows progress, failure and retry; a file over 25 MB is refused by the controller before any upload).
   Future<void> _files() async {
     // Read before the await: the send must not depend on this widget living on.
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
+    final presses = ref.read(adminSendPressProvider.notifier);
     final conv = widget.conv;
-    final wipedAt = panels.wipeCount;
+    final about = _about;
+    final wiped = _wipeWatch(panels, files);
     panels.holdForPicker(true);
     final FilePick pick;
     try {
       pick = await ref
-          .read(deviceFilesProvider)
+          .read(adminDeviceFilesProvider)
           .pick()
           .whenComplete(() => panels.holdForPicker(false));
     } catch (e) {
@@ -172,9 +277,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       log('admin file pick failed: ${e.runtimeType}', name: 'sis.adminFiles');
       return;
     }
-    // An owner wipe ran while the picker was open: the file is dropped.
-    if (panels.wipeCount != wipedAt) return;
+    // A wipe ran while the picker was open: the file is dropped, and the copy
+    // made of it goes.
+    if (wiped()) {
+      await files.dropPicked(pick.files);
+      return;
+    }
     var tooBig = pick.tooBig;
+    if (pick.files.any((f) => f.size <= adminFileMaxBytes)) presses.press(conv);
     for (final f in pick.files) {
       if (f.size > adminFileMaxBytes) {
         tooBig++;
@@ -187,6 +297,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
           mime: f.mime,
           size: f.size,
           conv: conv,
+          about: about,
         ),
       );
     }
@@ -203,8 +314,10 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   Future<void> _photos() async {
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
+    final presses = ref.read(adminSendPressProvider.notifier);
     final conv = widget.conv;
-    final wipedAt = panels.wipeCount;
+    final about = _about;
+    final wiped = _wipeWatch(panels, files);
     final textAtSend = _c.text;
     final lockedAt = panels.lockCount;
     final drafts = _drafts;
@@ -227,7 +340,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     } finally {
       panels.holdForPicker(false);
     }
-    if (panels.wipeCount != wipedAt) return;
+    if (wiped()) return;
     if (gone) {
       // Locked meanwhile: nothing is sent, what was typed stays as the draft.
       final box = textAtSend.trim();
@@ -239,19 +352,21 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       return;
     }
     if (picked.images.isEmpty) return;
+    presses.press(conv);
     final caption = picked.caption.trim();
     var allSent = true;
     // The caption goes with the first photo whose copy is written; box and draft keep the text until then.
     var copied = false;
     var unopened = false;
     for (var i = 0; i < picked.images.length; i++) {
-      if (panels.wipeCount != wipedAt) return;
+      if (wiped()) return;
       var written = false;
       final failure = await files.sendImage(
         picked.images[i],
         tag: '$i',
         conv: conv,
         caption: !copied && caption.isNotEmpty ? caption : null,
+        about: about,
         onCopied: () {
           written = true;
           if (copied) return;
@@ -265,17 +380,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       if (failure != null) allSent = false;
       if (!written) unopened = true;
     }
-    if (unopened && mounted && panels.wipeCount == wipedAt) {
+    if (unopened && mounted && !wiped()) {
       showSisNotice(
         context,
         AppLocalizations.of(context).attachOpenFailedSome,
         isError: true,
       );
     }
-    if (picked.dropped > 0 &&
-        allSent &&
-        mounted &&
-        panels.wipeCount == wipedAt) {
+    if (picked.dropped > 0 && allSent && mounted && !wiped()) {
       showSisNotice(
         context,
         AppLocalizations.of(context).composerPhotoLimit,
@@ -286,11 +398,13 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
 
   /// The chat's video picker and review page; each chosen video is shrunk like in the chat, then sent as one Talk message (still over 25 MB: not sent).
   Future<void> _videos() async {
-    final device = ref.read(deviceVideosProvider);
+    final device = ref.read(adminDeviceVideosProvider);
     final files = ref.read(adminFilesProvider.notifier);
     final panels = ref.read(adminPanelsProvider.notifier);
+    final presses = ref.read(adminSendPressProvider.notifier);
     final conv = widget.conv;
-    final wipedAt = panels.wipeCount;
+    final about = _about;
+    final wiped = _wipeWatch(panels, files);
     final lockedAt = panels.lockCount;
     var viaGrid = false;
     var pick = const VideoPick();
@@ -298,7 +412,10 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     panels.holdForPicker(true);
     try {
       if (ref.read(videoGridEnabledProvider)) {
-        final grid = await showVideoGrid(context);
+        final grid = await showVideoGrid(
+          context,
+          gallery: ref.read(adminVideoGalleryProvider),
+        );
         if (!mounted || panels.lockedSince(lockedAt)) {
           if (grid != null && !grid.phonePicker) {
             for (final video in grid.pick.videos) {
@@ -350,26 +467,29 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     } finally {
       panels.holdForPicker(false);
     }
-    if (panels.wipeCount != wipedAt) {
+    if (wiped()) {
       for (final video in chosen) {
         await device.discard(video);
       }
       return;
     }
     var tooBig = 0;
+    if (chosen.isNotEmpty) presses.press(conv);
     files.videosWaiting(chosen.length);
     // Every row is stored at once: a killed app leaves no copy without a record.
-    final ids = [for (final v in chosen) files.addVideo(v, conv: conv)];
+    final ids = [
+      for (final v in chosen) files.addVideo(v, conv: conv, about: about),
+    ];
     for (final (i, video) in chosen.indexed) {
       files.videosWaiting(-1);
-      if (panels.wipeCount != wipedAt) {
+      if (wiped()) {
         await device.discard(video);
         continue;
       }
       final f = await files.sendVideo(video, conv: conv, id: ids[i]);
       if (f is VideoTooBigFailure) tooBig++;
     }
-    if (tooBig > 0 && mounted && panels.wipeCount == wipedAt) {
+    if (tooBig > 0 && mounted && !wiped()) {
       showSisNotice(
         context,
         AppLocalizations.of(context).adminTalkFileTooBig(tooBig),
@@ -381,9 +501,10 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
   Future<void> _send() async {
     final text = _c.text.trim();
     if (text.isEmpty) return;
+    ref.read(adminSendPressProvider.notifier).press(widget.conv);
     final sent = await ref
         .read(adminTalkSendingProvider.notifier)
-        .send(text, conv: widget.conv);
+        .send(text, conv: widget.conv, about: _about);
     if (!mounted || sent?.failure == null) return;
     showSisNotice(
       context,

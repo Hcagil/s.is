@@ -148,6 +148,32 @@ final class AdminPanelsState {
     return null;
   }
 
+  /// The read-only view of question [id]: a waiting or sent question with the answer to show, else its decided record; null when there is neither.
+  AdminDecided? readOnlyQuestion(String id) {
+    final q = snapshot.questions.where((x) => x.id == id).firstOrNull;
+    final sent = sentQuestions.contains(id);
+    if (q == null || !(q.waiting || sent)) {
+      return snapshot.decided.where((x) => x.id == id).firstOrNull;
+    }
+    final answer = sent
+        ? latestAnswer('question', id: id)?.message['answer']
+        : null;
+    return AdminDecided(
+      id: id,
+      text: q.text,
+      answer: answer is String ? answer : q.answer,
+      closed: false,
+      conv: q.conv,
+    );
+  }
+
+  /// Whether the page of question [id] is read only. [wasAnswerable]: that page showed it answerable just before; what it sent stays answerable, or the rest of that send would be cut off.
+  bool opensReadOnly(String id, {required bool wasAnswerable}) {
+    final view = readOnlyQuestion(id);
+    if (wasAnswerable) return view != null && !sentQuestions.contains(id);
+    return view != null || !snapshot.questions.any((x) => x.id == id);
+  }
+
   /// Questions the owner has not answered yet (same test as the Questions tab: not waiting, not sent from this phone).
   int get unansweredQuestions => snapshot.questions
       .where((q) => !q.waiting && !sentQuestions.contains(q.id))

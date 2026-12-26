@@ -37,10 +37,8 @@ final class SupabaseAuthRepository implements AuthRepository {
   /// stays without one: nothing proves Play services embeds it, and a
   /// mismatch would break the production sign-in.
   final bool useNonce;
-  bool _googleReady = false;
+  Future<void>? _googleStart;
   String? _rawNonce;
-
-  static const _scopes = ['https://www.googleapis.com/auth/userinfo.email'];
 
   @override
   bool get hasSession => _client.auth.currentSession != null;
@@ -72,32 +70,40 @@ final class SupabaseAuthRepository implements AuthRepository {
   Stream<bool> get signedInChanges =>
       _client.auth.onAuthStateChange.map((s) => s.session != null).distinct();
 
+  /// Initialises Google once per process. Shared with the temporary device check so it never runs twice.
+  Future<void> ensureGoogleReady() =>
+      _googleStart ??= _startGoogle().onError((Object e, StackTrace s) {
+        _googleStart = null;
+        Error.throwWithStackTrace(e, s);
+      });
+
+  Future<void> _startGoogle() async {
+    // google_sign_in takes the nonce at initialize, which must run once,
+    // so the nonce lives for the app process, not for each sign-in.
+    // ponytail: one nonce per process; per-sign-in needs re-initialize,
+    // which the plugin forbids.
+    if (useNonce) {
+      final random = Random.secure();
+      _rawNonce = base64UrlEncode(
+        List<int>.generate(32, (_) => random.nextInt(256)),
+      ).replaceAll('=', '');
+    }
+    await _google.initialize(
+      serverClientId: googleWebClientId,
+      nonce: _rawNonce == null
+          ? null
+          : sha256.convert(utf8.encode(_rawNonce!)).toString(),
+    );
+  }
+
   @override
   Future<Result<void>> signInWithGoogle() async {
     final GoogleSignInAccount user;
     try {
       // Initialised lazily so a missing Play Services only breaks sign-in,
       // never the whole app for an already signed-in member.
-      if (!_googleReady) {
-        // google_sign_in takes the nonce at initialize, which must run once,
-        // so the nonce lives for the app process, not for each sign-in.
-        // ponytail: one nonce per process; per-sign-in needs re-initialize,
-        // which the plugin forbids.
-        if (useNonce) {
-          final random = Random.secure();
-          _rawNonce = base64UrlEncode(
-            List<int>.generate(32, (_) => random.nextInt(256)),
-          ).replaceAll('=', '');
-        }
-        await _google.initialize(
-          serverClientId: googleWebClientId,
-          nonce: _rawNonce == null
-              ? null
-              : sha256.convert(utf8.encode(_rawNonce!)).toString(),
-        );
-        _googleReady = true;
-      }
-      user = await _google.authenticate(scopeHint: _scopes);
+      await ensureGoogleReady();
+      user = await _google.authenticate();
     } on GoogleSignInException catch (e) {
       return _googleFailure(e);
     } catch (e) {
@@ -110,19 +116,13 @@ final class SupabaseAuthRepository implements AuthRepository {
       return Err(ProviderFailure(signInFailedMessage));
     }
     try {
-      final auth =
-          await user.authorizationClient.authorizationForScopes(_scopes) ??
-          await user.authorizationClient.authorizeScopes(_scopes);
+      // The ID token alone: our server never gets a Google access token.
       await _client.auth.signInWithIdToken(
         provider: OAuthProvider.google,
         idToken: idToken,
-        accessToken: auth.accessToken,
         nonce: _rawNonce,
       );
       return const Ok(null);
-    } on GoogleSignInException catch (e) {
-      // The scope grant failed after the account was chosen.
-      return _googleFailure(e);
     } on AuthRetryableFetchException catch (e) {
       // Offline, not a rejection: say so rather than blame the token.
       return Err(readableFailure(e));

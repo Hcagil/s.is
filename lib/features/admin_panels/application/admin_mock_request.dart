@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// A tap on a mock message in Talk asks the panels screen to show the Mock tab with this file entry's mock open.
+/// A tap on a mock message in Talk asks the panels screen to open this file entry's mock over the chat.
 final adminMockRequestProvider = NotifierProvider<AdminMockRequest, String?>(
   AdminMockRequest.new,
 );

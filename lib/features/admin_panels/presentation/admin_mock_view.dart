@@ -5,21 +5,76 @@ import 'package:intl/intl.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
+import '../application/admin_mock_undo.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_file_entry.dart';
 import 'admin_english.dart';
 import 'admin_preview_page.dart';
 
-/// The Mock tab: every stored live mock, newest first.
-class AdminMockView extends ConsumerWidget {
+/// The Mock tab: stored live mocks, newest first, split into to check and approved.
+class AdminMockView extends ConsumerStatefulWidget {
   const AdminMockView({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AdminMockView> createState() => _AdminMockViewState();
+}
+
+class _AdminMockViewState extends ConsumerState<AdminMockView>
+    with SingleTickerProviderStateMixin {
+  bool _showApproved = false;
+  Set<String> _open = {}; // ids drawn in the current list in the last build
+  Set<String> _leaving = {};
+  Set<String> _entering = {};
+  Map<String, bool> _side = {}; // id -> approved, as of the last build
+
+  // One clock for all leaving rows: rows off screen are not built.
+  late final AnimationController _move;
+  late final Animation<double> _out;
+
+  @override
+  void initState() {
+    super.initState();
+    _move = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    );
+    // The first 30% is a hold: the rows are still there.
+    _out = CurvedAnimation(
+      parent: _move,
+      curve: const Interval(0.3, 1, curve: Curves.easeInCubic),
+    );
+    _move.addStatusListener((s) {
+      if (s != AnimationStatus.completed) return;
+      setState(() {
+        _open.removeAll(_leaving);
+        _entering = {};
+      });
+      _move.value = 0;
+    });
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = SisBrand.of(context);
     final seen = ref.watch(adminPanelsProvider.select((s) => s.seen));
+    final listed =
+        ref.watch(
+          adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockApproved),
+        ) ??
+        const <int, int>{};
+    final shipping =
+        ref.watch(
+          adminPanelsProvider.select((s) => s.snapshot.dashboard?.mockShipping),
+        ) ??
+        const <int, int>{};
     final mocks =
         ref
             .watch(adminFilesProvider)
@@ -29,46 +84,210 @@ class AdminMockView extends ConsumerWidget {
             .toList()
           ..sort((a, b) => b.at.compareTo(a.at));
 
-    if (mocks.isEmpty) return Center(child: Text(l.adminMockEmpty));
+    final still = MediaQuery.disableAnimationsOf(context);
+    final visible = ModalRoute.of(context)?.isCurrent ?? true;
+    bool isApproved(AdminFileEntry m) =>
+        adminMockIsApproved(m, listed, shipping);
+    // Changed rows: still drawn in the current list until they have moved away.
+    final leaving = <String>{
+      if (!still)
+        for (final m in mocks)
+          if (_open.contains(m.id) && isApproved(m) != _showApproved) m.id,
+    };
+    // Changed rows that now belong to the current list move in.
+    final entering = <String>{
+      if (!still)
+        for (final m in mocks)
+          if (isApproved(m) == _showApproved &&
+              (_entering.contains(m.id) ||
+                  (_side.containsKey(m.id) && _side[m.id] != isApproved(m))))
+            m.id,
+    };
+    final toCheck = [
+      for (final m in mocks)
+        if (!isApproved(m) || leaving.contains(m.id)) m,
+    ];
+    final approved = [
+      for (final m in mocks)
+        if (isApproved(m) || leaving.contains(m.id)) m,
+    ];
+    final shown = _showApproved ? approved : toCheck;
+    // While another page covers this one, changed rows keep their old state.
+    final held = <String>{
+      if (!visible)
+        for (final m in mocks)
+          if (_side.containsKey(m.id) && _side[m.id] != isApproved(m)) m.id,
+    };
+    _open = <String>{for (final m in shown) m.id}
+        .difference(held)
+        .union(_open.intersection(held));
+    _side = {
+      for (final m in mocks)
+        m.id: held.contains(m.id) ? _side[m.id]! : isApproved(m),
+    };
+    _leaving = leaving;
+    _entering = entering;
+    if (visible &&
+        (leaving.isNotEmpty || entering.isNotEmpty) &&
+        _move.isDismissed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _move.isDismissed) _move.forward();
+      });
+    }
 
-    return ListView(
+    Widget row(AdminFileEntry m) {
+      final ships = adminMockIsShipping(m, shipping);
+      final date = Text(
+        DateFormat.yMMMd(l.localeName)
+            .format(DateTime.fromMillisecondsSinceEpoch(m.at)),
+        style: TextStyle(color: t.muted),
+      );
+      return ListTile(
+        key: ValueKey('admin-mock-${m.id}'),
+        leading:
+            seen != null &&
+                !(seen['mock'] ?? const <String>{}).contains(adminMockMark(m))
+            ? Icon(
+                Icons.circle,
+                key: ValueKey('admin-mock-dot-${m.id}'),
+                size: 10,
+                color: t.brand,
+              )
+            : const SizedBox(width: 10),
+        title: Text(l.adminMockLabel(adminMockNumber(m.mock!))),
+        subtitle: ships && _showApproved
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    m.mockName!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    l.adminMockShippingStarted,
+                    key: ValueKey('admin-mock-shipping-${m.id}'),
+                    style: TextStyle(color: t.muted),
+                  ),
+                ],
+              )
+            : Text(
+                m.mockName!,
+                // Beside the three-dot button the name needs a second line.
+                maxLines: _showApproved ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+        trailing: _showApproved && !ships && m.conv != null
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  date,
+                  IconButton(
+                    key: ValueKey('admin-mock-menu-${m.id}'),
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      semanticLabel: l.adminMockMoreA11y,
+                    ),
+                    onPressed: () => askDeleteAdminMock(context, ref, m),
+                  ),
+                ],
+              )
+            : date,
+        onTap: () {
+          ref.read(adminPanelsProvider.notifier).markMockSeen(adminMockMark(m));
+          showAdminPreview(context, m.id);
+        },
+        onLongPress: () => askDeleteAdminMock(context, ref, m),
+      );
+    }
+
+    final list = ListView(
       key: const ValueKey('admin-mock-list'),
       children: [
-        for (final m in mocks)
-          ListTile(
-            key: ValueKey('admin-mock-${m.id}'),
-            leading:
-                seen != null &&
-                    !(seen['mock'] ?? const <String>{}).contains(
-                      adminMockMark(m),
-                    )
-                ? Icon(
-                    Icons.circle,
-                    key: ValueKey('admin-mock-dot-${m.id}'),
-                    size: 10,
-                    color: t.brand,
-                  )
-                : const SizedBox(width: 10),
-            title: Text(l.adminMockLabel(adminMockNumber(m.mock!))),
-            subtitle: Text(
-              m.mockName!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Text(
-              DateFormat.yMMMd(l.localeName)
-                  .format(DateTime.fromMillisecondsSinceEpoch(m.at)),
-              style: TextStyle(color: SisBrand.of(context).muted),
-            ),
-            onTap: () {
-              ref
-                  .read(adminPanelsProvider.notifier)
-                  .markMockSeen(adminMockMark(m));
-              showAdminPreview(context, m.id);
-            },
-            onLongPress: () => askDeleteAdminMock(context, ref, m),
-          ),
+        for (final m in shown)
+          if (entering.contains(m.id))
+            _leavingRow(m.id, row(m), entering: true)
+          else if (leaving.contains(m.id))
+            _leavingRow(m.id, row(m), entering: false)
+          else
+            row(m),
       ],
+    );
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            // Large letters on a narrow phone: the second chip goes below.
+            child: Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  key: const ValueKey('admin-mock-filter-open'),
+                  label: Text(l.adminMockToCheckCount(toCheck.length)),
+                  selected: !_showApproved,
+                  onSelected: (_) => setState(() {
+                    _showApproved = false;
+                    _open = {};
+                    _entering = {};
+                    _move.value = 0;
+                  }),
+                ),
+                ChoiceChip(
+                  key: const ValueKey('admin-mock-filter-approved'),
+                  label: Text(l.adminMockApproved),
+                  selected: _showApproved,
+                  onSelected: (_) => setState(() {
+                    _showApproved = true;
+                    _open = {};
+                    _entering = {};
+                    _move.value = 0;
+                  }),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: shown.isEmpty
+              ? Center(
+                  child: Text(
+                    _showApproved
+                        ? l.adminMockApprovedEmpty
+                        : l.adminMockToCheckEmpty,
+                  ),
+                )
+              : list,
+        ),
+      ],
+    );
+  }
+
+  /// A row moving out of this list, or back into it when `entering`: it
+  /// shrinks towards its bottom (so it moves up) while sliding off to the side
+  /// of the list it leaves. Entering plays the same movement backwards.
+  Widget _leavingRow(String id, Widget child, {required bool entering}) {
+    final Animation<double> p = entering ? ReverseAnimation(_out) : _out;
+    final left = ReverseAnimation(p);
+    final end = _showApproved ? const Offset(-0.35, 0) : const Offset(0.35, 0);
+    return IgnorePointer(
+      key: ValueKey(
+        entering ? 'admin-mock-entering-$id' : 'admin-mock-leaving-$id',
+      ),
+      child: SizeTransition(
+        sizeFactor: left,
+        alignment: Alignment.bottomCenter,
+        child: FadeTransition(
+          opacity: left,
+          child: SlideTransition(
+            position: Tween(begin: Offset.zero, end: end).animate(p),
+            child: child,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -79,21 +298,43 @@ Future<void> askDeleteAdminMock(
   WidgetRef ref,
   AdminFileEntry m,
 ) async {
-  final ok = await showModalBottomSheet<bool>(
+  final dashboard = ref.read(adminPanelsProvider).snapshot.dashboard;
+  final canTakeBack =
+      m.conv != null &&
+      adminMockIsApproved(
+        m,
+        dashboard?.mockApproved ?? const <int, int>{},
+        dashboard?.mockShipping ?? const <int, int>{},
+      ) &&
+      !adminMockIsShipping(m, dashboard?.mockShipping ?? const <int, int>{});
+  final undo = ref.read(adminMockUndoProvider.notifier);
+  final files = ref.read(adminFilesProvider.notifier);
+  final ok = await showModalBottomSheet<String>(
     context: context,
     builder: (ctx) => adminEnglish(
       context,
       SafeArea(
-        child: ListTile(
-          key: const ValueKey('admin-mock-delete'),
-          leading: const Icon(Icons.delete_outline_rounded),
-          title: Text(AppLocalizations.of(context).adminDelete),
-          onTap: () => Navigator.of(ctx).pop(true),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (canTakeBack)
+              ListTile(
+                key: const ValueKey('admin-mock-take-back'),
+                leading: const Icon(Icons.undo_rounded),
+                title: Text(AppLocalizations.of(context).adminMockTakeBack),
+                onTap: () => Navigator.of(ctx).pop('back'),
+              ),
+            ListTile(
+              key: const ValueKey('admin-mock-delete'),
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: Text(AppLocalizations.of(context).adminDelete),
+              onTap: () => Navigator.of(ctx).pop('delete'),
+            ),
+          ],
         ),
       ),
     ),
   );
-  if (ok == true) {
-    await ref.read(adminFilesProvider.notifier).deleteMock(m.id);
-  }
+  if (ok == 'back') await undo.takeBack(m.id);
+  if (ok == 'delete') await files.deleteMock(m.id);
 }

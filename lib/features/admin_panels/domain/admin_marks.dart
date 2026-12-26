@@ -44,17 +44,79 @@ List<int> adminBarOrder(Map<String, Set<String>>? seen) {
 /// The seen mark of one mock: its entry and version (a new version is not seen).
 String adminMockMark(AdminFileEntry e) => '${e.id}#${e.version ?? 0}';
 
-/// How many mocks in [entries] are not seen yet (the Mock button's number).
+/// [versions] (mock number -> newest version) covers this entry. A mock without
+/// a version is older than every version.
+bool adminMockUpTo(AdminFileEntry e, Map<int, int> versions) {
+  final upTo = versions[e.mock];
+  final version = e.version;
+  return upTo != null && (version == null || version <= upTo);
+}
+
+/// The computer started shipping this mock: the approval can no longer be taken back.
+bool adminMockIsShipping(AdminFileEntry e, Map<int, int> shipping) =>
+    adminMockUpTo(e, shipping);
+
+/// Shipping counts as approved. Otherwise a take-back hides the approval;
+/// without one, approved on this phone or [listed] by the computer.
+bool adminMockIsApproved(
+  AdminFileEntry e,
+  Map<int, int> listed, [
+  Map<int, int> shipping = const {},
+]) {
+  if (adminMockIsShipping(e, shipping)) return true;
+  if (e.takeBack != AdminTakeBack.none) return false;
+  return e.approved || adminMockUpTo(e, listed);
+}
+
+/// The entry after the computer's list was seen: a take-back stops hiding the
+/// list once the computer listed the version and then stopped, or when the
+/// computer says it took back exactly this version and no longer lists it
+/// ([takenBack]).
+AdminFileEntry adminMockSettle(
+  AdminFileEntry e,
+  Map<int, int> listed, [
+  Map<int, int> takenBack = const {},
+]) {
+  if (e.takeBack == AdminTakeBack.sent &&
+      e.version != null &&
+      takenBack[e.mock] == e.version &&
+      !adminMockUpTo(e, listed)) {
+    return e.copyWith(takeBack: AdminTakeBack.none);
+  }
+  if (e.takeBack == AdminTakeBack.sent && adminMockUpTo(e, listed)) {
+    return e.copyWith(takeBack: AdminTakeBack.listed);
+  }
+  if (e.takeBack == AdminTakeBack.listed && !adminMockUpTo(e, listed)) {
+    return e.copyWith(takeBack: AdminTakeBack.none);
+  }
+  return e;
+}
+
+/// How many mocks in [entries] are neither seen nor approved (the Mock button's number).
 int adminNewMockCount(
   Iterable<AdminFileEntry> entries,
-  Map<String, Set<String>>? seen,
-) {
+  Map<String, Set<String>>? seen, {
+  Map<int, int> approved = const {},
+  Map<int, int> shipping = const {},
+}) {
   if (seen == null) return 0;
   final done = seen['mock'] ?? const <String>{};
   return entries
       .where((e) => e.opensPreview && e.mock != null && e.mockName != null)
       .where((e) => !done.contains(adminMockMark(e)))
+      .where((e) => !adminMockIsApproved(e, approved, shipping))
       .length;
+}
+
+/// The newest preview file of mock [n], or null.
+AdminFileEntry? adminNewestPreview(Iterable<AdminFileEntry> files, int n) {
+  AdminFileEntry? newest;
+  for (final e in files) {
+    if (e.opensPreview && e.mock == n && (newest == null || e.at > newest.at)) {
+      newest = e;
+    }
+  }
+  return newest;
 }
 
 /// A mock number as the phone shows it: 5 digits (the "Mock-M-00001" form).

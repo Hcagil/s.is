@@ -32,6 +32,8 @@ class RoadHttp {
 
   final Map<String, List<ScriptedCall>> next = {}; // the fate of the next calls of a function, one entry per call; empty = normal
   bool cut = false; // every call fails at once: the computer cannot be reached
+  final List<Map<String, Object?>> rows =
+      []; // what the computer sent, for admin_view_fetch: id, epoch, seq, body
 
   int count(String name) => calls.where((c) => c == name).length;
   SupabaseClient client(String url, String key) =>
@@ -114,6 +116,12 @@ class RoadHttp {
         return '$epoch';
       })(),
       'admin_view_send' => '1',
+      'admin_view_fetch' => jsonEncode([
+        for (final row in rows)
+          if ((row['id']! as int) >
+              (params.values.whereType<int>().firstOrNull ?? 0))
+            row,
+      ]),
       'admin_view_endpoint' => endpointRow?.call() ?? '[]',
       _ => '[]',
     };

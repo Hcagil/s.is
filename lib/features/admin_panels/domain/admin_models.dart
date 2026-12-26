@@ -1,4 +1,5 @@
 import 'admin_file_rules.dart';
+import 'admin_mock_about.dart';
 
 /// Allowed values for [AdminQuestion.topic].
 const adminQuestionTopics = <String>[
@@ -29,6 +30,7 @@ final class AdminQuestion {
     this.sub = '',
     this.conv,
     this.at = 0,
+    this.answer = '',
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -72,8 +74,12 @@ final class AdminQuestion {
       sub: sub,
       conv: conv,
       at: f['at'] is int ? f['at'] as int : 0,
+      answer: f['answer'] is String ? f['answer'] as String : '',
     );
   }
+
+  /// The answer the computer holds (a waiting question), else empty.
+  final String answer;
 
   /// The question id (Q-letter-number).
   final String id;
@@ -107,6 +113,39 @@ final class AdminQuestion {
 
   /// Seconds since the epoch when the question was asked; 0 = unknown.
   final int at;
+}
+
+/// A decided (answered or closed) question, read only.
+final class AdminDecided {
+  final String id;
+  final String text;
+  final String answer;
+  final bool closed;
+  final String? conv;
+
+  const AdminDecided({
+    required this.id,
+    required this.text,
+    required this.answer,
+    required this.closed,
+    required this.conv,
+  });
+
+  factory AdminDecided.fromFields(Map<String, Object?> f) {
+    final id = f['id'] is String ? f['id'] as String : '';
+    final text = f['question'] is String ? f['question'] as String : '';
+    final answer = f['answer'] is String ? f['answer'] as String : '';
+    final closed = f['state'] == 'closed';
+    final convRaw = f['conv'];
+    final conv = convRaw is String && convRaw.isNotEmpty ? convRaw : null;
+    return AdminDecided(
+      id: id,
+      text: text,
+      answer: answer,
+      closed: closed,
+      conv: conv,
+    );
+  }
 }
 
 /// A task item from the admin export.
@@ -372,6 +411,7 @@ final class AdminMessage {
     this.seq,
     this.fileId,
     this.caption,
+    this.about,
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -405,8 +445,12 @@ final class AdminMessage {
       caption: cap is String && cap.isNotEmpty && cap.length <= adminCaptionMax
           ? cap
           : null,
+      about: AdminMockAbout.tryParse(f['about']),
     );
   }
+
+  /// The mock this message is about, or null.
+  final AdminMockAbout? about;
 
   /// The message id.
   final String id;

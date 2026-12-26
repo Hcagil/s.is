@@ -3752,7 +3752,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminMockFileWaits => 'Waiting for the direct connection';
 
   @override
-  String get adminMockFileGone => 'No longer on your computer';
+  String get adminMockFileGone => 'Not on your computer';
 
   @override
   String get adminTalkFileWaits =>

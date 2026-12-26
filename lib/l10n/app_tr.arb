@@ -1077,7 +1077,7 @@
   "adminMockNewA11y": "Henüz açılmadı",
   "adminMockChangingEmpty": "Değiştirilen mock yok",
   "adminMockFileWaits": "Doğrudan bağlantı bekleniyor",
-  "adminMockFileGone": "Artık bilgisayarınızda değil",
+  "adminMockFileGone": "Artık bilgisayarda yok",
   "adminTalkFileWaits": "Doğrudan bağlantı bekleniyor. Dosya kendiliğinden indirilir.",
   "adminTalkFileWaitsTap": "Doğrudan bağlantı yok",
   "adminTalkFileGone": "Artık bilgisayarınızda değil. Talk'tan tekrar isteyin.",

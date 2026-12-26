@@ -131,9 +131,9 @@ class AdminFileRow extends ConsumerWidget {
       } else if (entry.gone || waits) {
         showSisNoticeOn(
           Overlay.of(context, rootOverlay: true),
-          entry.gone ? l.adminTalkFileGone : l.adminTalkFileWaitsTap,
-          // No tick beside "No direct connection": nothing was done.
-          isError: !entry.gone,
+          entry.gone ? l.adminMockFileGone : l.adminTalkFileWaitsTap,
+          // No tick: nothing was done.
+          isError: true,
         );
       } else if (entry.state == AdminFileState.failed) {
         await retryAdminFile(context, ref, entry.id);

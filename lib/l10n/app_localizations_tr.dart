@@ -3692,7 +3692,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminMockFileWaits => 'Doğrudan bağlantı bekleniyor';
 
   @override
-  String get adminMockFileGone => 'Artık bilgisayarınızda değil';
+  String get adminMockFileGone => 'Artık bilgisayarda yok';
 
   @override
   String get adminTalkFileWaits =>

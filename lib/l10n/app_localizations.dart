@@ -6376,7 +6376,7 @@ abstract class AppLocalizations {
   /// Mocks page
   ///
   /// In en, this message translates to:
-  /// **'No longer on your computer'**
+  /// **'Not on your computer'**
   String get adminMockFileGone;
 
   /// Talk page

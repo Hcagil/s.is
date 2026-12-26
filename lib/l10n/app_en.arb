@@ -2354,7 +2354,7 @@
   "@adminMockChangingEmpty": {"description": "Mocks page"},
   "adminMockFileWaits": "Waiting for the direct connection",
   "@adminMockFileWaits": {"description": "Mocks page"},
-  "adminMockFileGone": "No longer on your computer",
+  "adminMockFileGone": "Not on your computer",
   "@adminMockFileGone": {"description": "Mocks page"},
   "adminTalkFileWaits": "Waiting for the direct connection. Downloads by itself.",
   "@adminTalkFileWaits": {"description": "Talk page"},

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'tokens.dart';
 
 /// A toggle with a brand-gradient track when on (replaces Switch/
 /// SwitchListTile's switch). Keeps the toggle semantics a screen reader
@@ -14,6 +15,7 @@ class SisSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = SisBrand.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return MergeSemantics(
       child: Semantics(
         toggled: value,
@@ -27,8 +29,12 @@ class SisSwitch extends StatelessWidget {
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
-              gradient: value ? t.gradient : null,
-              color: value ? null : t.surfaceHigh,
+              gradient: value && !t.newLook ? t.gradient : null,
+              color: t.newLook
+                  ? (value
+                        ? (dark ? t.badge : t.brand)
+                        : (dark ? SisSwitchOff.dark : SisSwitchOff.light))
+                  : (value ? null : t.surfaceHigh),
             ),
             child: AnimatedAlign(
               duration: const Duration(milliseconds: 150),
@@ -39,7 +45,11 @@ class SisSwitch extends StatelessWidget {
                 height: 24,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: value ? Colors.white : t.muted,
+                  color: t.newLook
+                      ? (value
+                            ? (dark ? t.onBadge : t.onBrand)
+                            : (dark ? t.text : Colors.white))
+                      : (value ? Colors.white : t.muted),
                 ),
               ),
             ),

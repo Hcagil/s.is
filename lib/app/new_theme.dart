@@ -170,3 +170,12 @@ ThemeData sisNewTheme(Brightness brightness) {
     ),
   );
 }
+
+/// Carries the new look into a route or overlay that is built under the app's
+/// own theme; outside the new look it changes nothing. Call it with the
+/// opener's context before the route is built.
+Widget Function(Widget) sisKeepLook(BuildContext context) {
+  final theme = Theme.of(context);
+  final keep = theme.extension<SisBrand>()?.newLook ?? false;
+  return (child) => keep ? Theme(data: theme, child: child) : child;
+}

@@ -216,6 +216,34 @@ void main() {
     expectOthersKept();
   });
 
+  test('a change to any single field of the entry makes read throw', () async {
+    await store.save('a', k1);
+    final n = await name('a', k1);
+    final raw = fake.get(null, n)!;
+    final fields = (jsonDecode(raw) as Map<String, dynamic>).keys.toList();
+    expect(fields.length, 4);
+    for (final f in fields) {
+      for (final remove in [false, true]) {
+        final m = jsonDecode(raw) as Map<String, dynamic>;
+        if (remove) {
+          m.remove(f);
+        } else {
+          final v = m[f];
+          m[f] = v is int
+              ? v + 1
+              : '${(v as String).substring(0, 1) == 'A' ? 'B' : 'A'}${v.substring(1)}';
+        }
+        final changed = jsonEncode(m);
+        fake.put(null, n, changed);
+        await expectLater(
+          () async => await store.read('a', await id(k1)),
+          throwsA(isA<BackupException>()),
+          reason: 'field $f remove $remove',
+        );
+        expect(fake.get(null, n), changed);
+      }
+    }
+  });
   test('a failing platform read or write is kind keyStore', () async {
     final ks = throwsA(
       isA<BackupException>().having(

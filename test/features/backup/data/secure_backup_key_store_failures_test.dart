@@ -87,6 +87,17 @@ void main() {
     expectOthersKept();
   });
 
+  test(
+    'a listed entry that readAll leaves out (iPhone, not text) is still erased',
+    () async {
+      await store.save('user1', k1);
+      final n = 'sis.backup.key.user1.${bytesToHex(await cipher.keyId(k1))}';
+      fake.hiddenFromReadAll.add(n);
+      await store.eraseAnyPersonsKey();
+      expect(fake.get(null, n), isNull);
+      expectOthersKept();
+    },
+  );
   test('erase removes an entry put directly with fake.put', () async {
     fake.put(
       null,

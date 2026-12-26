@@ -697,7 +697,7 @@ begin
   end if;
 end $$;
 
--- As in 20261228120000, for a locked group too.
+-- As in 20261230120000, for a locked group too.
 create or replace function public.open_sticker_album(p_album uuid, p_conversation uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin

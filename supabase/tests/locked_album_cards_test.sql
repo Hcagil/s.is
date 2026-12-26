@@ -1,7 +1,7 @@
 begin;
 select plan(34);
 
--- Sticker albums opened to one private chat (20261228120000_locked_album_cards.sql).
+-- Sticker albums opened to one private chat (20261230120000_locked_album_cards.sql).
 --
 --   ann  owner of A (one sticker), E (empty)
 --   bob  AB with ann       cat  AC with ann, and in group G with ann and bob

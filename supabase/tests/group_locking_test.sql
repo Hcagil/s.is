@@ -1,7 +1,7 @@
 begin;
 select plan(73);
 
--- Locked groups (20261228130000_group_locking.sql).
+-- Locked groups (20261230130000_group_locking.sql).
 --
 -- Contract:
 --   A group of people is locked once everyone signed in has an app at level 3;

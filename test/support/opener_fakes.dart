@@ -236,5 +236,8 @@ class ForgetSpyOpener implements MessageOpener {
   void forget(String id) => onForget(id);
 
   @override
+  Future<void> openGroups() async {}
+
+  @override
   Future<void> openWaiting(String peerUserId) async {}
 }

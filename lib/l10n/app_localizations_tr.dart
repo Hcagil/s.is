@@ -354,7 +354,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get encryptionRowSubtitle =>
-      'Yazılı mesajlar uçtan uca şifrelidir. Doğrulamak için dokunun.';
+      'Mesajlar uçtan uca şifrelidir. Doğrulamak için dokunun.';
 
   @override
   String get securityCodeTitle => 'Güvenlik kodunu doğrula';

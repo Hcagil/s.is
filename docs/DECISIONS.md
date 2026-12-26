@@ -813,3 +813,15 @@ font is never fetched at run time.
 **Consequences.**
 - To someone who is signed out, a text in a locked chat is not sent and says why. The server refused it before as well.
 - A person never marked verified is not affected by the wait; the chat still shows the change.
+
+## 2026-12-26 — Groups are locked with one key per sender
+
+**Context.** A group message has to be readable on every member's phone and nowhere else, without locking it once per member.
+
+**Decision.** Megolm from vodozemac, the library the one-to-one chats already use. Each sender has a session per group and hands its key to every phone over the one-to-one sessions. Group messages, edits and reactions take the same roads as one-to-one ones, with `olm_type` 2. The server refuses a message made with keys from before somebody left, or that a phone was not handed, and the sender's phone makes a new key and sends again by itself.
+
+**Consequences.**
+- A group is locked only once every signed-in member has an app that can open group messages; from then on nothing readable goes in, from any app.
+- No bot can join a locked group. Groups that have one stay readable.
+- Who joins with the history is given the older keys by the other members' phones, so older messages open once one of those phones is online.
+- A new phone starts reading from the moment it signs in; what was said before comes from the member's own backup.

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
 import '../../crypto/application/key_directory_controller.dart';
+import '../../crypto/domain/group_engine.dart';
 import '../../crypto/domain/key_directory.dart';
 import '../../crypto/domain/session_engine.dart';
 import '../domain/reaction.dart';
@@ -15,6 +16,7 @@ import '../domain/reaction_opener.dart';
 import '../domain/reaction_store.dart';
 import 'catch_up_mark.dart';
 import 'chat_controllers.dart';
+import 'group_locker.dart';
 import 'open_queue.dart';
 import 'peer_key_cache.dart';
 
@@ -26,6 +28,8 @@ final reactionOpenerProvider = Provider<ReactionOpener>((ref) {
   final opener = StoreReactionOpener(
     me: () => ref.read(currentUserIdProvider),
     engine: () => ref.read(sessionEngineProvider),
+    groups: () => ref.read(groupEngineProvider),
+    onMissing: (session) => ref.read(groupLockerProvider).missing(session),
     store: () => ref.read(reactionStoreProvider),
     // Always fresh (a reaction can be a pre-key message) but with the cache's time limit, so a slow server cannot hold the queue.
     peerKey: (id) => ref.read(peerKeyCacheProvider).get(id, fresh: true),
@@ -37,6 +41,8 @@ final reactionOpenerProvider = Provider<ReactionOpener>((ref) {
   return opener;
 });
 
+GroupEngine? _noGroups() => null;
+
 /// Opens locked reactions one after the other (all peers on one queue), once each, and keeps the emoji in the on-phone store.
 class StoreReactionOpener implements ReactionOpener {
   StoreReactionOpener({
@@ -44,13 +50,20 @@ class StoreReactionOpener implements ReactionOpener {
     required this._engine,
     required this._store,
     required this._peerKey,
+    GroupEngine? Function()? groups,
+    this._onMissing,
     OpenQueue? queue,
     this._mark,
     this._onHeld,
-  }) : _queue = queue ?? OpenQueue();
+  }) : _groups = groups ?? _noGroups,
+       _queue = queue ?? OpenQueue();
 
   final String? Function() _me;
   final SessionEngine? Function() _engine;
+  final GroupEngine? Function() _groups;
+
+  /// Told the session whose key a group's reaction waits for.
+  final void Function(String sessionId)? _onMissing;
   final ReactionStore? Function() _store;
   final Future<Result<ClaimedKeys?>> Function(String userId) _peerKey;
   final OpenQueue _queue;
@@ -134,6 +147,7 @@ class StoreReactionOpener implements ReactionOpener {
     final slot = '${r.messageId}:${r.userId}:$hash';
     final done = _done[slot];
     if (done != null) return _shown(r, done);
+    if (olmType == groupOlmType) return _openGroup(r, cipher, hash, slot);
     final engine = _engine();
     if (engine == null) return _shown(r, null);
     final looked = keys[r.userId] ??= await _peerKey(r.userId);
@@ -160,6 +174,38 @@ class StoreReactionOpener implements ReactionOpener {
       ciphertext: cipher,
       olmType: olmType,
     );
+    return _taken(r, result, hash, slot);
+  }
+
+  /// A group's reaction opens with its session's key, on no chain shared with anything else: nothing has to be opened before it.
+  Future<Reaction> _openGroup(
+    Reaction r,
+    String cipher,
+    String hash,
+    String slot,
+  ) async {
+    final groups = _groups();
+    final conversation = r.conversationId;
+    if (groups == null || conversation == null) return _shown(r, null);
+    final result = await groups.open(
+      conversationId: conversation,
+      senderId: r.userId,
+      ciphertext: cipher,
+    );
+    if (result case Err(failure: SessionPendingFailure())) {
+      final session = groupSessionOf(cipher);
+      if (session != null) _onMissing?.call(session);
+    }
+    return _taken(r, result, hash, slot);
+  }
+
+  Future<Reaction> _taken(
+    Reaction r,
+    Result<String> result,
+    String hash,
+    String slot,
+  ) async {
+    final store = _store();
     switch (result) {
       case Ok(:final value):
         final emoji = decodeReactionEnvelope(

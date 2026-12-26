@@ -327,6 +327,30 @@ void main() {
         });
       });
     }
+    kinds.forEach((kind, msg) {
+      final still = kind == 'admin note' || kind == 'own row';
+      test('$kind in a locked group: ${still ? 'shown' : 'not'}', () async {
+        final group = Message(
+          id: 'g1',
+          conversationId: 'c1',
+          senderId: 'peer',
+          body: lockedBodyPlaceholder,
+          createdAt: at(1),
+          ciphertext: '${'A' * 43}:QUJD',
+          olmType: 2,
+        );
+        await make().open([group]);
+        final res = await make().open([msg], fresh: true);
+        final shown = res.single;
+        expect(shown.body, still ? msg.body : lockedBodyPlaceholder);
+        expect(shown.id, msg.id);
+        if (!still) {
+          expect(shown.hasAttachment, isFalse);
+          expect(shown.location, isNull);
+          expect(shown.stickerId, isNull);
+        }
+      });
+    });
   });
 }
 

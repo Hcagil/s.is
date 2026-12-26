@@ -954,14 +954,17 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final text = body.trim();
     // A photo keeps its file and album, a text drops its link card.
     final content = LockedContent.of(message).withText(text);
-    // A direct chat with a verified partner edits the locked text with a fresh ciphertext; any other chat edits it plain. A locking failure edits nothing (never plain).
-    final lock = await ref
-        .read(textLockerProvider)
-        .lockContent(
-          conversationId: message.conversationId,
-          messageId: message.id,
-          content: content,
-        );
+    // A private chat and a locked group edit the locked text with a fresh ciphertext; any other chat edits it plain. A locking failure edits nothing (never plain).
+    Future<Result<QueuedCiphertext?>> seal([GroupKeysStaleFailure? after]) =>
+        ref
+            .read(textLockerProvider)
+            .lockContent(
+              conversationId: message.conversationId,
+              messageId: message.id,
+              content: content,
+              after: after,
+            );
+    final lock = await seal();
     final Result<Message> result;
     switch (lock) {
       case Err(:final failure):
@@ -973,10 +976,14 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       case Ok(:final value?):
         final repository = ref.read(encryptedMessageRepositoryProvider);
         if (repository == null) return const Err(DeniedFailure());
-        final edited = await repository.edit(
-          id: message.id,
-          ciphertext: value.ciphertext,
-          olmType: value.olmType,
+        final edited = await sendWithFreshKeys(
+          value,
+          send: (locked) => repository.edit(
+            id: message.id,
+            ciphertext: locked.ciphertext,
+            olmType: locked.olmType,
+          ),
+          again: seal,
         );
         // The stored row only holds the placeholder: this phone keeps the new text (an edit drops the link card).
         result = switch (edited) {

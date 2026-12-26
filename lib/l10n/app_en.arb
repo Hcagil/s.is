@@ -405,7 +405,7 @@
   "@encryptionRowTitle": {
     "description": "Profile row title, opens the security code page"
   },
-  "encryptionRowSubtitle": "Text messages are end-to-end encrypted. Tap to verify.",
+  "encryptionRowSubtitle": "Messages are end-to-end encrypted. Tap to verify.",
   "@encryptionRowSubtitle": {
     "description": "Profile row subtitle under Encryption"
   },

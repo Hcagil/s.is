@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
 import '../../crypto/application/key_directory_controller.dart';
+import '../../crypto/domain/group_engine.dart';
 import '../../crypto/domain/key_directory.dart';
 import '../../crypto/domain/security_code_store.dart';
 import '../../crypto/domain/session_engine.dart';
@@ -16,6 +17,7 @@ import '../domain/message_envelope.dart';
 import '../domain/message_opener.dart';
 import '../domain/message_store.dart';
 import 'chat_controllers.dart';
+import 'group_locker.dart';
 import 'open_queue.dart';
 import 'peer_key_cache.dart';
 import 'security_code_controller.dart';
@@ -36,6 +38,8 @@ final messageOpenerProvider = Provider<MessageOpener>((ref) {
   final opener = StoreMessageOpener(
     me: () => ref.read(currentUserIdProvider),
     engine: () => ref.read(sessionEngineProvider),
+    groups: () => ref.read(groupEngineProvider),
+    onMissing: (session) => ref.read(groupLockerProvider).missing(session),
     store: () {
       try {
         return ref.read(messageStoreProvider);
@@ -56,23 +60,31 @@ final messageOpenerProvider = Provider<MessageOpener>((ref) {
 });
 
 CipherChatMemory? _noMemory() => null;
+GroupEngine? _noGroups() => null;
 
 /// Opens locked texts one after the other (all peers on one queue), once each, and keeps the plaintext in the on-phone store.
 class StoreMessageOpener implements MessageOpener {
   StoreMessageOpener({
     required this._me,
     required this._engine,
+    GroupEngine? Function()? groups,
+    this._onMissing,
     required this._store,
     required this._peerKey,
     CipherChatMemory? Function()? memory,
     OpenQueue? queue,
     this._cache,
     this._onOpening,
-  }) : _memory = memory ?? _noMemory,
+  }) : _groups = groups ?? _noGroups,
+       _memory = memory ?? _noMemory,
        _queue = queue ?? OpenQueue();
 
   final String? Function() _me;
   final SessionEngine? Function() _engine;
+  final GroupEngine? Function() _groups;
+
+  /// Told the session whose key a group message waits for.
+  final void Function(String sessionId)? _onMissing;
   final MessageStore? Function() _store;
   final Future<Result<ClaimedKeys?>> Function(String userId) _peerKey;
   final CipherChatMemory? Function() _memory;
@@ -205,21 +217,25 @@ class StoreMessageOpener implements MessageOpener {
   Message _shut(Message m) =>
       const LockedContent(text: lockedBodyPlaceholder).on(m);
 
-  /// A plain text from someone else: no ciphertext, no attachment, not deleted, and not a kind the server allows plain in an encrypted chat (poll, contact, location, sticker, album card, admin note).
+  /// A readable message from someone else, of a kind a locked chat may not take in: text anywhere, and every kind in a group ([_everyKind]). In a private chat an older app still sends the other kinds readable.
   bool _plainSuspect(Message m) =>
       m.ciphertext == null &&
       m.olmType == null &&
       m.deletion == null &&
-      !m.hasAttachment &&
-      !m.poll &&
-      !m.contact &&
-      m.location == null &&
-      !m.albumCard &&
-      m.stickerId == null &&
       m.adminMsg == null &&
-      m.body.isNotEmpty &&
-      !isLockedPlaceholder(m.body) &&
-      m.senderId != _me();
+      m.senderId != _me() &&
+      (_otherKind(m) || (m.body.isNotEmpty && !isLockedPlaceholder(m.body)));
+
+  static bool _otherKind(Message m) =>
+      m.hasAttachment ||
+      m.poll ||
+      m.contact ||
+      m.location != null ||
+      m.albumCard ||
+      m.stickerId != null;
+
+  /// Where the memory keeps since when a chat takes nothing readable at all.
+  static String _everyKind(String conversationId) => 'every:$conversationId';
 
   /// Remembers per chat when it first held a locked text.
   Future<void> _markHeld(List<Message> rows, CipherChatMemory? memory) async {
@@ -228,11 +244,14 @@ class StoreMessageOpener implements MessageOpener {
       if (!_locked(m)) continue;
       try {
         await memory.markHeld(m.conversationId, m.createdAt);
+        if (m.olmType == groupOlmType) {
+          await memory.markHeld(_everyKind(m.conversationId), m.createdAt);
+        }
       } catch (_) {}
     }
   }
 
-  /// A plain text created after its chat first held a locked text is not trusted: it gets the locked look (a server could slip a plain text under a person's name).
+  /// A plain message created after its chat first held a locked one is not trusted: it gets the locked look (a server could slip one under a person's name).
   Future<List<Message>> _guardPlain(
     List<Message> out,
     List<Message> rows,
@@ -244,14 +263,17 @@ class StoreMessageOpener implements MessageOpener {
     for (var i = 0; i < rows.length; i++) {
       final m = rows[i];
       if (!_plainSuspect(m)) continue;
-      if (!since.containsKey(m.conversationId)) {
+      final slot = _otherKind(m)
+          ? _everyKind(m.conversationId)
+          : m.conversationId;
+      if (!since.containsKey(slot)) {
         try {
-          since[m.conversationId] = await memory.heldSince(m.conversationId);
+          since[slot] = await memory.heldSince(slot);
         } catch (_) {
-          since[m.conversationId] = null;
+          since[slot] = null;
         }
       }
-      final first = since[m.conversationId];
+      final first = since[slot];
       // shortcut: history older than what this phone holds trusts backdated plain rows (a fresh install holds nothing); closing it needs the sender to sign the lock fact (Private Chats step 6)
       // If the server leaves a chat out of the list, deleteConversation wipes its rows and sync_state; the held mark survives, so only rows backdated before the first locked message pass, the same limit as a fresh install.
       // A plain text the server refuses after the first locked text: one that is new to the phone, sits in the range it holds, or was shut before is not trusted by its date.
@@ -318,43 +340,60 @@ class StoreMessageOpener implements MessageOpener {
     if (have != null && have.sealed == hash) {
       return LockedContent.of(have).on(m, sealed: hash);
     }
-    final engine = _engine();
-    if (engine == null) return fallback;
-    final cache = _cache;
-    // A pre-key message can create a session (and drop the old ones), so it always asks the server; a normal message may use the kept keys.
-    final looked = cache == null
-        ? (keys[m.senderId] ??= await _peerKey(m.senderId))
-        : m.olmType == 0
-        ? (keys[m.senderId] = await cache.get(m.senderId, fresh: true))
-        : (keys[m.senderId] ??= await cache.get(m.senderId));
-    // Disposed while the key lookup ran: never decrypt (it would use up the one-time message on a dead opener).
-    if (_disposed) return fallback;
-    final peerKey = switch (looked) {
-      Ok(:final value) => value,
-      Err() => null,
-    };
-    if (peerKey == null) {
-      _wait(m);
-      return fallback;
-    }
     var savedByEngine = false;
-    final result = await engine.decrypt(
-      peerUserId: m.senderId,
-      peerIdentityKey: peerKey.identityKey,
-      ciphertext: cipher,
-      olmType: m.olmType!,
-      // Written inside the engine's transaction (the store and the engine share one database), so the session never advances without the text; a throw rolls the step back. An unreadable envelope or a hidden row is never written.
-      save: store == null
-          ? null
-          : PlaintextSave.write((decrypted) async {
-              final env = decodeEnvelope(decrypted, m.id);
-              if (env == null || _forgotten.contains(m.id)) return;
-              await store.upsertAll([env.on(m, sealed: hash)]);
-              // Hidden while this write waited on the disk: take the row out again.
-              if (_forgotten.contains(m.id)) await store.remove(m.id);
-              savedByEngine = true;
-            }),
-    );
+    // Written inside the engine's transaction (the store and the engine share one database), so the session never advances without the text; a throw rolls the step back. An unreadable envelope or a hidden row is never written.
+    final save = store == null
+        ? null
+        : PlaintextSave.write((decrypted) async {
+            final env = decodeEnvelope(decrypted, m.id);
+            if (env == null || _forgotten.contains(m.id)) return;
+            await store.upsertAll([env.on(m, sealed: hash)]);
+            // Hidden while this write waited on the disk: take the row out again.
+            if (_forgotten.contains(m.id)) await store.remove(m.id);
+            savedByEngine = true;
+          });
+    final Result<String> result;
+    if (m.olmType == groupOlmType) {
+      final groups = _groups();
+      if (groups == null) return fallback;
+      result = await groups.open(
+        conversationId: m.conversationId,
+        senderId: m.senderId,
+        ciphertext: cipher,
+        save: save,
+      );
+      if (result case Err(failure: SessionPendingFailure())) {
+        final session = groupSessionOf(cipher);
+        if (session != null) _onMissing?.call(session);
+      }
+    } else {
+      final engine = _engine();
+      if (engine == null) return fallback;
+      final cache = _cache;
+      // A pre-key message can create a session (and drop the old ones), so it always asks the server; a normal message may use the kept keys.
+      final looked = cache == null
+          ? (keys[m.senderId] ??= await _peerKey(m.senderId))
+          : m.olmType == 0
+          ? (keys[m.senderId] = await cache.get(m.senderId, fresh: true))
+          : (keys[m.senderId] ??= await cache.get(m.senderId));
+      // Disposed while the key lookup ran: never decrypt (it would use up the one-time message on a dead opener).
+      if (_disposed) return fallback;
+      final peerKey = switch (looked) {
+        Ok(:final value) => value,
+        Err() => null,
+      };
+      if (peerKey == null) {
+        _wait(m);
+        return fallback;
+      }
+      result = await engine.decrypt(
+        peerUserId: m.senderId,
+        peerIdentityKey: peerKey.identityKey,
+        ciphertext: cipher,
+        olmType: m.olmType!,
+        save: save,
+      );
+    }
     switch (result) {
       case Ok(:final value):
         final env = decodeEnvelope(value, m.id);
@@ -398,7 +437,7 @@ class StoreMessageOpener implements MessageOpener {
 
   void _wait(Message m) {
     _cache?.drop(m.senderId);
-    if (!_pending.containsKey(m.id) && _pending.length >= 200) {
+    if (!_pending.containsKey(m.id) && _pending.length >= 2000) {
       _pending.remove(_pending.keys.first);
     }
     _pending[m.id] = m;
@@ -439,11 +478,22 @@ class StoreMessageOpener implements MessageOpener {
     } catch (_) {}
   });
 
+  @override
+  Future<void> openGroups() => _serial<void>(() async {
+    if (_disposed) return;
+    try {
+      await _retry((m) => m.olmType == groupOlmType);
+    } catch (_) {}
+  });
+
   /// Opens the rows of [peer] that waited for a session (except [skip], the rows of the call in progress) and sends each one that opened on [reopened].
-  Future<void> _retryPending(String peer, Set<String> skip) async {
+  Future<void> _retryPending(String peer, Set<String> skip) =>
+      _retry((m) => m.senderId == peer && !skip.contains(m.id));
+
+  Future<void> _retry(bool Function(Message m) which) async {
     final waiting = [
       for (final m in _pending.values)
-        if (m.senderId == peer && !skip.contains(m.id)) m,
+        if (which(m)) m,
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     final keys = <String, Result<ClaimedKeys?>>{};
     for (final m in waiting) {

@@ -133,6 +133,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
               }
               final sub = value.listen(
                 (message) {
+                  if (!_isCurrent(ownerId)) return;
                   if (!loaded) {
                     _persist(message);
                     buffered.add(message);
@@ -289,6 +290,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// the server's [list] any more: their stored messages are erased from the
   /// phone. A group the member left is still in the server list, so it stays.
   void _purgeGone(List<Conversation> list, Set<String>? hidden) {
+    final account = ref.read(currentUserIdProvider);
     final store = _storeOf(ref);
     if (store == null) return;
     final now = {for (final c in list) c.id};
@@ -309,7 +311,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       store.conversationIds().then((stored) {
         for (final id in {...before, ...stored}.difference(now)) {
           storeWrite(store.deleteConversation(id));
-          if (!ref.mounted) continue;
+          if (!_isCurrent(account)) continue;
           // Unsent text goes only with a chat gone for good; one the member
           // deleted and can still write in keeps it.
           if (_gone.contains(id) || (hidden != null && !hidden.contains(id))) {
@@ -321,7 +323,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   }
 
   /// This member's own just-sent message as the preview (its readable text; the server row of a locked message only holds the placeholder).
-  void showSent(Message message) => _apply(message);
+  void showSent(Message message) {
+    if (message.senderId == ref.read(currentUserIdProvider)) _apply(message);
+  }
 
   /// Rows the change feed just wrote to the phone: previews and unread counts move at once, without waiting for the server list. Deleted or edited rows and chats the list does not know are left to the next full read.
   void applyFromStore(List<Message> rows) {
@@ -358,6 +362,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       // to an older message further up the conversation changes nothing
       // shown in the list.
       _changeRow(
+        ref.read(currentUserIdProvider),
         message.conversationId,
         (c) => (c.lastMessageAt?.isAtSameMomentAs(message.createdAt) ?? false)
             ? c.withPreview(message)
@@ -456,9 +461,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
         .markRead(conversationId);
     // Checked before touching state: the list can be disposed while the call
     // is in flight, and reading state then throws.
-    if (result is! Ok || !ref.mounted) return;
-    if (ref.read(currentUserIdProvider) != ownerId) return;
-    _changeRow(conversationId, (c) => c.read());
+    if (result is! Ok) return;
+    _changeRow(ownerId, conversationId, (c) => c.read());
   }
 
   /// Loads are numbered, so a late older answer deletes nothing.
@@ -484,7 +488,17 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     _scheduleSnapshotSave();
   }
 
-  void _changeRow(String id, Conversation Function(Conversation c) change) {
+  /// Nothing of one account touches another's list: work that waited or was
+  /// sent in is compared with the account it was made under.
+  bool _isCurrent(String? account) =>
+      ref.mounted && ref.read(currentUserIdProvider) == account;
+
+  void _changeRow(
+    String? account,
+    String id,
+    Conversation Function(Conversation c) change,
+  ) {
+    if (!_isCurrent(account)) return;
     _change((rows) {
       final index = rows.indexWhere((c) => c.id == id);
       if (index < 0) return rows;
@@ -496,10 +510,16 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   }
 
   Future<List<Conversation>> _load() async {
+    final account = ref.read(currentUserIdProvider);
     final asked = ++_asked;
     _reading++;
     try {
       final result = await ref.read(chatRepositoryProvider).conversations();
+      // Another account's answer: nothing of it is used (every caller drops it).
+      // Null is no account (the session is still loading), so nothing to mix.
+      if (account != null && !_isCurrent(account)) {
+        throw const NetworkFailure('account changed', retryable: true);
+      }
       // Out of date: a load asked later has already answered. It changes nothing.
       if (asked < _answered) {
         final current = state;
@@ -622,6 +642,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// the join leaves. Skipped while a build is still loading (it is fresh).
   Future<void> catchUp() async {
     if (state.isLoading || !ref.mounted) return;
+    final account = ref.read(currentUserIdProvider);
     final gen = ++_gen;
     final old = _live;
     _live = null;
@@ -634,7 +655,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       unawaited(opened.value.listen((_) {}).cancel());
       return;
     }
-    _live = opened.value.listen(_apply, onError: (Object _) {});
+    _live = opened.value.listen((message) {
+      if (_isCurrent(account)) _apply(message);
+    }, onError: (Object _) {});
     // ponytail: a message inserted during this last read can be missed; the
     // next resume or returning from a chat reads again.
     await reloadQuietly();
@@ -807,10 +830,12 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// flag. Archiving also unpins the chat (the server does the same), and a
   /// refusal restores both.
   Future<Result<void>> setArchived(String conversationId, bool archived) async {
+    final account = ref.read(currentUserIdProvider);
     final before = state.value
         ?.where((c) => c.id == conversationId)
         .firstOrNull;
     _changeRow(
+      account,
       conversationId,
       (c) => archived
           ? c.withArchived(true).withPinned(false)
@@ -821,6 +846,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
         .setArchived(conversationId, archived);
     if (result is Err && ref.mounted && before != null) {
       _changeRow(
+        account,
         conversationId,
         (c) => c.withArchived(before.archived).withPinned(before.pinned),
       );
@@ -833,6 +859,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// refused before anything changes, with [PinLimitFailure], and a refusal
   /// from the server puts the chat back and returns the [Err].
   Future<Result<void>> setPinned(String conversationId, bool pinned) async {
+    final account = ref.read(currentUserIdProvider);
     final current = state.value;
     if (pinned &&
         current != null &&
@@ -842,7 +869,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     }
 
     void mark(bool value) =>
-        _changeRow(conversationId, (c) => c.withPinned(value));
+        _changeRow(account, conversationId, (c) => c.withPinned(value));
 
     mark(pinned);
     final result = await ref
@@ -854,8 +881,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
 
   /// Marks [conversationId] unread by hand for the signed-in member. The list shows it at once (and saves it); a refusal from the server puts the chat back and returns the [Err]. Opening the chat later clears the mark ([markRead]). The unread count is not touched.
   Future<Result<void>> markUnread(String conversationId) async {
+    final account = ref.read(currentUserIdProvider);
     void mark(bool value) =>
-        _changeRow(conversationId, (c) => c.withMarkedUnread(value));
+        _changeRow(account, conversationId, (c) => c.withMarkedUnread(value));
 
     mark(true);
     final result = await ref
@@ -867,8 +895,15 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
 
   /// Shows [messageId] (null: none) as [conversationId]'s pinned message at
   /// once, without a server call; the usual refreshes re-read the list.
-  void applyPinnedMessage(String conversationId, String? messageId) =>
-      _changeRow(conversationId, (c) => c.withPinnedMessage(messageId));
+  void applyPinnedMessage(
+    String conversationId,
+    String? messageId, {
+    required String? account,
+  }) => _changeRow(
+    account,
+    conversationId,
+    (c) => c.withPinnedMessage(messageId),
+  );
 
   /// [conversationId]'s pinned message id as the list shows it now, or null.
   String? pinnedMessageOf(String conversationId) =>
@@ -880,6 +915,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// Shows [next] as [conversationId]'s settings at once, without a server
   /// call: a switch flips the same frame. The list is re-read from the
   /// server by the usual refreshes.
-  void applySettings(String conversationId, GroupSettings next) =>
-      _changeRow(conversationId, (c) => c.withSettings(next));
+  void applySettings(
+    String conversationId,
+    GroupSettings next, {
+    required String? account,
+  }) => _changeRow(account, conversationId, (c) => c.withSettings(next));
 }

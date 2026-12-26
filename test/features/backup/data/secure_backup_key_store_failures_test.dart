@@ -104,7 +104,7 @@ void main() {
   test('readAll fails only: entries saved with save() are erased anyway AND erase throws', () async {
     final keyId1 = await cipher.keyId(k1);
     await store.save('user1', k1);
-    fake.failRead = (_, __) => true;
+    fake.failRead = (_, _) => true;
     await expectLater(
       () async => await store.eraseAnyPersonsKey(),
       keyStoreError,
@@ -119,7 +119,7 @@ void main() {
   test('same as above with a NEW SecureBackupKeyStore object', () async {
     final keyId1 = await cipher.keyId(k1);
     await store.save('user1', k1);
-    fake.failRead = (_, __) => true;
+    fake.failRead = (_, _) => true;
     final newStore = SecureBackupKeyStore(cipher);
     await expectLater(
       () async => await newStore.eraseAnyPersonsKey(),
@@ -137,7 +137,7 @@ void main() {
     () async {
       final keyId1 = await cipher.keyId(k1);
       await store.save('user1', k1);
-      fake.failDelete = (_, __) => true;
+      fake.failDelete = (_, _) => true;
       await expectLater(
         () async => await store.eraseAnyPersonsKey(),
         keyStoreError,
@@ -175,12 +175,12 @@ void main() {
   test('after the failed erase of rule 3, set failRead back to false and erase again', () async {
     final keyId1 = await cipher.keyId(k1);
     await store.save('user1', k1);
-    fake.failRead = (_, __) => true;
+    fake.failRead = (_, _) => true;
     await expectLater(
       () async => await store.eraseAnyPersonsKey(),
       keyStoreError,
     );
-    fake.failRead = (_, __) => false;
+    fake.failRead = (_, _) => false;
     await store.eraseAnyPersonsKey();
     expect(
       fake.get(null, 'sis.backup.key.user1.${bytesToHex(keyId1)}'),
@@ -211,9 +211,8 @@ void main() {
   });
 
   test('the text of every thrown error contains none of \'AEADBadTagException\',\'refused\',\'-25308\',\'-25300\', base64 of the key', () async {
-    final keyId1 = await cipher.keyId(k1);
     await store.save('user1', k1);
-    fake.failRead = (_, __) => true;
+    fake.failRead = (_, _) => true;
     try {
       await store.eraseAnyPersonsKey();
       fail('erase did not throw');

@@ -7,7 +7,6 @@ import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_store.dart';
 import 'package:sis/features/chat/domain/read_marks.dart';
-import 'package:sis/features/chat/domain/send_queue_store.dart';
 
 import 'store_harness.dart';
 

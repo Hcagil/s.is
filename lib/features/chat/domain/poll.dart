@@ -37,6 +37,7 @@ final class Poll {
     required this.closed,
     required this.voters,
     this.mine = const <String>{},
+    this.votes,
   });
 
   final String messageId;
@@ -51,6 +52,9 @@ final class Poll {
 
   /// Ids of the options the signed-in member chose (empty = has not voted).
   final Set<String> mine;
+
+  /// Who chose what, for a locked poll: only the phones know it. Null for any other poll, whose votes are asked from the server. Empty but for the member's own when [anonymous].
+  final List<PollVote>? votes;
 
   bool get voted => mine.isNotEmpty;
 
@@ -68,6 +72,7 @@ final class Poll {
     closed: closed ?? this.closed,
     voters: voters ?? this.voters,
     mine: mine ?? this.mine,
+    votes: votes,
   );
 
   /// The whole-number percentage (0..100) of [voters] that chose [option];

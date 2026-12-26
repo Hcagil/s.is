@@ -132,6 +132,40 @@ class ReactionPlains extends Table {
   String get tableName => 'reaction_plains';
 }
 
+/// What one member said about one locked poll: their choice, and for the poll's sender whether it is closed. Keyed by the sha256 of the ciphertext too, because the member's own row is kept from before the server took it ([accepted] false) until it is known which one landed.
+@DataClassName('StoredPollBallotRow')
+class PollBallots extends Table {
+  TextColumn get messageId => text()();
+
+  TextColumn get userId => text()();
+
+  TextColumn get sealed => text()();
+
+  TextColumn get conversationId => text()();
+
+  /// Grows with every change of this member; an older one never replaces a newer one.
+  IntColumn get seq => integer()();
+
+  /// Bit n = option n.
+  IntColumn get choices => integer()();
+
+  BoolColumn get closed => boolean().withDefault(const Constant(false))();
+
+  /// The other member's choice as the closing sender counted it, same bits.
+  IntColumn get counted => integer().withDefault(const Constant(0))();
+
+  /// A group's result as the closing sender counted it (encodePollTotals).
+  TextColumn get totals => text().nullable()();
+
+  BoolColumn get accepted => boolean()();
+
+  @override
+  Set<Column> get primaryKey => {messageId, userId, sealed};
+
+  @override
+  String get tableName => 'poll_ballots';
+}
+
 /// Stored Olm session with one contact (pickle encrypted with the pickle key).
 @DataClassName('StoredOlmSessionRow')
 class OlmSessions extends Table {

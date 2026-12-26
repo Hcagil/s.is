@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 Future<({int code, String out, String calls})> check(
   Map<String, String> files, {
   bool kill = false,
+  bool actions = false,
 }) async {
   final tmp = Directory.systemTemp.createTempSync('oldapp');
   addTearDown(() => tmp.deleteSync(recursive: true));
@@ -84,6 +85,7 @@ wait $pid
       'CALLS': '${tmp.path}/calls',
       'MARK': '${tmp.path}/mark',
       if (kill) 'KILL': '1',
+      if (actions) 'GITHUB_ACTIONS': 'true',
     },
   );
 
@@ -123,6 +125,17 @@ test('b', () => expect(1, 2));
 '''),
     });
     expect(r.code, 1);
+    expect(r.out, contains('FAIL v1.0.101+101'));
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('a failing test is FAIL under GITHUB_ACTIONS too', () async {
+    final r = await check({
+      'test/integration/a_test.dart': dartTest('''
+test('a', () {});
+test('b', () => expect(1, 2));
+'''),
+    }, actions: true);
+    expect(r.code, 1, reason: r.out);
     expect(r.out, contains('FAIL v1.0.101+101'));
   }, timeout: const Timeout(Duration(minutes: 5)));
 

@@ -245,6 +245,11 @@ case "$*" in
         echo '00:00 +0 ~1: All tests skipped.'
         exit 0
         ;;
+      T)
+        echo '00:09 +0: X3: a phone that cannot save uses up no key, and the text goes once when saving works again - did not complete [E]'
+        echo '00:09 +0: Some tests failed.'
+        exit 1
+        ;;
       N)
         echo 'No tests ran.'
         exit 79
@@ -262,7 +267,7 @@ chmod +x "$tmp/compose_seq.sh"
 
 seqrun() { local seq=$1; shift; WITH_INTEG=1 mkrepo 101 120; health 'false'; rm -rf "$tmp/logd" "$tmp/td"; mkdir -p "$tmp/logd" "$tmp/td"; relreal OLD_APP_FRESH_CMD="$tmp/fresh.sh" OLD_APP_COMPOSE="$tmp/compose_seq.sh" SEQ="$seq" LOGD="$tmp/logd" TMPDIR="$tmp/td" "$@"; ncalls=0; [ ! -f "$tmp/logd/unpacked" ] || ncalls=$(wc -l < "$tmp/logd/unpacked" | tr -d ' '); }
 stops() { eqv "$1-code" "$code" 1; noraise "$1"; has "$1" "ERROR v1.0.120+120"; }
-for m in K B D H E S A N; do seqrun "$m"; stops "n1-$m"; eqv "n1-$m-calls" "$ncalls" 2; eqv "n1-$m-fresh" "$(nfresh)" 1; done
+for m in K B D H E S A N T; do seqrun "$m"; stops "n1-$m"; eqv "n1-$m-calls" "$ncalls" 2; eqv "n1-$m-fresh" "$(nfresh)" 1; done
 for m in K B D; do seqrun "$m P"; eqv "n1-$m-then-pass-code" "$code" 0; noraise "n1-$m-then-pass"; done
 seqrun W; eqv w-code "$code" 0; noraise w; has w "PASS v1.0.120+120"
 seqrun F; eqv f-code "$code" 0; has f "raise_to=200"; if grep -qvx 1 "$tmp/logd/unpacked"; then fail disk; fi
@@ -286,6 +291,16 @@ shim git '[[ "$1 $2" == "tag -l" ]]'; seqrun F PATH="$tmp/shim:$PATH"; noquiet r
 shim sort 'true'; seqrun F PATH="$tmp/shim:$PATH"; noquiet r-sort
 shim awk '[[ "$*" == *m=* ]]'; seqrun F PATH="$tmp/shim:$PATH"; noquiet r-awk
 mkdir -p "$tmp/godir"; seqrun F GITHUB_OUTPUT="$tmp/godir"; [ "$code" != 0 ] || fail r-write
+
+# a crashed git diff or ls-files stops the release; an empty list with a working git is a skip
+shim git '[[ "$1" == diff ]]'; seqrun F PATH="$tmp/shim:$PATH" OLD_APP_BASE=HEAD
+eqv git-diff-code "$code" 1; noraise git-diff; has git-diff "old app check: ERROR: git diff against HEAD failed"; eqv git-diff-calls "$ncalls" 0
+[[ "$out" != *SKIPPED* ]] || fail git-diff-skipped
+shim git '[[ "$1" == ls-files ]]'; seqrun F PATH="$tmp/shim:$PATH" OLD_APP_BASE=HEAD
+eqv git-ls-code "$code" 1; noraise git-ls; has git-ls "old app check: ERROR: git ls-files failed"; eqv git-ls-calls "$ncalls" 0
+[[ "$out" != *SKIPPED* ]] || fail git-ls-skipped
+seqrun F OLD_APP_BASE=HEAD
+eqv git-empty-code "$code" 0; noraise git-empty; has git-empty "old app check: SKIPPED (supabase/ unchanged against HEAD)"; eqv git-empty-calls "$ncalls" 0
 
 [ "$fails" -eq 0 ] || { echo "old_app_health_test: $fails failed"; exit 1; }
 echo "old_app_health_test: OK"

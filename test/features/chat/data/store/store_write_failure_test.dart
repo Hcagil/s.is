@@ -22,6 +22,7 @@ import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 const _secret = 'meet at the old bridge at 6';
 const _bound = Duration(seconds: 40);
@@ -80,8 +81,12 @@ void main() {
   /// Every write path of the contract, on [s].
   Map<String, Future<void> Function()> writes(DriftMessageStore s) => {
     'upsertAll': () => s.upsertAll([msg('w1', t: 10, body: _secret)]),
-    'reconcilePage': () =>
-        s.reconcilePage('c1', [msg('w2', t: 11)], reachedStart: false),
+    'reconcilePage': () async => s.reconcilePage(
+      'c1',
+      [msg('w2', t: 11)],
+      asked: await s.heldIds('c1'),
+      reachedStart: false,
+    ),
     'extendOlder': () =>
         s.extendOlder('c1', [msg('w0', t: 0)], reachedStart: true),
     'remove': () => s.remove('seed-2'),
@@ -94,10 +99,12 @@ void main() {
   /// A store with c1 reconciled (so extendOlder has a sync state to lower).
   Future<DriftMessageStore> seeded() async {
     final s = open();
-    await s.reconcilePage('c1', [
-      msg('seed-1', t: 2),
-      msg('seed-2', t: 3),
-    ], reachedStart: false);
+    await s.reconcilePage(
+      'c1',
+      [msg('seed-1', t: 2), msg('seed-2', t: 3)],
+      asked: await s.heldIds('c1'),
+      reachedStart: false,
+    );
     return s;
   }
 

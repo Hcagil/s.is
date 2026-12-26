@@ -9,6 +9,7 @@ import 'package:sis/features/chat/domain/message_store.dart';
 import 'package:sis/features/chat/domain/read_marks.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 List<(String, bool, DateTime?, DateTime?)> rows(List<ReadMark> marks) =>
     [for (final m in marks) (m.userId, m.shares, m.readAt, m.deliveredAt)]
@@ -105,10 +106,12 @@ void main() {
 
   test('B. upgrade 6 to 7 keeps data', () async {
     final s = messages();
-    await s.reconcilePage('c1', [
-      sent('m1', 'body1', 'hash1'),
-      sent('m2', 'body2', 'hash2'),
-    ], reachedStart: true);
+    await s.reconcilePage(
+      'c1',
+      [sent('m1', 'body1', 'hash1'), sent('m2', 'body2', 'hash2')],
+      asked: await s.heldIds('c1'),
+      reachedStart: true,
+    );
     await s.saveCursor(ChangeCursor(at(2), 'm2'));
     await DriftChatListSnapshotStore(s)
         .save('owner-1', const [Conversation(id: 'c1', title: 'Aile')]);

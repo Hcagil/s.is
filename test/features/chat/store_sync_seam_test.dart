@@ -46,6 +46,7 @@ import '../../support/opener_fakes.dart' show ForgetSpyOpener;
 import '../../support/store_spy.dart';
 import '../../support/video_fakes.dart';
 import 'data/store/store_harness.dart';
+import '../../support/store_asked.dart';
 
 const _nil = '00000000-0000-0000-0000-000000000000';
 
@@ -412,9 +413,12 @@ void main() {
       final c = await boot(more: more);
       final store = storeOf(c);
       for (final id in listed) {
-        await store.reconcilePage(id, [
-          msg('$id-seed', conv: id, t: 1),
-        ], reachedStart: true);
+        await store.reconcilePage(
+          id,
+          [msg('$id-seed', conv: id, t: 1)],
+          asked: await store.heldIds(id),
+          reachedStart: true,
+        );
       }
       await store.saveCursor(cursor);
       store.saved.clear();
@@ -1018,9 +1022,12 @@ void main() {
       feed.conversationsResult = Ok([_chat('c1', 300)]);
       final c = await boot(withStore: false, more: [openStores()]);
       final s = storeOf(c);
-      await s.reconcilePage('c1', [
-        msg('c1-seed', conv: 'c1', t: 1),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [msg('c1-seed', conv: 'c1', t: 1)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       await s.saveCursor(ChangeCursor(at(100), 'c1-seed'));
       for (var i = 0; i < 3; i++) {
         feed.change(msg('c1-n$i', t: 200 + i));
@@ -1200,9 +1207,12 @@ void main() {
       );
       addTearDown(() => quit(c));
       final store = c.read(messageStoreProvider) as DriftMessageStore;
-      await store.reconcilePage('c1', [
-        msg('c1-seed', t: 1),
-      ], reachedStart: true);
+      await store.reconcilePage(
+        'c1',
+        [msg('c1-seed', t: 1)],
+        asked: await store.heldIds('c1'),
+        reachedStart: true,
+      );
       if (withCursor) await store.saveCursor(cursor);
       for (final (id, rx) in inboxRows ?? [('old', past), ('new', future)]) {
         await store.run<void>(null, (db) async {

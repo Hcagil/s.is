@@ -3,6 +3,8 @@
 //
 // Plain test(): the store does real file IO.
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
@@ -157,17 +159,38 @@ class App {
 
   /// Opens [conv] and keeps its messages alive.
   Future<void> open(String conv) async {
+    // One row only the server has: seeing it means the first page landed.
+    final landed = 'landed-$conv';
+    (chat.history[conv] ??= <Message>[]).add(
+      Message(
+        id: landed,
+        conversationId: conv,
+        senderId: 'u2',
+        body: 'landed',
+        createdAt: DateTime.utc(2025),
+      ),
+    );
     c.read(openConversationProvider.notifier).open(conv);
     c.listen(messagesProvider, (_, _) {});
-    await settle();
+    await until(
+      'the first page of $conv to have landed',
+      () => shown().any((m) => m.id == landed),
+    );
   }
 
   List<Message> shown() => c.read(messagesProvider).value ?? const [];
 }
 
-/// Real time for the async fakes and the store's file IO.
-Future<void> settle() =>
-    Future<void>.delayed(const Duration(milliseconds: 2000));
+/// Waits for the thing itself, not for a time.
+Future<void> until(String what, FutureOr<bool> Function() done) async {
+  final clock = Stopwatch()..start();
+  while (!await done()) {
+    if (clock.elapsed > const Duration(seconds: 30)) {
+      fail('still waiting after 30 s for: $what');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
 
 Future<List<Map<String, Object?>>> select(
   DriftMessageStore store,
@@ -203,7 +226,10 @@ Future<App> start() async {
   final store = h.open(owner: 'u1', key: key);
   addTearDown(store.close);
   final a = App(store);
-  await settle();
+  await until(
+    'the signed-in user',
+    () => a.c.read(currentUserIdProvider) != null,
+  );
   return a;
 }
 
@@ -213,7 +239,11 @@ void main() {
     final a = await start();
     await a.open('c1');
     final m = a.q.enqueue('c1', body: 'meet at 6');
-    await settle();
+    await until(
+      'the sent hash of the first send',
+      () async =>
+          (await backupSent(a.store)).any((x) => x['message_id'] == m.id),
+    );
 
     expect(a.enc.sends, hasLength(1), reason: 'setup: sent locked');
     final rows = await backupSent(a.store);
@@ -236,7 +266,10 @@ void main() {
     await a.open('g1');
 
     final r = await a.c.read(messagesProvider.notifier).forward(source, ['c1']);
-    await settle();
+    await until(
+      'the sent hash of the forwarded text',
+      () async => (await backupSent(a.store)).isNotEmpty,
+    );
 
     expect(r, isA<Ok<void>>());
     final id = a.enc.sends.single.id;
@@ -257,7 +290,11 @@ void main() {
     final a = await start();
     await a.open('c1');
     final m = a.q.enqueue('c1', body: 'old text');
-    await settle();
+    await until(
+      'the sent hash of the first send',
+      () async =>
+          (await backupSent(a.store)).any((x) => x['message_id'] == m.id),
+    );
     final oldCipherHash = (await backupSent(a.store)).single['cipher_hash'];
 
     a.enc.loseEditAnswer = true;
@@ -265,7 +302,10 @@ void main() {
     final r = await a.c
         .read(messagesProvider.notifier)
         .editMessage(sent, 'new text');
-    await settle();
+    await until(
+      'the lost edit to be taken back on screen',
+      () => a.shown().any((x) => x.id == m.id && x.body == 'old text'),
+    );
     expect(r, isA<Err<Message>>(), reason: 'setup: the answer is lost');
     expect(a.enc.edits, hasLength(1), reason: 'setup: the server got it');
 
@@ -281,7 +321,12 @@ void main() {
     );
     a.chat.history['c1'] = [echoed];
     a.chat.serverEdit(echoed, 'old text');
-    await settle();
+    await until(
+      'the echo to be shown and stored',
+      () async =>
+          a.shown().any((x) => x.id == m.id && x.editedAt != null) &&
+          '${await rowsOf(a.store, m.id)}' != storedBefore,
+    );
 
     expect(
       a.shown().where((x) => x.id == m.id).single.editedAt,

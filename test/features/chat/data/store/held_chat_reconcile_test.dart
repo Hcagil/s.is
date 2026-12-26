@@ -11,6 +11,7 @@ import 'package:sis/features/crypto/data/olm_key_engine.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 final class _FixedPickleKey implements PickleKeyStore {
   @override
@@ -43,14 +44,18 @@ void main() {
   group('reconcilePage, held chat', () {
     test('stored placeholder: a short page keeps it, deletes other stale rows, '
         'contiguousFrom stays, not complete', () async {
-      await s.reconcilePage('c1', [
-        locked('p1', t: 1),
-        for (var i = 2; i <= 5; i++) msg('m$i', t: i),
-      ], reachedStart: false);
-      await s.reconcilePage('c1', [
-        msg('m4', t: 4),
-        msg('m5', t: 5),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [locked('p1', t: 1), for (var i = 2; i <= 5; i++) msg('m$i', t: i)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
+      await s.reconcilePage(
+        'c1',
+        [msg('m4', t: 4), msg('m5', t: 5)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       expect(ids(await s.newest('c1')), ['p1', 'm4', 'm5']);
       final sync = (await s.syncState('c1'))!;
       expect(same(sync.contiguousFrom, at(1)), isTrue);
@@ -60,28 +65,36 @@ void main() {
     test('a placeholder in the page range but missing from a full page '
         'is kept', () async {
       // Placeholder inside the page time range but missing from the page.
-      await s.reconcilePage('c1', [
-        msg('m1', t: 1),
-        locked('p2', t: 2),
-        msg('m3', t: 3),
-      ], reachedStart: false);
-      await s.reconcilePage('c1', [
-        msg('m1', t: 1),
-        msg('m3', t: 3),
-      ], reachedStart: false);
+      await s.reconcilePage(
+        'c1',
+        [msg('m1', t: 1), locked('p2', t: 2), msg('m3', t: 3)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
+      await s.reconcilePage(
+        'c1',
+        [msg('m1', t: 1), msg('m3', t: 3)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
       expect(ids(await s.newest('c1')), ['m1', 'p2', 'm3']);
     });
 
     test(
       'placeholder in the page: contiguousFrom = min(old, page oldest)',
       () async {
-        await s.reconcilePage('c1', [
-          for (var i = 1; i <= 3; i++) msg('m$i', t: i),
-        ], reachedStart: false);
-        await s.reconcilePage('c1', [
-          locked('p4', t: 4),
-          msg('m5', t: 5),
-        ], reachedStart: true);
+        await s.reconcilePage(
+          'c1',
+          [for (var i = 1; i <= 3; i++) msg('m$i', t: i)],
+          asked: await s.heldIds('c1'),
+          reachedStart: false,
+        );
+        await s.reconcilePage(
+          'c1',
+          [locked('p4', t: 4), msg('m5', t: 5)],
+          asked: await s.heldIds('c1'),
+          reachedStart: true,
+        );
         final sync = (await s.syncState('c1'))!;
         expect(same(sync.contiguousFrom, at(1)), isTrue);
         expect(sync.complete, isFalse);
@@ -91,10 +104,12 @@ void main() {
 
     test('no earlier sync state: contiguousFrom = page oldest', () async {
       await s.upsertAll([locked('p1', t: 1)]);
-      await s.reconcilePage('c1', [
-        msg('m3', t: 3),
-        msg('m4', t: 4),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [msg('m3', t: 3), msg('m4', t: 4)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       final sync = (await s.syncState('c1'))!;
       expect(same(sync.contiguousFrom, at(3)), isTrue);
       expect(sync.complete, isFalse);
@@ -104,11 +119,18 @@ void main() {
     test(
       'an empty page with reachedStart keeps placeholders, never complete',
       () async {
-        await s.reconcilePage('c1', [
-          locked('p1', t: 1),
-          msg('m2', t: 2),
-        ], reachedStart: false);
-        await s.reconcilePage('c1', const [], reachedStart: true);
+        await s.reconcilePage(
+          'c1',
+          [locked('p1', t: 1), msg('m2', t: 2)],
+          asked: await s.heldIds('c1'),
+          reachedStart: false,
+        );
+        await s.reconcilePage(
+          'c1',
+          const [],
+          asked: await s.heldIds('c1'),
+          reachedStart: true,
+        );
         expect(ids(await s.newest('c1')), ['p1']);
         final sync = await s.syncState('c1');
         expect(sync?.complete ?? false, isFalse);
@@ -120,13 +142,18 @@ void main() {
       'held by the meta mark only: contiguousFrom stays, not complete',
       () async {
         await markHeld('c1');
-        await s.reconcilePage('c1', [
-          for (var i = 1; i <= 5; i++) msg('m$i', t: i),
-        ], reachedStart: false);
-        await s.reconcilePage('c1', [
-          msg('m4', t: 4),
-          msg('m5', t: 5),
-        ], reachedStart: true);
+        await s.reconcilePage(
+          'c1',
+          [for (var i = 1; i <= 5; i++) msg('m$i', t: i)],
+          asked: await s.heldIds('c1'),
+          reachedStart: false,
+        );
+        await s.reconcilePage(
+          'c1',
+          [msg('m4', t: 4), msg('m5', t: 5)],
+          asked: await s.heldIds('c1'),
+          reachedStart: true,
+        );
         final sync = (await s.syncState('c1'))!;
         expect(same(sync.contiguousFrom, at(1)), isTrue);
         expect(sync.complete, isFalse);
@@ -137,8 +164,18 @@ void main() {
       'held by the meta mark only: an empty page is never complete',
       () async {
         await markHeld('c1');
-        await s.reconcilePage('c1', [msg('m1', t: 1)], reachedStart: false);
-        await s.reconcilePage('c1', const [], reachedStart: true);
+        await s.reconcilePage(
+          'c1',
+          [msg('m1', t: 1)],
+          asked: await s.heldIds('c1'),
+          reachedStart: false,
+        );
+        await s.reconcilePage(
+          'c1',
+          const [],
+          asked: await s.heldIds('c1'),
+          reachedStart: true,
+        );
         expect((await s.syncState('c1'))?.complete ?? false, isFalse);
       },
     );
@@ -151,13 +188,18 @@ void main() {
       () async {
         await markHeld('c2');
         await s.upsertAll([locked('x1', conv: 'c2', t: 1)]);
-        await s.reconcilePage('c1', [
-          for (var i = 1; i <= 5; i++) msg('m$i', t: i),
-        ], reachedStart: false);
-        await s.reconcilePage('c1', [
-          msg('m4', t: 4),
-          msg('m5', t: 5),
-        ], reachedStart: true);
+        await s.reconcilePage(
+          'c1',
+          [for (var i = 1; i <= 5; i++) msg('m$i', t: i)],
+          asked: await s.heldIds('c1'),
+          reachedStart: false,
+        );
+        await s.reconcilePage(
+          'c1',
+          [msg('m4', t: 4), msg('m5', t: 5)],
+          asked: await s.heldIds('c1'),
+          reachedStart: true,
+        );
         expect(ids(await s.newest('c1')), ['m4', 'm5']);
         final sync = (await s.syncState('c1'))!;
         expect(same(sync.contiguousFrom, at(4)), isTrue);
@@ -171,10 +213,12 @@ void main() {
   group('extendOlder', () {
     test('a placeholder never overwrites a stored readable row; readable rows '
         'still write', () async {
-      await s.reconcilePage('c1', [
-        msg('m5', t: 5),
-        msg('m6', t: 6),
-      ], reachedStart: false);
+      await s.reconcilePage(
+        'c1',
+        [msg('m5', t: 5), msg('m6', t: 6)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
       await s.upsertAll([
         msg('m3', t: 3, body: 'plain3'),
         msg('m4', t: 4, body: 'old4'),

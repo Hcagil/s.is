@@ -187,12 +187,19 @@ class StoreSyncController {
     if (sync == null) {
       await _yieldToOpenChat();
       if (_halted(store)) return;
+      // Read before the request: only these may be dropped. A read that fails for good is empty, so nothing is.
+      final asked = await store.messageIds(id);
       final r = await _ref.read(chatRepositoryProvider).messages(id);
       if (r is! Ok<List<Message>> || _halted(store)) return;
-      await store.reconcilePage(id, [
-        for (final m in r.value)
-          if (m.deletion != MessageDeletion.vanished) m,
-      ], reachedStart: r.value.length < messagePageSize);
+      await store.reconcilePage(
+        id,
+        [
+          for (final m in r.value)
+            if (m.deletion != MessageDeletion.vanished) m,
+        ],
+        asked: asked,
+        reachedStart: r.value.length < messagePageSize,
+      );
       sync = await store.syncState(id);
     }
     while (sync != null && !sync.complete && sync.contiguousFrom != null) {

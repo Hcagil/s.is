@@ -971,6 +971,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     state = AsyncData([...current]..[i] = message);
   }
 
+  static int _lastEdit = 0;
+
   /// Edits the member's own [message] to [body]. The screen shows an [Err]'s
   /// reason; on success the new text shows here at once, and on every other
   /// open screen through Realtime.
@@ -978,6 +980,11 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final text = body.trim();
     // A photo keeps its file and album, a text drops its link card.
     final content = LockedContent.of(message).withText(text);
+    // Later than the one before, also when the phone's clock was set back meanwhile.
+    final edit = _lastEdit = max(
+      _lastEdit + 1,
+      DateTime.now().millisecondsSinceEpoch,
+    );
     // A private chat and a locked group edit the locked text with a fresh ciphertext; any other chat edits it plain. A locking failure edits nothing (never plain).
     Future<Result<QueuedCiphertext?>> seal([GroupKeysStaleFailure? after]) =>
         ref
@@ -986,6 +993,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
               conversationId: message.conversationId,
               messageId: message.id,
               content: content,
+              edit: edit,
               after: after,
             );
     final lock = await seal();
@@ -1011,7 +1019,20 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         );
         // The stored row only holds the placeholder: this phone keeps the new text (an edit drops the link card).
         result = switch (edited) {
-          Ok(:final value) => Ok(content.on(value)),
+          Ok(:final value) => Ok(
+            content.on(
+              Message(
+                id: message.id,
+                conversationId: message.conversationId,
+                senderId: message.senderId,
+                body: '',
+                createdAt: message.createdAt,
+                editedAt: value.editedAt ?? DateTime.now(),
+                replyTo: message.replyTo,
+                forwarded: message.forwarded,
+              ),
+            ),
+          ),
           Err(:final failure) => Err(failure),
         };
     }

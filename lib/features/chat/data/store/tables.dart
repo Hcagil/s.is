@@ -202,6 +202,9 @@ class SendQueueRows extends Table {
 
   IntColumn get olmType => integer().nullable()();
 
+  /// The identity key of the phone the ciphertext is for.
+  TextColumn get lockedFor => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {userId, id};
 

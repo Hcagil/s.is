@@ -58,6 +58,9 @@ abstract interface class SecurityCodeStore {
 /// Where [CipherChatMemory] keeps since when a group is locked: such a chat takes nothing readable of any kind, and stays a group.
 String groupHeldSlot(String conversationId) => 'every:$conversationId';
 
+/// Where [CipherChatMemory] keeps since when the other phone of a private chat locks every kind: nothing readable written after that is from it.
+String kindsHeldSlot(String conversationId) => 'kinds:$conversationId';
+
 /// Remembers per chat that it has held a locked (encrypted) text.
 abstract interface class CipherChatMemory {
   /// When the first locked text of [conversationId] was created (earliest one remembered); null when the chat never held one.
@@ -65,6 +68,16 @@ abstract interface class CipherChatMemory {
 
   /// Remembers a locked text created at [at] in [conversationId]; keeps the earlier time if one is already stored.
   Future<void> markHeld(String conversationId, DateTime at);
+}
+
+/// Remembers who a private chat is with: the server's list may not put somebody else in their place.
+abstract interface class ChatPartnerMemory {
+  /// False when [conversationId] is known to be with someone other than [userId]. [remember] keeps [userId] when nobody is known yet. Err when it cannot be read.
+  Future<Result<bool>> isWith(
+    String conversationId,
+    String userId, {
+    bool remember = false,
+  });
 }
 
 /// What the phone checks before a text leaves it. Every answer is an Err when the store cannot be read: the caller then sends nothing.

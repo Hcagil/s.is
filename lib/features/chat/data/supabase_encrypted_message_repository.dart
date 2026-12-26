@@ -25,9 +25,19 @@ final class SupabaseEncryptedMessageRepository
     String? replyTo,
     bool forwarded = false,
     String? attachmentPath,
+    String? earlier,
   }) async {
     final me = _client.auth.currentUser?.id;
     if (me == null) return const Err(DeniedFailure());
+    // Where it went is known here: the answer adds only when it was stored.
+    Message stored(Map<String, dynamic> row) => _toMessage({
+      ...row,
+      'id': id,
+      'conversation_id': conversationId,
+      'sender_id': me,
+      'body': lockedBodyPlaceholder,
+      'reply_to': replyTo,
+    });
     try {
       final row = await _client
           .from('messages')
@@ -44,7 +54,7 @@ final class SupabaseEncryptedMessageRepository
           })
           .select(_columns)
           .single();
-      return Ok(_toMessage(row));
+      return Ok(stored(row));
     } on PostgrestException catch (e) {
       if (e.code == '23505') {
         // This id is already stored: an earlier attempt reached the server but its answer was lost. Accept it as ours only when the ciphertext is identical, never on trust.
@@ -59,10 +69,11 @@ final class SupabaseEncryptedMessageRepository
           final ours =
               row['sender_id'] == me &&
               row['conversation_id'] == conversationId &&
-              row['ciphertext'] == ciphertext &&
+              (row['ciphertext'] == ciphertext ||
+                  (earlier != null && row['ciphertext'] == earlier)) &&
               (replyTo == null || row['reply_to'] == replyTo);
           if (!ours) return const Err(DeniedFailure());
-          return Ok(_toMessage(row));
+          return Ok(stored(row));
         } catch (e2) {
           return Err(_asFailure(e2));
         }

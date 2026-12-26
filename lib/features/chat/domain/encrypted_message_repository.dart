@@ -18,6 +18,7 @@ abstract interface class EncryptedMessageRepository {
     String? replyTo,
     bool forwarded = false,
     String? attachmentPath,
+    String? earlier,
   });
 
   /// Replaces the ciphertext of the member's own locked message [id] with a fresh one (RPC edit_message_encrypted). Returns the updated row (body still the placeholder, editedAt set). Err(DeniedFailure) when the server refuses: not theirs, not a locked row, deleted, forwarded, older than 6 hours, or a member has no live keys.

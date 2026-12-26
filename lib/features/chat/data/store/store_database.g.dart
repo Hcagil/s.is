@@ -2493,6 +2493,17 @@ class $SendQueueRowsTable extends SendQueueRows
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _lockedForMeta = const VerificationMeta(
+    'lockedFor',
+  );
+  @override
+  late final GeneratedColumn<String> lockedFor = GeneratedColumn<String>(
+    'locked_for',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     userId,
@@ -2501,6 +2512,7 @@ class $SendQueueRowsTable extends SendQueueRows
     record,
     ciphertext,
     olmType,
+    lockedFor,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2555,6 +2567,12 @@ class $SendQueueRowsTable extends SendQueueRows
         olmType.isAcceptableOrUnknown(data['olm_type']!, _olmTypeMeta),
       );
     }
+    if (data.containsKey('locked_for')) {
+      context.handle(
+        _lockedForMeta,
+        lockedFor.isAcceptableOrUnknown(data['locked_for']!, _lockedForMeta),
+      );
+    }
     return context;
   }
 
@@ -2588,6 +2606,10 @@ class $SendQueueRowsTable extends SendQueueRows
         DriftSqlType.int,
         data['${effectivePrefix}olm_type'],
       ),
+      lockedFor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}locked_for'],
+      ),
     );
   }
 
@@ -2605,6 +2627,9 @@ class StoredSendQueueRow extends DataClass
   final String record;
   final String? ciphertext;
   final int? olmType;
+
+  /// The identity key of the phone the ciphertext is for.
+  final String? lockedFor;
   const StoredSendQueueRow({
     required this.userId,
     required this.id,
@@ -2612,6 +2637,7 @@ class StoredSendQueueRow extends DataClass
     required this.record,
     this.ciphertext,
     this.olmType,
+    this.lockedFor,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2625,6 +2651,9 @@ class StoredSendQueueRow extends DataClass
     }
     if (!nullToAbsent || olmType != null) {
       map['olm_type'] = Variable<int>(olmType);
+    }
+    if (!nullToAbsent || lockedFor != null) {
+      map['locked_for'] = Variable<String>(lockedFor);
     }
     return map;
   }
@@ -2641,6 +2670,9 @@ class StoredSendQueueRow extends DataClass
       olmType: olmType == null && nullToAbsent
           ? const Value.absent()
           : Value(olmType),
+      lockedFor: lockedFor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lockedFor),
     );
   }
 
@@ -2656,6 +2688,7 @@ class StoredSendQueueRow extends DataClass
       record: serializer.fromJson<String>(json['record']),
       ciphertext: serializer.fromJson<String?>(json['ciphertext']),
       olmType: serializer.fromJson<int?>(json['olmType']),
+      lockedFor: serializer.fromJson<String?>(json['lockedFor']),
     );
   }
   @override
@@ -2668,6 +2701,7 @@ class StoredSendQueueRow extends DataClass
       'record': serializer.toJson<String>(record),
       'ciphertext': serializer.toJson<String?>(ciphertext),
       'olmType': serializer.toJson<int?>(olmType),
+      'lockedFor': serializer.toJson<String?>(lockedFor),
     };
   }
 
@@ -2678,6 +2712,7 @@ class StoredSendQueueRow extends DataClass
     String? record,
     Value<String?> ciphertext = const Value.absent(),
     Value<int?> olmType = const Value.absent(),
+    Value<String?> lockedFor = const Value.absent(),
   }) => StoredSendQueueRow(
     userId: userId ?? this.userId,
     id: id ?? this.id,
@@ -2685,6 +2720,7 @@ class StoredSendQueueRow extends DataClass
     record: record ?? this.record,
     ciphertext: ciphertext.present ? ciphertext.value : this.ciphertext,
     olmType: olmType.present ? olmType.value : this.olmType,
+    lockedFor: lockedFor.present ? lockedFor.value : this.lockedFor,
   );
   StoredSendQueueRow copyWithCompanion(SendQueueRowsCompanion data) {
     return StoredSendQueueRow(
@@ -2696,6 +2732,7 @@ class StoredSendQueueRow extends DataClass
           ? data.ciphertext.value
           : this.ciphertext,
       olmType: data.olmType.present ? data.olmType.value : this.olmType,
+      lockedFor: data.lockedFor.present ? data.lockedFor.value : this.lockedFor,
     );
   }
 
@@ -2707,14 +2744,15 @@ class StoredSendQueueRow extends DataClass
           ..write('position: $position, ')
           ..write('record: $record, ')
           ..write('ciphertext: $ciphertext, ')
-          ..write('olmType: $olmType')
+          ..write('olmType: $olmType, ')
+          ..write('lockedFor: $lockedFor')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode =>
-      Object.hash(userId, id, position, record, ciphertext, olmType);
+      Object.hash(userId, id, position, record, ciphertext, olmType, lockedFor);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2724,7 +2762,8 @@ class StoredSendQueueRow extends DataClass
           other.position == this.position &&
           other.record == this.record &&
           other.ciphertext == this.ciphertext &&
-          other.olmType == this.olmType);
+          other.olmType == this.olmType &&
+          other.lockedFor == this.lockedFor);
 }
 
 class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
@@ -2734,6 +2773,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
   final Value<String> record;
   final Value<String?> ciphertext;
   final Value<int?> olmType;
+  final Value<String?> lockedFor;
   final Value<int> rowid;
   const SendQueueRowsCompanion({
     this.userId = const Value.absent(),
@@ -2742,6 +2782,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     this.record = const Value.absent(),
     this.ciphertext = const Value.absent(),
     this.olmType = const Value.absent(),
+    this.lockedFor = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SendQueueRowsCompanion.insert({
@@ -2751,6 +2792,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     required String record,
     this.ciphertext = const Value.absent(),
     this.olmType = const Value.absent(),
+    this.lockedFor = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : userId = Value(userId),
        id = Value(id),
@@ -2763,6 +2805,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     Expression<String>? record,
     Expression<String>? ciphertext,
     Expression<int>? olmType,
+    Expression<String>? lockedFor,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2772,6 +2815,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
       if (record != null) 'record': record,
       if (ciphertext != null) 'ciphertext': ciphertext,
       if (olmType != null) 'olm_type': olmType,
+      if (lockedFor != null) 'locked_for': lockedFor,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2783,6 +2827,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     Value<String>? record,
     Value<String?>? ciphertext,
     Value<int?>? olmType,
+    Value<String?>? lockedFor,
     Value<int>? rowid,
   }) {
     return SendQueueRowsCompanion(
@@ -2792,6 +2837,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
       record: record ?? this.record,
       ciphertext: ciphertext ?? this.ciphertext,
       olmType: olmType ?? this.olmType,
+      lockedFor: lockedFor ?? this.lockedFor,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2817,6 +2863,9 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     if (olmType.present) {
       map['olm_type'] = Variable<int>(olmType.value);
     }
+    if (lockedFor.present) {
+      map['locked_for'] = Variable<String>(lockedFor.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2832,6 +2881,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
           ..write('record: $record, ')
           ..write('ciphertext: $ciphertext, ')
           ..write('olmType: $olmType, ')
+          ..write('lockedFor: $lockedFor, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6009,6 +6059,7 @@ typedef $$SendQueueRowsTableCreateCompanionBuilder =
       required String record,
       Value<String?> ciphertext,
       Value<int?> olmType,
+      Value<String?> lockedFor,
       Value<int> rowid,
     });
 typedef $$SendQueueRowsTableUpdateCompanionBuilder =
@@ -6019,6 +6070,7 @@ typedef $$SendQueueRowsTableUpdateCompanionBuilder =
       Value<String> record,
       Value<String?> ciphertext,
       Value<int?> olmType,
+      Value<String?> lockedFor,
       Value<int> rowid,
     });
 
@@ -6058,6 +6110,11 @@ class $$SendQueueRowsTableFilterComposer
 
   ColumnFilters<int> get olmType => $composableBuilder(
     column: $table.olmType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lockedFor => $composableBuilder(
+    column: $table.lockedFor,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6100,6 +6157,11 @@ class $$SendQueueRowsTableOrderingComposer
     column: $table.olmType,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get lockedFor => $composableBuilder(
+    column: $table.lockedFor,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SendQueueRowsTableAnnotationComposer
@@ -6130,6 +6192,9 @@ class $$SendQueueRowsTableAnnotationComposer
 
   GeneratedColumn<int> get olmType =>
       $composableBuilder(column: $table.olmType, builder: (column) => column);
+
+  GeneratedColumn<String> get lockedFor =>
+      $composableBuilder(column: $table.lockedFor, builder: (column) => column);
 }
 
 class $$SendQueueRowsTableTableManager
@@ -6175,6 +6240,7 @@ class $$SendQueueRowsTableTableManager
                 Value<String> record = const Value.absent(),
                 Value<String?> ciphertext = const Value.absent(),
                 Value<int?> olmType = const Value.absent(),
+                Value<String?> lockedFor = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SendQueueRowsCompanion(
                 userId: userId,
@@ -6183,6 +6249,7 @@ class $$SendQueueRowsTableTableManager
                 record: record,
                 ciphertext: ciphertext,
                 olmType: olmType,
+                lockedFor: lockedFor,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6193,6 +6260,7 @@ class $$SendQueueRowsTableTableManager
                 required String record,
                 Value<String?> ciphertext = const Value.absent(),
                 Value<int?> olmType = const Value.absent(),
+                Value<String?> lockedFor = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SendQueueRowsCompanion.insert(
                 userId: userId,
@@ -6201,6 +6269,7 @@ class $$SendQueueRowsTableTableManager
                 record: record,
                 ciphertext: ciphertext,
                 olmType: olmType,
+                lockedFor: lockedFor,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

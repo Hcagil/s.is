@@ -29,7 +29,7 @@ void main() {
   for (final v in vectors) {
     test('${v['name']}', () {
       final envelope = v['envelope'] as Map<String, dynamic>;
-      final m = decodeEnvelope(jsonEncode(envelope), id)!.onOwnPath(row);
+      final m = decodeEnvelope(jsonEncode(envelope), id)!.on(row);
       expect(noticeText(m, en), v['en']);
       expect(noticeText(m, tr), v['tr']);
       final picture = noticePicture(m);

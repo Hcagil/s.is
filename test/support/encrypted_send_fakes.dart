@@ -160,6 +160,7 @@ class FakeEncryptedMessageRepository implements EncryptedMessageRepository {
     String? replyTo,
     bool forwarded = false,
     String? attachmentPath,
+    String? earlier,
   }) async {
     sends.add((
       id: id,

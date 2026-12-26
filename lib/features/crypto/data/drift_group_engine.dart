@@ -184,6 +184,7 @@ final class DriftGroupEngine implements GroupEngine {
             SendQueueRowsCompanion(
               ciphertext: Value(text),
               olmType: const Value(groupOlmType),
+              lockedFor: const Value(null),
             ),
           );
     }

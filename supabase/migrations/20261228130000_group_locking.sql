@@ -696,3 +696,22 @@ begin
     return query select dev.identity_key, dev.signing_key, dev.device_signature, dev.fallback_key, true;
   end if;
 end $$;
+
+-- As in 20261228120000, for a locked group too.
+create or replace function public.open_sticker_album(p_album uuid, p_conversation uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform app_private.sticker_gate();
+  if not exists (select 1 from public.sticker_albums
+                  where id = p_album and owner_id = auth.uid())
+     or not app_private.is_member(p_conversation)
+     or not (app_private.chat_lockable(p_conversation)
+             or app_private.group_lockable(p_conversation)) then
+    raise exception 'not permitted' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.sticker_album_items where album_id = p_album) then
+    raise exception 'empty album' using errcode = '22023';
+  end if;
+  insert into app_private.sticker_album_grants(album_id, conversation_id)
+  values (p_album, p_conversation) on conflict do nothing;
+end $$;

@@ -1532,14 +1532,24 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
 
   /// One try of [item]. A group that was locked while the phone still thought it was not takes it on the second go.
   Future<Result<Message>> _send(_ChatRun run, _QueuedSend item) async {
-    final sent = await _sendOnce(run, item);
-    if (sent is! Err<Message> ||
-        sent.failure is! GroupKeysStaleFailure ||
-        _over(run)) {
-      return sent;
+    var sent = await _sendOnce(run, item);
+    if (_over(run)) return sent;
+    if (sent case Err(failure: GroupKeysStaleFailure())) {
+      ref.read(groupLockerProvider).stale(run.conversationId);
+      sent = await _sendOnce(run, item);
     }
-    ref.read(groupLockerProvider).stale(run.conversationId);
-    return _sendOnce(run, item);
+    // The server's limit on key claims: it waits and is asked once a minute, never refused (busy makes the pause honour retryAfter).
+    if (sent case Err(failure: SearchLimitFailure())) {
+      return Err(
+        NetworkFailure(
+          failureStrings.failEncryptionSetup,
+          retryable: true,
+          busy: ServerBusy.later,
+          retryAfter: SendLimits.longestPause,
+        ),
+      );
+    }
+    return sent;
   }
 
   /// The request of one try of [item], by its kind.
@@ -1809,7 +1819,6 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
       case Ok(:final value):
         blind = !value;
     }
-    final kept = item.locked;
     Future<Result<QueuedCiphertext?>> seal([GroupKeysStaleFailure? after]) =>
         ref
             .read(textLockerProvider)
@@ -1819,27 +1828,17 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               text: text,
               card: item.preview?.preview,
               queued: _loaded.isCompleted,
+              kept: item.locked,
               after: after,
             );
-    final lock = kept != null ? Ok<QueuedCiphertext?>(kept) : await seal();
+    final lock = await seal();
     if (_over(run)) return const Err(DeniedFailure());
     switch (lock) {
       case Err(:final failure):
         // Sent from memory but the key state cannot be saved: nothing goes, the text waits.
-        if (!blind ||
-            (failure is! SessionStoreFailure &&
-                failure is! SearchLimitFailure)) {
-          return Err(failure);
-        }
-        // The server's limit on key claims: it waits, never refused, and is asked once a minute (busy makes the pause honour retryAfter).
-        final limited = failure is SearchLimitFailure;
+        if (!blind || failure is! SessionStoreFailure) return Err(failure);
         return Err(
-          NetworkFailure(
-            failureStrings.failMessageSave,
-            retryable: true,
-            busy: limited ? ServerBusy.later : null,
-            retryAfter: limited ? SendLimits.longestPause : null,
-          ),
+          NetworkFailure(failureStrings.failMessageSave, retryable: true),
         );
       case Ok(value: null):
         return ref
@@ -1863,6 +1862,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               conversationId: conversationId,
               ciphertext: locked.ciphertext,
               olmType: locked.olmType,
+              earlier: locked.earlier,
               replyTo: item.message.replyTo,
             );
           },

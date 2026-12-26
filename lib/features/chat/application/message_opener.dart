@@ -176,7 +176,7 @@ class StoreMessageOpener implements MessageOpener {
           out[i] = _shut(rows[i]);
         }
       }
-      await _markHeld(rows, memory);
+      final heldBefore = await _markHeld(rows, memory);
       final keys = <String, Result<ClaimedKeys?>>{};
       // Oldest first, so a pre-key message makes its session before the normal ones behind it.
       final order =
@@ -211,7 +211,7 @@ class StoreMessageOpener implements MessageOpener {
           await _retryPending(peer, inBatch);
         } catch (_) {}
       }
-      return _guardPlain(out, rows, memory, fresh);
+      return _guardPlain(out, rows, memory, fresh, heldBefore);
     }).catchError((_) {
       return [for (final m in rows) _locked(m) || _half(m) ? _shut(m) : m];
     });
@@ -221,13 +221,12 @@ class StoreMessageOpener implements MessageOpener {
   Message _shut(Message m) =>
       const LockedContent(text: lockedBodyPlaceholder).on(m);
 
-  /// A readable message from someone else, of a kind a locked chat may not take in: text anywhere, and every kind in a group ([groupHeldSlot]). In a private chat an older app still sends the other kinds readable.
+  /// A readable message of a kind a locked chat may not take in: text anywhere, and every kind in a group ([groupHeldSlot]). In a private chat an older app still sends the other kinds readable, until a message of a newer one was opened ([kindsHeldSlot]). This member's own are no exception: this phone locks them.
   bool _plainSuspect(Message m) =>
       m.ciphertext == null &&
       m.olmType == null &&
       m.deletion == null &&
       m.adminMsg == null &&
-      m.senderId != _me() &&
       (_otherKind(m) || (m.body.isNotEmpty && !isLockedPlaceholder(m.body)));
 
   static bool _otherKind(Message m) =>
@@ -238,9 +237,18 @@ class StoreMessageOpener implements MessageOpener {
       m.albumCard ||
       m.stickerId != null;
 
-  /// Remembers per chat when it first held a locked text.
-  Future<void> _markHeld(List<Message> rows, CipherChatMemory? memory) async {
-    if (memory == null) return;
+  /// Remembers per chat when it first held a locked text. Returns the chats of [rows] that did before.
+  Future<Set<String>> _markHeld(
+    List<Message> rows,
+    CipherChatMemory? memory,
+  ) async {
+    final before = <String>{};
+    if (memory == null) return before;
+    for (final chat in {for (final m in rows) m.conversationId}) {
+      try {
+        if (await memory.heldSince(chat) != null) before.add(chat);
+      } catch (_) {}
+    }
     for (final m in rows) {
       if (!_locked(m)) continue;
       try {
@@ -250,6 +258,7 @@ class StoreMessageOpener implements MessageOpener {
         }
       } catch (_) {}
     }
+    return before;
   }
 
   /// A plain message created after its chat first held a locked one is not trusted: it gets the locked look (a server could slip one under a person's name).
@@ -258,35 +267,49 @@ class StoreMessageOpener implements MessageOpener {
     List<Message> rows,
     CipherChatMemory? memory,
     bool fresh,
+    Set<String> heldBefore,
   ) async {
     if (memory == null) return out;
     final since = <String, DateTime?>{};
     for (var i = 0; i < rows.length; i++) {
       final m = rows[i];
       if (!_plainSuspect(m)) continue;
-      final slot = _otherKind(m)
-          ? groupHeldSlot(m.conversationId)
-          : m.conversationId;
-      if (!since.containsKey(slot)) {
-        try {
-          since[slot] = await memory.heldSince(slot);
-        } catch (_) {
-          since[slot] = null;
+      Future<DateTime?> held(String slot) async {
+        if (!since.containsKey(slot)) {
+          try {
+            since[slot] = await memory.heldSince(slot);
+          } catch (_) {
+            since[slot] = null;
+          }
         }
+        return since[slot];
       }
-      final first = since[slot];
+
+      final kind = _otherKind(m);
+      final first = await held(
+        kind ? groupHeldSlot(m.conversationId) : m.conversationId,
+      );
+      if (kind && first == null) {
+        // By its date alone: a photo sent just before the update arrives with what came after it.
+        final kinds = await held(kindsHeldSlot(m.conversationId));
+        if (kinds != null && m.createdAt.isAfter(kinds)) out[i] = _shut(m);
+        continue;
+      }
       // shortcut: history older than what this phone holds trusts backdated plain rows (a fresh install holds nothing); closing it needs the sender to sign the lock fact (Private Chats step 6)
       // If the server leaves a chat out of the list, deleteConversation wipes its rows and sync_state; the held mark survives, so only rows backdated before the first locked message pass, the same limit as a fresh install.
       // A plain text the server refuses after the first locked text: one that is new to the phone, sits in the range it holds, or was shut before is not trusted by its date.
       if (first != null &&
-          (m.createdAt.isAfter(first) || await _doubted(m, fresh))) {
+          (m.createdAt.isAfter(first) ||
+              // One that came with the very first locked message is what was said before it.
+              (heldBefore.contains(m.conversationId) &&
+                  await _doubted(m, fresh)))) {
         out[i] = _shut(m);
       }
     }
     return out;
   }
 
-  /// True when a plain text [m] should be doubted for a reason other than its date: its stored copy is the locked placeholder (the guard shut it before); or it is not stored with readable text and it just arrived ([fresh]) or lies inside the range of the chat this phone already holds. Store missing or failing: false (the date rule alone decides). A fresh install has no range, so history older than what it holds stays on the date rule.
+  /// True when a plain text [m] should be doubted for a reason other than its date: its stored copy is the locked placeholder (the guard shut it before); or it is not stored with readable text and lies inside the range of the chat this phone already holds, or before it although it just arrived ([fresh]). One newer than that range may have been sent just before the first locked one and arrive after it. Store missing or failing: false (the date rule alone decides). A fresh install has no range, so history older than what it holds stays on the date rule.
   Future<bool> _doubted(Message m, bool fresh) async {
     final store = _store();
     if (store == null) return false;
@@ -294,9 +317,11 @@ class StoreMessageOpener implements MessageOpener {
       final near = await store.around(m.conversationId, m.id, each: 0);
       final stored = near.where((s) => s.id == m.id).firstOrNull;
       if (stored != null) return isLockedPlaceholder(stored.body);
-      if (fresh) return true;
-      final from = (await store.syncState(m.conversationId))?.contiguousFrom;
-      return from != null && !m.createdAt.isBefore(from);
+      final sync = await store.syncState(m.conversationId);
+      final from = sync?.contiguousFrom;
+      final to = sync?.newestAt;
+      if (to != null && m.createdAt.isAfter(to)) return false;
+      return fresh || (from != null && !m.createdAt.isBefore(from));
     } catch (_) {
       return false;
     }
@@ -336,16 +361,19 @@ class StoreMessageOpener implements MessageOpener {
     if (done != null) {
       return isLockedPlaceholder(done.body)
           ? fallback
-          : LockedContent.of(done).on(m, sealed: hash);
+          : _older(have, done.sealed!)
+          ? fallback
+          : LockedContent.of(done).on(m, sealed: done.sealed);
     }
-    if (have != null && have.sealed == hash) {
-      return LockedContent.of(have).on(m, sealed: hash);
+    if (have != null && readSealed(have.sealed ?? '').hash == hash) {
+      return LockedContent.of(have).on(m, sealed: have.sealed);
     }
     // A group is locked with its own keys only: a private chat's message has no place in it.
     if (m.olmType != groupOlmType &&
         await _memory()?.heldSince(groupHeldSlot(m.conversationId)) != null) {
       return fallback;
     }
+    if (m.olmType != groupOlmType && !await _isWith(m)) return fallback;
     var savedByEngine = false;
     // Written inside the engine's transaction (the store and the engine share one database), so the session never advances without the text; a throw rolls the step back. An unreadable envelope or a hidden row is never written.
     final save = store == null
@@ -353,7 +381,10 @@ class StoreMessageOpener implements MessageOpener {
         : PlaintextSave.write((decrypted) async {
             final env = decodeEnvelope(decrypted, m.id, chat: m.conversationId);
             if (env == null || _forgotten.contains(m.id)) return;
-            await store.upsertAll([env.on(m, sealed: hash)]);
+            final sealed = env.sealedAs(hash);
+            // An older version of an edited message: read, and let go.
+            if (_older(have, sealed)) return;
+            await store.upsertAll([env.on(m, sealed: sealed)]);
             // Hidden while this write waited on the disk: take the row out again.
             if (_forgotten.contains(m.id)) await store.remove(m.id);
             savedByEngine = true;
@@ -409,10 +440,12 @@ class StoreMessageOpener implements MessageOpener {
         }
         // Hidden while this decrypt ran: the text is dropped, never stored or shown.
         if (_forgotten.contains(m.id)) return fallback;
-        final plain = env.on(m, sealed: hash);
+        final plain = env.on(m, sealed: env.sealedAs(hash));
+        if (m.olmType != groupOlmType) await _learn(m, env);
         _pending.remove(m.id);
         _publish();
         _remember(slot, plain);
+        if (_older(have, plain.sealed!)) return fallback;
         // The ratchet moved, so this message can never be opened again: the engine saved the text with it (see save above); this write repeats it for an engine that does not run the save, and keeps it in memory even if it fails.
         try {
           if (!savedByEngine) await store?.upsertAll([plain]);
@@ -434,6 +467,36 @@ class StoreMessageOpener implements MessageOpener {
         return fallback;
     }
   }
+
+  /// False when the private chat of [m] is known to be with somebody else than its sender.
+  Future<bool> _isWith(Message m, {bool remember = false}) async {
+    final Object? memory = _memory();
+    if (memory is! ChatPartnerMemory) return true;
+    final known = await memory.isWith(
+      m.conversationId,
+      m.senderId,
+      remember: remember,
+    );
+    return known is! Ok<bool> || known.value;
+  }
+
+  /// What a message of a private chat that opened says of it: who it is with, and that their app locks every kind.
+  Future<void> _learn(Message m, LockedContent opened) async {
+    try {
+      await _isWith(m, remember: true);
+      if (opened.namesChat) {
+        await _memory()?.markHeld(
+          kindsHeldSlot(m.conversationId),
+          DateTime.now(),
+        );
+      }
+    } catch (_) {}
+  }
+
+  /// True when [sealed] is of an edit before the one [have] holds.
+  static bool _older(Message? have, String sealed) =>
+      have?.sealed != null &&
+      readSealed(sealed).edit < readSealed(have!.sealed!).edit;
 
   void _remember(String slot, Message result) {
     // shortcut: dropped wholesale at 1000, the store still answers

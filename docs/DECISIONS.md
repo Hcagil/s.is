@@ -823,5 +823,5 @@ font is never fetched at run time.
 **Consequences.**
 - A group is locked only once every signed-in member has an app that can open group messages; from then on nothing readable goes in, from any app.
 - No bot can join a locked group. Groups that have one stay readable.
-- Who joins with the history is given the older keys by the other members' phones, so older messages open once one of those phones is online.
+- Who joins with the history is given the older keys by the phones that wrote the messages, so each member's older messages open once that member's phone is online. Those of somebody who has left, or has a new phone since, stay closed: a key passed on by anybody else would come with only that person's word for whose it is.
 - A new phone starts reading from the moment it signs in; what was said before comes from the member's own backup.

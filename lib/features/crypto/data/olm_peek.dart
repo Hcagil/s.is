@@ -361,7 +361,7 @@ Future<String?> peekEncryptedText({
     },
   );
   if (content case final c?) {
-    final message = c.onOwnPath(
+    final message = c.on(
       Message(
         id: messageId,
         conversationId: conversationId,

@@ -500,7 +500,7 @@ Future<void> main() async {
           ),
           lockedPreviewProvider.overrideWithValue(lockedPreview),
           stickerRepositoryProvider.overrideWithValue(
-            SupabaseStickerRepository(client),
+            SupabaseStickerRepository(client, cache: attachmentCache),
           ),
           recentStickerStoreProvider.overrideWithValue(
             const SharedPrefsRecentStickerStore(),

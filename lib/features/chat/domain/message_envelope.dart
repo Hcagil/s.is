@@ -32,6 +32,8 @@ final class LockedContent {
     this.albumCard = false,
     this.albumId,
     this.poll,
+    this.edit = 0,
+    this.namesChat = false,
   });
 
   /// The content of [m], a message this phone is about to send or edit (its [Message.attachmentPath] holds the file's key, see [AttachmentRef]).
@@ -69,6 +71,15 @@ final class LockedContent {
   final bool albumCard;
   final String? albumId;
   final PollDraft? poll;
+
+  /// When this version was written, in milliseconds; 0 for a message that was not edited, or by a version that did not say.
+  final int edit;
+
+  /// It says which chat it is for: written by an app that locks every kind.
+  final bool namesChat;
+
+  /// What [Message.sealed] says of a message opened from a ciphertext with [hash]: which one it was, and which edit.
+  String sealedAs(String hash) => edit == 0 ? hash : '$hash.$edit';
 
   /// The same content saying [text], without a link card.
   LockedContent withText(String text) => LockedContent(
@@ -110,13 +121,6 @@ final class LockedContent {
       albumCard ||
       poll != null;
 
-  /// [on] for a [row] that has not come from the server yet: its file can only be at the one path a locked row may name.
-  Message onOwnPath(Message row) => on(
-    fileKey == null
-        ? row
-        : row.withAttachment(AttachmentRef.pathOf(row.conversationId, row.id)),
-  );
-
   /// [row] carrying this content and nothing else of its own: whatever else the server put into a locked row is dropped. [sealed] = hash of the ciphertext it came from.
   Message on(Message row, {String? sealed}) => Message(
     id: row.id,
@@ -124,13 +128,11 @@ final class LockedContent {
     senderId: row.senderId,
     body: text,
     createdAt: row.createdAt,
-    // A row that lost its path still shows a photo or file, as one that is not available.
+    // Its file is at the one path a locked row may name, whatever the row says: another path would be another message's photo.
     attachmentPath: fileKey == null
         ? null
         : AttachmentRef(
-            row.attachmentPath == null
-                ? AttachmentRef.pathOf(row.conversationId, row.id)
-                : AttachmentRef.parse(row.attachmentPath!).path,
+            AttachmentRef.pathOf(row.conversationId, row.id),
             fileKey,
           ).toString(),
     attachmentPreview: preview,
@@ -156,6 +158,17 @@ final class LockedContent {
   );
 }
 
+/// The hash and the edit in a [Message.sealed].
+({String hash, int edit}) readSealed(String sealed) {
+  final at = sealed.indexOf('.');
+  return at < 0
+      ? (hash: sealed, edit: 0)
+      : (
+          hash: sealed.substring(0, at),
+          edit: int.tryParse(sealed.substring(at + 1)) ?? 0,
+        );
+}
+
 /// The JSON text that is locked (Olm-encrypted) for a text message, see [encodeContent].
 String encodeEnvelope({
   required String id,
@@ -172,8 +185,9 @@ String encodeEnvelope({
 ///
 /// A text is `{"v":1,"i":id,"t":text,"lp":card or null}`, which every version reads. Any other kind has `"v":2` and the fields it needs: `k` file key, `pv` blurred preview, `pg` album group, `f` file, `c` contact, `loc` place, `st` sticker, `al` album card, `p` poll.
 /// `g` is the [chat] it was written in, so it cannot be shown in another one; versions from before it leave it out and read past it.
+/// `e` is when an edited version was written, so an older one cannot take its place; versions from before it read past it too.
 /// The card carries url, title, description, site and video only, each capped; its picture path is never included, and a card whose url is longer than [maxEnvelopeUrl] is left out.
-String encodeContent(String id, LockedContent c, {String? chat}) {
+String encodeContent(String id, LockedContent c, {String? chat, int edit = 0}) {
   final card = c.card;
   final file = c.file;
   final poll = c.poll;
@@ -182,6 +196,7 @@ String encodeContent(String id, LockedContent c, {String? chat}) {
     'v': c.rich ? 2 : 1,
     'i': id,
     'g': ?chat,
+    if (edit > 0) 'e': edit,
     't': c.text,
     'lp': card == null || card.url.toString().length > maxEnvelopeUrl
         ? null
@@ -237,10 +252,19 @@ LockedContent? decodeEnvelope(String json, String id, {String? chat}) {
   final text = map['t'];
   if (text is! String) return null;
   final card = LinkPreview.fromJson(map['lp']);
-  if (map['v'] == 1) return LockedContent(text: text, card: card);
+  final at = map['e'];
+  final edit = at is int && at > 0 ? at : 0;
+  if (map['v'] == 1) {
+    return LockedContent(
+      text: text,
+      card: card,
+      edit: edit,
+      namesChat: from != null,
+    );
+  }
   if (map['v'] != 2) return null;
   try {
-    return _rich(map, text, card);
+    return _rich(map, text, card, edit);
   } catch (_) {
     return null; // a wrong type or a value out of range anywhere in it
   }
@@ -250,6 +274,7 @@ LockedContent? _rich(
   Map<dynamic, dynamic> map,
   String text,
   LinkPreview? card,
+  int edit,
 ) {
   final key = map['k'] as String?;
   if (key != null && !AttachmentRef.isKey(key)) return null;
@@ -327,6 +352,8 @@ LockedContent? _rich(
     contact: contact,
     location: location,
     stickerId: sticker,
+    edit: edit,
+    namesChat: map['g'] != null,
     albumCard: album != null,
     albumId: album == '' ? null : album,
     poll: poll,

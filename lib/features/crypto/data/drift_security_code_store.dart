@@ -22,7 +22,11 @@ String encodeKeyChange(DateTime at, bool wasVerified) =>
 
 /// Stores security codes and chat memory in the [meta] table of the same encrypted database as [DriftMessageStore].
 class DriftSecurityCodeStore
-    implements SecurityCodeStore, CipherChatMemory, SendGuardStore {
+    implements
+        SecurityCodeStore,
+        CipherChatMemory,
+        ChatPartnerMemory,
+        SendGuardStore {
   DriftSecurityCodeStore({
     required this._store,
     required this._sessions,
@@ -163,6 +167,27 @@ class DriftSecurityCodeStore
       });
     });
   }
+
+  @override
+  Future<Result<bool>> isWith(
+    String conversationId,
+    String userId, {
+    bool remember = false,
+  }) => _store.run<Result<bool>>(
+    const Err(SessionStoreFailure()),
+    (db) => db.transaction(() async {
+      final key = 'with:$conversationId';
+      final known = (await (db.select(
+        db.meta,
+      )..where((m) => m.key.equals(key))).getSingleOrNull())?.value;
+      if (known == null && remember) {
+        await db
+            .into(db.meta)
+            .insert(MetaCompanion.insert(key: key, value: userId));
+      }
+      return Ok(known == null || known == userId);
+    }),
+  );
 
   @override
   Future<Result<bool>> everLocked(String peerUserId, String conversationId) =>

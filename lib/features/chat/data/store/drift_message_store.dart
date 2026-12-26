@@ -923,7 +923,7 @@ Message? _savedMessage(StoredPushInboxRow r) {
     createdAt: DateTime.fromMicrosecondsSinceEpoch(r.receivedAt),
   );
   if (r.content == null) return row;
-  return decodeEnvelope(r.content!, r.messageId)?.onOwnPath(row);
+  return decodeEnvelope(r.content!, r.messageId)?.on(row);
 }
 
 /// Reads the notification-saved rows, oldest first. Shared by [DriftMessageStore.pushInbox] and the chat list snapshot's combined read.

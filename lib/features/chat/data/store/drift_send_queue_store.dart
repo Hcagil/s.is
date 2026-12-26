@@ -86,6 +86,7 @@ final class DriftSendQueueStore
                   record: encodeQueue([r]),
                   ciphertext: Value(old?.ciphertext),
                   olmType: Value(old?.olmType),
+                  lockedFor: Value(old?.lockedFor),
                 ),
               );
           // First write of a text from the box: it leaves the unsent text, what was typed behind it stays.
@@ -209,7 +210,11 @@ final class DriftSendQueueStore
               .getSingleOrNull();
 
       if (row?.ciphertext != null && row?.olmType != null) {
-        return QueuedCiphertext(row!.ciphertext!, row.olmType!);
+        return QueuedCiphertext(
+          row!.ciphertext!,
+          row.olmType!,
+          lockedFor: row.lockedFor,
+        );
       }
       return null;
     });

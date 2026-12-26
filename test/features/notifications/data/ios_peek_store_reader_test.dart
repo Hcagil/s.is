@@ -333,7 +333,7 @@ void main() {
         final content = decodeEnvelope(jsonEncode(v['envelope']), id)!;
         bob.reopen();
         await bob.store.upsertAll([
-          content.onOwnPath(msg(id, conv: 'c1', sender: 'alice', body: '')),
+          content.on(msg(id, conv: 'c1', sender: 'alice', body: '')),
         ]);
         await bob.store.close();
         final stored = peek(id: id).storedContent;

@@ -96,13 +96,14 @@ class LockedSender {
             messageId: message.id,
             content: content,
             queued: queued,
+            kept: kept,
             after: after,
           );
       if (sealed case Ok(:final value?)) onLocked?.call(value);
       return sealed;
     }
 
-    final lock = kept != null ? Ok<QueuedCiphertext?>(kept) : await seal();
+    final lock = await seal();
     final QueuedCiphertext sealed;
     switch (lock) {
       case Err(:final failure):
@@ -151,6 +152,7 @@ class LockedSender {
         conversationId: message.conversationId,
         ciphertext: locked.ciphertext,
         olmType: locked.olmType,
+        earlier: locked.earlier,
         replyTo: message.replyTo,
         forwarded: message.forwarded,
         attachmentPath: at?.path,

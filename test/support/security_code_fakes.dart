@@ -7,7 +7,8 @@
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/crypto/domain/security_code_store.dart';
 
-class FakeSecurityCodeStore implements SecurityCodeStore, CipherChatMemory {
+class FakeSecurityCodeStore
+    implements SecurityCodeStore, CipherChatMemory, ChatPartnerMemory {
   FakeSecurityCodeStore({this.own});
 
   OwnKeys? own;
@@ -82,6 +83,20 @@ class FakeSecurityCodeStore implements SecurityCodeStore, CipherChatMemory {
     await _hop('markHeld:$conversationId');
     final had = held[conversationId];
     if (had == null || at.isBefore(had)) held[conversationId] = at;
+  }
+
+  /// Chat -> who it is with.
+  final partners = <String, String>{};
+
+  @override
+  Future<Result<bool>> isWith(
+    String conversationId,
+    String userId, {
+    bool remember = false,
+  }) async {
+    await _hop('isWith:$conversationId');
+    if (remember) partners.putIfAbsent(conversationId, () => userId);
+    return Ok((partners[conversationId] ?? userId) == userId);
   }
 }
 

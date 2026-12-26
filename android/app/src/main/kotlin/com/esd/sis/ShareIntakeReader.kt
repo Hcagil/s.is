@@ -45,7 +45,8 @@ class ShareIntakeReader(private val context: Context) {
             }
         }
 
-        val accepted = uris.filter { uri -> isOtherAppsContent(uri) }.take(MAX_SHARED)
+        // Only the first ten count: a refused one is not replaced by a later file, it is reported as failed.
+        val accepted = uris.take(MAX_SHARED).filter { uri -> isOtherAppsContent(uri) }
 
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
         val items = mutableListOf<Map<String, Any?>>()

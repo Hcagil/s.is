@@ -1,6 +1,6 @@
 begin;
 grant select on auth.users to authenticated;
-select plan(14);
+select plan(15);
 create or replace function test_as(uid uuid, sid text) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'email', (select email from auth.users where id = uid), 'session_id', sid)::text, true);
@@ -141,6 +141,15 @@ select is(q('panel-pictures','b21') + q('panel-files','b21'), 0, 'new computer k
 -- control after key change
 select as_p1(); select is(try_exec(up('panel-pictures','b11')), 'ok:1', 'new computer key: upload allowed'); reset role;
 select as_b1(); select is(try_exec(up('panel-files','b11')), 'ok:1', 'new computer key: upload allowed'); reset role;
+
+-- Case C: cleanup must not count files already waiting for deletion
+reset role; select delete_files();
+select f('panel-pictures','b11',1,20971520,'1 hour');
+select f('panel-files','b11',g,20971520,'1 hour') from generate_series(2,5) g;
+select as_p1(); select public.panel_set_phone_key(k('05')); reset role;
+select f('panel-files','b11',9,26214400,'1 minute');
+select app_private.cleanup_panel();
+select is( (select count(*)::int from app_private.storage_removal_queue where path = u('b11')::text || '/' || md5('panel-files' || 'b11' || '9')), 0, 'cleanup keeps a new file when only already queued files fill the cap');
 
 select * from finish();
 rollback;

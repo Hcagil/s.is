@@ -38,12 +38,14 @@ Future<Message> send(App a) async {
 }
 
 Future<void> there(App a, Message m, String why) async {
-  expect(
-    a.shown().map((x) => x.body),
-    contains('old text'),
-    reason: '$why: screen',
-  );
-  expect(await stored(a, m.id), ['old text'], reason: '$why: store');
+  await lookAgain(() async {
+    expect(
+      a.shown().map((x) => x.body),
+      contains('old text'),
+      reason: '$why: screen',
+    );
+    expect(await stored(a, m.id), ['old text'], reason: '$why: store');
+  });
 }
 
 void main() {
@@ -53,13 +55,20 @@ void main() {
     openChat(a, 'c1');
     await quiet();
     final gate = a.chat.holdAround();
+    await until('the first page is on screen', () => a.shown().length >= 50);
     final older = a.c.read(messagesProvider.notifier).loadOlder();
+    await until(
+      'the older page is asked',
+      () => a.chat.calls.any((x) => x.startsWith('around:')),
+    );
     await quiet();
     final m = await send(a);
     gate.complete();
     await older;
     await quiet();
-    expect(a.chat.calls.where((x) => x.startsWith('around:')), isNotEmpty);
+    await lookAgain(() async {
+      expect(a.chat.calls.where((x) => x.startsWith('around:')), isNotEmpty);
+    });
     await there(a, m, 'older page');
   });
 
@@ -80,7 +89,9 @@ void main() {
     a.chat.changeGate = null;
     await run2;
     await quiet();
-    expect(a.chat.changesAsked, greaterThan(0));
+    await lookAgain(() async {
+      expect(a.chat.changesAsked, greaterThan(0));
+    });
     await there(a, m, 'catch-up');
   });
 

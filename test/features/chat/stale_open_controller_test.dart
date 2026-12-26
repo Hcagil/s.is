@@ -44,6 +44,7 @@ Future<App> withOlderStored() async {
   a.chat.history['c1'] = history(60);
   openChat(a, 'c1');
   await quiet();
+  await until('the first page is on screen', () => a.shown().length >= 50);
   await a.c.read(messagesProvider.notifier).loadOlder();
   await quiet();
   return restarted(a);
@@ -79,49 +80,63 @@ void main() {
         a.chat.feed = [row];
         await a.c.read(storeSyncProvider).run();
         await quiet();
-        expect(await stored(a, row.id), [
-          'secret hi',
-        ], reason: 'setup: stored through the feed');
+        await lookAgain(() async {
+          expect(await stored(a, row.id), [
+            'secret hi',
+          ], reason: 'setup: stored through the feed');
+        });
         final held = a.chat.gate!;
         a.chat.gate = Completer<void>();
         held.complete();
         await quiet();
         await quiet();
-        expect(a.chat.staleAnswers, greaterThan(0));
-        expect(await stored(a, row.id), [
-          'secret hi',
-        ], reason: 'empty page: store');
-        expect(
-          a.shown().map((m) => m.body),
-          contains('secret hi'),
-          reason: 'empty page: screen',
-        );
+        await lookAgain(() async {
+          expect(a.chat.staleAnswers, greaterThan(0));
+          expect(await stored(a, row.id), [
+            'secret hi',
+          ], reason: 'empty page: store');
+          expect(
+            a.shown().map((m) => m.body),
+            contains('secret hi'),
+            reason: 'empty page: screen',
+          );
+        });
       },
     );
   }
 
   test('an edit received while an older page is on the way stays', () async {
     final b = await withOlderStored();
+    await until('the first page is on screen', () => b.shown().length >= 50);
     final target = b.shown().first;
     final gate = b.chat.holdAround();
+    await until('the first page is on screen', () => b.shown().length >= 50);
     final older = b.c.read(messagesProvider.notifier).loadOlder();
+    await until(
+      'the older page is asked',
+      () => b.chat.calls.any((x) => x.startsWith('around:')),
+    );
     await quiet();
     b.chat.serverEdit(
       b.chat.history['c1']!.firstWhere((m) => m.id == target.id),
       'changed',
     );
     await quiet();
-    expect(await stored(b, target.id), [
-      'changed',
-    ], reason: 'setup: the edit was stored');
+    await lookAgain(() async {
+      expect(await stored(b, target.id), [
+        'changed',
+      ], reason: 'setup: the edit was stored');
+    });
     gate.complete();
     await older;
     await quiet();
-    expect(b.chat.calls.where((x) => x.startsWith('around:')), isNotEmpty);
-    expect(row(b, target.id).body, 'changed', reason: 'older page: screen');
-    expect(await stored(b, target.id), [
-      'changed',
-    ], reason: 'older page: store');
+    await lookAgain(() async {
+      expect(b.chat.calls.where((x) => x.startsWith('around:')), isNotEmpty);
+      expect(row(b, target.id).body, 'changed', reason: 'older page: screen');
+      expect(await stored(b, target.id), [
+        'changed',
+      ], reason: 'older page: store');
+    });
   });
 
   test(
@@ -130,15 +145,26 @@ void main() {
       final b = await withOlderStored();
       final old = b.chat.history['c1']![5];
       final gate = b.chat.holdAround();
+      await until('the first page is on screen', () => b.shown().length >= 50);
       final jump = b.c.read(messagesProvider.notifier).jumpToAround(old);
+      await until(
+        'the older page is asked',
+        () => b.chat.calls.any((x) => x.startsWith('around:')),
+      );
       await quiet();
       b.chat.serverEdit(b.chat.history['c1']![5], 'changed');
       await quiet();
       gate.complete();
       await jump;
       await quiet();
-      expect(row(b, old.id).body, 'changed', reason: 'jump: screen');
-      expect(await stored(b, old.id), isNot(['hay 5']), reason: 'jump: store');
+      await lookAgain(() async {
+        expect(row(b, old.id).body, 'changed', reason: 'jump: screen');
+        expect(
+          await stored(b, old.id),
+          isNot(['hay 5']),
+          reason: 'jump: store',
+        );
+      });
     },
   );
 
@@ -158,14 +184,25 @@ void main() {
       b.chat.history['c1']![5] = mine;
       b.enc.rows[mine.id] = mine;
       final gate = b.chat.holdAround();
+      await until('the first page is on screen', () => b.shown().length >= 50);
       final jump = b.c.read(messagesProvider.notifier).jumpToAround(old);
+      await until(
+        'the older page is asked',
+        () => b.chat.calls.any((x) => x.startsWith('around:')),
+      );
       await quiet();
       await b.c.read(messagesProvider.notifier).editMessage(mine, 'changed');
       gate.complete();
       await jump;
       await quiet();
-      expect(row(b, old.id).body, 'changed', reason: 'jump: screen');
-      expect(await stored(b, old.id), isNot(['hay 5']), reason: 'jump: store');
+      await lookAgain(() async {
+        expect(row(b, old.id).body, 'changed', reason: 'jump: screen');
+        expect(
+          await stored(b, old.id),
+          isNot(['hay 5']),
+          reason: 'jump: store',
+        );
+      });
     },
   );
 }

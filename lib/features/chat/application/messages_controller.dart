@@ -228,18 +228,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     ref.onDispose(() {
       if (joinAnswer == null) cancelJoin(conversationId);
     });
-    // The server read starts now; the stored newest page shows meanwhile (only
-    // when this chat shows nothing yet), so a cold open is not blank.
-    final askStore = _storeOf(ref);
-    // Read before the request goes out: only these rows may be dropped by its answer (a busy read retries inside the store first; one that fails for good answers empty, so nothing is dropped).
-    final asked = askStore == null
-        ? const <String>{}
-        : await askStore.messageIds(conversationId);
-    if (!alive) return const [];
-    final landed = <String, Message>{};
-    _landed.add(landed);
-    ref.onDispose(() => _landed.remove(landed));
-    final reading = repo.messages(conversationId);
+    // The stored newest page shows first (only when this chat shows nothing
+    // yet), so a cold open is not blank; the server read follows it.
     var stored = const <Message>[];
     final store = shownBefore.isEmpty ? _storeOf(ref) : null;
     if (store != null) {
@@ -283,7 +273,16 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       }
     }
     // The read alone decides the first paint: a join still out (a cold start, up to its 15 s timeout) must not hold the newest rows back. It is handled after the paint, below.
-    final read = await reading;
+    final askStore = _storeOf(ref);
+    // Read after the stored page is up (it never waits for this) and before the request goes out: only these rows may be dropped by its answer. A busy read retries inside the store first; one that fails for good answers empty, so nothing is dropped.
+    final asked = askStore == null
+        ? const <String>{}
+        : await askStore.messageIds(conversationId);
+    if (!alive) return const [];
+    final landed = <String, Message>{};
+    _landed.add(landed);
+    ref.onDispose(() => _landed.remove(landed));
+    final read = await repo.messages(conversationId);
     final joined = joinAnswer;
     if (!alive) return const []; // replaced or closed mid-open: drop it all
     // A catch-up that cannot reach the server (resume while offline) keeps
@@ -357,14 +356,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
           !asked.contains(id) &&
           !answeredIds.contains(id) &&
           !landed.containsKey(id);
-      // The rows are read only when there is one: the usual open reads nothing more.
-      if ((await askStore.messageIds(conversationId)).any(isLater)) {
-        final newest = await askStore.newest(
-          conversationId,
-          limit: messagePageSize,
-        );
-        later.addAll(newest.where((m) => isLater(m.id)));
-      }
+      // A row stored since the question (change feed, notification) must show with the answer. The newest page only, so the cost does not grow with the chat.
+      final newest = await askStore.older(
+        conversationId,
+        DateTime.utc(9999),
+        limit: messagePageSize,
+      );
+      later.addAll(newest.where((m) => isLater(m.id)));
       if (!alive) return const [];
     }
     _landed.remove(landed);

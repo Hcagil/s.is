@@ -44,11 +44,13 @@ void main() {
     await quiet();
     await quiet();
 
-    expect(spy.asks, greaterThan(0), reason: 'setup: the ids were asked for');
-    final rows = await select(
-      a.store,
-      "SELECT body FROM messages WHERE id = 'old1'",
-    );
-    expect([for (final r in rows) r['body']], ['earlier']);
+    await lookAgain(() async {
+      expect(spy.asks, greaterThan(0), reason: 'setup: the ids were asked for');
+      final rows = await select(
+        a.store,
+        "SELECT body FROM messages WHERE id = 'old1'",
+      );
+      expect([for (final r in rows) r['body']], ['earlier']);
+    });
   });
 }

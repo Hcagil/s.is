@@ -1,5 +1,6 @@
 import '../../../core/failure.dart';
 import '../domain/admin_answer.dart';
+import '../domain/admin_dashboard.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_panels_repository.dart';
@@ -182,6 +183,12 @@ final class AdminPanelsState {
   int get unansweredQuestions => snapshot.questions
       .where((q) => !q.waiting && !sentQuestions.contains(q.id))
       .length;
+
+  /// Everything that waits for the owner on the Tasks page: Go or Discard
+  /// items not decided from this phone, plus "Your review".
+  int get tasksWaiting =>
+      snapshot.tasks.where((t) => !decidedTasks.contains(t.id)).length +
+      snapshot.taskBoard.count(AdminTaskGroup.waitsYou);
 
   /// How many items are new on each tab (keys talk, questions, tasks).
   Map<String, int> get newCounts => adminNewCounts(snapshot, seen, readUpto);

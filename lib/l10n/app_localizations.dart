@@ -5315,32 +5315,26 @@ abstract class AppLocalizations {
   /// Admin tasks, Your go: nothing to decide
   ///
   /// In en, this message translates to:
-  /// **'No task needs your go right now'**
+  /// **'Nothing waits for you'**
   String get adminTasksEmpty;
 
-  /// Admin tasks: button of the part with Go or Discard
+  /// Admin tasks: button of the part that waits for the owner
   ///
   /// In en, this message translates to:
-  /// **'Your go {n}'**
-  String adminTasksYourGo(int n);
+  /// **'Waits for you {n}'**
+  String adminTasksWaitYou(int n);
 
-  /// Admin tasks: button of the part with every task in its groups
+  /// Admin tasks: button of the part with all other tasks
   ///
   /// In en, this message translates to:
-  /// **'All tasks {n}'**
-  String adminTasksAll(int n);
+  /// **'Other tasks {n}'**
+  String adminTasksOther(int n);
 
   /// Admin tasks, All tasks: the list is empty
   ///
   /// In en, this message translates to:
-  /// **'There are no tasks right now'**
+  /// **'No other tasks'**
   String get adminTasksAllEmpty;
-
-  /// Admin tasks, All tasks: title of the first group, the tasks with Go or Discard
-  ///
-  /// In en, this message translates to:
-  /// **'Your go'**
-  String get adminTasksGoTitle;
 
   /// Admin tasks: small line under the title of a group with Go or Discard
   ///
@@ -5354,11 +5348,11 @@ abstract class AppLocalizations {
   /// **'From {who}'**
   String adminTasksFrom(String who);
 
-  /// Admin tasks, Your go: row under the tasks; a tap opens All tasks at the group Your review
+  /// Admin tasks: button under a long group
   ///
   /// In en, this message translates to:
-  /// **'{n, plural, =1{1 task to review} other{{n} tasks to review}}'**
-  String adminTasksReviewMore(int n);
+  /// **'Show all {n}'**
+  String adminTasksShowAll(int n);
 
   /// Admin panels, Cards tab text
   ///
@@ -5597,7 +5591,7 @@ abstract class AppLocalizations {
   /// Admin tasks, All tasks: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Needs your check, answer or next step'**
+  /// **'You look, answer or do a step'**
   String get adminDashTasksWaitYouLine;
 
   /// Admin tasks, All tasks: group title
@@ -5645,7 +5639,7 @@ abstract class AppLocalizations {
   /// Admin tasks, All tasks: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Finished; goes out with the next release'**
+  /// **'Goes out with the next release'**
   String get adminDashTasksReadyLine;
 
   /// Admin tasks, All tasks: group title
@@ -5669,7 +5663,7 @@ abstract class AppLocalizations {
   /// Admin tasks, All tasks: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Waits for a date or another job'**
+  /// **'Waits for a date or another task'**
   String get adminDashTasksLaterLine;
 
   /// Admin tasks, task details page title
@@ -6436,8 +6430,44 @@ abstract class AppLocalizations {
   /// Connection sheet
   ///
   /// In en, this message translates to:
-  /// **'Last try: {time}'**
-  String adminConnLastTry(String time);
+  /// **'Last try: {reason}, {time}'**
+  String adminConnLastTry(String reason, String time);
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'no key yet'**
+  String get adminConnTryNoKey;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'key expired'**
+  String get adminConnTryExpired;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'computer name not found'**
+  String get adminConnTryName;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'no answer in time'**
+  String get adminConnTryNoAnswer;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'security check failed'**
+  String get adminConnTrySecurity;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'refused by the computer'**
+  String get adminConnTryRefused;
 
   /// Chat sheet title over a mock
   ///

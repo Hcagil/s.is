@@ -123,6 +123,16 @@ final class AdminSnapshot {
     return AdminDashboard.fromFields(item.fields);
   }
 
+  /// The whole task list, in the parts the computer sends; empty from an old one.
+  List<Map<String, Object?>> get taskList => [
+    for (final item in _items.values)
+      if (item.kind == 'tasklist') item.fields,
+  ];
+
+  /// The task list of the Tasks page, its groups and numbers.
+  AdminTaskBoard get taskBoard =>
+      adminTaskBoard(dashboard?.sessions ?? const [], taskList);
+
   /// The computer's own numbers, or null when it never sent them.
   AdminPc? get pc {
     final item = _items['pc'];

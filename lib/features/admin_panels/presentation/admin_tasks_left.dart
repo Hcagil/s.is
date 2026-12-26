@@ -9,60 +9,48 @@ import 'admin_english.dart';
 import 'admin_block.dart';
 import 'admin_question_group_header.dart';
 
-/// The "All tasks" list of the admin Tasks page: one short line per task,
-/// one card per group; a tap opens the details.
+/// The stages of part 2 ("Other tasks") of the admin Tasks page, then the
+/// to-do lists; one card per stage, a tap on a task opens the details.
 class AdminTasksLeft extends StatelessWidget {
-  const AdminTasksLeft({super.key, required this.sessions, this.reviewKey});
+  const AdminTasksLeft({
+    super.key,
+    required this.board,
+    required this.expanded,
+    required this.onShowAll,
+  });
 
-  final List<AdminSession> sessions;
+  final AdminTaskBoard board;
 
-  /// Put on the card of the group "Your review", to scroll to it.
-  final Key? reviewKey;
+  /// Stages the owner opened with "Show all".
+  final Set<AdminTaskGroup> expanded;
+  final ValueChanged<AdminTaskGroup> onShowAll;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final rows = [for (final s in sessions) ...s.rows];
-    final hidden = adminHiddenTasks(sessions);
-
     final children = <Widget>[];
-    var index = 0;
-    for (final group in AdminTaskGroup.values) {
-      final inGroup = rows.where((r) => adminTaskGroup(r) == group).toList();
-      final extra = group == AdminTaskGroup.notStarted ? hidden : 0;
-      if (inGroup.isEmpty && extra == 0) continue;
-      final title = _groupTitle(l, group);
-      final body = <Widget>[];
-      for (final row in inGroup) {
-        if (body.isNotEmpty) {
-          body.add(const Divider(height: 1, indent: 16, endIndent: 16));
-        }
-        body.add(_line(context, row, index++));
-      }
-      if (extra > 0) {
-        body.add(
-          Padding(
-            padding: EdgeInsets.fromLTRB(16, inGroup.isEmpty ? 12 : 4, 16, 12),
-            child: Text(
-              l.adminDashTasksMore(extra),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        );
-      }
+    var startIndex = 0;
+    for (final group in const [
+      AdminTaskGroup.working,
+      AdminTaskGroup.testers,
+      AdminTaskGroup.designer,
+      AdminTaskGroup.release,
+      AdminTaskGroup.notStarted,
+      AdminTaskGroup.later,
+    ]) {
+      if (board.count(group) == 0) continue;
       children.add(
-        KeyedSubtree(
-          key: group == AdminTaskGroup.waitsYou ? reviewKey : null,
-          child: adminTaskCard(
-            '$title · ${inGroup.length + extra}',
-            _groupLine(l, group),
-            body,
-            headerKey: ValueKey('admin-tasks-group-${group.name}'),
-          ),
+        AdminTaskStage(
+          group: group,
+          board: board,
+          limit: expanded.contains(group) ? null : 5,
+          onShowAll: () => onShowAll(group),
+          startIndex: startIndex,
         ),
       );
+      startIndex += board.rows[group]?.length ?? 0;
     }
-    final todo = [for (final s in sessions) ...s.todo];
+    final todo = board.todo;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -80,6 +68,73 @@ class AdminTasksLeft extends StatelessWidget {
       ],
     );
   }
+}
+
+/// One stage card: title with its number, small line, its tasks.
+class AdminTaskStage extends StatelessWidget {
+  const AdminTaskStage({
+    super.key,
+    required this.group,
+    required this.board,
+    this.limit,
+    this.onShowAll,
+    this.startIndex = 0,
+    this.waitsFor = false,
+  });
+
+  final AdminTaskGroup group;
+  final AdminTaskBoard board;
+
+  /// Rows shown before "Show all"; null = every row.
+  final int? limit;
+  final VoidCallback? onShowAll;
+
+  /// The number in the key of the first row.
+  final int startIndex;
+
+  /// Each row also says what the owner must do (the "Your review" card).
+  final bool waitsFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final all = board.rows[group] ?? const <AdminTaskRow>[];
+    final shown = all.take(limit ?? all.length).toList();
+    final body = <Widget>[];
+    for (final (i, row) in shown.indexed) {
+      if (i > 0) {
+        body.add(const Divider(height: 1, indent: 16, endIndent: 16));
+      }
+      body.add(_line(context, row, startIndex + i));
+    }
+    if (shown.length < all.length) {
+      body.add(
+        TextButton(
+          key: ValueKey('admin-tasks-show-all-${group.name}'),
+          onPressed: onShowAll,
+          child: Text(l.adminTasksShowAll(all.length)),
+        ),
+      );
+    }
+    final missing = board.count(group) - all.length;
+    if (missing > 0) {
+      body.add(
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, all.isEmpty ? 12 : 4, 16, 12),
+          child: Text(
+            l.adminDashTasksMore(missing),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      );
+    }
+    return adminTaskCard(
+      '${_groupTitle(l, group)} · ${board.count(group)}',
+      _groupLine(l, group),
+      body,
+      headerKey: ValueKey('admin-tasks-group-${group.name}'),
+    );
+  }
 
   Widget _line(BuildContext context, AdminTaskRow row, int i) => InkWell(
     key: ValueKey('admin-task-line-$i'),
@@ -95,11 +150,22 @@ class AdminTasksLeft extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                adminPlainTitle(row.name.isNotEmpty ? row.name : row.goal),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyLarge,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    adminPlainTitle(row.name.isNotEmpty ? row.name : row.goal),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                  if (waitsFor && row.waitsFor.isNotEmpty)
+                    Text(
+                      adminPlainTitle(row.waitsFor),
+                      style: TextStyle(color: SisBrand.of(context).muted),
+                    ),
+                ],
               ),
             ),
             Icon(Icons.chevron_right, color: SisBrand.of(context).muted),

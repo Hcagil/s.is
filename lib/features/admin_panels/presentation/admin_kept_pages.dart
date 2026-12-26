@@ -1,3 +1,4 @@
+import '../domain/admin_dashboard.dart';
 import '../domain/admin_mock_groups.dart';
 import '../domain/admin_models.dart';
 
@@ -14,8 +15,11 @@ final class AdminKeptPages {
   /// The open task id, or null.
   String? task;
 
-  /// The Tasks page shows All tasks (true) or Your go (false).
+  /// The Tasks page shows the other tasks (true) or what waits for him (false).
   bool allTasks = false;
+
+  /// Task stages opened with "Show all".
+  final Set<AdminTaskGroup> taskShowAll = {};
 
   /// True once the opening part of Tasks was picked: it is picked only once.
   bool taskPartChosen = false;

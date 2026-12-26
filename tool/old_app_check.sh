@@ -91,7 +91,8 @@ replay_tag() {
   fi
 
   # 7. Analyze results
-  if [ "$rc" -eq 0 ]; then
+  # A pass needs the runner's own success line: a silent exit 0 or an all-skipped run is no result.
+  if [ "$rc" -eq 0 ] && grep -qE '\+[0-9]+( ~[0-9]+)?: All tests passed!$' "$log_file"; then
     rm -f "$log_file"
     return 0
   fi
@@ -123,7 +124,7 @@ replay_tag() {
     rm -f "$log_file"
     return 1
   fi
-  echo "old app check: the tests of $tag did not run to a failing end (exit $rc)" >&2
+  echo "old app check: the tests of $tag did not end with a pass or a failure (exit $rc)" >&2
   tail -n 20 "$log_file" >&2
   rm -f "$log_file"
   return 2

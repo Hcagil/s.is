@@ -214,10 +214,12 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
     Navigator.of(context).pop(result);
   }
 
-  Widget _photoArea() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-    child: LayoutBuilder(
-      builder: (context, box) {
+  Widget _photoArea() {
+    // Room round the photo where a finger still catches the frame on its edge.
+    const room = EdgeInsets.all(24);
+    return LayoutBuilder(
+      builder: (context, outer) {
+        final box = outer.deflate(room);
         final t = _turned;
         final fit = math.min(box.maxWidth / t.width, box.maxHeight / t.height);
         final ps = Size(t.width * fit, t.height * fit);
@@ -228,8 +230,8 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
                 box.maxHeight / _prevTurned.height,
               );
         final origin = Offset(
-          (box.maxWidth - ps.width) / 2,
-          (box.maxHeight - ps.height) / 2,
+          room.left + (box.maxWidth - ps.width) / 2,
+          room.top + (box.maxHeight - ps.height) / 2,
         );
         final px = Rect.fromLTRB(
           _frame.left * ps.width,
@@ -332,8 +334,8 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
           ),
         );
       },
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -81,7 +81,7 @@ replay_tag() {
   $compose run --rm -T -v "$dir":/workspace \
     -e TZ=JST-9 \
     -e SUPABASE_TEST_SERVICE_KEY="$key" \
-    flutter flutter test --run-skipped --tags integration --concurrency=1 \
+    flutter flutter test --run-skipped --tags integration --concurrency=1 --reporter expanded \
     ${SUPABASE_TEST_URL:+--dart-define=SUPABASE_TEST_URL=$SUPABASE_TEST_URL} \
     test/integration >"$log_file" 2>&1 && rc=0 || rc=$?
 
@@ -134,7 +134,11 @@ say() { echo "$1"; [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$1" >> "$GITHUB_ST
 
 # OLD_APP_BASE check
 if [ -n "${OLD_APP_BASE:-}" ]; then
-  if git diff --quiet "$OLD_APP_BASE" -- supabase 2>/dev/null && [ -z "$(git ls-files --others --exclude-standard supabase)" ]; then
+  base_rc=0
+  git diff --quiet "$OLD_APP_BASE" -- supabase || base_rc=$?
+  if [ "$base_rc" -gt 1 ]; then echo "old app check: ERROR: git diff against $OLD_APP_BASE failed (exit $base_rc), nothing was checked" >&2; exit 1; fi
+  untracked=$(git ls-files --others --exclude-standard supabase) || { echo "old app check: ERROR: git ls-files failed, nothing was checked" >&2; exit 1; }
+  if [ "$base_rc" -eq 0 ] && [ -z "$untracked" ]; then
     say "old app check: SKIPPED (supabase/ unchanged against $OLD_APP_BASE)"
     exit 0
   fi
@@ -220,7 +224,7 @@ break_markers() {
   local f
   while IFS= read -r f; do
     local commit
-    commit=$(git log -m --first-parent --no-renames --diff-filter=A --format=%H -- "$f" | tail -n 1)
+    commit=$(git log -m --first-parent --no-renames --diff-filter=A --format=%H -- "$f" | tail -n 1) || return 1
     [ -z "$commit" ] && commit="$OLD_APP_HEAD"
     while IFS= read -r name; do
       echo "$name $commit"
@@ -230,8 +234,8 @@ break_markers() {
 
 excused() {
   local tag="$1" logfile="$2"
-  local markers count line testfile commit ok
-  markers=$(break_markers)
+  local markers count line testfile commit ok tag_commit
+  markers=$(break_markers) || return 1
   count=0
   while IFS= read -r line; do
     count=$((count+1))
@@ -241,7 +245,8 @@ excused() {
       case "$line" in
         *"/test/integration/$testfile: "*)
           # strictly older: a build made on the migration's own commit already has the removal
-          if [ "$(git rev-parse "$tag^{commit}")" != "$commit" ] && git merge-base --is-ancestor "$tag" "$commit"; then
+          tag_commit=$(git rev-parse "$tag^{commit}") || return 1
+          if [ "$tag_commit" != "$commit" ] && git merge-base --is-ancestor "$tag" "$commit"; then
             ok=true
           fi
           ;;

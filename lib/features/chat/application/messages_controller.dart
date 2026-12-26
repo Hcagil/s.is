@@ -957,6 +957,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// list at once and comes back when the server refuses.
   Future<Result<void>> hideForMe(Message message) async {
     _ownEdits++;
+    // A read in flight must not put it back from what was stored since it was asked.
+    for (final landed in _landed) {
+      landed.remove(message.id);
+    }
     final current = state.value;
     if (current != null) {
       state = AsyncData([

@@ -88,6 +88,19 @@ Future<void> hop(WidgetTester t) async {
   }
 }
 
+/// Waits for the list's first answer. Cut the network only after it: a first
+/// read that meets the dead [Net] is never answered, and the list stays empty.
+Future<void> listShown(WidgetTester t) async {
+  for (var i = 0; i < 100; i++) {
+    await hop(t);
+    final finder = find.byKey(const ValueKey('conversation-c1'));
+    if (finder.evaluate().isNotEmpty) {
+      return;
+    }
+  }
+  fail('the chat list did not come within 100 rounds');
+}
+
 Future<NetChat> startApp(
   WidgetTester t, {
   required Net net,

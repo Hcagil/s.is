@@ -1124,6 +1124,7 @@ dependencies = [
  "flutter_rust_bridge",
  "getrandom",
  "log",
+ "serde_json",
  "vodozemac",
 ]
 

@@ -154,7 +154,28 @@ fn refused(k: &[u8], part: ChatFilePart, bytes: Vec<u8>) -> bool {
 }
 
 #[test]
-fn every_cut_is_refused() {
+fn every_cut_of_a_two_chunk_file_is_refused() {
+    let k = key();
+    let sealed = chat_file_lock(k.clone(), ChatFilePart::Main, plain(C + 1, 1)).unwrap();
+    for at in 0..sealed.len() {
+        assert!(refused(&k, ChatFilePart::Main, sealed[..at].to_vec()), "cut at {at}");
+    }
+}
+
+#[test]
+fn every_one_bit_change_of_a_two_chunk_file_is_refused() {
+    let k = key();
+    let sealed = chat_file_lock(k.clone(), ChatFilePart::Main, plain(C + 1, 8)).unwrap();
+    for at in 0..sealed.len() {
+        let mut x = sealed.clone();
+        x[at] ^= 1 << (at % 8);
+        assert!(refused(&k, ChatFilePart::Main, x), "at {at}");
+    }
+}
+
+/// Cuts near every chunk boundary and every 997 bytes, for more lengths.
+#[test]
+fn cuts_around_the_boundaries_are_refused() {
     let k = key();
     for n in [0, 1, C, C + 1, 2 * C + 1] {
         let sealed = chat_file_lock(k.clone(), ChatFilePart::Main, plain(n, 1)).unwrap();
@@ -211,6 +232,8 @@ fn every_order_of_up_to_four_chunks_but_the_true_one_is_refused() {
     assert_eq!(tried, 2 * (6 + 36 + 216 + 1296));
 }
 
+/// Every bit of files of up to 400 bytes; near the ends and boundaries and
+/// every 509 bytes of a longer one.
 #[test]
 fn changed_and_added_bytes_are_refused() {
     let k = key();

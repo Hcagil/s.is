@@ -87,28 +87,32 @@ fn a_merge_keeps_the_one_that_reads_further_back_and_never_mixes_sessions() {
     assert!(reader.merged(&stranger).is_none());
 }
 
-/// The encoding has more than one form (vodozemac reads the protobuf fields
-/// and checks MAC and signature over the form it writes back), so a changed
-/// byte may still open: then only as the same text at the same index.
+/// A changed byte that still opens (some do: the run prints which) must
+/// give the same text at the same index as the message itself.
 #[test]
 fn every_changed_byte_of_a_message_is_refused_or_says_the_same() {
     let mut o = GroupOutbound::new();
     let mut reader = o.inbound();
-    let _ = o.encrypt(b"zero".to_vec());
-    let msg = o.encrypt(b"hello group".to_vec());
-    assert!(reader.decrypt(msg.clone()).is_ok());
-    for at in 0..msg.len() {
-        for bit in 0..8 {
-            let mut x = msg.clone();
-            x[at] ^= 1 << bit;
-            if let Ok(p) = reader.decrypt(x) {
-                assert_eq!(p.plaintext, b"hello group", "byte {at} bit {bit}");
-                assert_eq!(p.index, 1, "byte {at} bit {bit}");
+    for idx in 0..3u32 {
+        let msg = o.encrypt(b"hello group".to_vec());
+        assert!(reader.decrypt(msg.clone()).is_ok());
+        let mut still = vec![];
+        for at in 0..msg.len() {
+            for bit in 0..8 {
+                let mut x = msg.clone();
+                x[at] ^= 1 << bit;
+                if let Ok(p) = reader.decrypt(x.clone()) {
+                    assert_eq!(p.plaintext, b"hello group", "byte {at} bit {bit}");
+                    assert_eq!(p.index, idx, "byte {at} bit {bit}");
+                    assert_eq!(group_message_index(x).unwrap(), idx, "byte {at} bit {bit}");
+                    still.push((at, bit));
+                }
             }
         }
-    }
-    for cut in 0..msg.len() {
-        assert!(reader.decrypt(msg[..cut].to_vec()).is_err());
+        println!("megolm index {idx}: {} of {} one-bit changes still open, each as the same text and index: {still:?}", still.len(), msg.len() * 8);
+        for cut in 0..msg.len() {
+            assert!(reader.decrypt(msg[..cut].to_vec()).is_err());
+        }
     }
 }
 

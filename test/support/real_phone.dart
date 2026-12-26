@@ -134,7 +134,18 @@ class _QuietSync extends StoreSyncController {
 }
 
 class RealPhone {
-  RealPhone._(this.id, this.account, this.store, this.c, this.dir, this.server);
+  RealPhone._(
+    this.id,
+    this.account,
+    this.store,
+    this.c,
+    this.dir,
+    this.server,
+    this.folder,
+  );
+
+  /// Where the store file is.
+  final Directory folder;
 
   final String id;
   final KeyAccount account;
@@ -221,7 +232,15 @@ class RealPhone {
     });
     await c.read(sessionControllerProvider.future);
     c.listen(currentUserIdProvider, (_, _) {});
-    final phone = RealPhone._(id, account, store, c, directory, keyServer);
+    final phone = RealPhone._(
+      id,
+      account,
+      store,
+      c,
+      directory,
+      keyServer,
+      folder,
+    );
     phone.freeKeys.addAll(free);
     return phone;
   }

@@ -30,6 +30,7 @@ import '../features/home/presentation/home_screen.dart';
 import '../features/notifications/application/badge_controller.dart';
 import '../features/notifications/application/push_controller.dart';
 import '../features/notifications/presentation/notification_explainer_screen.dart';
+import '../features/presence/application/presence_controllers.dart';
 import '../features/profile/application/profile_controller.dart';
 import '../features/profile/presentation/onboarding_screen.dart';
 import '../features/device/application/device_report_controller.dart';
@@ -216,6 +217,7 @@ class _SessionGateState extends ConsumerState<SessionGate> {
         ref.read(updateControllerProvider.notifier).recheck();
         unawaited(ref.read(keyDirectoryControllerProvider.notifier).refresh());
         ref.read(sendQueueProvider.notifier).resumeForeground();
+        _retryFailedLoads();
       },
       onHide: () {
         ref.read(appVisibleProvider.notifier).set(false);
@@ -228,6 +230,16 @@ class _SessionGateState extends ConsumerState<SessionGate> {
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  /// Offline at start: what could not be loaded then is asked again.
+  void _retryFailedLoads() {
+    if (ref.exists(ownProfileProvider)) {
+      ref.read(ownProfileProvider.notifier).retryIfFailed();
+    }
+    if (ref.exists(onlineMembersProvider)) {
+      ref.read(onlineMembersProvider.notifier).retryIfFailed();
+    }
   }
 
   @override
@@ -257,6 +269,11 @@ class _SessionGateState extends ConsumerState<SessionGate> {
       final v = next.value;
       if (v is Allowed && prev?.value is! Allowed) {
         unawaited(ref.read(storeSyncProvider).run());
+      }
+      // The server confirmed a session that started from the stored marker.
+      final was = prev?.value;
+      if (v is Allowed && v.confirmed && was is Allowed && !was.confirmed) {
+        _retryFailedLoads();
       }
       // What a member was about to share must not wait for the next account: finish it (and delete its files)
       // when the signed-in member signs out or another member signs in. A share that arrived before any

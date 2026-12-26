@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/failure.dart';
@@ -45,6 +47,11 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   Future<void> retry() async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(build);
+  }
+
+  /// Loads again if the last load failed (offline start).
+  void retryIfFailed() {
+    if (state.hasError && !state.isLoading) unawaited(retry());
   }
 
   /// Saves a new name and/or tag. On failure the profile on screen is left

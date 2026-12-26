@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_panels_controller.dart';
@@ -396,7 +397,10 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               ? Center(child: Text(emptyText, textAlign: TextAlign.center))
               : SingleChildScrollView(
                   key: const PageStorageKey('admin-questions-list'),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  padding: sisUnderBar(
+                    context,
+                    const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

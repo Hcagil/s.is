@@ -22,9 +22,8 @@ class AdminBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
+    return KeyedSubtree(
       key: const ValueKey('admin-bottom-bar'),
-      type: MaterialType.transparency,
       child: SafeArea(
         top: false,
         child: SisFloatingBar(

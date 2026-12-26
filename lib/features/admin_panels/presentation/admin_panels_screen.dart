@@ -230,7 +230,10 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                   }),
               ],
             ),
+      // Every page runs on behind the floating bar.
+      extendBody: true,
       body: SafeArea(
+        bottom: gate != AdminGate.ready,
         child: switch (gate) {
           AdminGate.checking => const Align(
             alignment: Alignment.topCenter,

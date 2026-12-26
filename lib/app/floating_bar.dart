@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -35,7 +37,11 @@ class SisFloatingBarColors extends ThemeExtension<SisFloatingBarColors> {
     if (own != null) return own;
     final b = SisBrand.of(context);
     return SisFloatingBarColors(
-      bar: b.surface,
+      bar: b.surface.withValues(
+        alpha: Theme.of(context).brightness == Brightness.dark
+            ? 0xF2 / 255
+            : 0xF5 / 255,
+      ),
       stroke: b.line,
       shadow: const Color(0x33000000),
       muted: b.muted,
@@ -75,18 +81,27 @@ class SisFloatingBar extends StatelessWidget {
             ),
           ],
         ),
-        child: Material(
-          color: c.bar,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: BorderSide(color: c.stroke),
-          ),
-          child: SizedBox(
-            height: 68,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-              child: child,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: Material(
+              color: c.bar,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: radius,
+                side: BorderSide(color: c.stroke),
+              ),
+              child: SizedBox(
+                height: 68,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 6,
+                  ),
+                  child: child,
+                ),
+              ),
             ),
           ),
         ),
@@ -167,6 +182,41 @@ class SisFloatingBarTab extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [base] plus the room a page needs so its last line can be scrolled above
+/// whatever floats over its bottom edge.
+EdgeInsets sisUnderBar(BuildContext context, EdgeInsets base) =>
+    base + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
+
+/// [dock] floats over the bottom of [child], above the bar; [child] runs behind
+/// both to the screen edge and reads the covered height from
+/// MediaQuery.paddingOf(context).bottom.
+class SisUnderDock extends StatelessWidget {
+  const SisUnderDock({super.key, required this.child, required this.dock});
+
+  final Widget child;
+  final Widget dock;
+
+  @override
+  Widget build(BuildContext context) {
+    final under = MediaQuery.paddingOf(context).bottom;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      extendBody: true,
+      // The page's own Scaffold already makes room for the keyboard.
+      resizeToAvoidBottomInset: false,
+      body: child,
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(bottom: under),
+        child: MediaQuery.removePadding(
+          context: context,
+          removeBottom: true,
+          child: dock,
         ),
       ),
     );

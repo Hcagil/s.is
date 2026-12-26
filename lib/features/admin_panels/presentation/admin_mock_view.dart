@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/presentation/conversation_tile.dart' show FadeDivider;
 import '../application/admin_files_controller.dart';
@@ -377,7 +378,7 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
 
     final list = ListView(
       key: const ValueKey('admin-mock-list'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: sisUnderBar(context, const EdgeInsets.fromLTRB(16, 0, 16, 16)),
       children: [
         for (final (topic, entries) in adminMockCards(shown, topics))
           adminTaskCard(

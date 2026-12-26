@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/floating_bar.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
@@ -109,38 +110,40 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
     }
 
     final last = lastTimeByConv(s.snapshot.messages);
-    return Column(
-      children: [
-        Expanded(
-          child: convs.isEmpty
-              ? Center(child: Text(l.adminTalkEmpty))
-              : ListView(
-                  key: const PageStorageKey('admin-talk-list'),
-                  children: [
-                    for (final c in s.talkOrder) _tile(c, s, last),
-                    if (s.doneList.isNotEmpty) ...[
-                      SisSettingsRow(
-                        key: const ValueKey('admin-done-header'),
-                        icon: _showDone
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
-                        title: l.adminTalkDoneSection(s.doneList.length),
-                        showArrow: false,
-                        onTap: () => setState(() => _showDone = !_showDone),
-                      ),
-                      const FadeDivider(),
-                      if (_showDone)
-                        for (final c in s.doneList) _tile(c, s, last),
-                    ],
-                  ],
+    final list = convs.isEmpty
+        ? Center(child: Text(l.adminTalkEmpty))
+        : ListView(
+            key: const PageStorageKey('admin-talk-list'),
+            children: [
+              for (final c in s.talkOrder) _tile(c, s, last),
+              if (s.doneList.isNotEmpty) ...[
+                SisSettingsRow(
+                  key: const ValueKey('admin-done-header'),
+                  icon: _showDone
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  title: l.adminTalkDoneSection(s.doneList.length),
+                  showArrow: false,
+                  onTap: () => setState(() => _showDone = !_showDone),
                 ),
-        ),
-        // A take-back that ends after he left its chat is still told here.
-        const AdminUndoBar(safeBottom: false),
-        if (s.latestAnswer('talk') case final a?)
-          AdminAnswerStatusLine(answer: a),
-        const AdminTalkComposer(),
-      ],
+                const FadeDivider(),
+                if (_showDone)
+                  for (final c in s.doneList) _tile(c, s, last),
+              ],
+            ],
+          );
+    return SisUnderDock(
+      dock: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // A take-back that ends after he left its chat is still told here.
+          const AdminUndoBar(safeBottom: false),
+          if (s.latestAnswer('talk') case final a?)
+            AdminAnswerStatusLine(answer: a),
+          const AdminTalkComposer(),
+        ],
+      ),
+      child: list,
     );
   }
 

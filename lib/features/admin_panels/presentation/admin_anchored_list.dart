@@ -43,9 +43,11 @@ class _AdminAnchoredListState extends State<AdminAnchoredList> {
   final GlobalKey _center = GlobalKey();
   final GlobalKey _olderRows = GlobalKey();
   final GlobalKey _newerRows = GlobalKey();
+  double _under = 0;
 
   late final _AnchoredController _controller = _AnchoredController(
     olderExtent: _olderExtent,
+    under: () => _under,
     placeOf: _placeOf,
     rowAt: _rowAt,
     start: widget.start,
@@ -116,11 +118,12 @@ class _AdminAnchoredListState extends State<AdminAnchoredList> {
   @override
   Widget build(BuildContext context) {
     final padding = widget.padding;
-    // The bottom gap is outside the list: inside it, the first newer row would
-    // move the older ones.
-    return Padding(
-      padding: EdgeInsets.only(bottom: padding.bottom),
-      child: NotificationListener<ScrollUpdateNotification>(
+    // The older rows rest above the covered part (anchor); the newer ones fill
+    // below, and their bottom gap lets the newest be scrolled up to that line.
+    final under = MediaQuery.paddingOf(context).bottom + padding.bottom;
+    _under = under;
+    return LayoutBuilder(
+      builder: (context, box) => NotificationListener<ScrollUpdateNotification>(
         onNotification: (n) {
           if (n.depth == 0) _report(n.metrics);
           return false;
@@ -134,11 +137,15 @@ class _AdminAnchoredListState extends State<AdminAnchoredList> {
             reverse: true,
             controller: _controller,
             center: _center,
+            anchor: box.maxHeight > 0
+                ? (under / box.maxHeight).clamp(0.0, 0.9)
+                : 0.0,
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.only(
                   left: padding.left,
                   right: padding.right,
+                  bottom: under,
                 ),
                 sliver: SliverList(
                   key: _newerRows,
@@ -169,6 +176,7 @@ class _AdminAnchoredListState extends State<AdminAnchoredList> {
 class _AnchoredController extends ScrollController {
   _AnchoredController({
     required this.olderExtent,
+    required this.under,
     required this.placeOf,
     required this.rowAt,
     required this.start,
@@ -177,6 +185,7 @@ class _AnchoredController extends ScrollController {
   final double start;
 
   final double? Function() olderExtent;
+  final double Function() under;
   final double? Function(RenderBox) placeOf;
   final RenderBox? Function(double) rowAt;
 
@@ -191,6 +200,7 @@ class _AnchoredController extends ScrollController {
       context: context,
       oldPosition: oldPosition,
       olderExtent: olderExtent,
+      under: under,
       placeOf: placeOf,
       rowAt: rowAt,
       start: start,
@@ -204,12 +214,15 @@ class _AnchoredPosition extends ScrollPositionWithSingleContext {
     required super.context,
     super.oldPosition,
     required this.olderExtent,
+    required this.under,
     required this.placeOf,
     required this.rowAt,
     required double start,
   }) : super(initialPixels: start, keepScrollOffset: false);
 
   final double? Function() olderExtent;
+  final double Function() under;
+  double? _covered;
   final double? Function(RenderBox) placeOf;
   final RenderBox? Function(double) rowAt;
 
@@ -238,21 +251,35 @@ class _AnchoredPosition extends ScrollPositionWithSingleContext {
       final grown = viewportDimension - this.viewportDimension;
       correctPixels(math.max(minScrollExtent, pixels - grown));
     }
-    keepOnResize = false;
     return super.applyViewportDimension(viewportDimension);
   }
 
   @override
   bool applyContentDimensions(double minExtent, double maxExtent) {
     final older = olderExtent();
-    if (older != null && older < viewportDimension) {
-      maxExtent = math.max(minExtent, older - viewportDimension);
+    final covered = under();
+    if (older != null && older < viewportDimension - covered) {
+      maxExtent = math.max(minExtent, older - (viewportDimension - covered));
     }
     if (hasContentDimensions &&
         hasPixels &&
         pixels <= minScrollExtent &&
         minExtent < minScrollExtent) {
       correctPixels(minExtent);
+      super.applyContentDimensions(minExtent, maxExtent);
+      return false;
+    }
+    final was = _covered;
+    _covered = covered;
+    // What stands under the list grew or shrank: the read row stays.
+    if (keepOnResize &&
+        was != null &&
+        was != covered &&
+        hasContentDimensions &&
+        hasPixels &&
+        pixels > minScrollExtent) {
+      keepOnResize = false;
+      correctPixels(math.max(minExtent, pixels + covered - was));
       super.applyContentDimensions(minExtent, maxExtent);
       return false;
     }
@@ -271,6 +298,7 @@ class _AnchoredPosition extends ScrollPositionWithSingleContext {
     }
     final done = super.applyContentDimensions(minExtent, maxExtent);
     if (done) {
+      keepOnResize = false;
       _read = rowAt(pixels + viewportDimension / 2);
       _readAt = _read == null ? 0 : placeOf(_read!) ?? 0;
       _corrected = 0;

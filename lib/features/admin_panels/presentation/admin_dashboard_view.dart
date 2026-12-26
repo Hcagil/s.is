@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/floating_bar.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
@@ -51,7 +52,10 @@ class AdminDashboardView extends ConsumerWidget {
             d.ecoOn == null &&
             d.focusMode == null)) {
       return ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: sisUnderBar(
+          context,
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        ),
         children: [
           if (pc == null) Center(child: Text(l.adminDashEmpty)),
           AdminPcBox(pc: pc, nowSec: nowSec),
@@ -61,7 +65,10 @@ class AdminDashboardView extends ConsumerWidget {
 
     final families = adminWorkFamilies(d.working);
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: sisUnderBar(
+        context,
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      ),
       children: [
         if (d.ecoOn != null || d.focusMode != null)
           Row(

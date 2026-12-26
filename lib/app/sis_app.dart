@@ -15,6 +15,7 @@ import '../features/auth/data/apple_button.dart';
 import '../features/auth/domain/member.dart';
 import '../features/auth/application/session_controller.dart';
 import '../features/auth/domain/session_state.dart';
+import '../features/backup/application/backup_providers.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/auth/presentation/status_screens.dart';
 import '../features/chat/application/chat_controllers.dart';
@@ -208,6 +209,7 @@ class _SessionGateState extends ConsumerState<SessionGate> {
         ref.read(appVisibleProvider.notifier).set(true);
         ref.read(draftsProvider.notifier).flush();
         ref.read(resumeCatchUpProvider)();
+        ref.read(backupUploaderProvider)?.poke(fresh: true);
         // The icon number is re-read on every return, never left stale.
         ref.read(badgeSyncProvider)();
       },
@@ -247,6 +249,8 @@ class _SessionGateState extends ConsumerState<SessionGate> {
     ref.listen(pendingShareProvider, (_, _) {});
     // Replies typed into private-chat notifications are sent from here.
     ref.watch(encryptedReplySenderProvider);
+    // Saves to the message backup by itself; nothing is shown.
+    ref.watch(backupUploaderProvider);
     // A Realtime re-join or a push while the app is open fetches what was missed at once.
     ref.watch(liveCatchUpProvider);
     // A reaction push while the app is open shows the top card in another chat.

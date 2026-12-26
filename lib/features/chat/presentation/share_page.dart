@@ -128,8 +128,22 @@ class _ShareHostState extends ConsumerState<ShareHost> {
     if (_open || !mounted) return;
     final content = ref.read(pendingShareProvider);
     if (content == null) return;
+    final l = AppLocalizations.of(context);
+    if (content.isEmpty) {
+      showSisNotice(context, l.shareFailed, isError: true);
+      await ref.read(pendingShareProvider.notifier).finish(content);
+      return;
+    }
     _open = true;
-    await showSharePage(context, ref, content);
+    final page = showSharePage(context, ref, content);
+    // One notice at most, shown after the page so that it lies on top.
+    final notice = content.failed > 0
+        ? l.shareSomeFailed
+        : content.total > 10
+        ? l.shareFirstTen
+        : null;
+    if (notice != null) showSisNotice(context, notice, isError: true);
+    await page;
     _open = false;
     // A newer share may have arrived while this one was open.
     if (mounted) unawaited(_check());

@@ -51,17 +51,14 @@ class ShareIntakeReader(private val context: Context) {
         val items = mutableListOf<Map<String, Any?>>()
 
         accepted.forEachIndexed { index, uri ->
-            val type = context.contentResolver.getType(uri) ?: ""
+            val type = try { context.contentResolver.getType(uri) } catch (e: Exception) { null } ?: ""
             val isVideo = type.startsWith("video/")
             if (!isVideo && !type.startsWith("image/")) return@forEachIndexed
 
-            val name = context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME),
-                null,
-                null,
-                null,
-            )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: "shared"
+            val name = try {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            } catch (e: Exception) { null } ?: "shared"
 
             if (!isVideo) {
                 try {
@@ -90,7 +87,9 @@ class ShareIntakeReader(private val context: Context) {
             }
         }
 
-        return if (text == null && items.isEmpty()) null else mapOf("text" to text, "items" to items)
+        // "failed": of the first MAX_SHARED, how many did not make it; "total": how many were shared in all.
+        val failed = minOf(uris.size, MAX_SHARED) - items.size
+        return if (text == null && uris.isEmpty()) null else mapOf("text" to text, "items" to items, "failed" to failed, "total" to uris.size)
     }
 
     // The authority is user input: "0@com.esd.sis.x" would pass a plain prefix check and the

@@ -967,6 +967,15 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get shareFailed => 'Paylaşılamadı';
+
+  @override
+  String get shareFirstTen => 'Yalnızca ilk 10 öğe eklendi';
+
+  @override
+  String get shareSomeFailed => 'Bazıları eklenemedi';
+
+  @override
   String get avatarTakePhoto => 'Fotoğraf çek';
 
   @override

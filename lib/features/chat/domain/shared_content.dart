@@ -25,13 +25,24 @@ final class SharedItem {
 /// What another app shared with SIS: text and/or photos and videos.
 final class SharedContent {
   /// Creates shared content.
-  const SharedContent({this.text = '', this.items = const []});
+  const SharedContent({
+    this.text = '',
+    this.items = const [],
+    this.failed = 0,
+    this.total = 0,
+  });
 
   /// Text that was shared.
   final String text;
 
   /// Files that were shared.
   final List<SharedItem> items;
+
+  /// How many of the first 10 shared files could not be taken.
+  final int failed;
+
+  /// How many files the other app shared in all.
+  final int total;
 
   /// True when nothing was shared.
   bool get isEmpty => text.trim().isEmpty && items.isEmpty;

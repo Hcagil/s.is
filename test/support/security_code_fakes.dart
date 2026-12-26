@@ -4,9 +4,11 @@
 // file does. [newSession] does what the contract says a new session with a
 // different key does on the phone (_retireOthers): the verified mark goes and
 // a key change is recorded.
+import 'package:sis/core/failure.dart';
 import 'package:sis/features/crypto/domain/security_code_store.dart';
 
-class FakeSecurityCodeStore implements SecurityCodeStore, CipherChatMemory {
+class FakeSecurityCodeStore
+    implements SecurityCodeStore, CipherChatMemory, ChatPartnerMemory {
   FakeSecurityCodeStore({this.own});
 
   OwnKeys? own;
@@ -82,4 +84,41 @@ class FakeSecurityCodeStore implements SecurityCodeStore, CipherChatMemory {
     final had = held[conversationId];
     if (had == null || at.isBefore(had)) held[conversationId] = at;
   }
+
+  /// Chat -> who it is with.
+  final partners = <String, String>{};
+
+  @override
+  Future<Result<bool>> isWith(
+    String conversationId,
+    String userId, {
+    bool remember = false,
+  }) async {
+    await _hop('isWith:$conversationId');
+    if (remember) partners.putIfAbsent(conversationId, () => userId);
+    return Ok((partners[conversationId] ?? userId) == userId);
+  }
+}
+
+/// The send guard of a contact whose new keys wait for the member's decision.
+class FakeSendGuard implements SendGuardStore {
+  FakeSendGuard({Set<String>? waiting}) : waiting = {...?waiting};
+
+  final Set<String> waiting;
+
+  @override
+  Future<Result<bool>> everLocked(String peerUserId, String conversationId) =>
+      Future.value(const Ok(true));
+
+  @override
+  Future<Result<bool>> mayLockFor(String peerUserId, VerifiedKeys current) =>
+      Future.value(Ok(!waiting.contains(peerUserId)));
+
+  @override
+  Future<bool> waitsForDecision(String peerUserId) async =>
+      waiting.contains(peerUserId);
+
+  @override
+  Future<void> acceptNewKeys(String peerUserId) async =>
+      waiting.remove(peerUserId);
 }

@@ -12,12 +12,15 @@ import '../domain/attachment.dart';
 import '../domain/draft_store.dart';
 import '../domain/file_attachment.dart';
 import '../domain/link_preview.dart';
+import '../domain/locked_files.dart';
 import '../domain/message.dart';
 import '../domain/message_store.dart' show StoreWriteException;
 import '../domain/send_queue_store.dart';
 import '../domain/shared_location.dart';
 import '../domain/video.dart';
 import 'chat_controllers.dart';
+import 'group_locker.dart';
+import 'locked_sender.dart';
 import 'send_limits.dart';
 import 'store_write.dart';
 import 'text_locker.dart';
@@ -499,6 +502,9 @@ class _QueuedSend {
 
   /// Completes when the saved draft holds that text.
   Future<bool>? boxWritten;
+
+  /// See [QueuedRecord.fileKey].
+  String? fileKey;
 
   /// Locked while the line was unreadable: no row holds these bytes, so every retry sends them again from here.
   QueuedCiphertext? locked;
@@ -1157,6 +1163,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               albumId: i.albumId,
               albumName: i.albumId == null ? null : i.message.body,
               photo: i.photo,
+              fileKey: i.fileKey,
               fromBox: i.fromBox,
             ),
         ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -1294,7 +1301,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               location: r.location,
               stickerId: r.stickerId,
               albumId: r.albumId,
-            ),
+            )..fileKey = r.fileKey,
           );
     }
     for (final e in restored.entries) {
@@ -1523,13 +1530,50 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     });
   }
 
-  /// The request of one try of [item], by its kind.
+  /// One try of [item]. A group that was locked while the phone still thought it was not takes it on the second go.
   Future<Result<Message>> _send(_ChatRun run, _QueuedSend item) async {
+    var sent = await _sendOnce(run, item);
+    if (_over(run)) return sent;
+    if (sent case Err(failure: GroupKeysStaleFailure())) {
+      ref.read(groupLockerProvider).stale(run.conversationId);
+      sent = await _sendOnce(run, item);
+    }
+    // The server's limit on key claims: it waits and is asked once a minute, never refused (busy makes the pause honour retryAfter).
+    if (sent case Err(failure: SearchLimitFailure())) {
+      return Err(
+        NetworkFailure(
+          failureStrings.failEncryptionSetup,
+          retryable: true,
+          busy: ServerBusy.later,
+          retryAfter: SendLimits.longestPause,
+        ),
+      );
+    }
+    return sent;
+  }
+
+  /// The request of one try of [item], by its kind.
+  Future<Result<Message>> _sendOnce(_ChatRun run, _QueuedSend item) async {
     final conversationId = run.conversationId;
     final file = item.file;
     final isVideo = file?.attached.isVideo ?? false;
     final location = item.location;
     final progress = ref.read(videoProgressProvider.notifier);
+    void onProgress(double f) {
+      if (isVideo && !_over(run)) {
+        progress.set(item.message.id, VideoProgress(VideoStage.sending, f));
+      }
+    }
+
+    if (item.stickerId != null ||
+        item.albumId != null ||
+        location != null ||
+        item.photo != null ||
+        file != null) {
+      final locked = await _sendLocked(run, item, onProgress);
+      if (_over(run)) return const Err(DeniedFailure());
+      if (locked != null) return locked;
+    }
     return item.stickerId != null
         ? await _sendSticker(conversationId, item)
         : item.albumId != null
@@ -1545,16 +1589,7 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
                 conversationId,
                 file,
                 replyTo: item.message.replyTo,
-                onProgress: isVideo
-                    ? (f) {
-                        if (!_over(run)) {
-                          progress.set(
-                            file.id,
-                            VideoProgress(VideoStage.sending, f),
-                          );
-                        }
-                      }
-                    : null,
+                onProgress: isVideo ? onProgress : null,
               )
         : await _sendText(run, item);
   }
@@ -1696,59 +1731,114 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
     };
   }
 
-  /// Sends a text. A direct human chat whose partner has verified keys gets the text locked on this phone (ciphertext only goes to the server); any other chat gets it plain. When locking fails the text is NOT sent at all (never plain): the Err is handled like any send failure.
+  /// Whether the queue's rows are on disk, as a ciphertext needs before it is stored on one. Ok(false): the line is unreadable, or unwritable for long, and the send goes from memory (a text stays in the unsent text until the server has it). Err, retryable: not sent now, the queue keeps it.
+  Future<Result<bool>> _rowSaved(_ChatRun run) async {
+    await _open.future;
+    if (_over(run)) return const Err(DeniedFailure());
+    if (!_loaded.isCompleted) return const Ok(false);
+    var saved = true;
+    try {
+      await _persistNow();
+    } on StoreWriteException {
+      if (!_stuck) {
+        return Err(
+          NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
+        );
+      }
+      saved = false;
+    }
+    return _over(run) ? const Err(DeniedFailure()) : Ok(saved);
+  }
+
+  /// Sends a queued photo, file, video, voice note, place, sticker or album card locked; null when this chat is not a private one. An Err is handled like any send failure: nothing is sent another way.
+  Future<Result<Message>?> _sendLocked(
+    _ChatRun run,
+    _QueuedSend item,
+    void Function(double) onProgress,
+  ) async {
+    final sender = ref.read(lockedSenderProvider);
+    switch (await sender.mayLock(run.conversationId)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: false):
+        return null;
+      case Ok():
+    }
+    if (_over(run)) return const Err(DeniedFailure());
+    final photo = item.photo;
+    final file = item.file;
+    final LockedFile? locked;
+    if (photo != null) {
+      final bytes = item.message.localImage ?? _readKept(photo.file.path);
+      if (bytes == null) return const Err(DeniedFailure());
+      locked = LockedPhoto(bytes);
+    } else if (file != null) {
+      locked = LockedDocument(file.path, coverPath: file.thumbPath);
+    } else if (item.stickerId case final sticker?) {
+      locked = LockedSender.stickerFile(sticker);
+    } else {
+      locked = null;
+    }
+    if (locked != null) item.fileKey ??= newFileKey();
+    final bool saved;
+    switch (await _rowSaved(run)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        saved = value;
+    }
+    final result = await sender.send(
+      photo != null && item.message.localImage == null
+          ? item.message.withLocalImage((locked! as LockedPhoto).bytes)
+          : file != null
+          ? item.message.withFile(file.attached)
+          : item.message,
+      file: locked,
+      fileKey: item.fileKey,
+      queued: saved,
+      kept: item.locked,
+      onLocked: saved ? null : (value) => item.locked = value,
+      onProgress: onProgress,
+    );
+    if (_over(run)) return const Err(DeniedFailure());
+    return switch (result) {
+      Ok(:final value) => _shownSent(value),
+      _ => result,
+    };
+  }
+
+  /// Sends a text. A direct human chat whose partner has verified keys, and a locked group, get the text locked on this phone (ciphertext only goes to the server); any other chat gets it plain. When locking fails the text is NOT sent at all (never plain): the Err is handled like any send failure.
   Future<Result<Message>> _sendText(_ChatRun run, _QueuedSend item) async {
     final conversationId = run.conversationId;
     final text = item.body.trim();
     if (!isSendableBody(text)) return const Err(DeniedFailure());
-    // The queue row must exist before the ciphertext is stored on it; when it cannot be saved the text is not sent now (a retryable failure: the queue keeps it and tries again).
-    await _open.future;
-    if (_over(run)) return const Err(DeniedFailure());
-    // Line unreadable, or unwritable for long: sent from memory; the text stays in the unsent text until the server has it.
-    var blind = !_loaded.isCompleted;
-    if (!blind) {
-      try {
-        await _persistNow();
-      } on StoreWriteException {
-        if (!_stuck) {
-          return Err(
-            NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
-          );
-        }
-        blind = true;
-      }
-      if (_over(run)) return const Err(DeniedFailure());
+    final bool blind;
+    switch (await _rowSaved(run)) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        blind = !value;
     }
-    final kept = item.locked;
-    final lock = kept != null
-        ? Ok<QueuedCiphertext?>(kept)
-        : await ref
-              .read(textLockerProvider)
-              .lock(
-                conversationId: conversationId,
-                messageId: item.message.id,
-                text: text,
-                card: item.preview?.preview,
-                queued: _loaded.isCompleted,
-              );
+    Future<Result<QueuedCiphertext?>> seal([GroupKeysStaleFailure? after]) =>
+        ref
+            .read(textLockerProvider)
+            .lock(
+              conversationId: conversationId,
+              messageId: item.message.id,
+              text: text,
+              card: item.preview?.preview,
+              queued: _loaded.isCompleted,
+              kept: item.locked,
+              after: after,
+            );
+    final lock = await seal();
     if (_over(run)) return const Err(DeniedFailure());
     switch (lock) {
       case Err(:final failure):
         // Sent from memory but the key state cannot be saved: nothing goes, the text waits.
-        if (!blind ||
-            (failure is! SessionStoreFailure &&
-                failure is! SearchLimitFailure)) {
-          return Err(failure);
-        }
-        // The server's limit on key claims: it waits, never refused, and is asked once a minute (busy makes the pause honour retryAfter).
-        final limited = failure is SearchLimitFailure;
+        if (!blind || failure is! SessionStoreFailure) return Err(failure);
         return Err(
-          NetworkFailure(
-            failureStrings.failMessageSave,
-            retryable: true,
-            busy: limited ? ServerBusy.later : null,
-            retryAfter: limited ? SendLimits.longestPause : null,
-          ),
+          NetworkFailure(failureStrings.failMessageSave, retryable: true),
         );
       case Ok(value: null):
         return ref
@@ -1761,15 +1851,22 @@ class SendQueueController extends Notifier<Map<String, List<Message>>> {
               preview: item.preview,
             );
       case Ok(:final value?):
-        if (blind) item.locked = value;
         final repository = ref.read(encryptedMessageRepositoryProvider);
         if (repository == null) return const Err(DeniedFailure());
-        final sent = await repository.send(
-          id: item.message.id,
-          conversationId: conversationId,
-          ciphertext: value.ciphertext,
-          olmType: value.olmType,
-          replyTo: item.message.replyTo,
+        final sent = await sendWithFreshKeys(
+          value,
+          send: (locked) {
+            if (blind) item.locked = locked;
+            return repository.send(
+              id: item.message.id,
+              conversationId: conversationId,
+              ciphertext: locked.ciphertext,
+              olmType: locked.olmType,
+              earlier: locked.earlier,
+              replyTo: item.message.replyTo,
+            );
+          },
+          again: seal,
         );
         if (_over(run)) return const Err(DeniedFailure());
         // The stored row only holds the placeholder: this phone keeps the text, and the card without its picture (a locked chat never uploads it).

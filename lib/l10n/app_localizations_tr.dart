@@ -354,7 +354,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get encryptionRowSubtitle =>
-      'Yazılı mesajlar uçtan uca şifrelidir. Doğrulamak için dokunun.';
+      'Mesajlar uçtan uca şifrelidir. Doğrulamak için dokunun.';
 
   @override
   String get securityCodeTitle => 'Güvenlik kodunu doğrula';
@@ -398,6 +398,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String securityCodeMismatchBody(String name) {
     return '$name yeni bir telefon aldıysa ya da SIS\'i yeniden yüklediyse böyle olabilir. Biri mesajlarınıza müdahale ediyor da olabilir. Durumu $name ile yüz yüze veya arayarak kontrol edin; emin olana kadar hassas bir şey göndermeyin. Hiçbir şey doğrulanmış olarak işaretlenmedi.';
   }
+
+  @override
+  String securityCodeWaits(String name) {
+    return '$name için güvenlik kodu değişti; bu çoğu zaman yeni bir telefon demektir. $name adlı kişiye mesajlarınız, siz kodu kontrol edene kadar bekler.';
+  }
+
+  @override
+  String get securityCodeAccept => 'Kontrol etmeden gönder';
 
   @override
   String get securityCodeOk => 'Tamam';
@@ -739,6 +747,39 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get quoteDeleted => 'Bu mesaj silindi';
+
+  @override
+  String get noticePhoto => 'Fotoğraf';
+
+  @override
+  String get noticeVideo => 'Video';
+
+  @override
+  String get noticeVoice => 'Sesli mesaj';
+
+  @override
+  String noticeFile(String name) {
+    return 'Dosya: $name';
+  }
+
+  @override
+  String get noticePlace => 'Konum';
+
+  @override
+  String noticeContact(String name) {
+    return 'Kişi: $name';
+  }
+
+  @override
+  String get noticeSticker => 'Çıkartma';
+
+  @override
+  String get noticeAlbum => 'Çıkartma albümü';
+
+  @override
+  String noticePoll(String question) {
+    return 'Anket: $question';
+  }
 
   @override
   String get quotePhoto => 'Fotoğraf';
@@ -2712,6 +2753,18 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get failPeerKeysCheck =>
       'Bu kişinin şifreleme anahtarları kontrol edilemedi. Tekrar deneyin.';
+
+  @override
+  String get failPeerAppOld =>
+      'Gönderilmedi. Bu kişinin SIS sürümü bu tür bir mesajı açamayacak kadar eski. Kişi SIS\'i güncelleyince tekrar gönderin.';
+
+  @override
+  String get failPeerKeysMissing =>
+      'Gönderilmedi. Bu kişi şu an kilitli mesaj alamıyor. SIS\'i açtıktan sonra tekrar deneyin.';
+
+  @override
+  String get failPeerKeysChanged =>
+      'Gönderilmedi. Bu kişinin güvenlik kodu değişti. Kontrol etmek için sohbetteki satıra dokunun.';
 
   @override
   String get failNameEmpty => 'Bir ad girin';

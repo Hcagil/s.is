@@ -19,6 +19,7 @@ import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/auth/presentation/status_screens.dart';
 import '../features/chat/application/chat_controllers.dart';
 import '../features/chat/application/chat_drafts.dart';
+import '../features/chat/application/group_locker.dart';
 import '../features/chat/application/encrypted_reply_controller.dart';
 import '../features/chat/application/group_controller.dart';
 import '../features/chat/application/message_notice_controller.dart';
@@ -341,6 +342,8 @@ class _SessionGateState extends ConsumerState<SessionGate> {
       // Live updates of group settings, picture, members and deletion: the
       // server nudges each member, this re-reads what changed.
       ref.listen(groupChangesListenerProvider, (_, _) {});
+      // Group keys: taken in, asked for and handed out after every catch-up.
+      ref.listen(groupKeysListenerProvider, (_, _) {});
       // Asks for the What's new notes due for this build once per start,
       // for whoever is signed in.
       ref.listen(releaseNotesProvider, (_, _) {});

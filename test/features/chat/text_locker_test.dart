@@ -13,6 +13,7 @@ import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/message_opener.dart';
+import 'package:sis/features/chat/application/security_code_controller.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
@@ -23,6 +24,7 @@ import 'package:sis/features/chat/domain/reaction_envelope.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sis/features/crypto/application/key_directory_controller.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
+import 'package:sis/features/crypto/domain/security_code_store.dart';
 import 'package:sis/features/notifications/application/push_controller.dart';
 import 'package:sis/features/presence/application/presence_controllers.dart';
 
@@ -30,6 +32,7 @@ import '../../support/encrypted_send_fakes.dart';
 import '../../support/fakes.dart';
 import '../../support/key_directory_fakes.dart';
 import '../../support/memory_send_queue_store.dart';
+import '../../support/security_code_fakes.dart';
 import '../../support/video_fakes.dart';
 
 const me = Member(userId: 'u1', displayName: 'Maya');
@@ -87,6 +90,7 @@ class World {
         keyEngineProvider.overrideWithValue(keys),
         queuedCiphertextsProvider.overrideWithValue(queue),
         if (wired) sessionEngineProvider.overrideWithValue(engine),
+        cipherChatMemoryProvider.overrideWithValue(memory),
         if (opener != null) messageOpenerProvider.overrideWithValue(opener),
       ],
     );
@@ -94,6 +98,7 @@ class World {
 
   final chat = ChatFake(self: me.userId);
   final log = <String>[];
+  final memory = FakeSecurityCodeStore();
   late final dir = FakeKeyDirectory(log);
   late final keys = _Verify(log);
   final queue = MemorySendQueueStore();
@@ -132,6 +137,9 @@ class _WaitSpy implements MessageOpener {
   final bool fail;
   final calls = <(String, int)>[];
   @override
+  Future<void> openGroups() async {}
+
+  @override
   Future<void> openWaiting(String peerUserId) async {
     calls.add((peerUserId, engine().outbound.length));
     await Future<void>.delayed(const Duration(milliseconds: 2));
@@ -158,6 +166,51 @@ QueuedCiphertext? lockedOf(Result<QueuedCiphertext?> r) => switch (r) {
 };
 
 void main() {
+  group('who a chat is with', () {
+    test('the list cannot put somebody else in its place', () async {
+      final w = World()..session();
+      expect(await w.lock('c1'), isA<Ok<QueuedCiphertext?>>());
+      expect(w.memory.partners['c1'], 'u2');
+      const eve = Member(userId: 'u3', displayName: 'Bob');
+      w.chat.conversationsResult = const Ok([
+        Conversation(id: 'c1', other: eve),
+      ]);
+      await w.c.read(conversationListProvider.notifier).refresh();
+      final sent = await w.lock('c1', id: 'm2');
+      expect(sent, isA<Err<QueuedCiphertext?>>());
+      expect(
+        (sent as Err<QueuedCiphertext?>).failure,
+        isA<PeerKeysMissingFailure>(),
+      );
+      expect(w.engine.sessions.containsKey('u3'), isFalse);
+    });
+
+    test('what waits is locked again for their new phone, once', () async {
+      final w = World()..session();
+      final first = (await w.lock('c1') as Ok<QueuedCiphertext?>).value!;
+      expect(first.lockedFor, 'idk-bob');
+      Future<QueuedCiphertext> again(QueuedCiphertext kept) async =>
+          (await w.c
+                      .read(textLockerProvider)
+                      .lock(
+                        conversationId: 'c1',
+                        messageId: 'm1',
+                        text: 'hello',
+                        kept: kept,
+                      )
+                  as Ok<QueuedCiphertext?>)
+              .value!;
+      expect((await again(first)).ciphertext, first.ciphertext);
+      w.dir.identityAnswer = Ok(keysOf('idk-new'));
+      w.dir.claimAnswer = Ok(keysOf('idk-new', otk: 'otk-9'));
+      final second = await again(first);
+      expect(second.ciphertext, isNot(first.ciphertext));
+      expect(second.lockedFor, 'idk-new');
+      expect(second.earlier, first.ciphertext);
+      expect((await again(second)).ciphertext, second.ciphertext);
+    });
+  });
+
   test(
     'not wired (no session engine): Ok(null), plain, nothing asked',
     () async {
@@ -190,6 +243,33 @@ void main() {
       expect(w.engine.encrypts, isEmpty);
     });
   }
+
+  group('a chat this phone knows as locked keeps its kind', () {
+    for (final (name, conv, asGroup) in [
+      ('a private one listed as the system chat', 's1', false),
+      ('a private one listed as an admin chat', 'a1', false),
+      ('a private one listed as a group', 'g1', false),
+      ('a group listed as a private chat', 'c1', true),
+      ('a group listed as the system chat', 's1', true),
+    ]) {
+      test('$name: nothing goes, locked or readable', () async {
+        final w = World()..session();
+        final at = DateTime(2026);
+        w.memory.held[conv] = at;
+        if (asGroup) w.memory.held[groupHeldSlot(conv)] = at;
+        expect(failureOf(await w.lock(conv)), isA<PeerKeysMissingFailure>());
+        final may = await w.c.read(textLockerProvider).mayLock(conv);
+        expect(may, isA<Err<bool>>());
+        expect(w.engine.encrypts, isEmpty);
+      });
+    }
+
+    test('a private one listed as it is: locked as before', () async {
+      final w = World()..session();
+      w.memory.held['c1'] = DateTime(2026);
+      expect(lockedOf(await w.lock('c1')), isNotNull);
+    });
+  });
 
   group('a chat missing from the list', () {
     int listReads(World w) =>
@@ -255,7 +335,9 @@ void main() {
     expect(call.peerIdentityKey, 'idk-bob');
     expect(
       jsonDecode(call.plaintext),
-      jsonDecode(encodeEnvelope(id: 'm1', text: 'see 😀', card: card)),
+      jsonDecode(
+        encodeEnvelope(id: 'm1', text: 'see 😀', card: card, chat: 'c1'),
+      ),
     );
     expect((call.queue?.userId, call.queue?.queueId), ('u1', 'm1'));
     expect(w.queue.cipher[('u1', 'm1')]?.ciphertext, locked!.ciphertext);
@@ -321,14 +403,28 @@ void main() {
       expect(failureOf(await w.lock('c1')), isA<DeniedFailure>());
     });
 
-    test('a bot or no published keys: Ok(null), plain', () async {
-      final w = World()..session();
-      w.dir.identityAnswer = const Ok(null);
-      final r = await w.lock('c1');
-      expect(r, isA<Ok<QueuedCiphertext?>>());
-      expect(lockedOf(r), isNull);
-      expect(w.engine.encrypts, isEmpty);
-    });
+    test(
+      'a bot or no published keys, never locked before: Ok(null), plain',
+      () async {
+        final w = World();
+        w.dir.identityAnswer = const Ok(null);
+        final r = await w.lock('c1');
+        expect(r, isA<Ok<QueuedCiphertext?>>());
+        expect(lockedOf(r), isNull);
+        expect(w.engine.encrypts, isEmpty);
+      },
+    );
+
+    test(
+      'no published keys now although a session exists: never plain',
+      () async {
+        final w = World()..session();
+        w.dir.identityAnswer = const Ok(null);
+        final r = await w.lock('c1');
+        expect(failureOf(r), isA<PeerKeysMissingFailure>());
+        expect(w.engine.encrypts, isEmpty);
+      },
+    );
   });
 
   group('no session yet', () {

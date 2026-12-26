@@ -803,3 +803,25 @@ font is never fetched at run time.
 - On a docs-only change the two checks run for a few seconds and are green, instead of being skipped.
 - The VM-service step runs only the files in `tool/vmservice_tests.txt`; `tool/check_vmservice_list.sh` fails when the list and the tags differ.
 - No check was removed. Each test machine builds its own development image and Rust library. `tool/ci_local.sh` runs the same checks one after another.
+
+## 2026-12-26 — A locked chat never takes a readable text again
+
+**Context.** What a locked chat accepts, and which keys it trusts, has to be the phone's own decision as well as the server's.
+
+**Decision.** The phone decides before anything leaves it. A chat it knows as locked takes no plain text, edit, forward or reaction. New keys of a verified person wait for the member: compare the code, or "Send without checking". The text stays in the writing box meanwhile.
+
+**Consequences.**
+- To someone who is signed out, a text in a locked chat is not sent and says why. The server refused it before as well.
+- A person never marked verified is not affected by the wait; the chat still shows the change.
+
+## 2026-12-26 — Groups are locked with one key per sender
+
+**Context.** A group message has to be readable on every member's phone and nowhere else, without locking it once per member.
+
+**Decision.** Megolm from vodozemac, the library the one-to-one chats already use. Each sender has a session per group and hands its key to every phone over the one-to-one sessions. Group messages, edits and reactions take the same roads as one-to-one ones, with `olm_type` 2. The server refuses a message made with keys from before somebody left, or that a phone was not handed, and the sender's phone makes a new key and sends again by itself.
+
+**Consequences.**
+- A group is locked only once every signed-in member has an app that can open group messages; from then on nothing readable goes in, from any app.
+- No bot can join a locked group. Groups that have one stay readable.
+- Who joins with the history is given the older keys by the phones that wrote the messages, so each member's older messages open once that member's phone is online. Those of somebody who has left, or has a new phone since, stay closed: a key passed on by anybody else would come with only that person's word for whose it is.
+- A new phone starts reading from the moment it signs in; what was said before comes from the member's own backup.

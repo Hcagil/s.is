@@ -9,6 +9,7 @@ final class PickedImage {
     this.preview,
     this.photoGroup,
     this.id,
+    this.forwarded = false,
   });
 
   final Uint8List bytes;
@@ -27,6 +28,9 @@ final class PickedImage {
   /// The id of the message that will carry this photo, made by the sender so a retried send stores one message, never two; null = the server makes one.
   final String? id;
 
+  /// A copy of a photo from another conversation.
+  final bool forwarded;
+
   /// A copy of this image tied to the album [group].
   PickedImage inGroup(String group) => PickedImage(
     bytes: bytes,
@@ -35,6 +39,7 @@ final class PickedImage {
     preview: preview,
     photoGroup: group,
     id: id,
+    forwarded: forwarded,
   );
 }
 

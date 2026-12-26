@@ -75,7 +75,7 @@ String previewText(Message message) => message.stickerId != null
           : filePreview(message.file!.name))
     : message.body.isNotEmpty
     ? message.body
-    : (message.hasAttachment ? photoPreviewText : '');
+    : (message.isPhoto ? photoPreviewText : '');
 
 /// The local clock time of [at], always HH:MM -- whatever day it falls on.
 /// What a chat bubble shows: unlike [previewTime] it never falls back to a date, since a bubble is already anchored in its conversation's order.
@@ -104,6 +104,7 @@ final class Message {
     this.replyTo,
     this.forwarded = false,
     this.poll = false,
+    this.lockedPoll,
     this.contact = false,
     this.location,
     this.file,
@@ -134,7 +135,7 @@ final class Message {
   /// Hash of the ciphertext this stored plaintext was opened from (null for plain rows and for the sender's own copy); it lets a later copy of the same row be skipped and a changed one (an edit) be opened again.
   final String? sealed;
 
-  /// Storage key of an attached image, or null for a text-only message.
+  /// Storage key of an attached file, or null for a message without one. For a locked file it also carries the key that opens it (see AttachmentRef).
   final String? attachmentPath;
 
   /// The tiny preview sent with a photo, shown blurred until the photo loads.
@@ -146,6 +147,9 @@ final class Message {
 
   bool get hasAttachment => attachmentPath != null || localImage != null;
 
+  /// A photo: a locked sticker carries its picture as a file too, and is none.
+  bool get isPhoto => hasAttachment && file == null && stickerId == null;
+
   /// The message this one answers, in the same conversation.
   final String? replyTo;
 
@@ -154,6 +158,9 @@ final class Message {
 
   /// A poll: [body] is its question; options and votes live in the poll tables.
   final bool poll;
+
+  /// The options and settings of a poll sent locked: they are in no table of the server. Null for every other message.
+  final PollDraft? lockedPoll;
 
   /// A shared phone contact: [body] is the name, a line break, the number
   /// (see SharedContact). Its body never changes.
@@ -291,6 +298,7 @@ final class Message {
     replyTo: replyTo,
     forwarded: forwarded,
     poll: poll,
+    lockedPoll: lockedPoll,
     contact: contact,
     location: location,
     file: file,
@@ -322,6 +330,7 @@ final class Message {
     replyTo: replyTo,
     forwarded: forwarded,
     poll: poll,
+    lockedPoll: lockedPoll,
     contact: contact,
     location: location,
     file: file,
@@ -353,12 +362,57 @@ final class Message {
         replyTo: replyTo,
         forwarded: forwarded,
         poll: poll,
+        lockedPoll: lockedPoll,
         contact: contact,
         location: location,
         file: file,
         sending: sending,
         sealed: sealed,
       );
+
+  /// A copy whose file is [path] (see [attachmentPath]).
+  Message withAttachment(String? path) => Message(
+    id: id,
+    conversationId: conversationId,
+    senderId: senderId,
+    body: body,
+    createdAt: createdAt,
+    attachmentPath: path,
+    attachmentPreview: attachmentPreview,
+    localImage: localImage,
+    stickerId: stickerId,
+    albumCard: albumCard,
+    albumId: albumId,
+    photoGroup: photoGroup,
+    linkPreview: linkPreview,
+    adminMsg: adminMsg,
+    deletion: deletion,
+    deletedBy: deletedBy,
+    deletedByAdmin: deletedByAdmin,
+    editedAt: editedAt,
+    replyTo: replyTo,
+    forwarded: forwarded,
+    poll: poll,
+    lockedPoll: lockedPoll,
+    contact: contact,
+    location: location,
+    file: file,
+    sending: sending,
+    sealed: sealed,
+  );
+
+  /// A copy carrying [attached]: a video's shrunk copy has another size than the one its bubble was made with.
+  Message withFile(AttachedFile attached) => Message(
+    id: id,
+    conversationId: conversationId,
+    senderId: senderId,
+    body: body,
+    createdAt: createdAt,
+    replyTo: replyTo,
+    forwarded: forwarded,
+    file: attached,
+    sending: sending,
+  );
 
   /// A copy of this message carrying [group] as its [photoGroup] (null takes it out of any album).
   Message withPhotoGroup(String? group) => Message(
@@ -383,6 +437,7 @@ final class Message {
     replyTo: replyTo,
     forwarded: forwarded,
     poll: poll,
+    lockedPoll: lockedPoll,
     contact: contact,
     location: location,
     file: file,
@@ -417,6 +472,7 @@ final class Message {
     replyTo: replyTo,
     forwarded: forwarded,
     poll: poll,
+    lockedPoll: lockedPoll,
     contact: contact,
     location: location,
     file: file,

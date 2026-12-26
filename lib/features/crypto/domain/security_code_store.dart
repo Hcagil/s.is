@@ -1,3 +1,5 @@
+import '../../../core/failure.dart';
+
 /// The two keys of a contact's phone that were compared by a person and marked "matches" on THIS phone.
 final class VerifiedKeys {
   const VerifiedKeys({required this.curve25519, required this.ed25519});
@@ -53,6 +55,18 @@ abstract interface class SecurityCodeStore {
   Future<KeyChange?> keyChange(String peerUserId);
 }
 
+/// Where [CipherChatMemory] keeps since when a group is locked: such a chat takes nothing readable of any kind, and stays a group.
+String groupHeldSlot(String conversationId) => 'every:$conversationId';
+
+/// Where [CipherChatMemory] keeps since when the other phone of a private chat locks every kind: nothing readable written after that is from it.
+String kindsHeldSlot(String conversationId) => 'kinds:$conversationId';
+
+/// Where [CipherChatMemory] keeps how far this phone had read [conversationId] when its first locked message came: what was said between the two was said before the locking, however late it arrives.
+String readUpToSlot(String conversationId) => 'upto:$conversationId';
+
+/// Where [CipherChatMemory] keeps since when this phone itself locks what it sends to the chat of [slot] (a chat id or its [groupHeldSlot]). By this phone's own clock, so it only decides about sending, never about what is shown.
+String sentLockedSlot(String slot) => 'sent:$slot';
+
 /// Remembers per chat that it has held a locked (encrypted) text.
 abstract interface class CipherChatMemory {
   /// When the first locked text of [conversationId] was created (earliest one remembered); null when the chat never held one.
@@ -60,4 +74,29 @@ abstract interface class CipherChatMemory {
 
   /// Remembers a locked text created at [at] in [conversationId]; keeps the earlier time if one is already stored.
   Future<void> markHeld(String conversationId, DateTime at);
+}
+
+/// Remembers who a private chat is with: the server's list may not put somebody else in their place.
+abstract interface class ChatPartnerMemory {
+  /// False when [conversationId] is known to be with someone other than [userId]. [remember] keeps [userId] when nobody is known yet. Err when it cannot be read.
+  Future<Result<bool>> isWith(
+    String conversationId,
+    String userId, {
+    bool remember = false,
+  });
+}
+
+/// What the phone checks before a text leaves it. Every answer is an Err when the store cannot be read: the caller then sends nothing.
+abstract interface class SendGuardStore {
+  /// True when this phone has ever locked or opened a text with [peerUserId], marked them verified, or seen a locked text in [conversationId]: such a chat never takes a readable text again.
+  Future<Result<bool>> everLocked(String peerUserId, String conversationId);
+
+  /// True when a text may be locked for [current], the peer's keys in the directory now. False when the peer was verified for other keys and the member has not decided yet: the change is then recorded, the verified mark removed and the peer kept waiting until [acceptNewKeys] or [SecurityCodeStore.markVerified].
+  Future<Result<bool>> mayLockFor(String peerUserId, VerifiedKeys current);
+
+  /// True while texts to [peerUserId] wait for the member's decision about new keys.
+  Future<bool> waitsForDecision(String peerUserId);
+
+  /// The member sends to the new keys without comparing the code.
+  Future<void> acceptNewKeys(String peerUserId);
 }

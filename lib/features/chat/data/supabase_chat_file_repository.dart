@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -8,17 +7,27 @@ import '../../../core/failure.dart';
 import '../../../data/failures.dart';
 import '../../../data/postgrest_retry.dart';
 import '../../../data/sis_http_client.dart';
+import '../domain/attachment_ref.dart';
 import '../domain/file_attachment.dart';
 import '../domain/file_repository.dart';
+import '../domain/locked_files.dart';
 import '../domain/message.dart';
+import 'attachment_upload.dart';
+import 'rust_chat_file_crypto.dart';
 
 /// [ChatFileRepository] backed by Supabase storage and messages table.
 final class SupabaseChatFileRepository implements ChatFileRepository {
-  SupabaseChatFileRepository(this._client, {http.Client Function()? httpClient})
-    : _http = httpClient ?? (() => SisHttpClient(http.Client()));
+  SupabaseChatFileRepository(
+    this._client, {
+    http.Client Function()? httpClient,
+    this._crypto = const RustChatFileCrypto(),
+  }) : _http = httpClient ?? (() => SisHttpClient(http.Client()));
 
   final SupabaseClient _client;
   final http.Client Function() _http;
+  final ChatFileCrypto _crypto;
+
+  late final AttachmentUpload _upload = AttachmentUpload(_client, _http);
 
   @override
   Future<Result<Message>> send(
@@ -36,7 +45,7 @@ final class SupabaseChatFileRepository implements ChatFileRepository {
       // A video's small jpeg picture is stored next to it as `<path>.t`
       // (its own server rule lets whoever can read the video read it).
       final thumb = file.thumbPath;
-      if (thumb != null) await _upload('$path.t', File(thumb), null);
+      if (thumb != null) await _upload('$path.t', File(thumb));
       await _upload(path, File(file.path), onProgress);
 
       DateTime createdAt;
@@ -57,6 +66,7 @@ final class SupabaseChatFileRepository implements ChatFileRepository {
               if (file.waveform != null) 'attachment_waveform': file.waveform,
               if (file.transcript != null) 'voice_transcript': file.transcript,
               'reply_to': replyTo,
+              if (file.forwarded) 'forwarded': true,
             })
             .select('id, created_at')
             .single();
@@ -108,67 +118,6 @@ final class SupabaseChatFileRepository implements ChatFileRepository {
     }
   }
 
-  /// Uploads [file] to the private `attachments` bucket at [path], streaming
-  /// so [onProgress] can report 0..1 (the storage client has no progress
-  /// callback). Always octet-stream (MultipartFile's default): the bucket
-  /// serves objects as-is, so a scripted type must never be stored; the real
-  /// type travels in attachment_mime. An object that is already there from an
-  /// earlier attempt of the same send (409) is success.
-  Future<void> _upload(
-    String path,
-    File file,
-    void Function(double fraction)? onProgress,
-  ) async {
-    final client = _http();
-    try {
-      final total = await file.length();
-      var sent = 0;
-      final request =
-          http.MultipartRequest(
-              'POST',
-              Uri.parse('${_client.storage.url}/object/attachments/$path'),
-            )
-            ..headers.addAll(_client.storage.headers)
-            // The client-wide headers may carry only the publishable key (not
-            // a JWT: storage answers "Invalid Compact JWS"); the storage
-            // policies need the signed-in member's access token.
-            ..headers['Authorization'] =
-                'Bearer ${_client.auth.currentSession?.accessToken ?? ''}'
-            ..headers['x-upsert'] = 'false'
-            ..fields['cacheControl'] = '3600'
-            ..files.add(
-              http.MultipartFile(
-                '',
-                file.openRead().map((chunk) {
-                  sent += chunk.length;
-                  if (total > 0) onProgress?.call(sent / total);
-                  return chunk;
-                }),
-                total,
-                filename: file.path,
-              ),
-            );
-      final response = await http.Response.fromStream(
-        await client.send(request),
-      );
-      if (response.statusCode >= 200 && response.statusCode < 300) return;
-      String? code;
-      var message = response.body;
-      try {
-        final data = jsonDecode(response.body);
-        if (data is Map<String, dynamic>) {
-          code = data['statusCode']?.toString();
-          message = data['message'] as String? ?? message;
-        }
-      } catch (_) {}
-      code ??= '${response.statusCode}';
-      if (code == '409') return;
-      throw StorageException(message, statusCode: code);
-    } finally {
-      client.close();
-    }
-  }
-
   @override
   Future<Result<void>> download(
     String attachmentPath,
@@ -177,11 +126,13 @@ final class SupabaseChatFileRepository implements ChatFileRepository {
     int? expectedSize,
   }) async {
     final client = _http();
+    final ref = AttachmentRef.parse(attachmentPath);
     final part = File('$destPath.part');
+    final opened = File('$destPath.open');
     try {
       final url = await _client.storage
           .from('attachments')
-          .createSignedUrl(attachmentPath, 600);
+          .createSignedUrl(ref.path, 600);
       final response = await client.send(http.Request('GET', Uri.parse(url)));
       if (response.statusCode != 200) {
         return Err(NetworkFailure.localized((s) => s.failFileUnavailable));
@@ -198,15 +149,22 @@ final class SupabaseChatFileRepository implements ChatFileRepository {
       } finally {
         await sink.close();
       }
-      if (expectedSize != null && await part.length() != expectedSize) {
+      var whole = part;
+      if (ref.key != null) {
+        await _crypto.openFile(ref, part.path, opened.path);
         await part.delete();
+        whole = opened;
+      }
+      if (expectedSize != null && await whole.length() != expectedSize) {
+        await whole.delete();
         return Err(NetworkFailure.localized((s) => s.failFileUnavailable));
       }
-      await part.rename(destPath);
+      await whole.rename(destPath);
       return const Ok(null);
     } catch (e) {
       try {
         if (await part.exists()) await part.delete();
+        if (await opened.exists()) await opened.delete();
       } catch (_) {}
       return Err(switch (e) {
         StorageException(:final statusCode)

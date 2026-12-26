@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/attachment.dart';
+import '../domain/attachment_ref.dart';
 
 /// Photos kept in the app's cache directory, one file per storage path.
 /// The OS may clear that directory when space runs low; a missing photo
@@ -19,9 +20,10 @@ final class FileAttachmentCache implements AttachmentCache {
   Future<Directory> _dir() async =>
       Directory('${(await _root()).path}/attachments');
 
-  // One flat file per storage path; encodeComponent keeps '/' out of the name.
-  Future<File> _file(String path) async =>
-      File('${(await _dir()).path}/${Uri.encodeComponent(path)}');
+  // One flat file per storage path; encodeComponent keeps '/' out of the name. A locked file's key is no part of it.
+  Future<File> _file(String path) async => File(
+    '${(await _dir()).path}/${Uri.encodeComponent(AttachmentRef.parse(path).path)}',
+  );
 
   @override
   Future<Uint8List?> read(String path) async {
@@ -50,10 +52,14 @@ final class FileAttachmentCache implements AttachmentCache {
 
   @override
   Future<void> remove(String path) async {
-    try {
-      await (await _file(path)).delete();
-    } on FileSystemException {
-      // Not cached here: nothing to forget.
+    final file = await _file(path);
+    // With its small copy and its notification picture or video cover.
+    for (final part in ['', '.s', '.t']) {
+      try {
+        await File('${file.path}$part').delete();
+      } on FileSystemException {
+        // Not cached here: nothing to forget.
+      }
     }
   }
 

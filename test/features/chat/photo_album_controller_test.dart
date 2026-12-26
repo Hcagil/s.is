@@ -414,6 +414,12 @@ void main() {
       stored('p3', group: 'g-src', minute: 3),
     ];
 
+    /// Each chat gets its own call: one may be locked and another not.
+    void expectOncePerTarget(AlbumServer chat, List<String> targets) {
+      expect([for (final f in chat.forwards) f.to.single], targets);
+      expect(chat.forwards.every((f) => f.group == null), isTrue);
+    }
+
     void expectAlbumPerTarget(AlbumServer chat, List<String> targets) {
       expect(chat.forwards, hasLength(album.length * targets.length));
       expect(
@@ -468,7 +474,7 @@ void main() {
       expectAlbumPerTarget(chat, ['c2', 'c3']);
     });
 
-    test('without album, a photo of an album is ONE call to all targets with '
+    test('without album, a photo of an album goes once to each target, with '
         'no group', () async {
       final chat = AlbumServer();
       final c = await scope(chat, history: album);
@@ -476,24 +482,22 @@ void main() {
       final r = await ctl(c).forward(album[1], ['c2', 'c3']);
 
       expect(r, isA<Ok<void>>(), reason: '$r');
-      expect(chat.forwards.single.id, 'p2');
-      expect(chat.forwards.single.to, ['c2', 'c3']);
-      expect(chat.forwards.single.group, isNull);
+      expect(chat.forwards.map((f) => f.id), ['p2', 'p2']);
+      expectOncePerTarget(chat, ['c2', 'c3']);
     });
 
-    test('forwardTo without album: ONE call, no group', () async {
+    test('forwardTo without album: once per target, no group', () async {
       final chat = AlbumServer();
       final c = await scope(chat, history: album);
 
       final r = await ctl(c).forwardTo(album[2], conversationIds: ['c2', 'c3']);
 
       expect(r, isA<Ok<void>>(), reason: '$r');
-      expect(chat.forwards.single.to, ['c2', 'c3']);
-      expect(chat.forwards.single.group, isNull);
+      expectOncePerTarget(chat, ['c2', 'c3']);
     });
 
-    test('album asked but only one photo carries the group: ONE call, no '
-        'group', () async {
+    test('album asked but only one photo carries the group: once per target, '
+        'no group', () async {
       final chat = AlbumServer();
       final lone = stored('solo', group: 'g-lone', minute: 5);
       final c = await scope(chat, history: [lone]);
@@ -501,8 +505,7 @@ void main() {
       final r = await ctl(c).forward(lone, ['c2', 'c3'], album: true);
 
       expect(r, isA<Ok<void>>(), reason: '$r');
-      expect(chat.forwards.single.to, ['c2', 'c3']);
-      expect(chat.forwards.single.group, isNull);
+      expectOncePerTarget(chat, ['c2', 'c3']);
     });
 
     test('an album forward whose first copy fails returns the error, even '

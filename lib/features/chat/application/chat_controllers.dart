@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:developer';
+import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/failure.dart';
@@ -17,6 +19,7 @@ import '../../notifications/application/push_controller.dart';
 import '../../profile/application/profile_controller.dart';
 import '../domain/admin_chat_repository.dart';
 import '../domain/attachment.dart';
+import '../domain/attachment_ref.dart';
 import '../domain/chat_archive_repository.dart';
 import '../domain/chat_delete_repository.dart';
 import '../domain/chat_list_snapshot_store.dart';
@@ -39,6 +42,7 @@ import '../domain/links.dart';
 import '../domain/location_services.dart';
 import '../domain/location_share_repository.dart';
 import '../domain/message.dart';
+import '../domain/message_envelope.dart';
 import '../domain/message_store.dart';
 import '../../notifications/domain/notification_inbox.dart' show isUuidShape;
 import '../domain/pending_push_messages.dart';
@@ -68,9 +72,13 @@ import '../domain/video_gallery.dart';
 import '../domain/voice.dart';
 import 'catch_up_mark.dart';
 import 'chat_drafts.dart';
+import 'group_locker.dart';
+import 'locked_sender.dart';
+import 'locked_votes.dart';
 import 'message_notice_controller.dart';
 import 'message_opener.dart';
 import 'reaction_opener.dart';
+import 'security_code_controller.dart';
 import 'store_write.dart';
 import 'text_locker.dart';
 
@@ -442,7 +450,23 @@ final sharedMediaProvider = FutureProvider.autoDispose
 final sharedLinksProvider = FutureProvider.autoDispose
     .family<List<SharedLink>, String>((ref, id) async {
       ref.watch(currentUserIdProvider);
+      // The server cannot search a locked text for a link: those come from this phone.
+      final store = _storeOf(ref);
+      final local = <Message>[
+        if (store != null)
+          for (final mark in ['http', 'www'])
+            ...await store.search(mark, conversationId: id, limit: 500),
+      ];
+      if (!ref.mounted) return const [];
+      final asked = await ref.read(chatRepositoryProvider).sharedLinks(id);
+      final byId = {
+        for (final m in local) m.id: m,
+        if (asked case Ok(:final value))
+          for (final m in value) m.id: m,
+      };
+      if (asked case Err(:final failure) when byId.isEmpty) throw failure;
       return sharedLinksIn(
-        await _value(ref.read(chatRepositoryProvider).sharedLinks(id)),
+        byId.values.toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
       );
     }, retry: _never);

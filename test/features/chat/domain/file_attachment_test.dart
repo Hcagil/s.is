@@ -4,8 +4,12 @@ import 'package:sis/features/chat/domain/message.dart';
 
 void main() {
   group('maxFileBytes', () {
-    test('value is 50 MiB', () {
-      expect(maxFileBytes, 50 * 1024 * 1024);
+    test('a locked file of that size still fits the server\'s 50 MiB', () {
+      const limit = 50 * 1024 * 1024;
+      // A tag of 16 bytes on every 64 KiB, and a header.
+      final locked = maxFileBytes + (maxFileBytes / 65536).ceil() * 16 + 1024;
+      expect(locked, lessThanOrEqualTo(limit));
+      expect(maxFileBytes, greaterThan(limit - 100 * 1024));
     });
   });
 

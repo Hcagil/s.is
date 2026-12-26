@@ -203,6 +203,41 @@ final class DeviceKeysFailure extends Failure {
   String get message => failureStrings.failPeerKeysCheck;
 }
 
+/// The contact's phone has no keys right now (signed out, for example) and the chat is a locked one: the text is not sent.
+final class PeerKeysMissingFailure extends Failure {
+  const PeerKeysMissingFailure();
+
+  @override
+  String get message => failureStrings.failPeerKeysMissing;
+}
+
+/// The contact's app is too old to open this kind of message: it is not sent.
+final class PeerAppOldFailure extends Failure {
+  const PeerAppOldFailure();
+
+  @override
+  String get message => failureStrings.failPeerAppOld;
+}
+
+/// A verified contact has new keys and the member has not decided about them: the text is not sent.
+final class PeerKeysChangedFailure extends Failure {
+  const PeerKeysChangedFailure();
+
+  @override
+  String get message => failureStrings.failPeerKeysChanged;
+}
+
+/// The keys a group's message was locked with are out of date (somebody joined, left or has a new phone), or the chat takes only locked messages now. It is locked and sent once more, so nobody normally reads this.
+final class GroupKeysStaleFailure extends Failure {
+  const GroupKeysStaleFailure({this.renew = false});
+
+  /// The session itself may not be used any more, not only its key be handed out.
+  final bool renew;
+
+  @override
+  String get message => failureStrings.failEncryptionSetup;
+}
+
 /// No Olm session with this contact can open the message yet; try again when a session appears (not final).
 final class SessionPendingFailure extends Failure {
   const SessionPendingFailure();

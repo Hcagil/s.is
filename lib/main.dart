@@ -61,6 +61,11 @@ import 'features/chat/application/share_controller.dart';
 import 'features/chat/application/message_opener.dart';
 import 'features/chat/application/security_code_controller.dart';
 import 'features/chat/application/reaction_opener.dart';
+import 'features/chat/application/locked_sender.dart';
+import 'features/chat/application/locked_votes.dart';
+import 'features/chat/data/supabase_locked_file_repository.dart';
+import 'features/chat/application/group_locker.dart';
+import 'features/chat/data/supabase_locked_vote_repository.dart';
 import 'features/chat/application/text_locker.dart';
 import 'features/chat/data/external_picker_channel.dart';
 import 'features/chat/data/file_video_importer.dart';
@@ -71,6 +76,7 @@ import 'features/chat/data/store/drift_chat_list_snapshot_store.dart';
 import 'features/chat/data/store/drift_draft_store.dart';
 import 'features/chat/data/store/drift_message_store.dart';
 import 'features/chat/data/store/drift_read_mark_store.dart';
+import 'features/chat/data/store/drift_ballot_store.dart';
 import 'features/chat/data/store/drift_reaction_store.dart';
 import 'features/chat/data/store/legacy_chat_list.dart';
 import 'features/chat/data/store/drift_send_queue_store.dart';
@@ -123,13 +129,16 @@ import 'features/device/data/supabase_device_reporter.dart';
 import 'features/crypto/application/key_directory_controller.dart';
 import 'features/crypto/data/drift_olm_pickle_store.dart';
 import 'features/crypto/data/drift_security_code_store.dart';
+import 'features/crypto/data/drift_group_engine.dart';
 import 'features/crypto/data/drift_session_engine.dart';
 import 'features/crypto/data/keychain_group.dart';
 import 'features/crypto/data/olm_key_engine.dart';
 import 'features/crypto/data/pickle_key.dart';
 import 'features/crypto/data/pickle_key_guard.dart';
+import 'features/crypto/data/supabase_group_key_server.dart';
 import 'features/crypto/data/supabase_key_directory.dart';
 import 'features/chat/data/supabase_contact_share_repository.dart';
+import 'features/chat/data/tiny_preview.dart';
 import 'features/chat/data/url_launcher_link_opener.dart';
 import 'features/chat/data/video_player_playback.dart';
 import 'features/chat/data/webview_video_embed.dart';
@@ -479,8 +488,19 @@ Future<void> main() async {
           encryptedMessageRepositoryProvider.overrideWithValue(
             SupabaseEncryptedMessageRepository(client),
           ),
+          lockedVoteRepositoryProvider.overrideWithValue(
+            SupabaseLockedVoteRepository(client),
+          ),
+          ballotStoreProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            return DriftBallotStore(builtStore!);
+          }),
+          lockedFileRepositoryProvider.overrideWithValue(
+            SupabaseLockedFileRepository(client, attachmentCache),
+          ),
+          lockedPreviewProvider.overrideWithValue(lockedPreview),
           stickerRepositoryProvider.overrideWithValue(
-            SupabaseStickerRepository(client),
+            SupabaseStickerRepository(client, cache: attachmentCache),
           ),
           recentStickerStoreProvider.overrideWithValue(
             const SharedPrefsRecentStickerStore(),
@@ -585,7 +605,26 @@ Future<void> main() async {
               pickleKey: pickleKey,
             );
           }),
+          groupEngineProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            return DriftGroupEngine(
+              store: builtStore!,
+              accounts: olm,
+              pickleKey: pickleKey,
+            );
+          }),
+          groupKeyServerProvider.overrideWithValue(
+            SupabaseGroupKeyServer(client),
+          ),
           securityCodeStoreProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            return DriftSecurityCodeStore(
+              store: builtStore!,
+              sessions: olm,
+              pickleKey: pickleKey,
+            );
+          }),
+          sendGuardProvider.overrideWith((ref) {
             ref.watch(messageStoreProvider);
             return DriftSecurityCodeStore(
               store: builtStore!,

@@ -208,7 +208,7 @@ select is(try(format($q$insert into public.messages(id, conversation_id, sender_
   'ok', 'ann sends a plain row in AB before it is encrypted');
 select is(try(ins(g('AB'), mid('c1'), ph(), ct(10), null)), '23514', 'ciphertext without olm_type -> 23514');
 select is(try(ins(g('AB'), mid('c2'), ph(), null, 0)), '23514', 'olm_type without ciphertext -> 23514');
-select is(try(ins(g('AB'), mid('c3'), ph(), ct(10), 2)), '23514', 'olm_type 2 -> 23514');
+select is(try(ins(g('AB'), mid('c3'), ph(), ct(10), 2)), '42501', 'olm_type 2 (a group''s) in a private chat -> 42501');
 select is(try(ins(g('AB'), mid('c4'), ph(), ct(10), -1)), '23514', 'olm_type -1 -> 23514');
 select is(try(ins(g('AB'), mid('c5'), ph(), '', 0)), '23514', 'empty ciphertext -> 23514');
 select is(try(ins(g('AB'), mid('c6'), ph(), ct(65537), 0)), '23514', '65537 chars -> 23514');
@@ -502,10 +502,10 @@ select is((select count(*) from public.search_messages(q, c) s
 reset role;
 
 -- 12 push_targets: the encrypted column and the locked wording -------------------------
-select is(right(pg_get_function_result('public.push_targets(uuid)'::regprocedure), 18), 'encrypted boolean)',
-  'push_targets ends with encrypted boolean');
-select is(right(pg_get_function_result('app_private.push_targets_for_message(uuid)'::regprocedure), 18),
-  'encrypted boolean)', 'push_targets_for_message ends with encrypted boolean');
+select ok(pg_get_function_result('public.push_targets(uuid)'::regprocedure) like '%, encrypted boolean, key_ciphertext text, key_olm_type smallint)',
+  'push_targets has encrypted boolean, then the two columns of a group key');
+select ok(pg_get_function_result('app_private.push_targets_for_message(uuid)'::regprocedure) like '%, encrypted boolean, key_ciphertext text, key_olm_type smallint)',
+  'push_targets_for_message has the same');
 select as_('ann');
 select is(try(ins(g('AB'), mid('P1'), ph(), ct(10), 1)), 'ok', 'ann: fresh ciphertext to bob (preview full)');
 select is(try(ins(g('AG'), mid('P3'), ph(), ct(10), 1)), 'ok', 'ann: ciphertext to gus (preview sender)');

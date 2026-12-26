@@ -86,10 +86,21 @@ final class SupabaseKeyDirectory implements KeyDirectory {
           deviceSignature: r['device_signature'] as String,
           oneTimeKey: '',
           isFallback: false,
+          lockLevel: (r['lock_level'] as num?)?.toInt() ?? 1,
         ),
       );
     } on PostgrestException catch (e) {
       return Err(_asFailure(e));
+    } catch (e) {
+      return Err(_asFailure(e));
+    }
+  }
+
+  @override
+  Future<Result<void>> setLockLevel(int level) async {
+    try {
+      await _client.rpc('set_lock_level', params: {'p_level': level});
+      return const Ok(null);
     } catch (e) {
       return Err(_asFailure(e));
     }

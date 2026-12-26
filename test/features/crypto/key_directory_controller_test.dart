@@ -97,6 +97,13 @@ void main() {
     );
     expect(r.store.directSaves, 0, reason: 'every save goes through update');
     expect(r.engine.created, 1);
+    expect(r.dir.levels, [myLockLevel]);
+    expect(
+      r.dir.publishesAtLevel,
+      [1],
+      reason:
+          'new keys put the level back: it is told after they are published',
+    );
     final p = r.dir.publishes.single;
     expect(p.identityKey, 'IDENTITY-1');
     expect(p.signingKey, 'SIGNING-1');

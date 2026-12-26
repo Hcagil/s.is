@@ -22,6 +22,13 @@ import 'package:sis/features/chat/domain/message.dart' show MessageDeletion;
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 
+import 'package:sis/features/crypto/data/drift_group_engine.dart';
+import 'package:sis/features/crypto/data/drift_security_code_store.dart';
+import 'package:sis/features/crypto/domain/group_engine.dart';
+import 'package:sis/features/crypto/domain/key_directory.dart';
+import 'package:sis/features/crypto/domain/security_code_store.dart';
+
+import '../../../support/key_directory_fakes.dart';
 import '../../chat/data/store/store_harness.dart';
 import '../../crypto/data/olm_peek_store_test.dart' show Phone, ok;
 import 'peek_c_build.dart';
@@ -40,9 +47,14 @@ final class SisPeekRows extends Struct {
   external Pointer<Pointer<Uint8>> sessionIdentityKeys;
   external Pointer<Pointer<Uint8>> sessionPickles;
   external Pointer<Uint8> storedSender;
+  external Pointer<Uint8> storedSpecial;
+  external Pointer<Uint8> storedContent;
+  external Pointer<Uint8> groupHeld;
+  external Pointer<Uint8> groupChat;
 }
 
 typedef _ReadC = Int32 Function(
+  Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
@@ -58,8 +70,45 @@ typedef _Read = int Function(
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
+  Pointer<Uint8>,
   Pointer<SisPeekRows>,
 );
+
+typedef _GroupC = Int32 Function(
+  Pointer<Uint8>,
+  Size,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Size,
+  Pointer<Size>,
+);
+typedef _Group = int Function(
+  Pointer<Uint8>,
+  int,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  Pointer<Uint8>,
+  int,
+  Pointer<Size>,
+);
+
+final class _Pickle implements PickleKeyStore {
+  _Pickle(this.key);
+  final List<int> key;
+  @override
+  Future<List<int>> loadOrCreate() async => key;
+  @override
+  Future<void> delete() async {}
+}
 
 final _libc = DynamicLibrary.process();
 final _calloc = _libc
@@ -99,6 +148,9 @@ class Rows {
       account = _s(r.account),
       keyElsewhere = _s(r.keyElsewhere),
       storedSender = _s(r.storedSender),
+      storedContent = _s(r.storedContent),
+      groupHeld = _s(r.groupHeld),
+      groupChat = _s(r.groupChat),
       sessionPeers = [
         for (var i = 0; i < r.sessionCount; i++) _s(r.sessionPeerIds[i]),
       ],
@@ -107,7 +159,7 @@ class Rows {
       ];
   final int rc;
   final String? ownerId, peerUserId, peerName, storedBody, account;
-  final String? keyElsewhere, storedSender;
+  final String? keyElsewhere, storedSender, storedContent, groupHeld, groupChat;
   final List<String?> sessionPeers, sessionKeys;
 }
 
@@ -176,6 +228,7 @@ void main() {
     String? sk,
     String? si,
     String? key,
+    String? group,
   }) {
     final args = [
       _c(bob.h.file.path),
@@ -184,6 +237,7 @@ void main() {
       _c(id),
       _c(sk),
       _c(si),
+      _c(group),
     ];
     final out = _calloc(1, sizeOf<SisPeekRows>()).cast<SisPeekRows>();
     try {
@@ -194,6 +248,7 @@ void main() {
         args[3],
         args[4],
         args[5],
+        args[6],
         out,
       );
       final rows = Rows(rc, out.ref);
@@ -232,6 +287,23 @@ void main() {
     expect(peek(conv: 'c9', id: 'none').peerName, isNull);
   });
 
+  test('group_chat: a chat the phone knows without one other member, or one '
+      'locked as a group', () async {
+    expect(peek().groupChat, isNull);
+    expect(peek(conv: 'c9', id: 'none').groupChat, isNull);
+    bob.reopen();
+    await DriftChatListSnapshotStore(bob.store)
+        .save('bob', const [Conversation(id: 'g1', title: 'Family')]);
+    await DriftSecurityCodeStore(
+      store: bob.store,
+      sessions: bob.olm,
+      pickleKey: FakePickleKeys(),
+    ).markHeld(groupHeldSlot('g2'), DateTime.utc(2026, 1, 2));
+    await bob.store.close();
+    expect(peek(conv: 'g1', id: 'none').groupChat, '1');
+    expect(peek(conv: 'g2', id: 'none').groupChat, '1');
+  });
+
   test('a wrong store key is "not readable" (1)', () {
     expect(peek(key: 'ab' * 32).rc, 1);
   });
@@ -264,6 +336,122 @@ void main() {
       expect(gone.storedBody, isNull);
       expect(gone.storedSender, isNull);
     });
+  });
+
+  // A stored row that is not a text comes back in the shape of its envelope, so the Rust notice functions word it like a pushed one.
+  group('stored_content', () {
+    const id = '33333333-3333-4333-8333-333333333333';
+    final vectors = (jsonDecode(
+      File('test/fixtures/locked_notice_vectors.json').readAsStringSync(),
+    ) as List).cast<Map<String, dynamic>>();
+
+    test('is NULL for a text and for no row', () {
+      expect(peek().storedContent, isNull);
+      expect(peek(id: 'none').storedContent, isNull);
+    });
+
+    for (final v in vectors) {
+      test('of a stored row: ${v['name']}', () async {
+        final content = decodeEnvelope(jsonEncode(v['envelope']), id)!;
+        bob.reopen();
+        await bob.store.upsertAll([
+          content.on(msg(id, conv: 'c1', sender: 'alice', body: '')),
+        ]);
+        await bob.store.close();
+        final stored = peek(id: id).storedContent;
+        if (!content.rich) {
+          expect(stored, isNull);
+          return;
+        }
+        final j = (jsonDecode(stored!) as Map<String, dynamic>)
+          ..removeWhere((_, value) => value == null);
+        final e = v['envelope'] as Map<String, dynamic>;
+        expect(j['i'], id);
+        expect(j['t'], e['t']);
+        expect(j['k'], e['k']);
+        expect(j['st'], e['st']);
+        for (final kind in ['al', 'loc', 'c', 'p', 'f']) {
+          expect(j.containsKey(kind), e.containsKey(kind), reason: kind);
+        }
+        if (e['f'] case final Map<String, dynamic> f) {
+          final got = j['f'] as Map<String, dynamic>;
+          expect((got['m'], got['n'], got['d']), (f['m'], f['n'], f['d']));
+        }
+      });
+    }
+  });
+
+  // A group message: what the phone holds of its session, handed to the Rust entry the extension calls with it.
+  test('group_held opens a group message through sis_peek_group, as its '
+      "sender's only", () async {
+    const id = '33333333-3333-4333-8333-333333333333';
+    DriftGroupEngine groups(Phone p) => DriftGroupEngine(
+      store: p.store,
+      accounts: p.olm,
+      pickleKey: _Pickle(p.pk),
+    );
+    bob.reopen();
+    final from = groups(alice);
+    final started = ok(await from.start('g', 'alice'));
+    ok(await from.handedOut(started.sessionId, const {}));
+    ok(
+      await groups(bob).keep(
+        GroupKey(
+          sessionId: started.sessionId,
+          conversationId: 'g',
+          senderId: 'alice',
+          signingKey: alice.keys().signingKey,
+          signature: started.signature,
+          key: ok(await from.keyFrom(started.sessionId, null))!,
+        ),
+      ),
+    );
+    final m = ok(
+      await from.lock(
+        'g',
+        started.sessionId,
+        encodeEnvelope(id: id, text: 'hello all'),
+      ),
+    );
+    await bob.store.close();
+    expect(peek(conv: 'g').groupHeld, isNull, reason: 'no session asked for');
+    expect(peek(conv: 'g', group: 'another').groupHeld, isNull);
+    final held = peek(conv: 'g', id: id, group: started.sessionId).groupHeld;
+    expect(held, isNotNull);
+
+    final open = DynamicLibrary.open('rust/target/release/librust_lib_sis.so')
+        .lookupFunction<_GroupC, _Group>('sis_peek_group');
+    (int, String) opened(String sender) {
+      final key = _calloc(32, 1).cast<Uint8>();
+      key.asTypedList(32).setAll(0, bob.pk);
+      final args = [held, 'g', sender, id, null, m.ciphertext].map(_c).toList();
+      final out = _calloc(4096, 1).cast<Uint8>();
+      final len = _calloc(1, sizeOf<Size>()).cast<Size>();
+      try {
+        final [stored, chat, from, message, reactor, ct] = args;
+        final code = open(
+          key,
+          32,
+          stored,
+          chat,
+          from,
+          message,
+          reactor,
+          ct,
+          out,
+          4096,
+          len,
+        );
+        return (code, utf8.decode(out.asTypedList(len.value)));
+      } finally {
+        for (final p in [...args, key, out, len.cast<Uint8>()]) {
+          if (p != nullptr) _free(p.cast());
+        }
+      }
+    }
+
+    expect(opened('alice'), (0, 'hello all'));
+    expect(opened('carol'), (4, ''));
   });
 
   group('key_elsewhere', () {

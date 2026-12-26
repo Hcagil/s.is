@@ -359,7 +359,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get encryptionRowSubtitle =>
-      'Text messages are end-to-end encrypted. Tap to verify.';
+      'Messages are end-to-end encrypted. Tap to verify.';
 
   @override
   String get securityCodeTitle => 'Verify security code';
@@ -403,6 +403,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String securityCodeMismatchBody(String name) {
     return 'This can happen if $name got a new phone or reinstalled SIS. It can also mean someone is intercepting your messages. Check with $name in person or on a call, and do not send anything sensitive until you are sure. Nothing was marked as verified.';
   }
+
+  @override
+  String securityCodeWaits(String name) {
+    return '$name has a new security code, often because of a new phone. Your messages to $name wait until you check it.';
+  }
+
+  @override
+  String get securityCodeAccept => 'Send without checking';
 
   @override
   String get securityCodeOk => 'OK';
@@ -743,6 +751,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quoteDeleted => 'This message was deleted';
+
+  @override
+  String get noticePhoto => 'Photo';
+
+  @override
+  String get noticeVideo => 'Video';
+
+  @override
+  String get noticeVoice => 'Voice message';
+
+  @override
+  String noticeFile(String name) {
+    return 'File: $name';
+  }
+
+  @override
+  String get noticePlace => 'Location';
+
+  @override
+  String noticeContact(String name) {
+    return 'Contact: $name';
+  }
+
+  @override
+  String get noticeSticker => 'Sticker';
+
+  @override
+  String get noticeAlbum => 'Sticker album';
+
+  @override
+  String noticePoll(String question) {
+    return 'Poll: $question';
+  }
 
   @override
   String get quotePhoto => 'Photo';
@@ -2737,6 +2778,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get failPeerKeysCheck =>
       'Could not check this person\'s encryption keys. Try again.';
+
+  @override
+  String get failPeerAppOld =>
+      'Not sent. This person\'s SIS is too old to open this kind of message. Send it again after they update SIS.';
+
+  @override
+  String get failPeerKeysMissing =>
+      'Not sent. This person can\'t receive locked messages right now. Try again after they open SIS.';
+
+  @override
+  String get failPeerKeysChanged =>
+      'Not sent. This person\'s security code changed. Tap the line in the chat to check it.';
 
   @override
   String get failNameEmpty => 'Enter a name';

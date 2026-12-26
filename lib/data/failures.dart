@@ -49,6 +49,13 @@ ServerBusy? serverBusy(Object e) {
 
 /// The one place an SDK error becomes words a member reads. The raw error goes to the device log, never to the screen. [typeOnly] logs the error type alone, for errors that can hold a private address or token.
 Failure readableFailure(Object e, {bool typeOnly = false}) {
+  // A chat that takes only locked messages, or group keys that are out of date: the sender locks and sends again.
+  if (e case PostgrestException(code: 'ENCR1' || 'GKEY2')) {
+    return const GroupKeysStaleFailure();
+  }
+  if (e case PostgrestException(code: 'GKEY1')) {
+    return const GroupKeysStaleFailure(renew: true);
+  }
   // A ClientException carries the request URL, which can hold the Maps key (the Geocoding and Static Maps APIs only take it as ?key=). Mask it before it reaches the log.
   log(
     typeOnly

@@ -1,0 +1,86 @@
+(* The notification peek: a push names a chat, a sender, a message id and,
+   for a first message, the sender's identity key; the phone opens the Olm
+   message in it with copies of what its store holds and shows the text in
+   that chat's notification. Olm as in olm.pv (3DH key agreement, one key per
+   direction).
+
+   The phone knows two chats: gk, a group, and cp, a private chat with A. Any
+   other chat it knows nothing about. With no session yet, the key in the push
+   is used (first contact: the app checks it later; an assumption, see the
+   README), so only a message opened with the sender's own key is held to
+   authenticity here: NotifyOwnKey.
+
+   Switches (the server is the attacker in every run):
+   CHAT     the chat named inside the message must be the pushed chat;
+   GROUPOLM a chat the phone knows as a group takes no Olm message. *)
+
+free c: channel.
+type principal.
+type skey.
+type pkey.
+free A, B, C: principal.
+const g: pkey [data].
+fun exp(pkey, skey): pkey.
+equation forall x: skey, y: skey; exp(exp(g, x), y) = exp(exp(g, y), x).
+type key.
+fun aenc(bitstring, key, bitstring): bitstring.
+reduc forall m: bitstring, k: key, ad: bitstring; adec(aenc(m, k, ad), k, ad) = m.
+fun kdf3(pkey, pkey, pkey): key.
+fun dirkey(key, principal): key.
+fun ik(principal): skey [private].
+const tText, nothing: bitstring [data].
+free gk, cp: bitstring.
+table onetime(principal, skey).
+
+event Sent(principal, principal, bitstring, bitstring, bitstring).
+event Notify(principal, principal, bitstring, bitstring, bitstring).
+event NotifyOwnKey(principal, principal, bitstring, bitstring, bitstring).
+event Corrupt(principal).
+
+(* In a chat known as a group, nothing shows under a member's name that the
+   member did not lock for it. *)
+query a: principal, i: bitstring, m: bitstring;
+  event(Notify(B, a, gk, i, m)) ==> event(Sent(a, B, gk, i, m)) || event(Corrupt(a)).
+(* Opened with the sender's own key, a text shows only in the chat, under the
+   id, it was locked for. *)
+query a: principal, ch: bitstring, i: bitstring, m: bitstring;
+  event(NotifyOwnKey(B, a, ch, i, m)) ==> event(Sent(a, B, ch, i, m)) || event(Corrupt(a)).
+(* Sanity: an honest message shows (ProVerif must answer "false"). *)
+query i: bitstring, m: bitstring; event(NotifyOwnKey(B, A, cp, i, m)).
+
+let Publish = !(new o: skey; insert onetime(B, o); out(c, exp(g, o))).
+
+(* A writes the first message of a session to B, in a chat of the
+   attacker's choice (its own private chat with B, normally). *)
+let Send =
+  !(
+    in(c, (otk: pkey, ch: bitstring, i: bitstring));
+    new e: skey; new body: bitstring;
+    let k = dirkey(kdf3(exp(otk, ik(A)), exp(exp(g, ik(B)), e), exp(otk, e)), A) in
+    event Sent(A, B, ch, i, body);
+    out(c, (exp(g, e), otk, aenc((tText, i, ch, body), k, nothing)))
+  ).
+
+let Peek =
+  !(
+    in(c, (ch: bitstring, from: principal, i: bitstring, pushKey: pkey, base: pkey, otk: pkey, ct: bitstring));
+(*@IF GROUPOLM*)
+    if ch <> gk then
+(*@END*)
+    (* in the private chat it knows, the sender is its peer *)
+    if ch = cp && from <> A then 0 else
+    get onetime(=B, o) suchthat exp(g, o) = otk in
+    let k = dirkey(kdf3(exp(pushKey, o), exp(base, ik(B)), exp(base, o)), from) in
+    let (=tText, =i, inside: bitstring, body: bitstring) = adec(ct, k, nothing) in
+(*@IF CHAT*)
+    if inside = ch then
+(*@END*)
+    event Notify(B, from, ch, i, body);
+    if pushKey = exp(g, ik(from)) then event NotifyOwnKey(B, from, ch, i, body)
+  ).
+
+process
+  event Corrupt(C);
+  out(c, ik(C));
+  out(c, (exp(g, ik(A)), exp(g, ik(B))));
+  (Publish | Send | Peek)

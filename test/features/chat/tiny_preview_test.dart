@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/data/tiny_preview.dart';
+import 'package:sis/features/chat/domain/png_size.dart';
 
 import '../../support/fakes.dart' show photoPng, pngBytes;
 
@@ -114,6 +115,28 @@ void main() {
     test('a busy normal photo still gets a preview', () async {
       final preview = await tinyPreview(await noise(320, 240));
       expect(preview, isNotNull, reason: 'well under the cap at 24 px');
+    });
+
+    // A locked photo's preview travels inside a push, so it is smaller still.
+    for (final (w, h) in [(320, 240), (320, 480), (200, 200)]) {
+      test(
+        'lockedPreview of a busy ${w}x$h: a small WebP of the same shape',
+        () async {
+          final preview = (await tinyPreview(await noise(w, h)))!;
+          final small = (await lockedPreview(preview))!;
+          expect(small.length, lessThanOrEqualTo(lockedPreviewBytes));
+          final size = webpDimensions(small)!;
+          final image = await decode(small);
+          expect((size.width, size.height), (image.width, image.height));
+          expect(size.width / size.height, closeTo(w / h, 0.1));
+        },
+      );
+    }
+
+    test('lockedPreview keeps a preview that is small already, and gives null '
+        'for bytes that are no picture', () async {
+      expect(await lockedPreview(pngBytes), pngBytes);
+      expect(await lockedPreview(Uint8List(3000)), isNull);
     });
   });
 }

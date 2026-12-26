@@ -10,6 +10,7 @@ import '../../auth/application/session_controller.dart';
 import '../../auth/domain/session_state.dart';
 import '../application/chat_controllers.dart';
 import '../application/group_controller.dart';
+import '../application/locked_polls_controller.dart';
 import '../application/pin_controller.dart';
 import '../domain/group_member.dart';
 import '../domain/message.dart';
@@ -72,9 +73,7 @@ Future<bool> runMessageAction(
       }
       return false;
     case MessageAction.retractVote:
-      final retracted = await ref
-          .read(pollsProvider.notifier)
-          .retract(message.id);
+      final retracted = await ref.read(pollActionsProvider).retract(message);
       if (retracted case Err(:final failure) when context.mounted) {
         showSisNotice(
           context,
@@ -86,7 +85,7 @@ Future<bool> runMessageAction(
     case MessageAction.stopPoll:
       final stop = await _confirmStopPoll(context);
       if (stop != true || !context.mounted) return false;
-      final stopped = await ref.read(pollsProvider.notifier).close(message.id);
+      final stopped = await ref.read(pollActionsProvider).close(message);
       if (stopped case Err(:final failure) when context.mounted) {
         showSisNotice(
           context,
@@ -98,7 +97,7 @@ Future<bool> runMessageAction(
     case MessageAction.stickerFavourite:
       final added = await ref
           .read(stickerLibraryProvider.notifier)
-          .addFavourite(message.stickerId!);
+          .addFavouriteOf(message);
       if (context.mounted) {
         final l = AppLocalizations.of(context);
         showSisNotice(
@@ -111,7 +110,7 @@ Future<bool> runMessageAction(
       }
       return false;
     case MessageAction.stickerAlbum:
-      await addStickerToAlbumFlow(context, ref, message.stickerId!);
+      await addStickerToAlbumFlow(context, ref, message);
       return false;
     case MessageAction.deleteForMe:
       break;
@@ -157,7 +156,7 @@ Future<bool> runMessageAction(
               chatName ?? (chat == null ? '' : conversationLabel(l, chat)),
             ),
           ),
-    mediaNote: canAll && (message.hasAttachment || message.file != null),
+    mediaNote: canAll && (message.isPhoto || message.file != null),
     count: photos.length,
   );
   if (choice == DeleteChoice.cancel || !context.mounted) return false;
@@ -298,7 +297,7 @@ Future<bool> showMessageMenu(
           .read(conversationListProvider.notifier)
           .pinnedMessageOf(message.conversationId) ==
       message.id;
-  final poll = ref.read(pollsProvider).value?[message.id];
+  final poll = ref.read(pollActionsProvider).of(message);
   final actions = [
     for (final a in menuMessageActions(
       message,

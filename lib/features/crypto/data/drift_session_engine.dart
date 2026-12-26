@@ -60,10 +60,15 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
       return Err<T>(const SessionStoreFailure());
     }
     // body returns Err before it writes anything; a throw rolls the transaction back.
-    return _store.run<Result<T>>(
-      Err<T>(const SessionStoreFailure()),
-      (db) => db.transaction(() => body(db, key)),
-    );
+    return _store.run<Result<T>>(Err<T>(const SessionStoreFailure()), (
+      db,
+    ) async {
+      try {
+        return await db.transaction(() => body(db, key));
+      } on MisplacedPlaintext {
+        return Err<T>(const UnreadableMessageFailure());
+      }
+    });
   }
 
   Future<SessionAccount?> _account(StoreDatabase db, List<int> key) async {
@@ -93,7 +98,7 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
   }
 
   /// Deletes the peer's sessions made for any other identity key (the contact's key changed).
-  /// Also records the key change (and clears the verified mark) so the chat can show a security code changed line.
+  /// Also records the key change so the chat can show a security code changed line; for a verified contact the mark goes and texts wait (recordVerifiedKeyChange).
   Future<void> _retireOthers(
     StoreDatabase db,
     String peerUserId,
@@ -107,25 +112,32 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
             ))
             .get();
 
-    if (sessions.isNotEmpty) {
-      final verifiedRow =
-          await (db.select(db.meta)
-                ..where((m) => m.key.equals(verifiedMetaKey(peerUserId))))
-              .getSingleOrNull();
+    final verifiedRow =
+        await (db.select(db.meta)
+              ..where((m) => m.key.equals(verifiedMetaKey(peerUserId))))
+            .getSingleOrNull();
+    // A phone other than the compared one, even when no session with that one is left.
+    final notCompared =
+        verifiedRow != null &&
+        verifiedRow.value.split('|').first != identityKey;
 
-      await db
-          .into(db.meta)
-          .insertOnConflictUpdate(
-            MetaCompanion.insert(
-              key: keyChangeMetaKey(peerUserId),
-              value: encodeKeyChange(_now(), verifiedRow != null),
-            ),
-          );
-
+    if (sessions.isNotEmpty || notCompared) {
       if (verifiedRow != null) {
-        await (db.delete(
-          db.meta,
-        )..where((m) => m.key.equals(verifiedMetaKey(peerUserId)))).go();
+        await recordVerifiedKeyChange(db, peerUserId, _now());
+      } else {
+        // A change that already waits for the member's decision keeps saying the person was verified.
+        final waiting =
+            await (db.select(db.meta)
+                  ..where((m) => m.key.equals(keyWaitMetaKey(peerUserId))))
+                .getSingleOrNull();
+        await db
+            .into(db.meta)
+            .insertOnConflictUpdate(
+              MetaCompanion.insert(
+                key: keyChangeMetaKey(peerUserId),
+                value: encodeKeyChange(_now(), waiting != null),
+              ),
+            );
       }
     }
 
@@ -283,6 +295,7 @@ final class DriftSessionEngine implements SessionEngine, WriteProbe {
               SendQueueRowsCompanion(
                 ciphertext: Value(base64.encode(cipher.body)),
                 olmType: Value(cipher.type),
+                lockedFor: Value(row.peerIdentityKey),
               ),
             );
       }

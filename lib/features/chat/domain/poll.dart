@@ -37,6 +37,7 @@ final class Poll {
     required this.closed,
     required this.voters,
     this.mine = const <String>{},
+    this.votes,
   });
 
   final String messageId;
@@ -51,6 +52,9 @@ final class Poll {
 
   /// Ids of the options the signed-in member chose (empty = has not voted).
   final Set<String> mine;
+
+  /// Who chose what, for a locked poll: only the phones know it. Null for any other poll, whose votes are asked from the server. Empty but for the member's own when [anonymous].
+  final List<PollVote>? votes;
 
   bool get voted => mine.isNotEmpty;
 
@@ -68,6 +72,7 @@ final class Poll {
     closed: closed ?? this.closed,
     voters: voters ?? this.voters,
     mine: mine ?? this.mine,
+    votes: votes,
   );
 
   /// The whole-number percentage (0..100) of [voters] that chose [option];
@@ -131,6 +136,16 @@ final class PollDraft {
   final List<String> options;
   final bool multiple;
   final bool anonymous;
+
+  /// The server's rules for a poll: a question of 1 to 255 characters and 2 to 12 answers of 1 to 100.
+  bool get isSendable {
+    bool within(String t, int max) => t.isNotEmpty && t.runes.length <= max;
+    final clean = cleanPollOptions(options);
+    return within(question.trim(), pollMaxQuestionLength) &&
+        clean.length >= pollMinOptions &&
+        clean.length <= pollMaxOptions &&
+        clean.every((o) => within(o, pollMaxOptionLength));
+  }
 }
 
 /// [raw] with every option trimmed and the empty ones dropped, order kept.

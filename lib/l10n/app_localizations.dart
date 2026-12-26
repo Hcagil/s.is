@@ -749,7 +749,7 @@ abstract class AppLocalizations {
   /// Profile row subtitle under Encryption
   ///
   /// In en, this message translates to:
-  /// **'Text messages are end-to-end encrypted. Tap to verify.'**
+  /// **'Messages are end-to-end encrypted. Tap to verify.'**
   String get encryptionRowSubtitle;
 
   /// Title of the security code page
@@ -817,6 +817,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This can happen if {name} got a new phone or reinstalled SIS. It can also mean someone is intercepting your messages. Check with {name} in person or on a call, and do not send anything sensitive until you are sure. Nothing was marked as verified.'**
   String securityCodeMismatchBody(String name);
+
+  /// No description provided for @securityCodeWaits.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has a new security code, often because of a new phone. Your messages to {name} wait until you check it.'**
+  String securityCodeWaits(String name);
+
+  /// No description provided for @securityCodeAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Send without checking'**
+  String get securityCodeAccept;
 
   /// No description provided for @securityCodeOk.
   ///
@@ -1453,6 +1465,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This message was deleted'**
   String get quoteDeleted;
+
+  /// Notification: a photo without a caption. The notice texts are the words the server uses for an ordinary message (push_targets_for_message); the iPhone says the same from rust/src/notice.rs
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get noticePhoto;
+
+  /// Notification: a video without a caption
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get noticeVideo;
+
+  /// Notification: a voice note
+  ///
+  /// In en, this message translates to:
+  /// **'Voice message'**
+  String get noticeVoice;
+
+  /// Notification: a document
+  ///
+  /// In en, this message translates to:
+  /// **'File: {name}'**
+  String noticeFile(String name);
+
+  /// Notification: a shared place
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get noticePlace;
+
+  /// Notification: a shared contact
+  ///
+  /// In en, this message translates to:
+  /// **'Contact: {name}'**
+  String noticeContact(String name);
+
+  /// Notification: a sticker
+  ///
+  /// In en, this message translates to:
+  /// **'Sticker'**
+  String get noticeSticker;
+
+  /// Notification: a sticker album card
+  ///
+  /// In en, this message translates to:
+  /// **'Sticker album'**
+  String get noticeAlbum;
+
+  /// Notification: a poll
+  ///
+  /// In en, this message translates to:
+  /// **'Poll: {question}'**
+  String noticePoll(String question);
 
   /// A quoted message that is only a photo
   ///
@@ -4735,6 +4801,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not check this person\'s encryption keys. Try again.'**
   String get failPeerKeysCheck;
+
+  /// Error text shown to the member
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. This person\'s SIS is too old to open this kind of message. Send it again after they update SIS.'**
+  String get failPeerAppOld;
+
+  /// Error text shown to the member
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. This person can\'t receive locked messages right now. Try again after they open SIS.'**
+  String get failPeerKeysMissing;
+
+  /// Error text shown to the member
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. This person\'s security code changed. Tap the line in the chat to check it.'**
+  String get failPeerKeysChanged;
 
   /// Error text shown to the member
   ///

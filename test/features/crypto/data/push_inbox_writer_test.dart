@@ -4,7 +4,7 @@
 // a column rename in tables.dart must break these tests.
 // Written from the contract (t_0f04c69ee7 design 1 and 4, t_428ad7c883 QA
 // contract), never from the implementation. Codes: saved, inbox_budget
-// (< 500 ms), inbox_old_schema (user_version < 5), inbox_busy (cap
+// (< 500 ms), inbox_old_schema (user_version < 5, or < 7 with a content), inbox_busy (cap
 // min(500, budget - 250) ms), inbox_skip (messages row exists or no
 // conversations row), inbox_error. Never creates a file or table, never
 // deletes or recreates anything, closes its connection.
@@ -47,6 +47,7 @@ void main() {
     String id = 'n1',
     String peer = 'alice',
     String body = 'merhaba',
+    String? content,
     int budget = 3000,
   }) => writePushInbox(
     path: path ?? h.file.path,
@@ -55,6 +56,7 @@ void main() {
     messageId: id,
     peerUserId: peer,
     body: body,
+    content: content,
     sealed: _sealed,
     receivedAtMicros: _rx,
     budgetMs: budget,
@@ -107,6 +109,7 @@ void main() {
         'conversation_id': 'c1',
         'sender_id': 'alice',
         'body': 'merhaba',
+        'content': null,
         'sealed': _sealed,
         'received_at': _rx,
       });
@@ -313,6 +316,26 @@ void main() {
       expect(h.shm.existsSync(), isTrue, reason: 'fixture: -shm exists');
       expect(write(), 'saved');
       expect(await inbox(s), ['n1']);
+    });
+
+    test('a photo is saved with its whole envelope and read back as a photo; '
+        'before schema 7 it is not saved and a text still is', () async {
+      const id = '44444444-4444-4444-8444-444444444444';
+      final key = 'A' * 43;
+      final content = '{"v":2,"i":"$id","t":"look","k":"$key="}';
+      await app.run<void>(null, (db) async {
+        await db.customStatement('ALTER TABLE push_inbox DROP COLUMN content');
+        await db.customStatement('PRAGMA user_version = 6');
+      }, write: true);
+      await app.close();
+      expect(write(id: id, body: 'look', content: content), 'inbox_old_schema');
+      expect(write(), 'saved');
+      final s = open(); // the app opens: schema 7
+      expect(await inbox(s), ['n1']);
+      expect(write(id: id, body: 'look', content: content), 'saved');
+      final m = (await (s as PushInboxStore).pushInbox()).last;
+      expect((m.id, m.body, m.senderId), (id, 'look', 'alice'));
+      expect(m.attachmentPath, 'c1/$id.bin#k=$key=');
     });
 
     test('WAL with no connection open (cold push): saved, the app reads '

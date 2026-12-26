@@ -11,6 +11,9 @@ import '../../../data/postgrest_retry.dart';
 import '../../../data/realtime_channels.dart';
 import '../../auth/domain/member.dart';
 import '../domain/attachment.dart';
+import '../domain/attachment_ref.dart';
+import '../domain/locked_files.dart';
+import 'rust_chat_file_crypto.dart';
 import '../domain/chat_repository.dart';
 import '../domain/conversation.dart';
 import '../domain/encrypted_message_repository.dart';
@@ -48,10 +51,12 @@ final class SupabaseChatRepository
     AttachmentCache? cache,
     this._opener,
     this._onRejoin,
+    this._crypto = const RustChatFileCrypto(),
   }) : _cache = cache ?? const _NoCache();
 
   final SupabaseClient _client;
   final AttachmentCache _cache;
+  final ChatFileCrypto _crypto;
   // Photos that have no small copy (<path>.s): asked for once per app run.
   final _noThumb = <String>{};
 
@@ -601,7 +606,11 @@ final class SupabaseChatRepository
           .order('created_at', ascending: false)
           .limit(_historyLimit)
           .retriedOnce();
-      return Ok(await _open(rows.map(_toMessage).toList()));
+      return Ok([
+        // A locked row does not tell the server what it holds: sorted out here.
+        for (final m in await _open(rows.map(_toMessage).toList()))
+          if (m.isPhoto) m,
+      ]);
     } catch (e) {
       return Err(_asFailure(e));
     }
@@ -996,6 +1005,7 @@ final class SupabaseChatRepository
               'attachment_path': path,
               'reply_to': ?replyTo,
               'photo_group': ?image.photoGroup,
+              if (image.forwarded) 'forwarded': true,
               if (image.preview case final preview?)
                 'attachment_preview': base64Encode(preview),
             })
@@ -1102,9 +1112,7 @@ final class SupabaseChatRepository
     try {
       // Straight from the private bucket under the same storage policy as a
       // signed URL: members of the conversation only.
-      final bytes = await _client.storage
-          .from('attachments')
-          .download(attachmentPath);
+      final bytes = await _stored(attachmentPath);
       await _cache.write(attachmentPath, bytes);
       return Ok(bytes);
     } catch (e) {
@@ -1112,16 +1120,23 @@ final class SupabaseChatRepository
     }
   }
 
+  /// The readable bytes of the stored file [ref]: a locked one is opened here with its own key, and one that does not open is an error, never a broken picture.
+  Future<Uint8List> _stored(String ref) async {
+    final at = AttachmentRef.parse(ref);
+    final bytes = await _client.storage.from('attachments').download(at.path);
+    return at.key == null ? bytes : await _crypto.open(at, bytes);
+  }
+
   @override
   Future<Result<Uint8List?>> attachmentThumbBytes(String attachmentPath) async {
     if (_noThumb.contains(attachmentPath)) return const Ok(null);
-    final thumbPath = '$attachmentPath.s';
+    final thumbPath = AttachmentRef.parse(attachmentPath)
+        .beside('.s')
+        .toString();
     final cached = await _cache.read(thumbPath);
     if (cached != null) return Ok(cached);
     try {
-      final bytes = await _client.storage
-          .from('attachments')
-          .download(thumbPath);
+      final bytes = await _stored(thumbPath);
       await _cache.write(thumbPath, bytes);
       return Ok(bytes);
     } on StorageException catch (e) {
@@ -1351,6 +1366,10 @@ final class SupabaseChatRepository
         }
         String? path;
         final source = message.attachmentPath;
+        // The server cannot copy what only this phone can read (LockedSender.sendOpened does).
+        if (source != null && AttachmentRef.parse(source).key != null) {
+          return const Err(DeniedFailure());
+        }
         if (source != null) {
           // Server-side copy into the target's folder: its members can read
           // it, and nothing is uploaded again.
@@ -1444,6 +1463,10 @@ final class SupabaseChatRepository
 
   @override
   Future<Result<Uri>> attachmentUrl(String attachmentPath) async {
+    // A link to a locked file shows nothing: it is opened on the phone (attachmentBytes).
+    if (AttachmentRef.parse(attachmentPath).key != null) {
+      return const Err(DeniedFailure());
+    }
     try {
       final signed = await _client.storage
           .from('attachments')

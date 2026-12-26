@@ -13,8 +13,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/chat/application/pin_controller.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
+import 'package:sis/features/chat/domain/chat_pin_repository.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
+import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
 
 import '../../support/fakes.dart';
@@ -35,6 +38,20 @@ List<Message> _rows(
 class _Me extends CurrentUserId {
   @override
   String? build() => 'me';
+}
+
+class _Pins implements ChatPinRepository {
+  _Pins(this.row);
+  final Message row;
+
+  @override
+  Future<Result<Message?>> pinnedMessage(
+    String conversation,
+    String id,
+  ) async => Ok(row);
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -245,5 +262,58 @@ void main() {
       expect(results(), isEmpty);
       expect(chat.searches, isEmpty);
     });
+  });
+
+  test('links tab: the locked ones come from this phone, the others from the '
+      'server, newest first', () async {
+    await real.reconcilePage(
+      'c1',
+      _rows(
+        0,
+        3,
+        bodies: {0: 'see www.old.example', 2: 'see https://locked.example/x'},
+      ),
+      reachedStart: true,
+    );
+    chat.sharedLinksResult = Ok(
+      _rows(1, 2, bodies: {1: 'https://plain.example'}),
+    );
+    c.listen(sharedLinksProvider('c1'), (_, _) {});
+    final links = await c.read(sharedLinksProvider('c1').future);
+    expect(
+      [for (final l in links) l.link.host],
+      ['locked.example', 'plain.example', 'www.old.example'],
+    );
+
+    // Offline: what the phone knows is still shown.
+    chat.sharedLinksResult = const Err(NetworkFailure('No connection'));
+    c.invalidate(sharedLinksProvider('c1'));
+    final offline = await c.read(sharedLinksProvider('c1').future);
+    expect(offline, hasLength(2));
+  });
+
+  test('pinned: a locked message shows its words from this phone', () async {
+    await real.reconcilePage(
+      'c1',
+      _rows(0, 2, bodies: {0: 'the secret plan'}),
+      reachedStart: true,
+    );
+    final pins = _Pins(_rows(0, 1, bodies: {0: lockedBodyPlaceholder}).single);
+    chat.conversationsResult = const Ok([
+      Conversation(id: 'c1', pinnedMessageId: 'c1-0'),
+    ]);
+    final p = ProviderContainer.test(
+      overrides: [
+        chatRepositoryProvider.overrideWithValue(chat),
+        messageStoreProvider.overrideWithValue(store),
+        currentUserIdProvider.overrideWith(_Me.new),
+        sendQueueStoreProvider.overrideWithValue(SendQueueStoreFake()),
+        chatPinRepositoryProvider.overrideWithValue(pins),
+      ],
+    );
+    await p.read(conversationListProvider.future);
+    p.listen(pinnedMessageProvider('c1'), (_, _) {});
+    final shown = await p.read(pinnedMessageProvider('c1').future);
+    expect(shown!.body, 'the secret plan');
   });
 }

@@ -10,6 +10,9 @@ import 'chat_controllers.dart';
 /// The on-phone security code memory; null until main wires it.
 final securityCodeStoreProvider = Provider<SecurityCodeStore?>((_) => null);
 
+/// What is asked before a text leaves the phone; null until main wires it.
+final sendGuardProvider = Provider<SendGuardStore?>((_) => null);
+
 /// Which chats have held a locked text; null until main wires it.
 final cipherChatMemoryProvider = Provider<CipherChatMemory?>((_) => null);
 
@@ -34,6 +37,7 @@ final class SecurityCodeReady extends SecurityCodeState {
     required this.digits,
     required this.verified,
     required this.peerKeys,
+    this.waits = false,
   });
 
   /// The 60 digits.
@@ -44,6 +48,9 @@ final class SecurityCodeReady extends SecurityCodeState {
 
   /// The peer's current keys behind the code.
   final VerifiedKeys peerKeys;
+
+  /// A verified contact got these keys and texts wait until the member compares the code or accepts it.
+  final bool waits;
 }
 
 Future<SecurityCodeState> _load(Ref ref, String peerUserId) async {
@@ -63,8 +70,12 @@ Future<SecurityCodeState> _load(Ref ref, String peerUserId) async {
   if (looked is Ok && keys == null) {
     return const SecurityCodeUnavailable(SecurityCodeGap.noKeys);
   }
-  // The peer's Curve25519 key comes from the stored session, never from the server.
-  final peerCurve = await store.sessionPeerKey(peerUserId);
+  // The peer's Curve25519 key comes from the stored session, never from the server. While new keys wait for a decision no session uses them yet: the code then shows the directory's checked keys, and texts are locked for exactly the keys that get marked (SendGuardStore.mayLockFor).
+  final waits =
+      await ref.read(sendGuardProvider)?.waitsForDecision(peerUserId) ?? false;
+  final peerCurve = waits
+      ? keys?.identityKey
+      : await store.sessionPeerKey(peerUserId);
   if (own == null || peerCurve == null || keys == null) {
     return const SecurityCodeUnavailable(SecurityCodeGap.noSecureChat);
   }
@@ -91,6 +102,7 @@ Future<SecurityCodeState> _load(Ref ref, String peerUserId) async {
     digits: digits,
     verified: marked == peerKeys,
     peerKeys: peerKeys,
+    waits: waits,
   );
 }
 
@@ -117,6 +129,12 @@ class SecurityCodeActions {
           .read(securityCodeStoreProvider)
           ?.markVerified(peerUserId, s.peerKeys);
     }
+    _ref.invalidate(securityCodeProvider(peerUserId));
+  }
+
+  /// Texts go to the contact's new keys without a compared code.
+  Future<void> acceptNewKeys(String peerUserId) async {
+    await _ref.read(sendGuardProvider)?.acceptNewKeys(peerUserId);
     _ref.invalidate(securityCodeProvider(peerUserId));
   }
 

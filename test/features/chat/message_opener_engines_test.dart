@@ -9,11 +9,13 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/chat/application/message_opener.dart';
+import 'package:sis/features/chat/application/reaction_opener.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 import 'package:sis/features/chat/domain/message_store.dart';
+import 'package:sis/features/chat/domain/reaction.dart';
 import 'package:sis/features/crypto/data/drift_olm_pickle_store.dart';
 import 'package:sis/features/crypto/data/drift_session_engine.dart';
 import 'package:sis/features/crypto/data/olm_key_engine.dart';
@@ -88,10 +90,25 @@ T ok<T>(Result<T> r) {
   return (r as Ok<T>).value;
 }
 
+extension on Message {
+  /// The same locked text on another row.
+  Message copyWithRow({String? id, String? conversationId, String? senderId}) =>
+      Message(
+        id: id ?? this.id,
+        conversationId: conversationId ?? this.conversationId,
+        senderId: senderId ?? this.senderId,
+        body: body,
+        createdAt: createdAt,
+        ciphertext: ciphertext,
+        olmType: olmType,
+      );
+}
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late Phone alice;
   late Phone bob;
+  late Phone carol;
   late bool keyOnline;
 
   setUp(() async {
@@ -101,7 +118,7 @@ void main() {
   });
 
   /// bob's opener, as messageOpenerProvider wires it, over bob's phone.
-  StoreMessageOpener opener({MessageStore? store}) {
+  StoreMessageOpener opener({MessageStore? store, bool anyone = false}) {
     final o = StoreMessageOpener(
       me: () => bob.userId,
       engine: () => bob.engine,
@@ -110,6 +127,7 @@ void main() {
         if (!keyOnline) {
           return const Err(NetworkFailure('off', retryable: true));
         }
+        if (anyone && id != alice.userId) return Ok(carol.identity);
         expect(id, alice.userId);
         return Ok(alice.identity);
       },
@@ -122,7 +140,12 @@ void main() {
   setUp(() => sessionMade = false);
 
   /// alice locks [text] for row [id] as the server will hold it.
-  Future<Message> send(String id, String text, {int t = 0}) async {
+  Future<Message> send(
+    String id,
+    String text, {
+    int t = 0,
+    String? chat,
+  }) async {
     if (!sessionMade) {
       ok(await alice.engine.createOutbound(bob.userId, bob.claim()));
       sessionMade = true;
@@ -130,7 +153,7 @@ void main() {
     final l = ok(
       await alice.engine.encrypt(
         bob.userId,
-        encodeEnvelope(id: id, text: text),
+        encodeEnvelope(id: id, text: text, chat: chat),
         peerIdentityKey: bob.identity.identityKey,
       ),
     );
@@ -181,6 +204,55 @@ void main() {
       olmType: m0.olmType!,
     );
     expect(second, isA<Err<String>>());
+  });
+
+  for (final (what, wrong) in [
+    ('id', (Message m) => m.copyWithRow(id: 'other')),
+    ('chat', (Message m) => m.copyWithRow(conversationId: 'c2')),
+  ]) {
+    test('first delivered with another $what: it still opens where it '
+        'belongs', () async {
+      final o = opener();
+      for (final id in ['m0', 'm1']) {
+        final m = await send(id, 'text $id', chat: 'c1');
+        final out = await o.open([wrong(m)]);
+        expect(out.single.body, lockedBodyPlaceholder);
+        expect((await o.open([m])).single.body, 'text $id');
+      }
+    });
+  }
+
+  test(
+    'first delivered under another sender: it still opens as its own',
+    () async {
+      carol = await Phone.make('carol');
+      final o = opener(anyone: true);
+      final m = await send('m0', 'hello');
+      final out = await o.open([m.copyWithRow(senderId: 'carol')]);
+      expect(out.single.body, lockedBodyPlaceholder);
+      expect((await o.open([m])).single.body, 'hello');
+    },
+  );
+
+  test('a message delivered as a reaction still opens', () async {
+    final reactions = StoreReactionOpener(
+      me: () => bob.userId,
+      engine: () => bob.engine,
+      store: () => null,
+      peerKey: (_) async => Ok(alice.identity),
+    );
+    final m = await send('m0', 'hello');
+    final out = await reactions.open([
+      Reaction(
+        messageId: 'mine',
+        userId: alice.userId,
+        emoji: null,
+        ciphertext: m.ciphertext,
+        olmType: m.olmType,
+      ),
+    ]);
+    expect(out.single.emoji, isNull);
+    expect((await opener().open([m])).single.body, 'hello');
   });
 
   test(

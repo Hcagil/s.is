@@ -2493,6 +2493,17 @@ class $SendQueueRowsTable extends SendQueueRows
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _lockedForMeta = const VerificationMeta(
+    'lockedFor',
+  );
+  @override
+  late final GeneratedColumn<String> lockedFor = GeneratedColumn<String>(
+    'locked_for',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     userId,
@@ -2501,6 +2512,7 @@ class $SendQueueRowsTable extends SendQueueRows
     record,
     ciphertext,
     olmType,
+    lockedFor,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2555,6 +2567,12 @@ class $SendQueueRowsTable extends SendQueueRows
         olmType.isAcceptableOrUnknown(data['olm_type']!, _olmTypeMeta),
       );
     }
+    if (data.containsKey('locked_for')) {
+      context.handle(
+        _lockedForMeta,
+        lockedFor.isAcceptableOrUnknown(data['locked_for']!, _lockedForMeta),
+      );
+    }
     return context;
   }
 
@@ -2588,6 +2606,10 @@ class $SendQueueRowsTable extends SendQueueRows
         DriftSqlType.int,
         data['${effectivePrefix}olm_type'],
       ),
+      lockedFor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}locked_for'],
+      ),
     );
   }
 
@@ -2605,6 +2627,9 @@ class StoredSendQueueRow extends DataClass
   final String record;
   final String? ciphertext;
   final int? olmType;
+
+  /// The identity key of the phone the ciphertext is for.
+  final String? lockedFor;
   const StoredSendQueueRow({
     required this.userId,
     required this.id,
@@ -2612,6 +2637,7 @@ class StoredSendQueueRow extends DataClass
     required this.record,
     this.ciphertext,
     this.olmType,
+    this.lockedFor,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2625,6 +2651,9 @@ class StoredSendQueueRow extends DataClass
     }
     if (!nullToAbsent || olmType != null) {
       map['olm_type'] = Variable<int>(olmType);
+    }
+    if (!nullToAbsent || lockedFor != null) {
+      map['locked_for'] = Variable<String>(lockedFor);
     }
     return map;
   }
@@ -2641,6 +2670,9 @@ class StoredSendQueueRow extends DataClass
       olmType: olmType == null && nullToAbsent
           ? const Value.absent()
           : Value(olmType),
+      lockedFor: lockedFor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lockedFor),
     );
   }
 
@@ -2656,6 +2688,7 @@ class StoredSendQueueRow extends DataClass
       record: serializer.fromJson<String>(json['record']),
       ciphertext: serializer.fromJson<String?>(json['ciphertext']),
       olmType: serializer.fromJson<int?>(json['olmType']),
+      lockedFor: serializer.fromJson<String?>(json['lockedFor']),
     );
   }
   @override
@@ -2668,6 +2701,7 @@ class StoredSendQueueRow extends DataClass
       'record': serializer.toJson<String>(record),
       'ciphertext': serializer.toJson<String?>(ciphertext),
       'olmType': serializer.toJson<int?>(olmType),
+      'lockedFor': serializer.toJson<String?>(lockedFor),
     };
   }
 
@@ -2678,6 +2712,7 @@ class StoredSendQueueRow extends DataClass
     String? record,
     Value<String?> ciphertext = const Value.absent(),
     Value<int?> olmType = const Value.absent(),
+    Value<String?> lockedFor = const Value.absent(),
   }) => StoredSendQueueRow(
     userId: userId ?? this.userId,
     id: id ?? this.id,
@@ -2685,6 +2720,7 @@ class StoredSendQueueRow extends DataClass
     record: record ?? this.record,
     ciphertext: ciphertext.present ? ciphertext.value : this.ciphertext,
     olmType: olmType.present ? olmType.value : this.olmType,
+    lockedFor: lockedFor.present ? lockedFor.value : this.lockedFor,
   );
   StoredSendQueueRow copyWithCompanion(SendQueueRowsCompanion data) {
     return StoredSendQueueRow(
@@ -2696,6 +2732,7 @@ class StoredSendQueueRow extends DataClass
           ? data.ciphertext.value
           : this.ciphertext,
       olmType: data.olmType.present ? data.olmType.value : this.olmType,
+      lockedFor: data.lockedFor.present ? data.lockedFor.value : this.lockedFor,
     );
   }
 
@@ -2707,14 +2744,15 @@ class StoredSendQueueRow extends DataClass
           ..write('position: $position, ')
           ..write('record: $record, ')
           ..write('ciphertext: $ciphertext, ')
-          ..write('olmType: $olmType')
+          ..write('olmType: $olmType, ')
+          ..write('lockedFor: $lockedFor')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode =>
-      Object.hash(userId, id, position, record, ciphertext, olmType);
+      Object.hash(userId, id, position, record, ciphertext, olmType, lockedFor);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2724,7 +2762,8 @@ class StoredSendQueueRow extends DataClass
           other.position == this.position &&
           other.record == this.record &&
           other.ciphertext == this.ciphertext &&
-          other.olmType == this.olmType);
+          other.olmType == this.olmType &&
+          other.lockedFor == this.lockedFor);
 }
 
 class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
@@ -2734,6 +2773,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
   final Value<String> record;
   final Value<String?> ciphertext;
   final Value<int?> olmType;
+  final Value<String?> lockedFor;
   final Value<int> rowid;
   const SendQueueRowsCompanion({
     this.userId = const Value.absent(),
@@ -2742,6 +2782,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     this.record = const Value.absent(),
     this.ciphertext = const Value.absent(),
     this.olmType = const Value.absent(),
+    this.lockedFor = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SendQueueRowsCompanion.insert({
@@ -2751,6 +2792,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     required String record,
     this.ciphertext = const Value.absent(),
     this.olmType = const Value.absent(),
+    this.lockedFor = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : userId = Value(userId),
        id = Value(id),
@@ -2763,6 +2805,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     Expression<String>? record,
     Expression<String>? ciphertext,
     Expression<int>? olmType,
+    Expression<String>? lockedFor,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2772,6 +2815,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
       if (record != null) 'record': record,
       if (ciphertext != null) 'ciphertext': ciphertext,
       if (olmType != null) 'olm_type': olmType,
+      if (lockedFor != null) 'locked_for': lockedFor,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2783,6 +2827,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     Value<String>? record,
     Value<String?>? ciphertext,
     Value<int?>? olmType,
+    Value<String?>? lockedFor,
     Value<int>? rowid,
   }) {
     return SendQueueRowsCompanion(
@@ -2792,6 +2837,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
       record: record ?? this.record,
       ciphertext: ciphertext ?? this.ciphertext,
       olmType: olmType ?? this.olmType,
+      lockedFor: lockedFor ?? this.lockedFor,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2817,6 +2863,9 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
     if (olmType.present) {
       map['olm_type'] = Variable<int>(olmType.value);
     }
+    if (lockedFor.present) {
+      map['locked_for'] = Variable<String>(lockedFor.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2832,6 +2881,7 @@ class SendQueueRowsCompanion extends UpdateCompanion<StoredSendQueueRow> {
           ..write('record: $record, ')
           ..write('ciphertext: $ciphertext, ')
           ..write('olmType: $olmType, ')
+          ..write('lockedFor: $lockedFor, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3248,6 +3298,17 @@ class $PushInboxTable extends PushInbox
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _sealedMeta = const VerificationMeta('sealed');
   @override
   late final GeneratedColumn<String> sealed = GeneratedColumn<String>(
@@ -3274,6 +3335,7 @@ class $PushInboxTable extends PushInbox
     conversationId,
     senderId,
     body,
+    content,
     sealed,
     receivedAt,
   ];
@@ -3324,6 +3386,12 @@ class $PushInboxTable extends PushInbox
     } else if (isInserting) {
       context.missing(_bodyMeta);
     }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    }
     if (data.containsKey('sealed')) {
       context.handle(
         _sealedMeta,
@@ -3365,6 +3433,10 @@ class $PushInboxTable extends PushInbox
         DriftSqlType.string,
         data['${effectivePrefix}body'],
       )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      ),
       sealed: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}sealed'],
@@ -3389,6 +3461,9 @@ class StoredPushInboxRow extends DataClass
   final String senderId;
   final String body;
 
+  /// The whole opened envelope of a message that is not a text (see encodeContent), so the first frame shows a photo as a photo; null for a text.
+  final String? content;
+
   /// sha256 hex of the ciphertext the body was opened from.
   final String sealed;
 
@@ -3399,6 +3474,7 @@ class StoredPushInboxRow extends DataClass
     required this.conversationId,
     required this.senderId,
     required this.body,
+    this.content,
     required this.sealed,
     required this.receivedAt,
   });
@@ -3409,6 +3485,9 @@ class StoredPushInboxRow extends DataClass
     map['conversation_id'] = Variable<String>(conversationId);
     map['sender_id'] = Variable<String>(senderId);
     map['body'] = Variable<String>(body);
+    if (!nullToAbsent || content != null) {
+      map['content'] = Variable<String>(content);
+    }
     map['sealed'] = Variable<String>(sealed);
     map['received_at'] = Variable<int>(receivedAt);
     return map;
@@ -3420,6 +3499,9 @@ class StoredPushInboxRow extends DataClass
       conversationId: Value(conversationId),
       senderId: Value(senderId),
       body: Value(body),
+      content: content == null && nullToAbsent
+          ? const Value.absent()
+          : Value(content),
       sealed: Value(sealed),
       receivedAt: Value(receivedAt),
     );
@@ -3435,6 +3517,7 @@ class StoredPushInboxRow extends DataClass
       conversationId: serializer.fromJson<String>(json['conversationId']),
       senderId: serializer.fromJson<String>(json['senderId']),
       body: serializer.fromJson<String>(json['body']),
+      content: serializer.fromJson<String?>(json['content']),
       sealed: serializer.fromJson<String>(json['sealed']),
       receivedAt: serializer.fromJson<int>(json['receivedAt']),
     );
@@ -3447,6 +3530,7 @@ class StoredPushInboxRow extends DataClass
       'conversationId': serializer.toJson<String>(conversationId),
       'senderId': serializer.toJson<String>(senderId),
       'body': serializer.toJson<String>(body),
+      'content': serializer.toJson<String?>(content),
       'sealed': serializer.toJson<String>(sealed),
       'receivedAt': serializer.toJson<int>(receivedAt),
     };
@@ -3457,6 +3541,7 @@ class StoredPushInboxRow extends DataClass
     String? conversationId,
     String? senderId,
     String? body,
+    Value<String?> content = const Value.absent(),
     String? sealed,
     int? receivedAt,
   }) => StoredPushInboxRow(
@@ -3464,6 +3549,7 @@ class StoredPushInboxRow extends DataClass
     conversationId: conversationId ?? this.conversationId,
     senderId: senderId ?? this.senderId,
     body: body ?? this.body,
+    content: content.present ? content.value : this.content,
     sealed: sealed ?? this.sealed,
     receivedAt: receivedAt ?? this.receivedAt,
   );
@@ -3475,6 +3561,7 @@ class StoredPushInboxRow extends DataClass
           : this.conversationId,
       senderId: data.senderId.present ? data.senderId.value : this.senderId,
       body: data.body.present ? data.body.value : this.body,
+      content: data.content.present ? data.content.value : this.content,
       sealed: data.sealed.present ? data.sealed.value : this.sealed,
       receivedAt: data.receivedAt.present
           ? data.receivedAt.value
@@ -3489,6 +3576,7 @@ class StoredPushInboxRow extends DataClass
           ..write('conversationId: $conversationId, ')
           ..write('senderId: $senderId, ')
           ..write('body: $body, ')
+          ..write('content: $content, ')
           ..write('sealed: $sealed, ')
           ..write('receivedAt: $receivedAt')
           ..write(')'))
@@ -3501,6 +3589,7 @@ class StoredPushInboxRow extends DataClass
     conversationId,
     senderId,
     body,
+    content,
     sealed,
     receivedAt,
   );
@@ -3512,6 +3601,7 @@ class StoredPushInboxRow extends DataClass
           other.conversationId == this.conversationId &&
           other.senderId == this.senderId &&
           other.body == this.body &&
+          other.content == this.content &&
           other.sealed == this.sealed &&
           other.receivedAt == this.receivedAt);
 }
@@ -3521,6 +3611,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
   final Value<String> conversationId;
   final Value<String> senderId;
   final Value<String> body;
+  final Value<String?> content;
   final Value<String> sealed;
   final Value<int> receivedAt;
   final Value<int> rowid;
@@ -3529,6 +3620,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     this.conversationId = const Value.absent(),
     this.senderId = const Value.absent(),
     this.body = const Value.absent(),
+    this.content = const Value.absent(),
     this.sealed = const Value.absent(),
     this.receivedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3538,6 +3630,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     required String conversationId,
     required String senderId,
     required String body,
+    this.content = const Value.absent(),
     required String sealed,
     required int receivedAt,
     this.rowid = const Value.absent(),
@@ -3552,6 +3645,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     Expression<String>? conversationId,
     Expression<String>? senderId,
     Expression<String>? body,
+    Expression<String>? content,
     Expression<String>? sealed,
     Expression<int>? receivedAt,
     Expression<int>? rowid,
@@ -3561,6 +3655,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
       if (conversationId != null) 'conversation_id': conversationId,
       if (senderId != null) 'sender_id': senderId,
       if (body != null) 'body': body,
+      if (content != null) 'content': content,
       if (sealed != null) 'sealed': sealed,
       if (receivedAt != null) 'received_at': receivedAt,
       if (rowid != null) 'rowid': rowid,
@@ -3572,6 +3667,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     Value<String>? conversationId,
     Value<String>? senderId,
     Value<String>? body,
+    Value<String?>? content,
     Value<String>? sealed,
     Value<int>? receivedAt,
     Value<int>? rowid,
@@ -3581,6 +3677,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
       conversationId: conversationId ?? this.conversationId,
       senderId: senderId ?? this.senderId,
       body: body ?? this.body,
+      content: content ?? this.content,
       sealed: sealed ?? this.sealed,
       receivedAt: receivedAt ?? this.receivedAt,
       rowid: rowid ?? this.rowid,
@@ -3602,6 +3699,9 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     if (body.present) {
       map['body'] = Variable<String>(body.value);
     }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
     if (sealed.present) {
       map['sealed'] = Variable<String>(sealed.value);
     }
@@ -3621,6 +3721,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
           ..write('conversationId: $conversationId, ')
           ..write('senderId: $senderId, ')
           ..write('body: $body, ')
+          ..write('content: $content, ')
           ..write('sealed: $sealed, ')
           ..write('receivedAt: $receivedAt, ')
           ..write('rowid: $rowid')
@@ -3945,6 +4046,626 @@ class DraftsCompanion extends UpdateCompanion<StoredDraftRow> {
   }
 }
 
+class $PollBallotsTable extends PollBallots
+    with TableInfo<$PollBallotsTable, StoredPollBallotRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PollBallotsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _messageIdMeta = const VerificationMeta(
+    'messageId',
+  );
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+    'message_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sealedMeta = const VerificationMeta('sealed');
+  @override
+  late final GeneratedColumn<String> sealed = GeneratedColumn<String>(
+    'sealed',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _conversationIdMeta = const VerificationMeta(
+    'conversationId',
+  );
+  @override
+  late final GeneratedColumn<String> conversationId = GeneratedColumn<String>(
+    'conversation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _seqMeta = const VerificationMeta('seq');
+  @override
+  late final GeneratedColumn<int> seq = GeneratedColumn<int>(
+    'seq',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _choicesMeta = const VerificationMeta(
+    'choices',
+  );
+  @override
+  late final GeneratedColumn<int> choices = GeneratedColumn<int>(
+    'choices',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _closedMeta = const VerificationMeta('closed');
+  @override
+  late final GeneratedColumn<bool> closed = GeneratedColumn<bool>(
+    'closed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("closed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _countedMeta = const VerificationMeta(
+    'counted',
+  );
+  @override
+  late final GeneratedColumn<int> counted = GeneratedColumn<int>(
+    'counted',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalsMeta = const VerificationMeta('totals');
+  @override
+  late final GeneratedColumn<String> totals = GeneratedColumn<String>(
+    'totals',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _acceptedMeta = const VerificationMeta(
+    'accepted',
+  );
+  @override
+  late final GeneratedColumn<bool> accepted = GeneratedColumn<bool>(
+    'accepted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("accepted" IN (0, 1))',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    messageId,
+    userId,
+    sealed,
+    conversationId,
+    seq,
+    choices,
+    closed,
+    counted,
+    totals,
+    accepted,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'poll_ballots';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StoredPollBallotRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('message_id')) {
+      context.handle(
+        _messageIdMeta,
+        messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('sealed')) {
+      context.handle(
+        _sealedMeta,
+        sealed.isAcceptableOrUnknown(data['sealed']!, _sealedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sealedMeta);
+    }
+    if (data.containsKey('conversation_id')) {
+      context.handle(
+        _conversationIdMeta,
+        conversationId.isAcceptableOrUnknown(
+          data['conversation_id']!,
+          _conversationIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_conversationIdMeta);
+    }
+    if (data.containsKey('seq')) {
+      context.handle(
+        _seqMeta,
+        seq.isAcceptableOrUnknown(data['seq']!, _seqMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_seqMeta);
+    }
+    if (data.containsKey('choices')) {
+      context.handle(
+        _choicesMeta,
+        choices.isAcceptableOrUnknown(data['choices']!, _choicesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_choicesMeta);
+    }
+    if (data.containsKey('closed')) {
+      context.handle(
+        _closedMeta,
+        closed.isAcceptableOrUnknown(data['closed']!, _closedMeta),
+      );
+    }
+    if (data.containsKey('counted')) {
+      context.handle(
+        _countedMeta,
+        counted.isAcceptableOrUnknown(data['counted']!, _countedMeta),
+      );
+    }
+    if (data.containsKey('totals')) {
+      context.handle(
+        _totalsMeta,
+        totals.isAcceptableOrUnknown(data['totals']!, _totalsMeta),
+      );
+    }
+    if (data.containsKey('accepted')) {
+      context.handle(
+        _acceptedMeta,
+        accepted.isAcceptableOrUnknown(data['accepted']!, _acceptedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_acceptedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {messageId, userId, sealed};
+  @override
+  StoredPollBallotRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StoredPollBallotRow(
+      messageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message_id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      sealed: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sealed'],
+      )!,
+      conversationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversation_id'],
+      )!,
+      seq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}seq'],
+      )!,
+      choices: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}choices'],
+      )!,
+      closed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}closed'],
+      )!,
+      counted: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}counted'],
+      )!,
+      totals: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}totals'],
+      ),
+      accepted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}accepted'],
+      )!,
+    );
+  }
+
+  @override
+  $PollBallotsTable createAlias(String alias) {
+    return $PollBallotsTable(attachedDatabase, alias);
+  }
+}
+
+class StoredPollBallotRow extends DataClass
+    implements Insertable<StoredPollBallotRow> {
+  final String messageId;
+  final String userId;
+  final String sealed;
+  final String conversationId;
+
+  /// Grows with every change of this member; an older one never replaces a newer one.
+  final int seq;
+
+  /// Bit n = option n.
+  final int choices;
+  final bool closed;
+
+  /// The other member's choice as the closing sender counted it, same bits.
+  final int counted;
+
+  /// A group's result as the closing sender counted it (encodePollTotals).
+  final String? totals;
+  final bool accepted;
+  const StoredPollBallotRow({
+    required this.messageId,
+    required this.userId,
+    required this.sealed,
+    required this.conversationId,
+    required this.seq,
+    required this.choices,
+    required this.closed,
+    required this.counted,
+    this.totals,
+    required this.accepted,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['message_id'] = Variable<String>(messageId);
+    map['user_id'] = Variable<String>(userId);
+    map['sealed'] = Variable<String>(sealed);
+    map['conversation_id'] = Variable<String>(conversationId);
+    map['seq'] = Variable<int>(seq);
+    map['choices'] = Variable<int>(choices);
+    map['closed'] = Variable<bool>(closed);
+    map['counted'] = Variable<int>(counted);
+    if (!nullToAbsent || totals != null) {
+      map['totals'] = Variable<String>(totals);
+    }
+    map['accepted'] = Variable<bool>(accepted);
+    return map;
+  }
+
+  PollBallotsCompanion toCompanion(bool nullToAbsent) {
+    return PollBallotsCompanion(
+      messageId: Value(messageId),
+      userId: Value(userId),
+      sealed: Value(sealed),
+      conversationId: Value(conversationId),
+      seq: Value(seq),
+      choices: Value(choices),
+      closed: Value(closed),
+      counted: Value(counted),
+      totals: totals == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totals),
+      accepted: Value(accepted),
+    );
+  }
+
+  factory StoredPollBallotRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StoredPollBallotRow(
+      messageId: serializer.fromJson<String>(json['messageId']),
+      userId: serializer.fromJson<String>(json['userId']),
+      sealed: serializer.fromJson<String>(json['sealed']),
+      conversationId: serializer.fromJson<String>(json['conversationId']),
+      seq: serializer.fromJson<int>(json['seq']),
+      choices: serializer.fromJson<int>(json['choices']),
+      closed: serializer.fromJson<bool>(json['closed']),
+      counted: serializer.fromJson<int>(json['counted']),
+      totals: serializer.fromJson<String?>(json['totals']),
+      accepted: serializer.fromJson<bool>(json['accepted']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'messageId': serializer.toJson<String>(messageId),
+      'userId': serializer.toJson<String>(userId),
+      'sealed': serializer.toJson<String>(sealed),
+      'conversationId': serializer.toJson<String>(conversationId),
+      'seq': serializer.toJson<int>(seq),
+      'choices': serializer.toJson<int>(choices),
+      'closed': serializer.toJson<bool>(closed),
+      'counted': serializer.toJson<int>(counted),
+      'totals': serializer.toJson<String?>(totals),
+      'accepted': serializer.toJson<bool>(accepted),
+    };
+  }
+
+  StoredPollBallotRow copyWith({
+    String? messageId,
+    String? userId,
+    String? sealed,
+    String? conversationId,
+    int? seq,
+    int? choices,
+    bool? closed,
+    int? counted,
+    Value<String?> totals = const Value.absent(),
+    bool? accepted,
+  }) => StoredPollBallotRow(
+    messageId: messageId ?? this.messageId,
+    userId: userId ?? this.userId,
+    sealed: sealed ?? this.sealed,
+    conversationId: conversationId ?? this.conversationId,
+    seq: seq ?? this.seq,
+    choices: choices ?? this.choices,
+    closed: closed ?? this.closed,
+    counted: counted ?? this.counted,
+    totals: totals.present ? totals.value : this.totals,
+    accepted: accepted ?? this.accepted,
+  );
+  StoredPollBallotRow copyWithCompanion(PollBallotsCompanion data) {
+    return StoredPollBallotRow(
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      sealed: data.sealed.present ? data.sealed.value : this.sealed,
+      conversationId: data.conversationId.present
+          ? data.conversationId.value
+          : this.conversationId,
+      seq: data.seq.present ? data.seq.value : this.seq,
+      choices: data.choices.present ? data.choices.value : this.choices,
+      closed: data.closed.present ? data.closed.value : this.closed,
+      counted: data.counted.present ? data.counted.value : this.counted,
+      totals: data.totals.present ? data.totals.value : this.totals,
+      accepted: data.accepted.present ? data.accepted.value : this.accepted,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StoredPollBallotRow(')
+          ..write('messageId: $messageId, ')
+          ..write('userId: $userId, ')
+          ..write('sealed: $sealed, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('seq: $seq, ')
+          ..write('choices: $choices, ')
+          ..write('closed: $closed, ')
+          ..write('counted: $counted, ')
+          ..write('totals: $totals, ')
+          ..write('accepted: $accepted')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    messageId,
+    userId,
+    sealed,
+    conversationId,
+    seq,
+    choices,
+    closed,
+    counted,
+    totals,
+    accepted,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StoredPollBallotRow &&
+          other.messageId == this.messageId &&
+          other.userId == this.userId &&
+          other.sealed == this.sealed &&
+          other.conversationId == this.conversationId &&
+          other.seq == this.seq &&
+          other.choices == this.choices &&
+          other.closed == this.closed &&
+          other.counted == this.counted &&
+          other.totals == this.totals &&
+          other.accepted == this.accepted);
+}
+
+class PollBallotsCompanion extends UpdateCompanion<StoredPollBallotRow> {
+  final Value<String> messageId;
+  final Value<String> userId;
+  final Value<String> sealed;
+  final Value<String> conversationId;
+  final Value<int> seq;
+  final Value<int> choices;
+  final Value<bool> closed;
+  final Value<int> counted;
+  final Value<String?> totals;
+  final Value<bool> accepted;
+  final Value<int> rowid;
+  const PollBallotsCompanion({
+    this.messageId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.sealed = const Value.absent(),
+    this.conversationId = const Value.absent(),
+    this.seq = const Value.absent(),
+    this.choices = const Value.absent(),
+    this.closed = const Value.absent(),
+    this.counted = const Value.absent(),
+    this.totals = const Value.absent(),
+    this.accepted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PollBallotsCompanion.insert({
+    required String messageId,
+    required String userId,
+    required String sealed,
+    required String conversationId,
+    required int seq,
+    required int choices,
+    this.closed = const Value.absent(),
+    this.counted = const Value.absent(),
+    this.totals = const Value.absent(),
+    required bool accepted,
+    this.rowid = const Value.absent(),
+  }) : messageId = Value(messageId),
+       userId = Value(userId),
+       sealed = Value(sealed),
+       conversationId = Value(conversationId),
+       seq = Value(seq),
+       choices = Value(choices),
+       accepted = Value(accepted);
+  static Insertable<StoredPollBallotRow> custom({
+    Expression<String>? messageId,
+    Expression<String>? userId,
+    Expression<String>? sealed,
+    Expression<String>? conversationId,
+    Expression<int>? seq,
+    Expression<int>? choices,
+    Expression<bool>? closed,
+    Expression<int>? counted,
+    Expression<String>? totals,
+    Expression<bool>? accepted,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (messageId != null) 'message_id': messageId,
+      if (userId != null) 'user_id': userId,
+      if (sealed != null) 'sealed': sealed,
+      if (conversationId != null) 'conversation_id': conversationId,
+      if (seq != null) 'seq': seq,
+      if (choices != null) 'choices': choices,
+      if (closed != null) 'closed': closed,
+      if (counted != null) 'counted': counted,
+      if (totals != null) 'totals': totals,
+      if (accepted != null) 'accepted': accepted,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PollBallotsCompanion copyWith({
+    Value<String>? messageId,
+    Value<String>? userId,
+    Value<String>? sealed,
+    Value<String>? conversationId,
+    Value<int>? seq,
+    Value<int>? choices,
+    Value<bool>? closed,
+    Value<int>? counted,
+    Value<String?>? totals,
+    Value<bool>? accepted,
+    Value<int>? rowid,
+  }) {
+    return PollBallotsCompanion(
+      messageId: messageId ?? this.messageId,
+      userId: userId ?? this.userId,
+      sealed: sealed ?? this.sealed,
+      conversationId: conversationId ?? this.conversationId,
+      seq: seq ?? this.seq,
+      choices: choices ?? this.choices,
+      closed: closed ?? this.closed,
+      counted: counted ?? this.counted,
+      totals: totals ?? this.totals,
+      accepted: accepted ?? this.accepted,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (sealed.present) {
+      map['sealed'] = Variable<String>(sealed.value);
+    }
+    if (conversationId.present) {
+      map['conversation_id'] = Variable<String>(conversationId.value);
+    }
+    if (seq.present) {
+      map['seq'] = Variable<int>(seq.value);
+    }
+    if (choices.present) {
+      map['choices'] = Variable<int>(choices.value);
+    }
+    if (closed.present) {
+      map['closed'] = Variable<bool>(closed.value);
+    }
+    if (counted.present) {
+      map['counted'] = Variable<int>(counted.value);
+    }
+    if (totals.present) {
+      map['totals'] = Variable<String>(totals.value);
+    }
+    if (accepted.present) {
+      map['accepted'] = Variable<bool>(accepted.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PollBallotsCompanion(')
+          ..write('messageId: $messageId, ')
+          ..write('userId: $userId, ')
+          ..write('sealed: $sealed, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('seq: $seq, ')
+          ..write('choices: $choices, ')
+          ..write('closed: $closed, ')
+          ..write('counted: $counted, ')
+          ..write('totals: $totals, ')
+          ..write('accepted: $accepted, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$StoreDatabase extends GeneratedDatabase {
   _$StoreDatabase(QueryExecutor e) : super(e);
   $StoreDatabaseManager get managers => $StoreDatabaseManager(this);
@@ -3958,6 +4679,7 @@ abstract class _$StoreDatabase extends GeneratedDatabase {
   late final $ReactionPlainsTable reactionPlains = $ReactionPlainsTable(this);
   late final $PushInboxTable pushInbox = $PushInboxTable(this);
   late final $DraftsTable drafts = $DraftsTable(this);
+  late final $PollBallotsTable pollBallots = $PollBallotsTable(this);
   late final Index messagesConversationCreated = Index(
     'messages_conversation_created',
     'CREATE INDEX messages_conversation_created ON messages (conversation_id, created_at)',
@@ -3977,6 +4699,7 @@ abstract class _$StoreDatabase extends GeneratedDatabase {
     reactionPlains,
     pushInbox,
     drafts,
+    pollBallots,
     messagesConversationCreated,
   ];
 }
@@ -5336,6 +6059,7 @@ typedef $$SendQueueRowsTableCreateCompanionBuilder =
       required String record,
       Value<String?> ciphertext,
       Value<int?> olmType,
+      Value<String?> lockedFor,
       Value<int> rowid,
     });
 typedef $$SendQueueRowsTableUpdateCompanionBuilder =
@@ -5346,6 +6070,7 @@ typedef $$SendQueueRowsTableUpdateCompanionBuilder =
       Value<String> record,
       Value<String?> ciphertext,
       Value<int?> olmType,
+      Value<String?> lockedFor,
       Value<int> rowid,
     });
 
@@ -5385,6 +6110,11 @@ class $$SendQueueRowsTableFilterComposer
 
   ColumnFilters<int> get olmType => $composableBuilder(
     column: $table.olmType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lockedFor => $composableBuilder(
+    column: $table.lockedFor,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -5427,6 +6157,11 @@ class $$SendQueueRowsTableOrderingComposer
     column: $table.olmType,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get lockedFor => $composableBuilder(
+    column: $table.lockedFor,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SendQueueRowsTableAnnotationComposer
@@ -5457,6 +6192,9 @@ class $$SendQueueRowsTableAnnotationComposer
 
   GeneratedColumn<int> get olmType =>
       $composableBuilder(column: $table.olmType, builder: (column) => column);
+
+  GeneratedColumn<String> get lockedFor =>
+      $composableBuilder(column: $table.lockedFor, builder: (column) => column);
 }
 
 class $$SendQueueRowsTableTableManager
@@ -5502,6 +6240,7 @@ class $$SendQueueRowsTableTableManager
                 Value<String> record = const Value.absent(),
                 Value<String?> ciphertext = const Value.absent(),
                 Value<int?> olmType = const Value.absent(),
+                Value<String?> lockedFor = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SendQueueRowsCompanion(
                 userId: userId,
@@ -5510,6 +6249,7 @@ class $$SendQueueRowsTableTableManager
                 record: record,
                 ciphertext: ciphertext,
                 olmType: olmType,
+                lockedFor: lockedFor,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5520,6 +6260,7 @@ class $$SendQueueRowsTableTableManager
                 required String record,
                 Value<String?> ciphertext = const Value.absent(),
                 Value<int?> olmType = const Value.absent(),
+                Value<String?> lockedFor = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SendQueueRowsCompanion.insert(
                 userId: userId,
@@ -5528,6 +6269,7 @@ class $$SendQueueRowsTableTableManager
                 record: record,
                 ciphertext: ciphertext,
                 olmType: olmType,
+                lockedFor: lockedFor,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -5794,6 +6536,7 @@ typedef $$PushInboxTableCreateCompanionBuilder = PushInboxCompanion Function({
   required String conversationId,
   required String senderId,
   required String body,
+  Value<String?> content,
   required String sealed,
   required int receivedAt,
   Value<int> rowid,
@@ -5803,6 +6546,7 @@ typedef $$PushInboxTableUpdateCompanionBuilder = PushInboxCompanion Function({
   Value<String> conversationId,
   Value<String> senderId,
   Value<String> body,
+  Value<String?> content,
   Value<String> sealed,
   Value<int> receivedAt,
   Value<int> rowid,
@@ -5834,6 +6578,11 @@ class $$PushInboxTableFilterComposer
 
   ColumnFilters<String> get body => $composableBuilder(
     column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5877,6 +6626,11 @@ class $$PushInboxTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get sealed => $composableBuilder(
     column: $table.sealed,
     builder: (column) => ColumnOrderings(column),
@@ -5910,6 +6664,9 @@ class $$PushInboxTableAnnotationComposer
 
   GeneratedColumn<String> get body =>
       $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
 
   GeneratedColumn<String> get sealed =>
       $composableBuilder(column: $table.sealed, builder: (column) => column);
@@ -5959,6 +6716,7 @@ class $$PushInboxTableTableManager
                 Value<String> conversationId = const Value.absent(),
                 Value<String> senderId = const Value.absent(),
                 Value<String> body = const Value.absent(),
+                Value<String?> content = const Value.absent(),
                 Value<String> sealed = const Value.absent(),
                 Value<int> receivedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -5967,6 +6725,7 @@ class $$PushInboxTableTableManager
                 conversationId: conversationId,
                 senderId: senderId,
                 body: body,
+                content: content,
                 sealed: sealed,
                 receivedAt: receivedAt,
                 rowid: rowid,
@@ -5977,6 +6736,7 @@ class $$PushInboxTableTableManager
                 required String conversationId,
                 required String senderId,
                 required String body,
+                Value<String?> content = const Value.absent(),
                 required String sealed,
                 required int receivedAt,
                 Value<int> rowid = const Value.absent(),
@@ -5985,6 +6745,7 @@ class $$PushInboxTableTableManager
                 conversationId: conversationId,
                 senderId: senderId,
                 body: body,
+                content: content,
                 sealed: sealed,
                 receivedAt: receivedAt,
                 rowid: rowid,
@@ -6213,6 +6974,316 @@ typedef $$DraftsTableProcessedTableManager =
       StoredDraftRow,
       PrefetchHooks Function()
     >;
+typedef $$PollBallotsTableCreateCompanionBuilder =
+    PollBallotsCompanion Function({
+      required String messageId,
+      required String userId,
+      required String sealed,
+      required String conversationId,
+      required int seq,
+      required int choices,
+      Value<bool> closed,
+      Value<int> counted,
+      Value<String?> totals,
+      required bool accepted,
+      Value<int> rowid,
+    });
+typedef $$PollBallotsTableUpdateCompanionBuilder =
+    PollBallotsCompanion Function({
+      Value<String> messageId,
+      Value<String> userId,
+      Value<String> sealed,
+      Value<String> conversationId,
+      Value<int> seq,
+      Value<int> choices,
+      Value<bool> closed,
+      Value<int> counted,
+      Value<String?> totals,
+      Value<bool> accepted,
+      Value<int> rowid,
+    });
+
+class $$PollBallotsTableFilterComposer
+    extends Composer<_$StoreDatabase, $PollBallotsTable> {
+  $$PollBallotsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sealed => $composableBuilder(
+    column: $table.sealed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get conversationId => $composableBuilder(
+    column: $table.conversationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get seq => $composableBuilder(
+    column: $table.seq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get choices => $composableBuilder(
+    column: $table.choices,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get closed => $composableBuilder(
+    column: $table.closed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get counted => $composableBuilder(
+    column: $table.counted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get totals => $composableBuilder(
+    column: $table.totals,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get accepted => $composableBuilder(
+    column: $table.accepted,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PollBallotsTableOrderingComposer
+    extends Composer<_$StoreDatabase, $PollBallotsTable> {
+  $$PollBallotsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sealed => $composableBuilder(
+    column: $table.sealed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get conversationId => $composableBuilder(
+    column: $table.conversationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get seq => $composableBuilder(
+    column: $table.seq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get choices => $composableBuilder(
+    column: $table.choices,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get closed => $composableBuilder(
+    column: $table.closed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get counted => $composableBuilder(
+    column: $table.counted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get totals => $composableBuilder(
+    column: $table.totals,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get accepted => $composableBuilder(
+    column: $table.accepted,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PollBallotsTableAnnotationComposer
+    extends Composer<_$StoreDatabase, $PollBallotsTable> {
+  $$PollBallotsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get messageId =>
+      $composableBuilder(column: $table.messageId, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get sealed =>
+      $composableBuilder(column: $table.sealed, builder: (column) => column);
+
+  GeneratedColumn<String> get conversationId => $composableBuilder(
+    column: $table.conversationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get seq =>
+      $composableBuilder(column: $table.seq, builder: (column) => column);
+
+  GeneratedColumn<int> get choices =>
+      $composableBuilder(column: $table.choices, builder: (column) => column);
+
+  GeneratedColumn<bool> get closed =>
+      $composableBuilder(column: $table.closed, builder: (column) => column);
+
+  GeneratedColumn<int> get counted =>
+      $composableBuilder(column: $table.counted, builder: (column) => column);
+
+  GeneratedColumn<String> get totals =>
+      $composableBuilder(column: $table.totals, builder: (column) => column);
+
+  GeneratedColumn<bool> get accepted =>
+      $composableBuilder(column: $table.accepted, builder: (column) => column);
+}
+
+class $$PollBallotsTableTableManager
+    extends
+        RootTableManager<
+          _$StoreDatabase,
+          $PollBallotsTable,
+          StoredPollBallotRow,
+          $$PollBallotsTableFilterComposer,
+          $$PollBallotsTableOrderingComposer,
+          $$PollBallotsTableAnnotationComposer,
+          $$PollBallotsTableCreateCompanionBuilder,
+          $$PollBallotsTableUpdateCompanionBuilder,
+          (
+            StoredPollBallotRow,
+            BaseReferences<
+              _$StoreDatabase,
+              $PollBallotsTable,
+              StoredPollBallotRow
+            >,
+          ),
+          StoredPollBallotRow,
+          PrefetchHooks Function()
+        > {
+  $$PollBallotsTableTableManager(_$StoreDatabase db, $PollBallotsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PollBallotsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PollBallotsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PollBallotsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> messageId = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> sealed = const Value.absent(),
+                Value<String> conversationId = const Value.absent(),
+                Value<int> seq = const Value.absent(),
+                Value<int> choices = const Value.absent(),
+                Value<bool> closed = const Value.absent(),
+                Value<int> counted = const Value.absent(),
+                Value<String?> totals = const Value.absent(),
+                Value<bool> accepted = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PollBallotsCompanion(
+                messageId: messageId,
+                userId: userId,
+                sealed: sealed,
+                conversationId: conversationId,
+                seq: seq,
+                choices: choices,
+                closed: closed,
+                counted: counted,
+                totals: totals,
+                accepted: accepted,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String messageId,
+                required String userId,
+                required String sealed,
+                required String conversationId,
+                required int seq,
+                required int choices,
+                Value<bool> closed = const Value.absent(),
+                Value<int> counted = const Value.absent(),
+                Value<String?> totals = const Value.absent(),
+                required bool accepted,
+                Value<int> rowid = const Value.absent(),
+              }) => PollBallotsCompanion.insert(
+                messageId: messageId,
+                userId: userId,
+                sealed: sealed,
+                conversationId: conversationId,
+                seq: seq,
+                choices: choices,
+                closed: closed,
+                counted: counted,
+                totals: totals,
+                accepted: accepted,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PollBallotsTable, StoredPollBallotRow>(table),
+                  BaseReferences<
+                    _$StoreDatabase,
+                    $PollBallotsTable,
+                    StoredPollBallotRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PollBallotsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$StoreDatabase,
+      $PollBallotsTable,
+      StoredPollBallotRow,
+      $$PollBallotsTableFilterComposer,
+      $$PollBallotsTableOrderingComposer,
+      $$PollBallotsTableAnnotationComposer,
+      $$PollBallotsTableCreateCompanionBuilder,
+      $$PollBallotsTableUpdateCompanionBuilder,
+      (
+        StoredPollBallotRow,
+        BaseReferences<_$StoreDatabase, $PollBallotsTable, StoredPollBallotRow>,
+      ),
+      StoredPollBallotRow,
+      PrefetchHooks Function()
+    >;
 
 class $StoreDatabaseManager {
   final _$StoreDatabase _db;
@@ -6236,4 +7307,6 @@ class $StoreDatabaseManager {
       $$PushInboxTableTableManager(_db, _db.pushInbox);
   $$DraftsTableTableManager get drafts =>
       $$DraftsTableTableManager(_db, _db.drafts);
+  $$PollBallotsTableTableManager get pollBallots =>
+      $$PollBallotsTableTableManager(_db, _db.pollBallots);
 }

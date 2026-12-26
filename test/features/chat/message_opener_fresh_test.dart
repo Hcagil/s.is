@@ -16,6 +16,7 @@ import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 import 'package:sis/features/chat/domain/message_store.dart';
 import 'package:sis/features/chat/domain/shared_location.dart';
+import 'package:sis/features/crypto/domain/security_code_store.dart';
 
 import '../../support/opener_fakes.dart';
 import '../../support/security_code_fakes.dart';
@@ -312,7 +313,6 @@ void main() {
         body: 'caption',
       ),
       'admin note': plain('x-adm', t: 3, adminMsg: {'k': 'hi'}, body: 'note'),
-      'own row': plain('x-own', t: 3, sender: 'me', body: 'own message'),
     };
     for (final fresh in [true, false]) {
       kinds.forEach((kind, msg) {
@@ -327,6 +327,190 @@ void main() {
         });
       });
     }
+    test('words put in this member\'s own mouth look locked too', () async {
+      await hold();
+      final res = await make().open([
+        plain('w1', t: 9, sender: 'me', body: 'never said'),
+      ]);
+      expect(res.single.body, lockedBodyPlaceholder);
+    });
+
+    test('what was said just before the first locked message shows', () async {
+      engine.answer[ct('n2')] = () => Ok(encodeEnvelope(id: 'n2', text: 'now'));
+      final both = await make().open([
+        locked('n2', t: 5),
+        plain('n1', t: 4, body: 'before'),
+      ], fresh: true);
+      expect([for (final m in both) m.body], ['now', 'before']);
+    });
+
+    test('and also when it comes after it, newer than what is held', () async {
+      await real.reconcilePage('c1', [
+        plain('p2', t: 2, body: 'kept'),
+      ], reachedStart: false);
+      await hold();
+      final res = await make().open([
+        plain('n1', t: 4, body: 'before'),
+      ], fresh: true);
+      expect(res.single.body, 'before');
+    });
+
+    test('and when the phone was away and reads the newest page first', () async {
+      await real.reconcilePage('c1', [
+        plain('p2', t: 2, body: 'kept'),
+      ], reachedStart: false);
+      await hold();
+      // The page of the newest messages: from here on the phone holds up to t5.
+      await real.reconcilePage('c1', [locked('l1', t: 5)], reachedStart: false);
+      final o = make();
+      Future<String> shown(String id, int t) async => (await o.open([
+        plain(id, t: t, body: 'before'),
+      ], fresh: true)).single.body;
+      expect(await shown('n1', 4), 'before');
+      // Not in what the phone had read already, and not after the locking.
+      expect(await shown('n2', 1), lockedBodyPlaceholder);
+      expect(await shown('n3', 6), lockedBodyPlaceholder);
+    });
+
+    test('a private chat opens nothing of somebody who is not in it', () async {
+      opens('b1', 'hi');
+      opens('e1', 'I am bob too');
+      final o = make();
+      expect((await o.open([locked('b1', t: 1)])).single.body, 'hi');
+      final before = engine.calls.length;
+      final res = await o.open([locked('e1', t: 2, sender: 'eve')]);
+      expect(res.single.body, lockedBodyPlaceholder);
+      expect(engine.calls, hasLength(before));
+    });
+
+    test('a group made while the phone was off: what was said before the '
+        'locking shows, also after its first locked message', () async {
+      engine.answer[ct('g5')] = () => Ok(encodeEnvelope(id: 'g5', text: 'now'));
+      final o = make();
+      await o.open([locked('g5', t: 5)], fresh: true);
+      await memory.markHeld(groupHeldSlot('c1'), at(5));
+      Future<String> shown(String id, int t) async => (await o.open([
+        plain(id, t: t, body: 'before'),
+      ], fresh: true)).single.body;
+      expect(await shown('n1', 2), 'before');
+      expect(await shown('n2', 6), lockedBodyPlaceholder);
+      // From now on the phone holds the chat from t3: nothing new gets in there.
+      await real.reconcilePage('c1', [
+        plain('n3', t: 3, body: 'before'),
+        locked('g5', t: 5),
+      ], reachedStart: false);
+      expect(await shown('n4', 4), lockedBodyPlaceholder);
+      expect(await shown('n5', 1), 'before');
+    });
+
+    test(
+      'once their app locks every kind, a readable one is not theirs',
+      () async {
+        final o = make();
+        final now = DateTime.now();
+        Message photo(String id, Duration after) => Message(
+          id: id,
+          conversationId: 'c1',
+          senderId: 'bob',
+          body: 'look',
+          createdAt: now.add(after),
+          attachmentPath: 'c1/$id.jpg',
+        );
+        engine.answer[ct('k1')] = () =>
+            Ok(encodeEnvelope(id: 'k1', text: 'old'));
+        await o.open([locked('k1', t: 1)]);
+        const later = Duration(hours: 1);
+        expect((await o.open([photo('a', later)])).single.body, 'look');
+        engine.answer[ct('k2')] = () =>
+            Ok(encodeEnvelope(id: 'k2', text: 'new', chat: 'c1'));
+        await o.open([locked('k2', t: 2)]);
+        final res = await o.open([photo('b', later), photo('c', -later)]);
+        expect(res.first.body, lockedBodyPlaceholder);
+        expect(res.first.attachmentPath, isNull);
+        expect(res.last.body, 'look');
+      },
+    );
+
+    test('an older version never takes the place of an edited one', () async {
+      Message row(String cipher) => Message(
+        id: 'e1',
+        conversationId: 'c1',
+        senderId: 'bob',
+        body: lockedBodyPlaceholder,
+        createdAt: at(3),
+        ciphertext: ct(cipher),
+        olmType: 1,
+      );
+      String said(String text, int edit) =>
+          encodeContent('e1', LockedContent(text: text), edit: edit);
+      engine.answer[ct('v0')] = () => Ok(said('first', 0));
+      engine.answer[ct('v1')] = () => Ok(said('second', 1000));
+      engine.answer[ct('v2')] = () => Ok(said('third', 2000));
+      final o = make();
+      Future<String> shown(StoreMessageOpener by, String v) async =>
+          (await by.open([row(v)])).single.body;
+      expect(await shown(o, 'v0'), 'first');
+      expect(await shown(o, 'v1'), 'second');
+      expect(await shown(o, 'v0'), 'second');
+      expect(await shown(o, 'v2'), 'third');
+      expect(await shown(o, 'v1'), 'third');
+      // The same after a restart.
+      for (final v in ['v0', 'v1', 'v2']) {
+        expect(await shown(make(), v), 'third');
+      }
+    });
+
+    test('opened once, a message is not shown in another chat', () async {
+      engine.answer[ct('p1')] = () =>
+          Ok(encodeEnvelope(id: 'p1', text: 'just us', chat: 'c1'));
+      final o = make();
+      final row = locked('p1', t: 3);
+      expect((await o.open([row])).single.body, 'just us');
+      final moved = Message(
+        id: row.id,
+        conversationId: 'c2',
+        senderId: row.senderId,
+        body: lockedBodyPlaceholder,
+        createdAt: row.createdAt,
+        ciphertext: row.ciphertext,
+        olmType: row.olmType,
+      );
+      expect((await o.open([moved])).single.body, lockedBodyPlaceholder);
+    });
+
+    test('a locked group opens nothing locked for a private chat', () async {
+      memory.held['c1'] = at(1);
+      memory.held[groupHeldSlot('c1')] = at(1);
+      opens('p1', 'said in private');
+      final res = await make().open([locked('p1', t: 3)]);
+      expect(res.single.body, lockedBodyPlaceholder);
+      expect(engine.calls, isEmpty);
+    });
+
+    kinds.forEach((kind, msg) {
+      final still = kind == 'admin note' || kind == 'own row';
+      test('$kind in a locked group: ${still ? 'shown' : 'not'}', () async {
+        final group = Message(
+          id: 'g1',
+          conversationId: 'c1',
+          senderId: 'peer',
+          body: lockedBodyPlaceholder,
+          createdAt: at(1),
+          ciphertext: '${'A' * 43}:QUJD',
+          olmType: 2,
+        );
+        await make().open([group]);
+        final res = await make().open([msg], fresh: true);
+        final shown = res.single;
+        expect(shown.body, still ? msg.body : lockedBodyPlaceholder);
+        expect(shown.id, msg.id);
+        if (!still) {
+          expect(shown.hasAttachment, isFalse);
+          expect(shown.location, isNull);
+          expect(shown.stickerId, isNull);
+        }
+      });
+    });
   });
 }
 

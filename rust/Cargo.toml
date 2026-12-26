@@ -18,6 +18,7 @@ hkdf = "0.13"
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 sha2 = "0.11"
 getrandom = "0.4"
+aead-stream = { version = "=0.6.0", features = ["alloc"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

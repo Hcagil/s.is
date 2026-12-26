@@ -14,6 +14,7 @@ import '../domain/message.dart';
 import '../domain/timeline.dart';
 import 'chat_controllers.dart';
 import 'chat_drafts.dart';
+import 'group_locker.dart';
 import 'invite_link_controller.dart';
 import 'security_code_controller.dart';
 
@@ -433,6 +434,12 @@ final groupChangesListenerProvider = Provider<void>((ref) {
       sub = opened.value.listen((change) {
         if (!ref.mounted) return;
         final id = change.conversationId;
+        final keys = ref.read(groupLockerProvider);
+        if (change.what == 'keys') {
+          unawaited(keys.exchange());
+          return;
+        }
+        if (change.what == 'members') keys.stale(id);
         if (change.what == 'deleted') {
           ref.read(deletedGroupsProvider.notifier).add(id);
         }

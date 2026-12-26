@@ -16,6 +16,7 @@ import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
+import '../domain/attachment_ref.dart';
 import '../domain/encrypted_message_repository.dart';
 import '../../appearance/presentation/chat_text_scale.dart';
 import '../../appearance/presentation/chat_wallpaper.dart';

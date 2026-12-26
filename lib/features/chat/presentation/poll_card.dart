@@ -5,6 +5,7 @@ import '../../../app/notice.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/chat_controllers.dart';
+import '../application/locked_polls_controller.dart';
 import '../domain/message.dart';
 import '../domain/poll.dart';
 import 'poll_voters_sheet.dart';
@@ -30,18 +31,28 @@ class PollCard extends ConsumerStatefulWidget {
 class _PollCardState extends ConsumerState<PollCard> {
   final _picked = <String>{};
 
-  @override
-  Widget build(BuildContext context) {
+  /// The poll as it stands, watched; null until it is loaded.
+  Poll? _watched() {
+    final message = widget.message;
+    // The options and votes of a locked poll are on the phone only.
+    if (message.lockedPoll != null) {
+      return ref.watch(lockedPollsProvider(message.conversationId)).of(message);
+    }
     final polls = ref.watch(pollsProvider).value;
-    final poll = polls?[widget.message.id];
-
-    if (polls != null && poll == null && !widget.message.sending) {
+    final poll = polls?[message.id];
+    if (polls != null && poll == null && !message.sending) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           ref.read(pollsProvider.notifier).ensure(widget.message.id);
         }
       });
     }
+    return poll;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final poll = _watched();
 
     if (poll == null) {
       return Column(
@@ -239,9 +250,7 @@ class _PollCardState extends ConsumerState<PollCard> {
     if (_picked.isNotEmpty) {
       setState(_picked.clear);
     }
-    final r = await ref
-        .read(pollsProvider.notifier)
-        .vote(poll.messageId, chosen);
+    final r = await ref.read(pollActionsProvider).vote(widget.message, chosen);
     if (!mounted) return;
     if (r case Err(:final failure)) {
       showSisNotice(

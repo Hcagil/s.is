@@ -1,6 +1,11 @@
 pub mod api;
 mod c_api;
 mod frb_generated;
+mod notice;
+#[cfg(test)]
+mod notice_tests;
+#[cfg(test)]
+mod peek_group_tests;
 #[cfg(test)]
 mod peek_reaction_tests;
 #[cfg(test)]
@@ -25,3 +30,7 @@ mod backup_row_size_tests;
 mod backup_keys_tests;
 #[cfg(test)]
 mod backup_row_limit_tests;
+#[cfg(test)]
+mod chat_file_crypto_tests;
+#[cfg(test)]
+mod megolm_tests;

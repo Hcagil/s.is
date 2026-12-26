@@ -204,21 +204,25 @@ final class FakeDecryptor: PeekDecryptor {
   /// account pickle + identity key -> text
   var inboundTexts: [String: String] = [:]
   var seenKeys: [[UInt8]] = []
+  /// The chat each message was opened for.
+  var chats: [String] = []
 
   func prekeySessionId(ct: String) -> String? {
     log.append("prekey \(ct)")
     return prekeyIds[ct]
   }
 
-  func decrypt(sessionPickle: String, pickleKey: [UInt8], messageId: String, ct: String, olmType: Int32) -> String? {
+  func decrypt(sessionPickle: String, pickleKey: [UInt8], conversationId: String, messageId: String, ct: String, olmType: Int32) -> String? {
     log.append("decrypt \(sessionPickle) \(messageId) \(olmType)")
     seenKeys.append(pickleKey)
+    chats.append(conversationId)
     return sessionTexts[sessionPickle]
   }
 
-  func decryptInbound(accountPickle: String, pickleKey: [UInt8], identityKey: String, messageId: String, ct: String) -> String? {
+  func decryptInbound(accountPickle: String, pickleKey: [UInt8], identityKey: String, conversationId: String, messageId: String, ct: String) -> String? {
     log.append("inbound \(accountPickle) \(identityKey) \(messageId)")
     seenKeys.append(pickleKey)
+    chats.append(conversationId)
     return inboundTexts["\(accountPickle)+\(identityKey)"]
   }
 
@@ -230,6 +234,26 @@ final class FakeDecryptor: PeekDecryptor {
     seenKeys.append(pickleKey)
     return reactionTexts[sessionPickle]
   }
+
+  /// stored group session -> text its messages decrypt to (others: nil)
+  var groupTexts: [String: String] = [:]
+  /// pickle, plus "+identity key" for an account -> the stored form of the group key it opens (others: nil)
+  var groupKeys: [String: String] = [:]
+
+  func decryptGroup(stored: String, pickleKey: [UInt8], conversationId: String, senderId: String, messageId: String, reactorId: String?, ct: String) -> String? {
+    log.append("group \(stored) \(conversationId) \(senderId) \(messageId) \(reactorId ?? "-")")
+    return groupTexts[stored]
+  }
+
+  func groupKey(pickle: String, identityKey: String?, pickleKey: [UInt8], conversationId: String, senderId: String, ct: String, keyCt: String, olmType: Int32) -> String? {
+    log.append("groupKey \(pickle) \(identityKey ?? "-") \(senderId) \(keyCt) \(olmType)")
+    return groupKeys[identityKey.map { "\(pickle)+\($0)" } ?? pickle]
+  }
+
+  /// The envelope the next decrypt opened (a message that is not a text).
+  var content: String?
+
+  func words(content: String, messageId: String) -> String? { "words of \(content) for \(messageId)" }
 }
 
 final class PeekCoreTests: XCTestCase {
@@ -255,6 +279,25 @@ final class PeekCoreTests: XCTestCase {
 
   func text(_ p: PeekPush, _ d: PeekData, _ dec: FakeDecryptor) -> String? {
     PeekCore.text(push: p, data: d, pickleKey: key, decryptor: dec)
+  }
+
+  // MARK: a message that is not a text
+
+  func testAnOpenedPhotoComesWithItsEnvelope() {
+    let dec = FakeDecryptor()
+    dec.sessionTexts = ["P-s1": "Photo"]
+    dec.content = "ENVELOPE"
+    let opened = PeekCore.opened(push: push(), data: data(sessions: [row("s1")]), pickleKey: key, decryptor: dec)
+    XCTAssertEqual(opened, PeekOpened(text: "Photo", storedKey: true, content: "ENVELOPE"))
+  }
+
+  func testAStoredPhotoIsWordedFromItsRowWithoutOlm() {
+    let dec = FakeDecryptor()
+    var d = data(body: "", sessions: [row("s1")], sender: "peer")
+    d.storedContent = "ROW"
+    let opened = PeekCore.opened(push: push(), data: d, pickleKey: key, decryptor: dec)
+    XCTAssertEqual(opened, PeekOpened(text: "words of ROW for m1", storedKey: false, content: "ROW"))
+    XCTAssertEqual(dec.log, [])
   }
 
   // MARK: PeekPush(userInfo:)
@@ -290,7 +333,7 @@ final class PeekCoreTests: XCTestCase {
       p["encrypted"] = bad
       XCTAssertNil(PeekPush(userInfo: p), "encrypted=\(bad)")
     }
-    for ot in ["2", "-1", "01"] {
+    for ot in ["3", "-1", "01"] {
       var p = full
       p["ot"] = ot
       XCTAssertNil(PeekPush(userInfo: p), "ot=\(ot)")
@@ -525,6 +568,25 @@ final class PeekSenderKeyTests: XCTestCase {
 
     XCTAssertEqual(result, "inbound text")
     XCTAssertEqual(dec.log, ["prekey CT", "inbound ACC \(validSk) m1"])
+  }
+
+  func testOt0GroupOpensNoOlmMessage() {
+    let dec = FakeDecryptor()
+    dec.prekeyIds["CT"] = "new"
+    dec.inboundTexts["ACC+\(validSk)"] = "inbound text"
+    var d = data(peer: nil)
+    d.isGroup = true
+    XCTAssertNil(text(push(ot: "0", sk: validSk, si: peer), d, dec))
+    XCTAssertEqual(dec.log, [])
+  }
+
+  func testOlmMessageIsOpenedForThePushedChat() {
+    let dec = FakeDecryptor()
+    dec.prekeyIds["CT"] = "new"
+    _ = text(push(ot: "0", sk: validSk, si: peer), data(peer: peer), dec)
+    let session = PeekSessionRow(sessionId: "s1", peerUserId: peer, identityKey: "IK-s1", pickle: "P-s1")
+    _ = text(push(ot: "1", si: peer), data(peer: peer, sessions: [session]), dec)
+    XCTAssertEqual(dec.chats, ["c1", "c1"])
   }
 
   func testOt0StoredSessionOverridesSk() {
@@ -1349,5 +1411,90 @@ final class PeekPlainReactionBodyTests: XCTestCase {
     let out = body(["sender": "Ayşe", "e": "👍", "q": long])
     XCTAssertEqual(out.count, 1000)
     XCTAssertTrue(out.hasPrefix("Ayşe: Reacted 👍 to: \"aaa"))
+  }
+}
+
+/// A locked group message (ot 2) and a reaction to one: opened with the session the phone holds or with the key that came in the push, and only as the named sender's.
+final class PeekGroupTests: XCTestCase {
+  let ann = "11111111-1111-4111-8111-111111111111"
+  let cat = "55555555-5555-4555-8555-555555555555"
+  let mid = "33333333-3333-4333-8333-333333333333"
+  let sk = String(repeating: "A", count: 43)
+
+  func info(_ more: [AnyHashable: Any] = [:]) -> [AnyHashable: Any] {
+    let base: [AnyHashable: Any] = [
+      "encrypted": "true", "message_id": mid, "conversation_id": "g", "user_id": "me",
+      "ct": "SESSION:CT", "ot": "2", "si": ann,
+    ]
+    return base.merging(more) { $1 }
+  }
+
+  func data(peer: String? = nil, held: String? = nil, sessions: [PeekSessionRow] = [], body: String? = nil, sender: String? = nil) -> PeekData {
+    PeekData(ownerId: "me", peerUserId: peer, storedBody: body, account: "ACC", sessions: sessions, storedSenderId: sender, groupHeld: held)
+  }
+
+  func opened(_ more: [AnyHashable: Any], _ d: PeekData, _ dec: FakeDecryptor) -> PeekOpened? {
+    PeekCore.opened(push: PeekPush(userInfo: info(more))!, data: d, pickleKey: [7], decryptor: dec)
+  }
+
+  func testThePushNamesItsSession() {
+    XCTAssertEqual(PeekPush(userInfo: info())?.groupSession, "SESSION")
+    XCTAssertNil(PeekPush(userInfo: info(["ot": "1"]))?.groupSession)
+    let p = PeekPush(userInfo: info(["gk": "KEY", "gt": "0"]))
+    XCTAssertEqual(p?.groupKey, "KEY")
+    XCTAssertEqual(p?.groupKeyType, 0)
+    XCTAssertNil(PeekPush(userInfo: info(["gk": "KEY", "gt": "2"]))?.groupKeyType)
+  }
+
+  func testAHeldSessionOpensItAndItIsSavedUnderItsSender() {
+    let dec = FakeDecryptor()
+    dec.groupTexts = ["HELD": "hello all"]
+    let d = data(held: "HELD")
+    let o = opened([:], d, dec)
+    XCTAssertEqual(o?.text, "hello all")
+    XCTAssertEqual(dec.log, ["group HELD g \(ann) \(mid) -"])
+    let row = PeekCore.saveRow(push: PeekPush(userInfo: info())!, data: d, opened: o)
+    XCTAssertEqual(row?.peerUserId, ann)
+    XCTAssertEqual(row?.body, "hello all")
+  }
+
+  func testAKeyThatCameAlongIsUsedOnlyWhenNoneIsHeld() {
+    let row = PeekSessionRow(sessionId: "s", peerUserId: ann, identityKey: "IK", pickle: "P")
+    let dec = FakeDecryptor()
+    dec.groupKeys = ["P": "CAME", "ACC+\(sk)": "FIRST"]
+    dec.groupTexts = ["CAME": "one", "FIRST": "two"]
+    dec.prekeyIds = ["KEY": "new"]
+    XCTAssertEqual(opened(["gk": "KEY", "gt": "1"], data(sessions: [row]), dec)?.text, "one")
+    XCTAssertEqual(opened(["gk": "KEY", "gt": "0", "sk": sk], data(), dec)?.text, "two", "the first contact")
+    XCTAssertNil(opened(["gk": "KEY", "gt": "0"], data(), dec), "no sender key")
+    XCTAssertNil(opened(["gk": "KEY", "gt": "1"], data(held: "OTHER", sessions: [row]), dec), "the held one decides")
+    XCTAssertNil(opened([:], data(sessions: [row]), dec), "no key came")
+  }
+
+  func testNeverInAPrivateChatOrWithoutASender() {
+    let dec = FakeDecryptor()
+    dec.groupTexts = ["HELD": "x"]
+    XCTAssertNil(opened([:], data(peer: ann, held: "HELD"), dec))
+    XCTAssertNil(opened(["si": ""], data(held: "HELD"), dec))
+    XCTAssertNil(opened(["si": "ann"], data(held: "HELD"), dec))
+    XCTAssertEqual(dec.log, [])
+  }
+
+  func testAStoredRowIsShownOnlyWhenTheNamedSenderSentIt() {
+    let dec = FakeDecryptor()
+    XCTAssertEqual(opened([:], data(body: "stored", sender: ann), dec)?.text, "stored")
+    XCTAssertNil(opened([:], data(body: "stored", sender: cat), dec))
+  }
+
+  func testAReactionOpensWithTheReactorsSession() {
+    let dec = FakeDecryptor()
+    dec.groupTexts = ["HELD": "👍"]
+    let p = PeekReactionPush(userInfo: info(["kind": "reaction", "reactor_id": cat, "si": ""]))!
+    let r = PeekCore.reaction(push: p, data: data(held: "HELD", body: "my words", sender: "me"), pickleKey: [7], decryptor: dec)
+    XCTAssertEqual(r?.emoji, "👍")
+    XCTAssertEqual(r?.quote, "my words")
+    XCTAssertEqual(dec.log, ["group HELD g \(cat) \(mid) \(cat)"])
+    XCTAssertNil(PeekCore.reaction(push: p, data: data(), pickleKey: [7], decryptor: dec), "no session here")
+    XCTAssertNil(PeekCore.reaction(push: p, data: data(peer: cat, held: "HELD"), pickleKey: [7], decryptor: dec), "a private chat")
   }
 }

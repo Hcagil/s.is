@@ -74,7 +74,11 @@ class StoreSyncController {
         ? await _startFeed(store)
         : await _applyChanges(store, cursor);
     // The feed was read to its end: locked reactions read before this pass began may now be opened (their older messages are open).
-    if (complete && !_halted(store)) mark.passDone(start);
+    if (complete && !_halted(store)) {
+      mark.passDone(start);
+      // Ballots of locked polls wait for the same moment.
+      unawaited(_ref.read(lockedVotesProvider).sweep());
+    }
     // Rows the notification saved that the server feed (read to its end) never confirmed: gone, hidden or never real.
     final inbox = _pushInboxOf(_ref);
     if (complete && cursor != null && !_halted(store) && inbox != null) {

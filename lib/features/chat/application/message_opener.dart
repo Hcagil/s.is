@@ -334,7 +334,7 @@ class StoreMessageOpener implements MessageOpener {
   ) async {
     final cipher = m.ciphertext!;
     final hash = sha256.convert(utf8.encode(cipher)).toString();
-    final slot = '${m.conversationId}:${m.id}:$hash';
+    final slot = '${m.conversationId}:${m.id}:${m.senderId}:$hash';
     final store = _store();
     Message? stored;
     if (store != null) {
@@ -380,7 +380,9 @@ class StoreMessageOpener implements MessageOpener {
         ? null
         : PlaintextSave.write((decrypted) async {
             final env = decodeEnvelope(decrypted, m.id, chat: m.conversationId);
-            if (env == null || _forgotten.contains(m.id)) return;
+            if (_forgotten.contains(m.id)) return;
+            // Another message's text: it must still open where it belongs.
+            if (env == null) throw const MisplacedPlaintext();
             final sealed = env.sealedAs(hash);
             // An older version of an edited message: read, and let go.
             if (_older(have, sealed)) return;

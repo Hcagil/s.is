@@ -41,10 +41,15 @@ final class DriftGroupEngine implements GroupEngine {
     } catch (_) {
       return Err<T>(const SessionStoreFailure());
     }
-    return _store.run<Result<T>>(
-      Err<T>(const SessionStoreFailure()),
-      (db) => db.transaction(() => body(db, key)),
-    );
+    return _store.run<Result<T>>(Err<T>(const SessionStoreFailure()), (
+      db,
+    ) async {
+      try {
+        return await db.transaction(() => body(db, key));
+      } on MisplacedPlaintext {
+        return Err<T>(const UnreadableMessageFailure());
+      }
+    });
   }
 
   Future<Map<String, dynamic>?> _read(StoreDatabase db, String at) async {

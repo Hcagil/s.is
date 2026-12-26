@@ -424,12 +424,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   void _showDraft() => WidgetsBinding.instance.addPostFrameCallback((_) {
     final c = _draftKey.currentContext;
     if (c == null) return;
-    for (final policy in const [
-      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-    ]) {
-      unawaited(Scrollable.ensureVisible(c, alignmentPolicy: policy));
-    }
+    final box = c.findRenderObject()!;
+    final b = box.paintBounds;
+    // The page's lowest part lies behind the floating bar.
+    final under = MediaQuery.paddingOf(c).bottom;
+    box.showOnScreen(
+      rect: Rect.fromLTRB(b.left, b.top, b.right, b.bottom + under),
+    );
   });
 
   /// The Send button of one group (a sub, or the no-sub group of a topic): it

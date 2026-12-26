@@ -272,12 +272,16 @@ class _AnchoredPosition extends ScrollPositionWithSingleContext {
     final was = _covered;
     _covered = covered;
     // What stands under the list grew or shrank: the read row stays.
-    if (keepOnResize &&
-        was != null &&
+    // A short list hanging at the top stays there.
+    if (was != null &&
         was != covered &&
         hasContentDimensions &&
         hasPixels &&
-        pixels > minScrollExtent) {
+        pixels > minScrollExtent &&
+        (keepOnResize ||
+            (older != null &&
+                older < viewportDimension - covered &&
+                pixels >= maxScrollExtent - 0.5))) {
       keepOnResize = false;
       correctPixels(math.max(minExtent, pixels + covered - was));
       super.applyContentDimensions(minExtent, maxExtent);

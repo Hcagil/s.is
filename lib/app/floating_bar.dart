@@ -176,7 +176,7 @@ class SisFloatingBarTab extends StatelessWidget {
                     label,
                     maxLines: 1,
                     style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: color, height: 1.1),
+                        ?.copyWith(color: color),
                   ),
                 ),
               ),

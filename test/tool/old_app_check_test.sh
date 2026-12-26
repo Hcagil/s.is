@@ -244,16 +244,28 @@ EOF
 chmod +x "$tmp/compose_fail.sh"
 runreal OLD_APP_MIN=1 OLD_APP_HEAD=v1.0.120+120 OLD_APP_COMPOSE="$tmp/compose_fail.sh"
 eqv c19-code "$code" 1
-has c19-fail "FAIL v1.0.101+101"
+has c19-fail "ERROR v1.0.101+101"
 has c19-last "logline 30"
 has c19-first-of-tail "logline 11"
 [[ "$out" != *"logline 10"$'\n'* ]] || fail c19-tail-too-long
+# c19b: the same run with the runner's own failure lines is a real failure
+cat > "$tmp/compose_fail.sh" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *"supabase status"*) echo 'SECRET_KEY="k"' ;;
+  *"flutter test"*) echo '00:00 +1 -1: /workspace/test/integration/a_test.dart: b [E]'; echo '00:00 +1 -1: Some tests failed.'; exit 1 ;;
+esac
+exit 0
+EOF
+runreal OLD_APP_MIN=1 OLD_APP_HEAD=v1.0.120+120 OLD_APP_COMPOSE="$tmp/compose_fail.sh"
+eqv c19b-code "$code" 1
+has c19b-fail "FAIL v1.0.101+101"
 
 
 # stubs for the seed cases
 cat >"$tmp/compose_ok.sh" <<'EOF'
 #!/usr/bin/env bash
-case "$*" in *"supabase status"*) echo 'SECRET_KEY="k"' ;; esac
+case "$*" in *"supabase status"*) echo 'SECRET_KEY="k"' ;; *"flutter test"*) echo '00:00 +1: All tests passed!' ;; esac
 exit 0
 EOF
 chmod +x "$tmp/compose_ok.sh"

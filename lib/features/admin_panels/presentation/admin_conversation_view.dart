@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -198,15 +200,25 @@ class AdminConversationView extends ConsumerWidget {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.only(right: 16),
-                      child: AdminCutName(
-                        adminPlainTitle(topic),
-                        // The title is "name · number"; about.name may be shortened.
-                        name: about == null
-                            ? ''
-                            : adminPlainTitle(topic).split(' · ').first,
-                        style: Theme.of(context).textTheme.titleLarge,
-                        below: true,
-                        numberStyle: Theme.of(context).textTheme.bodySmall,
+                      // A long name with large letters scrolls here; the
+                      // write box keeps its room.
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: math.max(48, box.maxHeight / 4),
+                        ),
+                        child: SingleChildScrollView(
+                          key: const ValueKey('admin-talk-title'),
+                          child: AdminCutName(
+                            adminPlainTitle(topic),
+                            // The title is "name · number"; about.name may be shortened.
+                            name: about == null
+                                ? ''
+                                : adminPlainTitle(topic).split(' · ').first,
+                            style: Theme.of(context).textTheme.titleLarge,
+                            below: true,
+                            numberStyle: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
                       ),
                     ),
                   ),

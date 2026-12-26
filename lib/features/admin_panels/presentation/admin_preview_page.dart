@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
+import '../../../app/new_theme.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
@@ -127,6 +128,9 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     unawaited(
       showModalBottomSheet<void>(
         context: context,
+        backgroundColor: sisNewTheme(MediaQuery.platformBrightnessOf(context))
+            .bottomSheetTheme
+            .backgroundColor,
         isScrollControlled: true,
         showDragHandle: false,
         builder: (ctx) {
@@ -202,6 +206,9 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     unawaited(
       showModalBottomSheet<void>(
         context: context,
+        backgroundColor: sisNewTheme(MediaQuery.platformBrightnessOf(context))
+            .bottomSheetTheme
+            .backgroundColor,
         builder: (ctx) {
           _sheet = ModalRoute.of(ctx) as Route<void>?;
           return adminEnglish(

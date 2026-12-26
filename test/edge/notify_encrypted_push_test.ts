@@ -649,6 +649,76 @@ test('a successful ot 0 push logs neither ct nor sk', async () => {
   for (const secret of [ct, await senderKey(sender)]) assert(!logs.includes(secret), `logged: ${logs}`);
 });
 
+// ---- a locked photo or video ------------------------------------------------
+// The row says nothing of its kind; its small picture is the locked object
+// `<chat>/<id>.bin.t`, and the key that opens it is inside ct.
+/** A locked row with a file; [thumb]: its small picture is stored too. */
+async function sendLockedFile(conv: string, ciphertext: string, thumb = true) {
+  const id = crypto.randomUUID();
+  const path = `${conv}/${id}.bin`;
+  for (const name of [path, ...(thumb ? [`${path}.t`] : [])]) {
+    await sql`insert into storage.objects(bucket_id, name, owner_id) values ('attachments', ${name}, ${sender.id})`;
+  }
+  await as(sender, (tx) => tx`insert into public.messages(id, conversation_id, sender_id, body, ciphertext, olm_type, attachment_path)
+    values (${id}, ${conv}, ${sender.id}, ${PLACEHOLDER}, ${ciphertext}, 1, ${path})`);
+  return { id, path };
+}
+
+for (const platform of ['android', 'ios'] as const) {
+  test(`a locked photo (${platform}): ct and a signed link to its locked small picture; nothing says what it is`, async () => {
+    const p = await person('pic', { platform });
+    const ct = cipher(900);
+    const { id, path } = await sendLockedFile(await chatWith(p), ct);
+    const r = await deliver(id);
+    const d = data(attempts[0]);
+    assertEquals([d.ct, d.ot, d.encrypted, d.body], [ct, '1', 'true', 'Yeni mesaj'], attempts[0].raw);
+    const link = new URL(d.thumb_url);
+    assertEquals(link.pathname, `/storage/v1/object/sign/attachments/${path}.t`);
+    assertEquals(link.host, new URL(d.action_url).host, 'the phone takes a picture from this host only');
+    if (platform === 'ios') assertEquals(apsOf(attempts[0])['mutable-content'], 1);
+    assert(!r.lines.join('\n').includes('token='), `the link was logged: ${r.lines}`);
+    console.log(`[measure] ${platform} locked photo push without ct: ${bytes(attempts[0].raw) - ct.length} bytes, ` +
+      `of them the link ${d.thumb_url.length}, the action token ${d.action_token.length}`);
+  });
+}
+
+test('a locked file without a small picture has no link', async () => {
+  const p = await person('nopic');
+  await deliver((await sendLockedFile(await chatWith(p), cipher(200), false)).id);
+  const d = data(attempts[0]);
+  assert('ct' in d && !('thumb_url' in d), attempts[0].raw);
+});
+
+test('too big with the link, small enough without it: the words stay, the picture goes', async () => {
+  const p = await person('capt');
+  const conv = await chatWith(p);
+  await deliver((await sendLockedFile(conv, cipher(100))).id);
+  const room = 3500 - (bytes(attempts[0].raw) - 100);
+  const ct = cipher(room + 20);
+  await deliver((await sendLockedFile(conv, ct)).id);
+  const d = data(attempts[0]);
+  assertEquals(d.ct, ct, 'the ciphertext travels');
+  assert(!('thumb_url' in d) && !('thumb_kind' in d), `no link: ${attempts[0].raw}`);
+  assert(bytes(attempts[0].raw) <= 3500);
+});
+
+test('a ciphertext that never fits: no ct and no link the phone could not open', async () => {
+  const p = await person('huge');
+  await deliver((await sendLockedFile(await chatWith(p), cipher(5000))).id);
+  const d = data(attempts[0]);
+  assert(!('ct' in d) && !('thumb_url' in d), attempts[0].raw);
+  assertEquals(d.encrypted, 'true');
+});
+
+for (const preview of ['sender', 'none'] as const) {
+  test(`a locked photo, preview ${preview}: no ct and no link`, async () => {
+    const p = await person(`pic-${preview}`, { preview });
+    await deliver((await sendLockedFile(await chatWith(p), cipher(200))).id);
+    const d = data(attempts[0]);
+    assert(!('ct' in d) && !('thumb_url' in d) && !('thumb_kind' in d), attempts[0].raw);
+  });
+}
+
 test('cleanup and close the database connection', async () => {
   const ids = everyone.map((p) => p.id);
   if (ids.length) {

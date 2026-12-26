@@ -1,4 +1,5 @@
 // Plain C entry that the iPhone notification extension (Swift) will call later.
+use crate::api::chat_file_crypto::{chat_file_open, ChatFilePart};
 use crate::api::olm::{olm_pre_key_session_id, OlmAccount, OlmCiphertext, OlmSession};
 
 /// Olm round trip through the same wrapper Dart uses: returns 0 when "hi" encrypted by one account decrypts on another, else the number of the failing step (1..5).
@@ -47,7 +48,7 @@ unsafe fn cstr<'a>(p: *const std::os::raw::c_char) -> Option<&'a str> {
 }
 
 /// Overwrite every string inside a parsed JSON value with zeros (object keys are not secret).
-fn wipe_value(v: &mut serde_json::Value) {
+pub(crate) fn wipe_value(v: &mut serde_json::Value) {
     match v {
         serde_json::Value::String(s) => {
             let mut bytes = std::mem::take(s).into_bytes();
@@ -97,8 +98,13 @@ fn envelope_emoji(plaintext: &[u8], message_id: &str, reactor_id: &str) -> Optio
     text
 }
 
-/// Finish processing a decrypted message.
+/// Finish processing a decrypted message: a text gives 0 and its text, any other kind gives 7 and its whole envelope (see notice.rs).
 fn finish(mut plain: Vec<u8>, message_id: &str, out: *mut u8, out_cap: usize, out_len: *mut usize) -> i32 {
+    if crate::notice::of(&plain, message_id, false).is_some_and(|n| n.rich) {
+        let code = put(&plain, out, out_cap, out_len);
+        wipe(&mut plain);
+        return if code == 0 { 7 } else { code };
+    }
     let text = envelope_text(&plain, message_id);
     wipe(&mut plain);
     let Some(text) = text else { return 4 };
@@ -112,6 +118,18 @@ fn finish(mut plain: Vec<u8>, message_id: &str, out: *mut u8, out_cap: usize, ou
         *out_len = bytes.len();
     }
     wipe(&mut bytes);
+    0
+}
+
+/// Copies [bytes] to the caller's buffer: 0, or 5 when it is too small.
+fn put(bytes: &[u8], out: *mut u8, out_cap: usize, out_len: *mut usize) -> i32 {
+    if bytes.len() > out_cap {
+        return 5;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), out, bytes.len());
+        *out_len = bytes.len();
+    }
     0
 }
 
@@ -284,6 +302,42 @@ pub unsafe extern "C" fn sis_peek_inbound(key: *const u8, key_len: usize, accoun
             Err(_) => return 3
         };
         finish(inbound.plaintext, message_id, out, out_cap, out_len)
+    })
+}
+
+/// The notification words of a message that is not a text. [content] is the envelope sis_peek_session gave with code 7, or the same shape built from the phone's store.
+#[no_mangle]
+pub unsafe extern "C" fn sis_notice_text(content: *const std::os::raw::c_char, message_id: *const std::os::raw::c_char, turkish: i32, out: *mut u8, out_cap: usize, out_len: *mut usize) -> i32 {
+    guarded(|| {
+        if out.is_null() || out_len.is_null() {
+            return 1;
+        }
+        let Some(content) = cstr(content) else { return 1 };
+        let Some(message_id) = cstr(message_id) else { return 1 };
+        match crate::notice::of(content.as_bytes(), message_id, turkish != 0) {
+            Some(n) if n.rich => put(n.text.as_bytes(), out, out_cap, out_len),
+            _ => 4,
+        }
+    })
+}
+
+/// Opens the locked notification picture of a photo or a video in memory with the key inside [content]; *video is 1 for a video's cover. 3 when the bytes do not open: another key or file, changed or cut.
+#[no_mangle]
+pub unsafe extern "C" fn sis_notice_picture(content: *const std::os::raw::c_char, message_id: *const std::os::raw::c_char, sealed: *const u8, sealed_len: usize, out: *mut u8, out_cap: usize, out_len: *mut usize, video: *mut i32) -> i32 {
+    guarded(|| {
+        if sealed.is_null() || out.is_null() || out_len.is_null() || video.is_null() {
+            return 1;
+        }
+        let Some(content) = cstr(content) else { return 1 };
+        let Some(message_id) = cstr(message_id) else { return 1 };
+        let Some(n) = crate::notice::of(content.as_bytes(), message_id, false) else { return 4 };
+        let Some(key) = n.picture_key() else { return 4 };
+        let sealed = std::slice::from_raw_parts(sealed, sealed_len).to_vec();
+        let Ok(mut plain) = chat_file_open(key, ChatFilePart::Notice, sealed) else { return 3 };
+        let code = put(&plain, out, out_cap, out_len);
+        wipe(&mut plain);
+        *video = n.video as i32;
+        code
     })
 }
 

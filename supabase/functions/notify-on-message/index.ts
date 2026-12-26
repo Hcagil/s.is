@@ -268,7 +268,8 @@ async function send(id: string): Promise<void> {
       const shown = group
         ? { title: t.chat!, body: `${t.sender}: ${t.body}` }
         : { title: t.title, body: t.body };
-      const build = (withCt: boolean) => JSON.stringify({
+      // The link of a locked message's picture (withThumb) goes only with ct: the key that opens the picture is inside it.
+      const build = (withCt: boolean, withThumb = !!thumbUrl && (withCt || !t.encrypted)) => JSON.stringify({
           message: {
             token: t.token,
             // Data only where the app shows pushes itself (0.12+), grouped
@@ -296,7 +297,7 @@ async function send(id: string): Promise<void> {
               // sk/si (pre-key sender key and id) ride only with ct, checked by shape; never logged (as ct).
               ...(withCt ? { ct: t.ciphertext!, ot: String(t.olm_type), ...(t.sender_key && t.sender_id && SENDER_KEY_RE.test(t.sender_key) && UUID_RE.test(t.sender_id) ? { sk: t.sender_key, si: t.sender_id } : {}) } : {}),
               ...actionData,
-              ...(thumbUrl ? { thumb_url: thumbUrl, thumb_kind: t.thumb_video ? 'video' : 'photo' } : {}),
+              ...(withThumb ? { thumb_url: thumbUrl!, thumb_kind: t.thumb_video ? 'video' : 'photo' } : {}),
               // Resolved sound / vibration for this chat ('1' / '0'); an older build ignores them.
               alert_sound: alert.sound ? '1' : '0',
               alert_vibration: alert.vibration ? '1' : '0',
@@ -316,7 +317,7 @@ async function send(id: string): Promise<void> {
                         category: apnsCategory(!!t.encrypted, chatEncrypted),
                         ...(alert.sound ? { sound: 'default' } : {}), // no sound field = a silent notification
                         // Runs the iPhone's notification service extension: it fetches the picture, decrypts ct into the real text, sets the one locked text of an encrypted chat, or marks a plain 1:1 message delivered (1:1 only, decided from conversations.direct_key).
-                        ...(thumbUrl || withCt || t.encrypted || oneToOne ? { 'mutable-content': 1 } : {}),
+                        ...(withThumb || withCt || t.encrypted || oneToOne ? { 'mutable-content': 1 } : {}),
                         ...(badge != null ? { badge } : {}),
                       },
                     },
@@ -325,16 +326,18 @@ async function send(id: string): Promise<void> {
               : { android: { priority: 'high' } }),
           },
       });
-      // ct rides only for a recipient the SQL gave it to (preview full), and only if the whole message fits.
+      // ct rides only for a recipient the SQL gave it to (preview full), and only if the whole message fits. When it fits without the picture's link alone, the link stays behind: the words matter more.
       const hasCt = !!t.encrypted && !!t.ciphertext && t.olm_type != null;
-      const fits = hasCt && new TextEncoder().encode(build(true)).length <= CT_BUDGET_BYTES;
+      const small = (body: string) => new TextEncoder().encode(body).length <= CT_BUDGET_BYTES;
+      const whole = hasCt && small(build(true));
+      const fits = whole || (hasCt && small(build(true, false)));
       const post = (bearer: string, ct: boolean) => fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
         method: 'POST',
         headers: {
           authorization: `Bearer ${bearer}`,
           'content-type': 'application/json',
         },
-        body: build(ct),
+        body: ct && !whole ? build(true, false) : build(ct),
       });
       return post(token, fits).then(async (r) => {
         // 401: the cached token was refused (revoked, or the clock drifted).

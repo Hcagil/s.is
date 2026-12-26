@@ -174,5 +174,118 @@ for mode in upload download; do
   fi
 done
 
+
+# every way a try can end without a real failure is ERROR (N1), a failed unpack too (N2)
+cat > "$tmp/compose_seq.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Simulate various tool commands based on the input sequence.
+# The sequence is provided in the environment variable SEQ,
+# and the current command is passed as "$*".
+# The script writes output to LOGD/unpacked and exits with the appropriate code.
+
+case "$*" in
+  *"supabase status"*)
+    [ -z "${STATUS_FAIL:-}" ] || exit 1
+    echo 'SECRET_KEY="kq7marker"'
+    ;;
+  *"pub get"*)
+    [ -z "${PUB_FAIL:-}" ] || exit 1
+    ;;
+  *"flutter test"*)
+    # Count the number of test files and record it.
+    find "$TMPDIR" -name a_test.dart | wc -l | tr -d ' ' >> "$LOGD/unpacked"
+    n=$(wc -l < "$LOGD/unpacked")
+    read -ra m <<<"$SEQ"
+    i=$((n - 1))
+    [ "$i" -lt "${#m[@]}" ] || i=$((${#m[@]} - 1))
+    f1='00:00 +0 -1: /workspace/test/integration/a_test.dart: t [E]'
+    f2='00:00 +0 -1: Some tests failed.'
+    case "${m[$i]}" in
+      P)
+        echo '00:00 +1: All tests passed!'
+        exit 0
+        ;;
+      W)
+        echo '00:00 +1 ~1: All tests passed!'
+        exit 0
+        ;;
+      F)
+        echo "$f1"
+        echo "$f2"
+        exit 1
+        ;;
+      D)
+        echo "$f1"
+        echo "$f2"
+        exit 125
+        ;;
+      H)
+        echo "$f1"
+        echo "$f2"
+        exit 137
+        ;;
+      E)
+        echo "$f1"
+        exit 1
+        ;;
+      K)
+        echo 'Killed'
+        exit 137
+        ;;
+      B)
+        echo 'Building native assets failed'
+        exit 1
+        ;;
+      S)
+        exit 0
+        ;;
+      A)
+        echo '00:00 +0 ~1: All tests skipped.'
+        exit 0
+        ;;
+      N)
+        echo 'No tests ran.'
+        exit 79
+        ;;
+      *)
+        echo "Unknown mode: ${m[$i]}"
+        exit 1
+        ;;
+    esac
+    ;;
+esac
+exit 0
+EOF
+chmod +x "$tmp/compose_seq.sh"
+
+seqrun() { local seq=$1; shift; WITH_INTEG=1 mkrepo 101 120; health 'false'; rm -rf "$tmp/logd" "$tmp/td"; mkdir -p "$tmp/logd" "$tmp/td"; relreal OLD_APP_FRESH_CMD="$tmp/fresh.sh" OLD_APP_COMPOSE="$tmp/compose_seq.sh" SEQ="$seq" LOGD="$tmp/logd" TMPDIR="$tmp/td" "$@"; ncalls=0; [ ! -f "$tmp/logd/unpacked" ] || ncalls=$(wc -l < "$tmp/logd/unpacked" | tr -d ' '); }
+stops() { eqv "$1-code" "$code" 1; noraise "$1"; has "$1" "ERROR v1.0.120+120"; }
+for m in K B D H E S A N; do seqrun "$m"; stops "n1-$m"; eqv "n1-$m-calls" "$ncalls" 2; eqv "n1-$m-fresh" "$(nfresh)" 1; done
+for m in K B D; do seqrun "$m P"; eqv "n1-$m-then-pass-code" "$code" 0; noraise "n1-$m-then-pass"; done
+seqrun W; eqv w-code "$code" 0; noraise w; has w "PASS v1.0.120+120"
+seqrun F; eqv f-code "$code" 0; has f "raise_to=200"; if grep -qvx 1 "$tmp/logd/unpacked"; then fail disk; fi
+
+shim() { rm -rf "$tmp/shim"; mkdir -p "$tmp/shim"; local real; real=$(command -v "$1"); printf '#!/usr/bin/env bash\nif %s; then exit 2; fi\nexec %s "$@"\n' "$2" "$real" > "$tmp/shim/$1"; chmod +x "$tmp/shim/$1"; }
+shim mktemp '[[ "$*" == *-d* ]]'; seqrun P PATH="$tmp/shim:$PATH"; stops c-mktempdir
+shim mktemp '[[ "$*" != *-d* ]]'; seqrun P PATH="$tmp/shim:$PATH"; stops c-mktempfile
+shim find '[[ "$*" == *test/integration* ]]'; seqrun P PATH="$tmp/shim:$PATH"; stops c-find
+shim git '[[ "$1" == archive ]]'; seqrun P PATH="$tmp/shim:$PATH"; stops c-archive
+shim tar true; seqrun P PATH="$tmp/shim:$PATH"; stops n2-unpack; eqv n2-unpack-calls "$ncalls" 0
+seqrun P PUB_FAIL=1; stops c-pubget
+seqrun P STATUS_FAIL=1; stops c-key
+seqrun P OLD_APP_RESET_CMD=false; stops c-reset
+
+shim tar 'n=$(( $(cat "$TARN" 2>/dev/null || echo 0) + 1 )); echo $n > "$TARN"; [[ " $TAR_FAIL " == *" $n "* ]]'
+rm -f "$tmp/tarn"; seqrun F PATH="$tmp/shim:$PATH" TARN="$tmp/tarn" TAR_FAIL="2"; eqv n2-fuf-code "$code" 0; has n2-fuf "raise_to=200"
+rm -f "$tmp/tarn"; seqrun F PATH="$tmp/shim:$PATH" TARN="$tmp/tarn" TAR_FAIL="2 3"; eqv n2-fuu-code "$code" 1; noraise n2-fuu; [[ "$out" != *"then passed"* ]] || fail n2-fuu-passed
+
+noquiet() { [ "$code" != 0 ] || fail "$1: exit 0"; noraise "$1"; [[ "$out" != *"no raise needed"* && "$out" != *"no build tags"* ]] || fail "$1: claims nothing to do (out: $out)"; }
+shim git '[[ "$1 $2" == "tag -l" ]]'; seqrun F PATH="$tmp/shim:$PATH"; noquiet r-tags
+shim sort 'true'; seqrun F PATH="$tmp/shim:$PATH"; noquiet r-sort
+shim awk '[[ "$*" == *m=* ]]'; seqrun F PATH="$tmp/shim:$PATH"; noquiet r-awk
+mkdir -p "$tmp/godir"; seqrun F GITHUB_OUTPUT="$tmp/godir"; [ "$code" != 0 ] || fail r-write
+
 [ "$fails" -eq 0 ] || { echo "old_app_health_test: $fails failed"; exit 1; }
 echo "old_app_health_test: OK"

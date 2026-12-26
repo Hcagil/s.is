@@ -163,8 +163,6 @@ class AdminTaskStage extends StatelessWidget {
                   if (waitsFor && row.waitsFor.isNotEmpty)
                     Text(
                       adminPlainTitle(row.waitsFor),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: SisBrand.of(context).muted),
                     ),
                 ],

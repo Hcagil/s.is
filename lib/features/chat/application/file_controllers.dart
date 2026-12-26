@@ -77,9 +77,24 @@ class FileDownloads extends Notifier<Map<String, double>> {
   }
 
   /// Tries an automatic download once per message per session; a failure is
-  /// dropped silently and the member can tap.
-  void auto(Message message) {
-    if (_autoTried.add(message.id)) unawaited(start(message));
+  /// dropped silently and the member can tap. With [kind], the network is asked
+  /// again right before the start: what the card was told may be out of date.
+  void auto(Message message, [MediaKind? kind]) {
+    if (_autoTried.add(message.id)) unawaited(_autoStart(message, kind));
+  }
+
+  Future<void> _autoStart(Message message, MediaKind? kind) async {
+    if (kind != null) {
+      final network = await ref.read(networkProbeProvider).current();
+      if (!ref.mounted) return;
+      if (network == null ||
+          !ref.read(autoDownloadProvider).allows(network, kind)) {
+        // Not now; a later ask may allow it.
+        _autoTried.remove(message.id);
+        return;
+      }
+    }
+    await start(message);
   }
 }
 

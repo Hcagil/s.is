@@ -137,4 +137,7 @@ abstract interface class AutoDownloadStore {
 abstract interface class NetworkProbe {
   /// The current network kind, or null when the phone is offline. Never throws.
   Future<NetworkKind?> current();
+
+  /// Fires when the network may have changed; [current] then says to what.
+  Stream<void> get changes;
 }

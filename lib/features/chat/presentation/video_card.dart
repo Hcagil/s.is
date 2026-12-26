@@ -80,7 +80,9 @@ class VideoCard extends ConsumerWidget {
         !message.sending;
     if (needsDownload && autoOk && downloadFraction == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(fileDownloadsProvider.notifier).auto(message);
+        ref
+            .read(fileDownloadsProvider.notifier)
+            .auto(message, MediaKind.videos);
       });
     }
     final downloading = downloadFraction != null;

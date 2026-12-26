@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/failure.dart';
 import '../core/startup_failure.dart';
+import '../features/autodownload/application/auto_download_controller.dart';
 import '../features/admin_panels/application/admin_owner_wipe.dart';
 import '../features/appearance/application/appearance_controller.dart';
 import '../features/appearance/domain/appearance_settings.dart';
@@ -219,6 +220,10 @@ class _SessionGateState extends ConsumerState<SessionGate> {
         unawaited(ref.read(keyDirectoryControllerProvider.notifier).refresh());
         ref.read(sendQueueProvider.notifier).resumeForeground();
         _retryFailedLoads();
+        // Coming back sends no network event: ask again.
+        if (ref.exists(networkEpochProvider)) {
+          ref.read(networkEpochProvider.notifier).ask();
+        }
       },
       onHide: () {
         ref.read(appVisibleProvider.notifier).set(false);

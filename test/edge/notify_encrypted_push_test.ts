@@ -10,6 +10,8 @@
 // - With ct on an ot 0 (pre-key) row and a live sender device, also `sk` (the
 //   sender's identity key) and `si` (the sender's id); they count against the
 //   same budget and are dropped together with ct. Never logged.
+// - A group message (ot '2') always goes with `si`; while its session's key
+//   waits for that phone also `gk` / `gt`, and `sk` when gt is '0'.
 // - FCM 400 saying too big / too large / exceed, after a send that carried
 //   ct: exactly one resend without ct and ot. 401: one retry with a fresh
 //   token. Any other FCM error: no resend.
@@ -648,6 +650,175 @@ test('a successful ot 0 push logs neither ct nor sk', async () => {
   const logs = [r.text, ...r.errors, ...r.lines].join('\n');
   for (const secret of [ct, await senderKey(sender)]) assert(!logs.includes(secret), `logged: ${logs}`);
 });
+
+// ---- a locked photo or video ------------------------------------------------
+// The row says nothing of its kind; its small picture is the locked object
+// `<chat>/<id>.bin.t`, and the key that opens it is inside ct.
+/** A locked row with a file; [thumb]: its small picture is stored too. */
+async function sendLockedFile(conv: string, ciphertext: string, thumb = true) {
+  const id = crypto.randomUUID();
+  const path = `${conv}/${id}.bin`;
+  for (const name of [path, ...(thumb ? [`${path}.t`] : [])]) {
+    await sql`insert into storage.objects(bucket_id, name, owner_id) values ('attachments', ${name}, ${sender.id})`;
+  }
+  await as(sender, (tx) => tx`insert into public.messages(id, conversation_id, sender_id, body, ciphertext, olm_type, attachment_path)
+    values (${id}, ${conv}, ${sender.id}, ${PLACEHOLDER}, ${ciphertext}, 1, ${path})`);
+  return { id, path };
+}
+
+for (const platform of ['android', 'ios'] as const) {
+  test(`a locked photo (${platform}): ct and a signed link to its locked small picture; nothing says what it is`, async () => {
+    const p = await person('pic', { platform });
+    const ct = cipher(900);
+    const { id, path } = await sendLockedFile(await chatWith(p), ct);
+    const r = await deliver(id);
+    const d = data(attempts[0]);
+    assertEquals([d.ct, d.ot, d.encrypted, d.body], [ct, '1', 'true', 'Yeni mesaj'], attempts[0].raw);
+    const link = new URL(d.thumb_url);
+    assertEquals(link.pathname, `/storage/v1/object/sign/attachments/${path}.t`);
+    assertEquals(link.host, new URL(d.action_url).host, 'the phone takes a picture from this host only');
+    if (platform === 'ios') assertEquals(apsOf(attempts[0])['mutable-content'], 1);
+    assert(!r.lines.join('\n').includes('token='), `the link was logged: ${r.lines}`);
+    console.log(`[measure] ${platform} locked photo push without ct: ${bytes(attempts[0].raw) - ct.length} bytes, ` +
+      `of them the link ${d.thumb_url.length}, the action token ${d.action_token.length}`);
+  });
+}
+
+test('a locked file without a small picture has no link', async () => {
+  const p = await person('nopic');
+  await deliver((await sendLockedFile(await chatWith(p), cipher(200), false)).id);
+  const d = data(attempts[0]);
+  assert('ct' in d && !('thumb_url' in d), attempts[0].raw);
+});
+
+test('too big with the link, small enough without it: the words stay, the picture goes', async () => {
+  const p = await person('capt');
+  const conv = await chatWith(p);
+  await deliver((await sendLockedFile(conv, cipher(100))).id);
+  const room = 3500 - (bytes(attempts[0].raw) - 100);
+  const ct = cipher(room + 20);
+  await deliver((await sendLockedFile(conv, ct)).id);
+  const d = data(attempts[0]);
+  assertEquals(d.ct, ct, 'the ciphertext travels');
+  assert(!('thumb_url' in d) && !('thumb_kind' in d), `no link: ${attempts[0].raw}`);
+  assert(bytes(attempts[0].raw) <= 3500);
+});
+
+test('a ciphertext that never fits: no ct and no link the phone could not open', async () => {
+  const p = await person('huge');
+  await deliver((await sendLockedFile(await chatWith(p), cipher(5000))).id);
+  const d = data(attempts[0]);
+  assert(!('ct' in d) && !('thumb_url' in d), attempts[0].raw);
+  assertEquals(d.encrypted, 'true');
+});
+
+for (const preview of ['sender', 'none'] as const) {
+  test(`a locked photo, preview ${preview}: no ct and no link`, async () => {
+    const p = await person(`pic-${preview}`, { preview });
+    await deliver((await sendLockedFile(await chatWith(p), cipher(200))).id);
+    const d = data(attempts[0]);
+    assert(!('ct' in d) && !('thumb_url' in d) && !('thumb_kind' in d), attempts[0].raw);
+  });
+}
+
+// ---- a locked group message -------------------------------------------------
+// olm_type 2: ct is `<session id>:<base64>`, always with the sender's id. While
+// the session's key waits for the phone it rides along (gk, gt), with the
+// sender's identity key (sk) when it starts an Olm session.
+/** A group of the sender and [people], locked with a session whose key waits for each ([keyLength] characters, type [keyType]). */
+async function lockedGroup(people: Person[], keyLength = 660, keyType = 1) {
+  for (const p of [sender, ...people]) await as(p, (tx) => tx`select public.set_lock_level(3::smallint)`);
+  for (const p of people) {
+    await sql`insert into app_private.tag_finds(finder, found_id) values (${sender.id}, ${p.id})`;
+  }
+  const [{ id: conv }] = await as(sender, (tx) => tx`select public.start_group_conversation('Hikers', ${people.map((p) => p.id)}::uuid[]) as id`);
+  const session = await b64('SHA-256', crypto.randomUUID());
+  const keys = await Promise.all(people.map(async (p) => ({
+    user_id: p.id, identity_key: await senderKey(p), ciphertext: cipher(keyLength), olm_type: keyType,
+  })));
+  await as(sender, (tx) => tx`select public.start_group_session(${conv}, ${session}, ${b64Sig}, ${sql.json(keys)})`);
+  const say = async (n: number, thumb = false) => {
+    const ct = `${session}:${cipher(n)}`;
+    const id = crypto.randomUUID();
+    const path = thumb ? `${conv}/${id}.bin` : null;
+    for (const name of path ? [path, `${path}.t`] : []) {
+      await sql`insert into storage.objects(bucket_id, name, owner_id) values ('attachments', ${name}, ${sender.id})`;
+    }
+    await as(sender, (tx) => tx`insert into public.messages(id, conversation_id, sender_id, body, ciphertext, olm_type, attachment_path)
+      values (${id}, ${conv}, ${sender.id}, ${PLACEHOLDER}, ${ct}, 2, ${path})`);
+    return { id, ct };
+  };
+  return { conv: conv as string, session, keys, say };
+}
+const b64Sig = await b64('SHA-512', 'group session');
+const fetched = (p: Person, session: string) =>
+  as(p, (tx) => tx`select public.group_keys_done(${sql.json([{ session_id: session, from_user: sender.id, opened: true }])})`);
+
+for (const platform of ['android', 'ios'] as const) {
+  test(`a locked group text (${platform}): ct, the sender's id and the waiting key; once fetched, no key`, async () => {
+    const [ann, cat] = [await person('gr1', { platform }), await person('gr2', { platform })];
+    const g = await lockedGroup([ann, cat]);
+    const { id, ct } = await g.say(300);
+    const r = await deliver(id);
+    assertEquals(attempts.length, 2, 'both members');
+    for (const [i, p] of [ann, cat].entries()) {
+      const a = attempts.find((x) => x.message.token === p.token)!;
+      const d = data(a);
+      assertEquals([d.ct, d.ot, d.si, d.gk, d.gt], [ct, '2', sender.id, g.keys[i].ciphertext, '1'], a.raw);
+      assertEquals([d.sender, d.chat, d.encrypted], [sender.name, 'Hikers', 'true']);
+      assert(!('sk' in d), 'a running session needs no identity key');
+      assert(!r.lines.join('\n').includes(d.gk), 'the key was logged');
+    }
+    console.log(`[measure] ${platform} group text push without ct and key: ${bytes(attempts[0].raw) - ct.length - 660} bytes`);
+    await fetched(ann, g.session);
+    await deliver((await g.say(300)).id);
+    const after = data(attempts.find((x) => x.message.token === ann.token)!);
+    assert('ct' in after && after.si === sender.id && !('gk' in after) && !('gt' in after), JSON.stringify(after));
+  });
+}
+
+test('a key that starts an Olm session comes with the identity key of the sender', async () => {
+  const p = await person('gr3');
+  const g = await lockedGroup([p, await person('gr4')], 820, 0);
+  await deliver((await g.say(200)).id);
+  const d = data(attempts.find((x) => x.message.token === p.token)!);
+  assertEquals([d.gt, d.sk, d.si], ['0', await senderKey(sender), sender.id]);
+});
+
+test('a locked group photo: too big for all, the link stays behind before the key; with the key fetched the link is there', async () => {
+  const [p, q] = [await person('gr5'), await person('gr6')];
+  const g = await lockedGroup([p, q]);
+  await fetched(q, g.session);
+  await deliver((await g.say(100, true)).id);
+  const all = attempts.find((x) => x.message.token === p.token)!;
+  assert('gk' in data(all) && 'thumb_url' in data(all), 'a small one carries everything');
+  const n = 3500 - (bytes(all.raw) - 100) + 20;
+  await deliver((await g.say(n, true)).id);
+  const first = attempts.find((x) => x.message.token === p.token)!;
+  assert('ct' in data(first) && 'gk' in data(first) && !('thumb_url' in data(first)), first.raw);
+  const held = attempts.find((x) => x.message.token === q.token)!;
+  assert('ct' in data(held) && !('gk' in data(held)) && 'thumb_url' in data(held), held.raw);
+  for (const a of attempts) assert(bytes(a.raw) <= 3500);
+  console.log(`[measure] group photo: room for a ct of ${n - 20 + 44} with key and link`);
+});
+
+test('a group message whose key does not fit goes without it: the phone may have fetched it meanwhile', async () => {
+  const p = await person('gr7');
+  const g = await lockedGroup([p, await person('gr8')], 1600);
+  await deliver((await g.say(1500)).id);
+  const d = data(attempts.find((x) => x.message.token === p.token)!);
+  assert('ct' in d && d.ot === '2' && d.si === sender.id && !('gk' in d) && !('gt' in d) && !('sk' in d), JSON.stringify(d));
+});
+
+for (const preview of ['sender', 'none'] as const) {
+  test(`a locked group message, preview ${preview}: no ct, key, sender id or link`, async () => {
+    const p = await person(`gr-${preview}`, { preview });
+    const g = await lockedGroup([p, await person('gr9')], 660, 0);
+    await deliver((await g.say(200, true)).id);
+    const d = data(attempts.find((x) => x.message.token === p.token)!);
+    for (const k of ['ct', 'ot', 'gk', 'gt', 'si', 'sk', 'thumb_url']) assert(!(k in d), `${k}: ${JSON.stringify(d)}`);
+  });
+}
 
 test('cleanup and close the database connection', async () => {
   const ids = everyone.map((p) => p.id);

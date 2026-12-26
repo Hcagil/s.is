@@ -1,6 +1,11 @@
 pub mod api;
 mod c_api;
 mod frb_generated;
+mod notice;
+#[cfg(test)]
+mod notice_tests;
+#[cfg(test)]
+mod peek_group_tests;
 #[cfg(test)]
 mod peek_reaction_tests;
 #[cfg(test)]

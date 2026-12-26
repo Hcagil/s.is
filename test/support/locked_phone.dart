@@ -166,6 +166,10 @@ class App {
         chatFileRepositoryProvider.overrideWithValue(
           SupabaseChatFileRepository(client, httpClient: () => wire),
         ),
+        // Main makes the preview smaller; here it only marks that it was asked.
+        lockedPreviewProvider.overrideWithValue(
+          (preview) async => Uint8List.fromList([...preview, 0x21]),
+        ),
         lockedFileRepositoryProvider.overrideWithValue(
           SupabaseLockedFileRepository(client, cache, httpClient: () => wire),
         ),

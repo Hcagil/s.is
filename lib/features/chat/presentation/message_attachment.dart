@@ -69,10 +69,10 @@ class _Attachment extends ConsumerWidget {
   static const _bounds = BoxConstraints(maxHeight: 260, maxWidth: 280);
 
   /// The box the photo will take once decoded, known from its preview (a
-  /// tiny PNG of the same shape) before any bytes arrive: the placeholder,
+  /// tiny PNG or WebP of the same shape) before any bytes arrive: the placeholder,
   /// the blurred preview and the photo all take exactly this box, so the
   /// bubble never changes height. No preview at all (the bot's photos) gets
-  /// one fixed box; null only for a preview that is not a PNG.
+  /// one fixed box; null only for a preview that is neither.
   ///
   /// This is what keeps scrolling honest: the list is reversed, and a
   /// bubble that grows between the viewport and the newest message shoves
@@ -80,7 +80,7 @@ class _Attachment extends ConsumerWidget {
   /// message then fights every photo that loads on the way (0.30.16).
   static Size? _photoBox(Uint8List? preview) {
     if (preview == null) return const Size(240, 240);
-    final size = pngDimensions(preview);
+    final size = pngDimensions(preview) ?? webpDimensions(preview);
     if (size == null) return null;
     // Scaled up as well as down: the preview is only 24 px wide.
     final scale = math.min(
@@ -183,7 +183,7 @@ class _Attachment extends ConsumerWidget {
               ),
               // The preview that came with the message, blurred, until the
               // photo is here. Its box is the photo's own (see _photoBox);
-              // a preview that is not a PNG keeps the old fixed size.
+              // a preview of another format keeps the old fixed size.
               _ => _withRing(
                 _previewBox(box),
                 spinning: ref.watch(photoApprovalsProvider).contains(path),

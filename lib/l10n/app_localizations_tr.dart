@@ -749,6 +749,39 @@ class AppLocalizationsTr extends AppLocalizations {
   String get quoteDeleted => 'Bu mesaj silindi';
 
   @override
+  String get noticePhoto => 'Fotoğraf';
+
+  @override
+  String get noticeVideo => 'Video';
+
+  @override
+  String get noticeVoice => 'Sesli mesaj';
+
+  @override
+  String noticeFile(String name) {
+    return 'Dosya: $name';
+  }
+
+  @override
+  String get noticePlace => 'Konum';
+
+  @override
+  String noticeContact(String name) {
+    return 'Kişi: $name';
+  }
+
+  @override
+  String get noticeSticker => 'Çıkartma';
+
+  @override
+  String get noticeAlbum => 'Çıkartma albümü';
+
+  @override
+  String noticePoll(String question) {
+    return 'Anket: $question';
+  }
+
+  @override
   String get quotePhoto => 'Fotoğraf';
 
   @override

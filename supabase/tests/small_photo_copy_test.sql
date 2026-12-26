@@ -275,8 +275,8 @@ select is(thumb('vid', '03'), p('vid') || '.t|true', 'push: a video keeps its .t
 select is(pg_get_function_result('app_private.push_targets_for_message(uuid)'::regprocedure),
           'TABLE(user_id uuid, token text, platform text, conversation_id uuid, title text, body text, shows_itself boolean, '
           'sender text, chat text, badge integer, thumb_path text, thumb_video boolean, ciphertext text, olm_type smallint, '
-          'sender_key text, sender_id uuid, encrypted boolean)',
-          'push: the same 17 columns in the same order');
+          'sender_key text, sender_id uuid, encrypted boolean, key_ciphertext text, key_olm_type smallint)',
+          'push: the same 17 columns in the same order, then the two of a group key');
 
 -- 8 grants ---------------------------------------------------------------------
 select function_privs_are('app_private', 'push_targets_for_message', array['uuid'], 'authenticated', '{}'::text[],

@@ -16,13 +16,15 @@ typedef struct {
   char **session_pickles;
   char *stored_sender;  /* messages.sender_id of that stored_body row, or NULL */
   char *stored_special; /* "1" when that stored row is a poll, a contact or a shared place (its body holds a phone number or address), else NULL */
+  char *stored_content; /* when that stored row is not a text: a JSON object in the shape of its envelope, with the key of its file (for sis_notice_text and sis_notice_picture), else NULL */
+  char *group_held;     /* meta 'group_in:<group_session>' (what opens that group session's messages, for sis_peek_group), or NULL */
 } SisPeekRows;
 
-/* 0 ok; 1 not readable (missing file, not a database, wrong key, no cipher build); 2 still busy after about 1 second; 3 any other error. Opens read-only and never writes. Sessions are read for peer_user_id, or for sender_id when the chat has no known peer; sender_key and sender_id may be NULL. */
-int sis_peek_read(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *sender_key, const char *sender_id, SisPeekRows *out);
+/* 0 ok; 1 not readable (missing file, not a database, wrong key, no cipher build); 2 still busy after about 1 second; 3 any other error. Opens read-only and never writes. Sessions are read for peer_user_id, or for sender_id when the chat has no known peer; sender_key and sender_id may be NULL; group_session is NULL unless the push is a group message. */
+int sis_peek_read(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *sender_key, const char *sender_id, const char *group_session, SisPeekRows *out);
 
-/* Saves one opened message into push_inbox of the store in one short transaction on a read-write connection that is closed before this returns. 0 saved; 1 store older than schema 5 (nothing written); 2 still busy after about 500 ms; 3 skipped (the real message row exists, or the chat is not in the store); 4 any other error or not readable. Never creates a file or table. */
-int sis_peek_save(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros);
+/* Saves one opened message into push_inbox of the store in one short transaction on a read-write connection that is closed before this returns. content is NULL for a text, else the whole opened envelope (body then holds the notification words). 0 saved; 1 store older than schema 5, or than 7 with a content (nothing written); 2 still busy after about 500 ms; 3 skipped (the real message row exists, or the chat is not in the store); 4 any other error or not readable. Never creates a file or table. */
+int sis_peek_save(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *content, const char *sealed, long long received_at_micros);
 
 /* Overwrites every string with zeros, frees all, zeroes the struct. Safe on a zeroed struct. */
 void sis_peek_free(SisPeekRows *rows);

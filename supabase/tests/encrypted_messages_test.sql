@@ -502,10 +502,10 @@ select is((select count(*) from public.search_messages(q, c) s
 reset role;
 
 -- 12 push_targets: the encrypted column and the locked wording -------------------------
-select is(right(pg_get_function_result('public.push_targets(uuid)'::regprocedure), 18), 'encrypted boolean)',
-  'push_targets ends with encrypted boolean');
-select is(right(pg_get_function_result('app_private.push_targets_for_message(uuid)'::regprocedure), 18),
-  'encrypted boolean)', 'push_targets_for_message ends with encrypted boolean');
+select ok(pg_get_function_result('public.push_targets(uuid)'::regprocedure) like '%, encrypted boolean, key_ciphertext text, key_olm_type smallint)',
+  'push_targets has encrypted boolean, then the two columns of a group key');
+select ok(pg_get_function_result('app_private.push_targets_for_message(uuid)'::regprocedure) like '%, encrypted boolean, key_ciphertext text, key_olm_type smallint)',
+  'push_targets_for_message has the same');
 select as_('ann');
 select is(try(ins(g('AB'), mid('P1'), ph(), ct(10), 1)), 'ok', 'ann: fresh ciphertext to bob (preview full)');
 select is(try(ins(g('AG'), mid('P3'), ph(), ct(10), 1)), 'ok', 'ann: ciphertext to gus (preview sender)');

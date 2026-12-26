@@ -63,6 +63,13 @@ class StoreDatabase extends _$StoreDatabase {
           await customStatement(sql);
         }
       }
+      // v7 added push_inbox.content (an opened photo, file, place...). A table made just above has it already.
+      if (from < 7) {
+        final has = await customSelect(
+          "SELECT 1 FROM pragma_table_info('push_inbox') WHERE name = 'content'",
+        ).get();
+        if (has.isEmpty) await m.addColumn(pushInbox, pushInbox.content);
+      }
     },
   );
 }

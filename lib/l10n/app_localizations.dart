@@ -1466,6 +1466,60 @@ abstract class AppLocalizations {
   /// **'This message was deleted'**
   String get quoteDeleted;
 
+  /// Notification: a photo without a caption. The notice texts are the words the server uses for an ordinary message (push_targets_for_message); the iPhone says the same from rust/src/notice.rs
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get noticePhoto;
+
+  /// Notification: a video without a caption
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get noticeVideo;
+
+  /// Notification: a voice note
+  ///
+  /// In en, this message translates to:
+  /// **'Voice message'**
+  String get noticeVoice;
+
+  /// Notification: a document
+  ///
+  /// In en, this message translates to:
+  /// **'File: {name}'**
+  String noticeFile(String name);
+
+  /// Notification: a shared place
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get noticePlace;
+
+  /// Notification: a shared contact
+  ///
+  /// In en, this message translates to:
+  /// **'Contact: {name}'**
+  String noticeContact(String name);
+
+  /// Notification: a sticker
+  ///
+  /// In en, this message translates to:
+  /// **'Sticker'**
+  String get noticeSticker;
+
+  /// Notification: a sticker album card
+  ///
+  /// In en, this message translates to:
+  /// **'Sticker album'**
+  String get noticeAlbum;
+
+  /// Notification: a poll
+  ///
+  /// In en, this message translates to:
+  /// **'Poll: {question}'**
+  String noticePoll(String question);
+
   /// A quoted message that is only a photo
   ///
   /// In en, this message translates to:

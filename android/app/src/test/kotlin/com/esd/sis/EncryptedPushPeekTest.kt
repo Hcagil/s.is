@@ -34,6 +34,7 @@ import org.robolectric.annotation.Config
  * - without ct/ot, or when not encrypted, the peek is never asked.
  */
 private const val OWNER = "member-a"
+private const val SENDER = "11111111-1111-4111-8111-111111111111"
 private const val SECRET = "meet at the old bridge at nine"
 private const val LOCKED = "New message"
 
@@ -196,13 +197,33 @@ class EncryptedPushPeekTest {
     }
 
     @Test
-    fun `PeekRunner wanted only for encrypted true with ct, ot 0 or 1 and all ids`() {
+    fun `a locked group message shows its words under the sender in the group`() {
+        val n = show(
+            extras("c-group-1", ot = "2").apply {
+                putString("title", "Ann Sender @ Hikers")
+                putString("chat", "Hikers")
+                putString("si", SENDER)
+            },
+        )
+        assertEquals(SECRET, line(n).text.toString())
+        assertEquals("Ann Sender", line(n).person!!.name.toString())
+        assertEquals("Hikers", NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!.conversationTitle.toString())
+        assertFalse(allPrefs(), allPrefs().contains(SECRET))
+    }
+
+    @Test
+    fun `PeekRunner wanted only for encrypted true with ct, a known ot and all ids`() {
         assertTrue(PeekRunner.wanted(extras("w1")))
         assertTrue(PeekRunner.wanted(extras("w2", ot = "0")))
         assertFalse(PeekRunner.wanted(extras("w3", ct = null)))
         assertFalse(PeekRunner.wanted(extras("w4", ct = "")))
         assertFalse(PeekRunner.wanted(extras("w5", ot = null)))
+        assertFalse(PeekRunner.wanted(extras("w6", ot = "3")))
+        // A group message needs its sender, a reaction in a group its reactor.
         assertFalse(PeekRunner.wanted(extras("w6", ot = "2")))
+        assertFalse(PeekRunner.wanted(extras("w6", ot = "2").apply { putString("si", "ann") }))
+        assertTrue(PeekRunner.wanted(extras("w6", ot = "2").apply { putString("si", SENDER) }))
+        assertTrue(PeekRunner.wanted(extras("w6", ot = "2").apply { putString("kind", "reaction"); putString("reactor_id", SENDER) }))
         assertFalse(PeekRunner.wanted(extras("w7", encrypted = null)))
         assertFalse(PeekRunner.wanted(extras("w8", encrypted = "false")))
         for (key in listOf("user_id", "conversation_id", "message_id")) {

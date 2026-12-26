@@ -85,6 +85,22 @@ final class LockedContent {
     poll: poll,
   );
 
+  /// The same content with [preview] as its blurred preview.
+  LockedContent withPreview(Uint8List? preview) => LockedContent(
+    text: text,
+    card: card,
+    fileKey: fileKey,
+    preview: preview,
+    photoGroup: photoGroup,
+    file: file,
+    contact: contact,
+    location: location,
+    stickerId: stickerId,
+    albumCard: albumCard,
+    albumId: albumId,
+    poll: poll,
+  );
+
   /// Not just a text: only an app at [lockLevelEveryKind] can open it.
   bool get rich =>
       fileKey != null ||
@@ -93,6 +109,13 @@ final class LockedContent {
       stickerId != null ||
       albumCard ||
       poll != null;
+
+  /// [on] for a [row] that has not come from the server yet: its file can only be at the one path a locked row may name.
+  Message onOwnPath(Message row) => on(
+    fileKey == null
+        ? row
+        : row.withAttachment(AttachmentRef.pathOf(row.conversationId, row.id)),
+  );
 
   /// [row] carrying this content and nothing else of its own: whatever else the server put into a locked row is dropped. [sealed] = hash of the ciphertext it came from.
   Message on(Message row, {String? sealed}) => Message(

@@ -3248,6 +3248,17 @@ class $PushInboxTable extends PushInbox
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _sealedMeta = const VerificationMeta('sealed');
   @override
   late final GeneratedColumn<String> sealed = GeneratedColumn<String>(
@@ -3274,6 +3285,7 @@ class $PushInboxTable extends PushInbox
     conversationId,
     senderId,
     body,
+    content,
     sealed,
     receivedAt,
   ];
@@ -3324,6 +3336,12 @@ class $PushInboxTable extends PushInbox
     } else if (isInserting) {
       context.missing(_bodyMeta);
     }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    }
     if (data.containsKey('sealed')) {
       context.handle(
         _sealedMeta,
@@ -3365,6 +3383,10 @@ class $PushInboxTable extends PushInbox
         DriftSqlType.string,
         data['${effectivePrefix}body'],
       )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      ),
       sealed: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}sealed'],
@@ -3389,6 +3411,9 @@ class StoredPushInboxRow extends DataClass
   final String senderId;
   final String body;
 
+  /// The whole opened envelope of a message that is not a text (see encodeContent), so the first frame shows a photo as a photo; null for a text.
+  final String? content;
+
   /// sha256 hex of the ciphertext the body was opened from.
   final String sealed;
 
@@ -3399,6 +3424,7 @@ class StoredPushInboxRow extends DataClass
     required this.conversationId,
     required this.senderId,
     required this.body,
+    this.content,
     required this.sealed,
     required this.receivedAt,
   });
@@ -3409,6 +3435,9 @@ class StoredPushInboxRow extends DataClass
     map['conversation_id'] = Variable<String>(conversationId);
     map['sender_id'] = Variable<String>(senderId);
     map['body'] = Variable<String>(body);
+    if (!nullToAbsent || content != null) {
+      map['content'] = Variable<String>(content);
+    }
     map['sealed'] = Variable<String>(sealed);
     map['received_at'] = Variable<int>(receivedAt);
     return map;
@@ -3420,6 +3449,9 @@ class StoredPushInboxRow extends DataClass
       conversationId: Value(conversationId),
       senderId: Value(senderId),
       body: Value(body),
+      content: content == null && nullToAbsent
+          ? const Value.absent()
+          : Value(content),
       sealed: Value(sealed),
       receivedAt: Value(receivedAt),
     );
@@ -3435,6 +3467,7 @@ class StoredPushInboxRow extends DataClass
       conversationId: serializer.fromJson<String>(json['conversationId']),
       senderId: serializer.fromJson<String>(json['senderId']),
       body: serializer.fromJson<String>(json['body']),
+      content: serializer.fromJson<String?>(json['content']),
       sealed: serializer.fromJson<String>(json['sealed']),
       receivedAt: serializer.fromJson<int>(json['receivedAt']),
     );
@@ -3447,6 +3480,7 @@ class StoredPushInboxRow extends DataClass
       'conversationId': serializer.toJson<String>(conversationId),
       'senderId': serializer.toJson<String>(senderId),
       'body': serializer.toJson<String>(body),
+      'content': serializer.toJson<String?>(content),
       'sealed': serializer.toJson<String>(sealed),
       'receivedAt': serializer.toJson<int>(receivedAt),
     };
@@ -3457,6 +3491,7 @@ class StoredPushInboxRow extends DataClass
     String? conversationId,
     String? senderId,
     String? body,
+    Value<String?> content = const Value.absent(),
     String? sealed,
     int? receivedAt,
   }) => StoredPushInboxRow(
@@ -3464,6 +3499,7 @@ class StoredPushInboxRow extends DataClass
     conversationId: conversationId ?? this.conversationId,
     senderId: senderId ?? this.senderId,
     body: body ?? this.body,
+    content: content.present ? content.value : this.content,
     sealed: sealed ?? this.sealed,
     receivedAt: receivedAt ?? this.receivedAt,
   );
@@ -3475,6 +3511,7 @@ class StoredPushInboxRow extends DataClass
           : this.conversationId,
       senderId: data.senderId.present ? data.senderId.value : this.senderId,
       body: data.body.present ? data.body.value : this.body,
+      content: data.content.present ? data.content.value : this.content,
       sealed: data.sealed.present ? data.sealed.value : this.sealed,
       receivedAt: data.receivedAt.present
           ? data.receivedAt.value
@@ -3489,6 +3526,7 @@ class StoredPushInboxRow extends DataClass
           ..write('conversationId: $conversationId, ')
           ..write('senderId: $senderId, ')
           ..write('body: $body, ')
+          ..write('content: $content, ')
           ..write('sealed: $sealed, ')
           ..write('receivedAt: $receivedAt')
           ..write(')'))
@@ -3501,6 +3539,7 @@ class StoredPushInboxRow extends DataClass
     conversationId,
     senderId,
     body,
+    content,
     sealed,
     receivedAt,
   );
@@ -3512,6 +3551,7 @@ class StoredPushInboxRow extends DataClass
           other.conversationId == this.conversationId &&
           other.senderId == this.senderId &&
           other.body == this.body &&
+          other.content == this.content &&
           other.sealed == this.sealed &&
           other.receivedAt == this.receivedAt);
 }
@@ -3521,6 +3561,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
   final Value<String> conversationId;
   final Value<String> senderId;
   final Value<String> body;
+  final Value<String?> content;
   final Value<String> sealed;
   final Value<int> receivedAt;
   final Value<int> rowid;
@@ -3529,6 +3570,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     this.conversationId = const Value.absent(),
     this.senderId = const Value.absent(),
     this.body = const Value.absent(),
+    this.content = const Value.absent(),
     this.sealed = const Value.absent(),
     this.receivedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3538,6 +3580,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     required String conversationId,
     required String senderId,
     required String body,
+    this.content = const Value.absent(),
     required String sealed,
     required int receivedAt,
     this.rowid = const Value.absent(),
@@ -3552,6 +3595,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     Expression<String>? conversationId,
     Expression<String>? senderId,
     Expression<String>? body,
+    Expression<String>? content,
     Expression<String>? sealed,
     Expression<int>? receivedAt,
     Expression<int>? rowid,
@@ -3561,6 +3605,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
       if (conversationId != null) 'conversation_id': conversationId,
       if (senderId != null) 'sender_id': senderId,
       if (body != null) 'body': body,
+      if (content != null) 'content': content,
       if (sealed != null) 'sealed': sealed,
       if (receivedAt != null) 'received_at': receivedAt,
       if (rowid != null) 'rowid': rowid,
@@ -3572,6 +3617,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     Value<String>? conversationId,
     Value<String>? senderId,
     Value<String>? body,
+    Value<String?>? content,
     Value<String>? sealed,
     Value<int>? receivedAt,
     Value<int>? rowid,
@@ -3581,6 +3627,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
       conversationId: conversationId ?? this.conversationId,
       senderId: senderId ?? this.senderId,
       body: body ?? this.body,
+      content: content ?? this.content,
       sealed: sealed ?? this.sealed,
       receivedAt: receivedAt ?? this.receivedAt,
       rowid: rowid ?? this.rowid,
@@ -3602,6 +3649,9 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
     if (body.present) {
       map['body'] = Variable<String>(body.value);
     }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
     if (sealed.present) {
       map['sealed'] = Variable<String>(sealed.value);
     }
@@ -3621,6 +3671,7 @@ class PushInboxCompanion extends UpdateCompanion<StoredPushInboxRow> {
           ..write('conversationId: $conversationId, ')
           ..write('senderId: $senderId, ')
           ..write('body: $body, ')
+          ..write('content: $content, ')
           ..write('sealed: $sealed, ')
           ..write('receivedAt: $receivedAt, ')
           ..write('rowid: $rowid')
@@ -6416,6 +6467,7 @@ typedef $$PushInboxTableCreateCompanionBuilder = PushInboxCompanion Function({
   required String conversationId,
   required String senderId,
   required String body,
+  Value<String?> content,
   required String sealed,
   required int receivedAt,
   Value<int> rowid,
@@ -6425,6 +6477,7 @@ typedef $$PushInboxTableUpdateCompanionBuilder = PushInboxCompanion Function({
   Value<String> conversationId,
   Value<String> senderId,
   Value<String> body,
+  Value<String?> content,
   Value<String> sealed,
   Value<int> receivedAt,
   Value<int> rowid,
@@ -6456,6 +6509,11 @@ class $$PushInboxTableFilterComposer
 
   ColumnFilters<String> get body => $composableBuilder(
     column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6499,6 +6557,11 @@ class $$PushInboxTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get sealed => $composableBuilder(
     column: $table.sealed,
     builder: (column) => ColumnOrderings(column),
@@ -6532,6 +6595,9 @@ class $$PushInboxTableAnnotationComposer
 
   GeneratedColumn<String> get body =>
       $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
 
   GeneratedColumn<String> get sealed =>
       $composableBuilder(column: $table.sealed, builder: (column) => column);
@@ -6581,6 +6647,7 @@ class $$PushInboxTableTableManager
                 Value<String> conversationId = const Value.absent(),
                 Value<String> senderId = const Value.absent(),
                 Value<String> body = const Value.absent(),
+                Value<String?> content = const Value.absent(),
                 Value<String> sealed = const Value.absent(),
                 Value<int> receivedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -6589,6 +6656,7 @@ class $$PushInboxTableTableManager
                 conversationId: conversationId,
                 senderId: senderId,
                 body: body,
+                content: content,
                 sealed: sealed,
                 receivedAt: receivedAt,
                 rowid: rowid,
@@ -6599,6 +6667,7 @@ class $$PushInboxTableTableManager
                 required String conversationId,
                 required String senderId,
                 required String body,
+                Value<String?> content = const Value.absent(),
                 required String sealed,
                 required int receivedAt,
                 Value<int> rowid = const Value.absent(),
@@ -6607,6 +6676,7 @@ class $$PushInboxTableTableManager
                 conversationId: conversationId,
                 senderId: senderId,
                 body: body,
+                content: content,
                 sealed: sealed,
                 receivedAt: receivedAt,
                 rowid: rowid,

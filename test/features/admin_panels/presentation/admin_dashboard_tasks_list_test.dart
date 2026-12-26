@@ -134,7 +134,9 @@ void main() {
 
   tearDown(() => container.dispose());
 
-  testWidgets('1. Dashboard shows no task list initially', (tester) async {
+  testWidgets('[Q-M-00754] 1. Dashboard shows no task list initially', (
+    tester,
+  ) async {
     await prepareDashboard(dash());
     await _pump(tester, container, size: const Size(412, 4000));
     for (final g in [
@@ -151,54 +153,59 @@ void main() {
     );
   });
 
-  testWidgets('2. Tasks page has two buttons and shows all goals and todos', (
-    tester,
-  ) async {
-    await prepareDashboard(dash());
-    await _pump(tester, container, size: const Size(412, 4000));
-    await openAllTasks(tester);
-    expect(find.text('Waits for you 0'), findsOneWidget);
-    expect(find.text('Other tasks 3'), findsOneWidget);
-    for (final g in [
-      'Goal running one',
-      'Goal review two',
-      'Goal blocked three',
-    ]) {
-      expect(find.textContaining(g, findRichText: true), findsOneWidget);
-    }
-    expect(find.textContaining('item a', findRichText: true), findsOneWidget);
-    expect(find.textContaining('item b', findRichText: true), findsOneWidget);
-    expect(find.textContaining('List One', findRichText: true), findsOneWidget);
-  });
+  testWidgets(
+    '[Q-M-00719] 2. Tasks page has two buttons and shows all goals and todos',
+    (tester) async {
+      await prepareDashboard(dash());
+      await _pump(tester, container, size: const Size(412, 4000));
+      await openAllTasks(tester);
+      expect(find.text('Waits for you 0'), findsOneWidget);
+      expect(find.text('Other tasks 3'), findsOneWidget);
+      for (final g in [
+        'Goal running one',
+        'Goal review two',
+        'Goal blocked three',
+      ]) {
+        expect(find.textContaining(g, findRichText: true), findsOneWidget);
+      }
+      expect(find.textContaining('item a', findRichText: true), findsOneWidget);
+      expect(find.textContaining('item b', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('List One', findRichText: true),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgets('3. Tap on a goal opens Task details and back button', (
-    tester,
-  ) async {
-    await prepareDashboard(dash());
-    await _pump(tester, container, size: const Size(412, 4000));
-    await openAllTasks(tester);
-    await tester.tap(
-      find.textContaining('Goal review two', findRichText: true),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('admin-task-details-back')),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('About Goal review two', findRichText: true),
-      findsOneWidget,
-    );
-    expect(repo.sent, isEmpty);
-    await tester.tap(find.byKey(const ValueKey('admin-task-details-back')));
-    await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Goal review two', findRichText: true),
-      findsOneWidget,
-    );
-  });
+  testWidgets(
+    '[Q-M-00719] 3. Tap on a goal opens Task details and back button',
+    (tester) async {
+      await prepareDashboard(dash());
+      await _pump(tester, container, size: const Size(412, 4000));
+      await openAllTasks(tester);
+      await tester.tap(
+        find.textContaining('Goal review two', findRichText: true),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('admin-task-details-back')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('About Goal review two', findRichText: true),
+        findsOneWidget,
+      );
+      expect(repo.sent, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('admin-task-details-back')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Goal review two', findRichText: true),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgets('4. To‑do line is not tappable into Task details', (
+  testWidgets('[Q-M-00719] 4. To‑do line is not tappable into Task details', (
     tester,
   ) async {
     await prepareDashboard(dash());

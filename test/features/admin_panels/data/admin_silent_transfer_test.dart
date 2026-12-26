@@ -193,7 +193,7 @@ void main() {
     },
   );
 
-  test('a direct download that never gets an answer ends and never takes the cloud', () async {
+  test('[m-2731] a direct download that never gets an answer ends and never takes the cloud', () async {
     final x = make();
     final r = await fastTimers(() => receive(x)).timeout(
       limit,
@@ -204,26 +204,23 @@ void main() {
     expect(r, isA<Err<String>>());
   });
 
-  test(
-    'a direct download that stops half way ends and never takes the cloud',
-    () async {
-      answer = (r) async {
-        r.response.bufferOutput = false;
-        r.response.contentLength = adminFileCsize(100);
-        r.response.add(List<int>.filled(10, 7));
-        await r.response.flush();
-        await Completer<void>().future;
-      };
-      final x = make();
-      final r = await fastTimers(() => receive(x)).timeout(
-        limit,
-        onTimeout: () => fail('the direct download did not end; hits $hits'),
-      );
-      expect(hits, greaterThan(0), reason: 'the direct road was tried');
-      expect(cloud.receives, isEmpty);
-      expect(r, isA<Err<String>>());
-    },
-  );
+  test('[m-2731] a direct download that stops half way ends and never takes the cloud', () async {
+    answer = (r) async {
+      r.response.bufferOutput = false;
+      r.response.contentLength = adminFileCsize(100);
+      r.response.add(List<int>.filled(10, 7));
+      await r.response.flush();
+      await Completer<void>().future;
+    };
+    final x = make();
+    final r = await fastTimers(() => receive(x)).timeout(
+      limit,
+      onTimeout: () => fail('the direct download did not end; hits $hits'),
+    );
+    expect(hits, greaterThan(0), reason: 'the direct road was tried');
+    expect(cloud.receives, isEmpty);
+    expect(r, isA<Err<String>>());
+  });
 
   test('guard: a slow but moving download is not cut', () async {
     final size = adminFileCsize(100);

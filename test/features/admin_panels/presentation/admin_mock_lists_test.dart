@@ -34,7 +34,7 @@ Future<void> leave(WidgetTester t, MockListHost h) =>
 void main() {
   // Test A
   testWidgets(
-    'point 1: two chips, To check with its number and Approved; opens on To check',
+    '[m-3098] point 1: two chips, To check with its number and Approved; opens on To check',
     (t) async {
       final h = await two(t);
       expect(label(toCheck, ids.toCheck(2)), findsOneWidget);
@@ -120,7 +120,7 @@ void main() {
   });
 
   // Test F
-  testWidgets('point 7: the empty lists say so', (t) async {
+  testWidgets('[m-3098] point 7: the empty lists say so', (t) async {
     final h = MockListHost();
     await h.openPanels(t);
     await h.openTab(t, 'Mock');

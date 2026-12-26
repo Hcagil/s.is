@@ -21,7 +21,7 @@ void main() {
   setUp(rig.setUp);
 
   for (final b in Brightness.values) {
-    rig.scene('list Send look ${b.name}', (tester) async {
+    rig.scene('[Q-M-00490] list Send look ${b.name}', (tester) async {
       tester.platformDispatcher.platformBrightnessTestValue = b;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       rig.brightness = b;
@@ -65,7 +65,7 @@ void main() {
       expect(deco(tester, 'admin-send-sub-chat|s1').color, equals(green));
     });
 
-    rig.scene('page Send look ${b.name}', (tester) async {
+    rig.scene('[Q-M-00488] page Send look ${b.name}', (tester) async {
       tester.platformDispatcher.platformBrightnessTestValue = b;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       rig.brightness = b;

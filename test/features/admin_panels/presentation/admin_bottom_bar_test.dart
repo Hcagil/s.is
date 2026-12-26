@@ -52,7 +52,9 @@ void main() {
   final rig = QRig();
   setUp(rig.setUp);
 
-  rig.scene('BAR 1: one row, at most 5 buttons visible', (tester) async {
+  rig.scene('[Q-M-00515] BAR 1: one row, at most 5 buttons visible', (
+    tester,
+  ) async {
     rig.load([rig.q('Q-9', at: 1)]);
     await rig.open(tester, size: const Size(412, 800));
     // All first five buttons should be visible
@@ -71,7 +73,9 @@ void main() {
     expect(tester.any(sixth), isFalse);
   });
 
-  rig.scene('BAR 2: swipe slides smoothly to the next buttons', (tester) async {
+  rig.scene('[Q-M-00515] BAR 2: swipe slides smoothly to the next buttons', (
+    tester,
+  ) async {
     rig.load([rig.q('Q-9', at: 1)]);
     await rig.open(tester, size: const Size(412, 800));
     final before = tester

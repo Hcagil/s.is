@@ -71,12 +71,16 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  rig.scene('first opening: Your go when something waits', (tester) async {
+  rig.scene('[m-3100] first opening: Your go when something waits', (
+    tester,
+  ) async {
     await begin(tester, [task('T-M-001', 'first task')]);
     expect(key('admin-tasks-list'), findsOneWidget);
   });
 
-  rig.scene('first opening: All tasks when nothing waits', (tester) async {
+  rig.scene('[m-3100] first opening: All tasks when nothing waits', (
+    tester,
+  ) async {
     await begin(tester, [dash(waiting: false)]);
     expect(key('admin-tasks-all-list'), findsOneWidget);
   });
@@ -164,7 +168,9 @@ void main() {
     expect(key('admin-task-go-T-M-002'), findsOneWidget);
   });
 
-  rig.scene('what waits for his review stands in part 1 only', (tester) async {
+  rig.scene('[m-3100] what waits for his review stands in part 1 only', (
+    tester,
+  ) async {
     await begin(tester, [task('T-M-001', 'first task'), dash()]);
     expect(
       find.byKey(const ValueKey('admin-tasks-group-waitsYou')),
@@ -178,7 +184,7 @@ void main() {
     expect(find.text('other row'), findsOneWidget);
   });
 
-  rig.scene('old data keeps both lists', (tester) async {
+  rig.scene('[m-3100] old data keeps both lists', (tester) async {
     await begin(tester, [task('T-M-001', 'first task'), dash(stale: true)]);
     expect(find.text('first task'), findsOneWidget);
     expect(find.text('waiting row'), findsOneWidget);

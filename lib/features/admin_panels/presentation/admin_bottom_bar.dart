@@ -61,6 +61,9 @@ class AdminBottomBar extends StatelessWidget {
               ];
               return ReorderableListView.builder(
                 scrollDirection: Axis.horizontal,
+                // The bar keeps sideways swipes even when all buttons fit, so
+                // a swipe on it never reaches the page's back gesture.
+                physics: const AlwaysScrollableScrollPhysics(),
                 buildDefaultDragHandles: false,
                 itemCount: order.length,
                 itemExtentBuilder: (i, _) =>

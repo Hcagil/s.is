@@ -195,7 +195,7 @@ job_android() {
 # Globals: SB_ID SB_DIR SB_API SB_DB SB_COMPOSE.
 sb_isolate() {
   local name slot base found=0
-  name=$(basename "$PWD" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | cut -c1-30)
+  name=$(basename "$PWD" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | cut -c1-28)  # Supabase cuts the project id at 40 characters: 3 + 28 + 1 + a 7-digit pid fit
   SB_ID="ci-$name-$$"
   for slot in 0 1 2 3 4 5 6 7; do
     exec 9>"${XDG_RUNTIME_DIR:-/tmp}/sis-ci-slot-$slot.lock"

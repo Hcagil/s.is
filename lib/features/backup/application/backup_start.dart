@@ -108,6 +108,8 @@ final class BackupStarter {
     final key = _unanswered ?? await _cipher.makeKey();
     final id = await _cipher.keyId(key);
     await _keys.save(me, key).timeout(_keyWait);
+    // Saved: a retry uses it again, whatever fails from here on.
+    _unanswered = key;
     final back = await _read(me, id);
     if (back == null || base64Encode(back) != base64Encode(key)) {
       throw const BackupException();
@@ -132,7 +134,6 @@ final class BackupStarter {
         return BackupTarget(number, old);
       }
     }
-    _unanswered = key;
     _check(still);
     try {
       final number = await _remote.start(id, seen);

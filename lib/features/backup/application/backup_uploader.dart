@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:developer';
 import 'dart:math' show Random, min;
 import 'dart:typed_data';
 
+import '../../../core/backup_log.dart';
 import '../domain/backup.dart';
 import '../domain/backup_server.dart';
 import 'backup_start.dart';
@@ -178,8 +178,7 @@ final class BackupUploader {
       _skipped['readFailed'] = (_skipped['readFailed'] ?? 0) + 1;
       if (!_readFailureLogged) {
         _readFailureLogged = true;
-        // Never ids or error text.
-        log('${kind.name} read failed', name: 'sis.backup');
+        logBackupReadFailed(kind.name);
       }
       rethrow;
     }

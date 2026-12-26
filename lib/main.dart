@@ -62,7 +62,9 @@ import 'features/chat/application/message_opener.dart';
 import 'features/chat/application/security_code_controller.dart';
 import 'features/chat/application/reaction_opener.dart';
 import 'features/chat/application/locked_sender.dart';
+import 'features/chat/application/locked_votes.dart';
 import 'features/chat/data/supabase_locked_file_repository.dart';
+import 'features/chat/data/supabase_locked_vote_repository.dart';
 import 'features/chat/application/text_locker.dart';
 import 'features/chat/data/external_picker_channel.dart';
 import 'features/chat/data/file_video_importer.dart';
@@ -73,6 +75,7 @@ import 'features/chat/data/store/drift_chat_list_snapshot_store.dart';
 import 'features/chat/data/store/drift_draft_store.dart';
 import 'features/chat/data/store/drift_message_store.dart';
 import 'features/chat/data/store/drift_read_mark_store.dart';
+import 'features/chat/data/store/drift_ballot_store.dart';
 import 'features/chat/data/store/drift_reaction_store.dart';
 import 'features/chat/data/store/legacy_chat_list.dart';
 import 'features/chat/data/store/drift_send_queue_store.dart';
@@ -481,6 +484,13 @@ Future<void> main() async {
           encryptedMessageRepositoryProvider.overrideWithValue(
             SupabaseEncryptedMessageRepository(client),
           ),
+          lockedVoteRepositoryProvider.overrideWithValue(
+            SupabaseLockedVoteRepository(client),
+          ),
+          ballotStoreProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            return DriftBallotStore(builtStore!);
+          }),
           lockedFileRepositoryProvider.overrideWithValue(
             SupabaseLockedFileRepository(client, attachmentCache),
           ),

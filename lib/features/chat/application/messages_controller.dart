@@ -1202,6 +1202,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// server stores it under the same client-made id, so a retried send is
   /// harmless and the Realtime echo of the stored row replaces the bubble in
   /// place. Returns the server's answer; a failed send takes the bubble away.
+  /// In a private chat it goes locked and keeps its options on the message.
   Future<Result<void>> sendPoll(PollDraft draft) async {
     final conversationId = ref.read(openConversationProvider);
     if (conversationId == null) return const Err(DeniedFailure());
@@ -1235,11 +1236,25 @@ class MessagesController extends AsyncNotifier<List<Message>> {
           ),
         );
     _append(pending);
-    final result = await ref
-        .read(pollRepositoryProvider)
-        .createPoll(conversationId, id, draft);
+    final locked = await _sendLockedPoll(
+      pending,
+      PollDraft(
+        question: question,
+        options: options,
+        multiple: draft.multiple,
+        anonymous: draft.anonymous,
+      ),
+    );
+    final Result<void> result =
+        locked ??
+        await ref
+            .read(pollRepositoryProvider)
+            .createPoll(conversationId, id, draft);
+    if (locked case Ok(:final value)) _persist([value]);
     if (!ref.mounted) return result;
-    if (result is Ok) {
+    if (locked case Ok(:final value)) {
+      _replace(value);
+    } else if (result is Ok) {
       // Stored: no longer pending. The real option ids come with a reload.
       _replace(
         Message(
@@ -1262,6 +1277,39 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       }
     }
     return result;
+  }
+
+  /// The locked poll [draft] as the message [pending]; null when the chat is not a private one. Only this phone can read it again, so a lost answer is asked for once more with the same bytes.
+  Future<Result<Message>?> _sendLockedPoll(
+    Message pending,
+    PollDraft draft,
+  ) async {
+    final sender = ref.read(lockedSenderProvider);
+    final message = LockedContent(
+      text: draft.question,
+      poll: draft,
+    ).on(pending);
+    QueuedCiphertext? kept;
+    var sent = await sender.send(
+      message,
+      onLocked: (v) {
+        kept = v;
+        // The echo of the stored row says nothing: it takes the options over from the bubble (see _keepText).
+        if (ref.mounted) _replace(message);
+      },
+    );
+    if (sent case Err(failure: NetworkFailure(offline: true))
+        when kept != null) {
+      sent = await sender.send(message, kept: kept);
+    }
+    if (sent is Err<Message> && ref.mounted) {
+      // The echo came although the answer did not: it is stored.
+      final echo = state.value
+          ?.where((m) => m.id == message.id && !m.isPending)
+          .firstOrNull;
+      if (echo != null) return Ok(echo);
+    }
+    return sent;
   }
 
   /// Sends [images] to the open conversation, one message per photo, in

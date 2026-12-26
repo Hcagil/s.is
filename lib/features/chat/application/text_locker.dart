@@ -12,6 +12,7 @@ import '../domain/conversation.dart';
 import '../domain/encrypted_message_repository.dart';
 import '../domain/link_preview.dart';
 import '../domain/message_envelope.dart';
+import '../domain/poll_ballot.dart';
 import '../domain/reaction_envelope.dart';
 import '../domain/send_queue_store.dart';
 import 'chat_controllers.dart';
@@ -247,4 +248,15 @@ class TextLocker {
       ),
     );
   }
+
+  /// Locks the caller's [ballot] on a locked poll of the direct chat [conversationId] for the other member (envelope: encodePollBallot). Same answers as [lock]; an app too old for locked polls gets none (PeerAppOldFailure).
+  Future<Result<QueuedCiphertext?>> lockBallot({
+    required String conversationId,
+    required PollBallot ballot,
+  }) => _seal(
+    conversationId: conversationId,
+    messageId: ballot.messageId,
+    level: lockLevelEveryKind,
+    envelope: () => encodePollBallot(ballot),
+  );
 }

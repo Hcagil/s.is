@@ -25,6 +25,7 @@ import 'package:sis/features/chat/application/reaction_opener.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
+import 'package:sis/features/chat/domain/poll_ballot.dart';
 import 'package:sis/features/chat/domain/reaction.dart';
 import 'package:sis/features/chat/domain/reaction_opener.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
@@ -75,6 +76,12 @@ class _Locker implements TextLocker {
     required LockedContent content,
     bool queued = false,
   }) => throw StateError('a reaction must never lock as a message');
+
+  @override
+  Future<Result<QueuedCiphertext?>> lockBallot({
+    required String conversationId,
+    required PollBallot ballot,
+  }) => throw StateError('a reaction must never lock as a ballot');
 
   @override
   Future<Result<QueuedCiphertext?>> lock({

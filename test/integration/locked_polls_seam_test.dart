@@ -292,6 +292,10 @@ String mine(Poll? p) => [
     if (p.mine.contains(o.id)) o.id.split(':').last,
 ].join();
 
+/// The server's row says nothing of a poll: the phone must, or it would offer to edit, copy or forward it.
+void asAPoll(Message? m) =>
+    expect((m?.poll, m?.lockedPoll != null), (true, true));
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
@@ -345,6 +349,7 @@ void main() {
     expect(ben.poll(id)!.question, '$mark lunch?');
     expect(ben.poll(id)!.options[2].text, '$mark fish');
     expect(ben.poll(id)!.multiple, isTrue);
+    asAPoll(ben.message(id));
 
     // The server does not even know that it is a poll.
     final row = await ben.client
@@ -373,6 +378,8 @@ void main() {
     await ben.open(chat);
     await both(id, '0 2 1 of 2');
     expect((mine(ana.poll(id)), mine(ben.poll(id))), ('1', '12'));
+    asAPoll(ana.message(id));
+    asAPoll(ben.message(id));
 
     _ok(await ana.c.read(pollActionsProvider).close(ana.message(id)!));
     await both(id, '0 2 1 of 2 closed');
@@ -398,6 +405,7 @@ void main() {
       p.wire.down = true;
       await p.launch();
       final kept = (await p.store.newest(chat)).firstWhere((m) => m.id == id);
+      asAPoll(kept);
       p.c.listen(lockedPollsProvider(chat), (_, _) {});
       await until(
         () =>

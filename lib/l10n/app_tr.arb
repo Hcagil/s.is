@@ -807,7 +807,7 @@
   "composerGroupClosedNoName": "Bu grup kapatıldı",
   "eventClosed": "{name} grubu kapattı",
   "failPeerKeysCheck": "Bu kişinin şifreleme anahtarları kontrol edilemedi. Tekrar deneyin.",
-  "failPeerAppOld": "Gönderilmedi. Bu kişinin SIS sürümü bu tür bir mesajı açamayacak kadar eski. SIS'i güncelledikten sonra tekrar gönderin.",
+  "failPeerAppOld": "Gönderilmedi. Bu kişinin SIS sürümü bu tür bir mesajı açamayacak kadar eski. Kişi SIS'i güncelleyince tekrar gönderin.",
   "failPeerKeysMissing": "Gönderilmedi. Bu kişi şu an kilitli mesaj alamıyor. SIS'i açtıktan sonra tekrar deneyin.",
   "failPeerKeysChanged": "Gönderilmedi. Bu kişinin güvenlik kodu değişti. Kontrol etmek için sohbetteki satıra dokunun.",
   "failNameEmpty": "Bir ad girin",

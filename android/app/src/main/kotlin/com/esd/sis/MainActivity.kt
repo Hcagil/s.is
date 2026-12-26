@@ -104,6 +104,24 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun cleanCaptures() = CaptureFolder.clean(File(cacheDir, "captures"), captureInUse)
 
+    // Android 10+: the parts of the screen where a drag is ours and not the back swipe.
+    private fun setBackSwipeExclusion(call: MethodCall, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val v = call.arguments as IntArray
+                // The Flutter view: Dart's pixels start at its corner.
+                val view = findViewById<android.view.View>(io.flutter.embedding.android.FlutterFragment.FLUTTER_VIEW_ID)
+                    ?: window.decorView
+                view.systemGestureExclusionRects = (0 until v.size / 4).map { i ->
+                    android.graphics.Rect(v[4 * i], v[4 * i + 1], v[4 * i + 2], v[4 * i + 3])
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("sis.crop", "back swipe exclusion", e)
+            }
+        }
+        result.success(null)
+    }
+
     override fun onDestroy() {
         pickExecutor.shutdown()
         super.onDestroy()
@@ -122,6 +140,7 @@ class MainActivity : FlutterFragmentActivity() {
                         runOnUiThread { result.success(null) }
                     }
                     "cropPicture" -> cropPicture(call, result)
+                    "setBackSwipeExclusion" -> setBackSwipeExclusion(call, result)
                     "cutoutSupported" -> result.success(stickerCutout.supported().also { if (it) stickerCutout.requestModel() })
                     "cutoutMask" -> cutoutMask(call, result)
                     else -> result.notImplemented()

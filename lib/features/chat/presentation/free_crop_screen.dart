@@ -12,6 +12,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/chat_controllers.dart';
 import '../domain/attachment.dart';
+import 'crop_back_swipe_guard.dart';
 import 'crop_dock.dart';
 import 'crop_frame.dart';
 import 'crop_painters.dart';
@@ -63,10 +64,15 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
     duration: const Duration(milliseconds: 250),
     value: 1,
   );
-  late final AnimationController _enter = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 250),
-  )..forward();
+  late final AnimationController _enter =
+      AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 250),
+        )
+        ..forward().whenComplete(() {
+          // Rebuild once the photo has stopped growing: the guard measures it.
+          if (mounted) setState(() {});
+        });
 
   /// The frame as drawn now: glides from [_from] to [_frame] in 250 ms.
   Rect get _shown => Rect.lerp(
@@ -214,10 +220,12 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
     Navigator.of(context).pop(result);
   }
 
-  Widget _photoArea() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-    child: LayoutBuilder(
-      builder: (context, box) {
+  Widget _photoArea() {
+    // Room round the photo where a finger still catches the frame on its edge.
+    const room = EdgeInsets.all(24);
+    return LayoutBuilder(
+      builder: (context, outer) {
+        final box = outer.deflate(room);
         final t = _turned;
         final fit = math.min(box.maxWidth / t.width, box.maxHeight / t.height);
         final ps = Size(t.width * fit, t.height * fit);
@@ -228,8 +236,8 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
                 box.maxHeight / _prevTurned.height,
               );
         final origin = Offset(
-          (box.maxWidth - ps.width) / 2,
-          (box.maxHeight - ps.height) / 2,
+          room.left + (box.maxWidth - ps.width) / 2,
+          room.top + (box.maxHeight - ps.height) / 2,
         );
         final px = Rect.fromLTRB(
           _frame.left * ps.width,
@@ -284,6 +292,7 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
+                    CropBackSwipeGuard(frame: px),
                     AnimatedBuilder(
                       animation: _spin,
                       builder: (context, _) => CustomPaint(
@@ -332,8 +341,8 @@ class _FreeCropScreenState extends ConsumerState<FreeCropScreen>
           ),
         );
       },
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

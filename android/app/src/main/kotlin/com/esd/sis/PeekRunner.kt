@@ -41,6 +41,15 @@ object PeekRunner {
     /** The quote of the reacted message (my own message, cut by Dart) read by the reaction peek of the push with [messageId]; null when none. Taken once. */
     fun takeQuote(messageId: String): String? = quotes.remove(messageId)
 
+    /** What opens the small picture of a locked photo or video (PictureOpener): the file's key, and whether it is a video's cover. */
+    class Picture(val key: String, val video: Boolean)
+
+    // By message id, like [names]; memory only, never logged.
+    @VisibleForTesting val pictures = java.util.concurrent.ConcurrentHashMap<String, Picture>()
+
+    /** What opens the picture of the push with [messageId], from its peek; null when the message has none or was not opened. Taken once. */
+    fun takePicture(messageId: String): Picture? = pictures.remove(messageId)
+
     // Older lines' texts read from the store by the peek (message id -> text), keyed by the message id of the push that asked; memory only, taken once.
     private val olders = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
 
@@ -86,6 +95,7 @@ object PeekRunner {
         mid?.let { names.remove(it) }
         mid?.let { olders.remove(it) }
         mid?.let { quotes.remove(it) }
+        mid?.let { pictures.remove(it) }
         if (!wanted(extras)) return fail(mid, "not_wanted")
         override?.let { return it(extras) }
         if (Looper.myLooper() == Looper.getMainLooper()) return fail(mid, "main_thread")
@@ -103,12 +113,15 @@ object PeekRunner {
         }
 
         // sk/si (a pre-key push's sender key and id) ride along only when present: the Dart side casts this map to Map<String, String>. Never logged.
-        val args = (listOf("user_id", "conversation_id", "message_id", "ct", "ot") + (if (extras.getString("kind") == "reaction") listOf("kind", "reactor_id") else emptyList()) + listOf("sk", "si").filter { !extras.getString(it).isNullOrEmpty() }).associateWith { extras.getString(it)!! } + (if (older.isEmpty()) emptyMap() else mapOf("older" to older.take(50).joinToString(",")))
+        val args = (listOf("user_id", "conversation_id", "message_id", "ct", "ot") + (if (extras.getString("kind") == "reaction") listOf("kind", "reactor_id") else emptyList()) + listOf("sk", "si").filter { !extras.getString(it).isNullOrEmpty() }).associateWith { extras.getString(it)!! } + (if (older.isEmpty()) emptyMap() else mapOf("older" to older.take(50).joinToString(","))) +
+            // The words for a photo, a file, a place... in the phone's language, like the strings of the resources.
+            ("lang" to if (context.resources.configuration.locales[0].language == "tr") "tr" else "en")
         val latch = CountDownLatch(1)
         val result = AtomicReference<String?>(null)
         val dartReason = AtomicReference<String?>(null)
         val dartName = AtomicReference<String?>(null)
         val dartQuote = AtomicReference<String?>(null)
+        val dartPicture = AtomicReference<Picture?>(null)
         val dartOlder = AtomicReference<Map<String, String>?>(null)
         val engineRef = AtomicReference<FlutterEngine?>(null)
         val main = Handler(Looper.getMainLooper())
@@ -137,6 +150,7 @@ object PeekRunner {
                             dartQuote.set(m?.get("quote") as? String)
                             dartReason.set(m?.get("reason") as? String)
                             dartName.set(m?.get("name") as? String)
+                            dartPicture.set((m?.get("picture_key") as? String)?.let { Picture(it, m?.get("picture_video") == true) })
                             dartOlder.set((m?.get("older") as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }?.toMap())
                             res.success(null)
                             latch.countDown()
@@ -162,6 +176,7 @@ object PeekRunner {
         val r = dartReason.get()
         mid?.let { m -> dartName.get()?.takeIf { it.isNotEmpty() }?.take(200)?.let { names[m] = it } }
         mid?.let { m -> if (text != null) dartQuote.get()?.takeIf { it.isNotEmpty() }?.take(200)?.let { quotes[m] = it } }
+        mid?.let { m -> if (text != null && InstantPush.wantsPicture(extras)) dartPicture.get()?.let { pictures[m] = it } }
         mid?.let {
             reasons[it] = when {
                 text != null -> "ok"

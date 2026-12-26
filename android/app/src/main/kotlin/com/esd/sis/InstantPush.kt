@@ -30,6 +30,7 @@ object InstantPush {
 
     private const val ENQUEUE_GAP_MS = 300L
     private const val QUIET_MS = 8000L
+    private const val PICTURE_OPEN_BY_MS = 4000L
     private val UUID_SHAPE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
     // Per process, as Dart kept them per isolate: when this process last posted, and when its last draw ended.
@@ -322,7 +323,13 @@ object InstantPush {
             val actionHost = try { java.net.URI(extras.getString("action_url") ?: return).host } catch (e: Exception) { null }
             val thumbHost = try { java.net.URI(url).host } catch (e: Exception) { null }
             if (actionHost == null || thumbHost == null || !actionHost.equals(thumbHost, ignoreCase = true)) return
-            val file = NotificationPicture.fetch(context, url, extras.getString("thumb_kind") == "video", messageId) ?: return
+            // A locked message: only its peek has the key of the picture (none: nothing is fetched). The receiver has about 10 s, so after a slow download the picture is not opened any more.
+            val locked = extras.getString("encrypted") == "true"
+            val picture = if (locked) (PeekRunner.takePicture(messageId) ?: return) else null
+            val startedAt = System.currentTimeMillis()
+            val open = picture?.let { p -> { sealed: ByteArray -> if (System.currentTimeMillis() - startedAt > PICTURE_OPEN_BY_MS) null else PictureOpener.open(context, p.key, sealed) } }
+            val video = picture?.video ?: (extras.getString("thumb_kind") == "video")
+            val file = NotificationPicture.fetch(context, url, video, messageId, open) ?: return
             val inboxKey = "flutter.sis.push_inbox.$owner"
             val updated = synchronized(drawLock) {
                 val next = PushInbox.setImage(prefs.getString(inboxKey, null), conversationId, messageId, file) ?: return

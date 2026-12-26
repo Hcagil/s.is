@@ -141,7 +141,9 @@ class FakeSource implements BackupSource {
     for (final item in items) {
       if (item.kind != kind) continue;
       if (item.order <= afterOrder) continue;
-      if (saved.any((s) => s.message == item.message && s.actor == item.actor)) {
+      if (saved.any(
+        (s) => s.message == item.message && s.actor == item.actor,
+      )) {
         continue;
       }
       if (skippedRows.any(

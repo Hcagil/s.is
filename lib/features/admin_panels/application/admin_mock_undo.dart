@@ -79,7 +79,12 @@ class AdminMockUndo extends Notifier<AdminMockNotice?> {
     state = null;
     try {
       final line = adminMockTakeBackText(entry.mock!, entry.version);
-      final failure = await panels.sendTalk(line, conv: entry.conv);
+      final answerId = panels.newAnswerId();
+      final failure = await panels.sendTalk(
+        line,
+        conv: entry.conv,
+        answerId: answerId,
+      );
       // Still waiting on the phone: nothing is taken back yet, the chat shows the line.
       if (failure == null && panels.talkWaits(line, entry.conv)) return;
       if (failure == null) {
@@ -91,16 +96,23 @@ class AdminMockUndo extends Notifier<AdminMockNotice?> {
           listed: adminMockUpTo(entry, dashboard?.mockApproved ?? const {}),
         );
       }
-      if (ref.mounted && _ready) {
-        state = AdminMockNotice(
-          failure == null
-              ? AdminMockNoticeKind.takenBack
-              : AdminMockNoticeKind.failed,
-          entryId,
-        );
+      if (failure != null) {
+        _show(AdminMockNoticeKind.failed, entryId);
+      } else {
+        panels.onAnswered(answerId, (taken) {
+          _show(
+            taken ? AdminMockNoticeKind.takenBack : AdminMockNoticeKind.failed,
+            entryId,
+          );
+        });
       }
     } finally {
       _sending.remove(entryId);
     }
+  }
+
+  void _show(AdminMockNoticeKind kind, String entryId) {
+    if (!ref.mounted || !_ready) return;
+    state = AdminMockNotice(kind, entryId);
   }
 }

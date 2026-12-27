@@ -115,7 +115,8 @@ class AdminDashboardView extends ConsumerWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          _rows([
+          // The thread lines stand inside the card, not on its edge.
+          _rows(inset: 8, [
             for (var i = 0; i < d.working.length; i++)
               AdminWorkRow(
                 key: ValueKey('admin-dash-work-$i'),
@@ -181,11 +182,14 @@ class AdminDashboardView extends ConsumerWidget {
 }
 
 /// One group's rows, in the card under its heading.
-Widget _rows(List<Widget> rows) => Card(
+Widget _rows(List<Widget> rows, {double inset = 0}) => Card(
   margin: EdgeInsets.zero,
   clipBehavior: Clip.antiAlias,
   semanticContainer: false,
-  child: Column(children: rows),
+  child: Padding(
+    padding: EdgeInsets.fromLTRB(inset, inset / 2, 0, inset / 2),
+    child: Column(children: rows),
+  ),
 );
 
 const _usageKinds = {'five_hour', 'seven_day', 'spend_limit'};

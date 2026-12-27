@@ -352,10 +352,14 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
             onLongPress: () => askDeleteAdminMock(context, ref, m),
           ),
           if (refused != null && refused.status == AdminAnswerStatus.notSent)
-            AdminAnswerStatusLine(
-              key: ValueKey('admin-mock-refused-${m.id}'),
-              answer: refused,
-              bare: true,
+            // At the start, however short the reason is.
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AdminAnswerStatusLine(
+                key: ValueKey('admin-mock-refused-${m.id}'),
+                answer: refused,
+                bare: true,
+              ),
             ),
           if (!last) const FadeDivider(),
         ],

@@ -523,15 +523,24 @@ final class BackupUploader {
   }
 
   // A saved copy does not open: a new version and everything again, at most
-  // once per app run.
+  // once per app run. A refusal is that once; any other failure is tried again.
   Future<bool> _replaceVersion(String me) async {
     if (_rekeyed || _gone(me)) return false;
+    try {
+      _target = await _starter.start(
+        me,
+        _target!.version,
+        still: () => !_gone(me),
+      );
+    } on BackupServerException catch (e) {
+      _rekeyed =
+          e.error == BackupServerError.changed ||
+          e.error == BackupServerError.limit;
+      // A refused start: one try a day, which run() tells by the missing target.
+      if (e.error == BackupServerError.limit) _target = null;
+      rethrow;
+    }
     _rekeyed = true;
-    _target = await _starter.start(
-      me,
-      _target!.version,
-      still: () => !_gone(me),
-    );
     _again = true;
     return false;
   }

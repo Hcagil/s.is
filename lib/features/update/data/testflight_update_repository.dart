@@ -36,10 +36,11 @@ final class TestFlightUpdateRepository
     // ponytail: TestFlight link; becomes the App Store URL at App Store
     // release.
     try {
+      // No time limit: the launch cannot be cancelled, so its real answer counts.
       return await launchUrl(
         Uri.parse('itms-beta://'),
         mode: LaunchMode.externalApplication,
-      ).timeout(const Duration(seconds: 1));
+      );
     } catch (_) {
       return false;
     }

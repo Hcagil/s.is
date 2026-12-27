@@ -102,4 +102,34 @@ class StorePageTest {
         assertEquals(listOf<Any?>(false), a.values)
         assertEquals(0, a.errors)
     }
+
+    @Test
+    fun `arrives after before - false, nothing opened`() {
+        install("com.android.vending")
+        val before = System.currentTimeMillis() - 1
+        val a = Answer()
+        StorePage.handle(app, MethodCall("openPlayListing", mapOf("before" to before)), a)
+        assertEquals(listOf<Any?>(false), a.values)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    fun `arrives before before - opens`() {
+        install("com.android.vending")
+        val before = System.currentTimeMillis() + 60_000
+        val a = Answer()
+        StorePage.handle(app, MethodCall("openPlayListing", mapOf("before" to before)), a)
+        assertEquals(listOf<Any?>(true), a.values)
+        assertNotNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    fun `arrives just after before - nothing opens`() {
+        install("com.android.vending")
+        val before = System.currentTimeMillis() - 100
+        val a = Answer()
+        StorePage.handle(app, MethodCall("openPlayListing", mapOf("before" to before)), a)
+        assertEquals(listOf<Any?>(false), a.values)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
 }

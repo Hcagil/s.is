@@ -103,6 +103,17 @@ void main() {
   late String sentId;
 
   during(
+    'edited while a page of missed ones is out',
+    (a, n, row) async {
+      a.enc.rows['n53'] = mine(53);
+      await n.editMessage(row('n53'), 'changed');
+    },
+    (a) async {
+      expect(a.shown().firstWhere((m) => m.id == 'n53').body, 'changed');
+    },
+  );
+
+  during(
     'sent while a page of missed ones is out',
     (a, n, row) async {
       sentId = a.q.enqueue('c1', body: 'sent during').id;
@@ -111,6 +122,30 @@ void main() {
     (a) async {
       expect(shownIds(a), contains(sentId));
       expect(await storedIds(a), contains(sentId));
+    },
+  );
+
+  during(
+    'deleted for me while a page of missed ones is out',
+    (a, n, row) async {
+      await n.hideForMe(row('n55'));
+    },
+    (a) async {
+      expect(shownIds(a), isNot(contains('n55')));
+      expect(await storedIds(a), isNot(contains('n55')));
+    },
+  );
+
+  during(
+    'deleted for everyone while a page of missed ones is out',
+    (a, n, row) async {
+      await n.deleteForEveryone(row('n54'));
+    },
+    (a) async {
+      expect(
+        a.shown().where((m) => m.id == 'n54').map((m) => m.body),
+        isNot(contains('hay 54')),
+      );
     },
   );
 }

@@ -54,6 +54,8 @@ ClaimedKeys keysOf(String identity, {String otk = ''}) => ClaimedKeys(
 class _SignedIn extends SessionController {
   @override
   Future<SessionState> build() async => const Allowed(me);
+
+  void leave() => state = const AsyncData(SignedOut());
 }
 
 /// The fake server, with sentHash on its answers to this phone's send or edit.

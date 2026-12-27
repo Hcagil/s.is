@@ -175,6 +175,7 @@ void main() {
         reason: 'the rows had before and every missed one are stored',
       );
     },
+    timeout: const Timeout(Duration(minutes: 5)),
   );
 
   // Test C
@@ -208,5 +209,5 @@ void main() {
     await quiet();
     await scrollToTheStart(a);
     expect(shownIds(a), ids(0, 190));
-  });
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }

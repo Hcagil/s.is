@@ -6,9 +6,28 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+/// The marks the page hands over, or null. [url] is untrusted: only the exact
+/// address `<entry origin>/<token>/_sis/marks/<subject>/<marks>` is read.
+({int subject, String marks})? previewMarksOf(Uri entryUri, String url) {
+  if (url.length > 400) return null;
+  final prefix = RegExp.escape(
+    'http://127.0.0.1:${entryUri.port}/${entryUri.pathSegments.first}/_sis/marks/',
+  );
+  final match = RegExp('^$prefix${r'([1-9][0-9]?)/([rw-]{1,200})$'}')
+      .firstMatch(url);
+  if (match == null) return null;
+  return (subject: int.parse(match[1]!), marks: match[2]!);
+}
+
 /// A WebView that loads ONE local preview page and nothing else.
-Widget webViewPreview(Uri entryUri) =>
-    _PreviewWebView(key: ValueKey(entryUri), entryUri: entryUri);
+Widget webViewPreview(
+  Uri entryUri, {
+  void Function(int subject, String marks)? onMarks,
+}) => _PreviewWebView(
+  key: ValueKey(entryUri),
+  entryUri: entryUri,
+  onMarks: onMarks,
+);
 
 /// Which touches Flutter may hold back from the preview; null: the web view has
 /// no such setting (Android).
@@ -19,10 +38,13 @@ UiKitViewGestureBlockingPolicy? previewTouchPolicy({required bool iPhone}) =>
 /// Sandboxed web view for a single local preview.
 class _PreviewWebView extends StatefulWidget {
   /// Creates the widget with the given entry URI.
-  const _PreviewWebView({super.key, required this.entryUri});
+  const _PreviewWebView({super.key, required this.entryUri, this.onMarks});
 
   /// The local entry URI to load.
   final Uri entryUri;
+
+  /// Gets the marks of one subject; null: nothing is read from the page.
+  final void Function(int subject, String marks)? onMarks;
 
   @override
   State<_PreviewWebView> createState() => _PreviewWebViewState();
@@ -79,6 +101,14 @@ class _PreviewWebViewState extends State<_PreviewWebView> {
         uri.host == '127.0.0.1' &&
         uri.port == widget.entryUri.port &&
         uri.path.startsWith('/${widget.entryUri.pathSegments.first}/')) {
+      // Never loaded: the page's way to hand over its marks.
+      if (uri.path.startsWith('/${widget.entryUri.pathSegments.first}/_sis')) {
+        final found = previewMarksOf(widget.entryUri, request.url);
+        if (found != null && request.isMainFrame) {
+          widget.onMarks?.call(found.subject, found.marks);
+        }
+        return NavigationDecision.prevent;
+      }
       return NavigationDecision.navigate;
     }
     return NavigationDecision.prevent;

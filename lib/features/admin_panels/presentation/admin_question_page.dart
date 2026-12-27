@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../domain/admin_answer.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_number.dart';
 import 'admin_talk_time.dart';
 import 'admin_answer_area.dart';
+import 'admin_answer_status.dart';
 import 'admin_block.dart';
 
 /// The number and text of a question, as the question page draws them.
@@ -29,7 +32,6 @@ class AdminQuestionHead extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(id, style: Theme.of(context).textTheme.bodySmall),
         if (adminQuestionTime(AppLocalizations.of(context), at, DateTime.now())
             case final time?)
           Text(
@@ -45,6 +47,8 @@ class AdminQuestionHead extends StatelessWidget {
           ),
           child: SisMarkdown(text),
         ),
+        const SizedBox(height: 4),
+        AdminNumber(id),
       ],
     );
   }
@@ -114,6 +118,7 @@ class AdminQuestionPage extends StatelessWidget {
     this.onTalk,
     this.onOpenConv,
     this.convTitle,
+    this.sent,
   });
 
   final AdminQuestion question;
@@ -131,6 +136,9 @@ class AdminQuestionPage extends StatelessWidget {
   /// The title of the conversation the question came from; null when that conversation is not on the phone (the line is then grey and cannot be tapped).
   final String? convTitle;
   final VoidCallback? onOpenConv;
+
+  /// The last answer sent from this phone for this question.
+  final AdminAnswer? sent;
 
   @override
   Widget build(BuildContext context) {
@@ -152,10 +160,14 @@ class AdminQuestionPage extends StatelessWidget {
                 if (onTalk != null)
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton(
+                    child: TextButton.icon(
                       key: ValueKey('admin-question-talk-${question.id}'),
                       onPressed: onTalk,
-                      child: Text(l.adminQuestionTalkInBox),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                      ),
+                      icon: const Icon(Icons.chat_bubble_outline_rounded),
+                      label: Text(l.adminTalkAbout),
                     ),
                   ),
                 if (question.conv != null)
@@ -180,6 +192,14 @@ class AdminQuestionPage extends StatelessWidget {
                   onAdvance: onAdvance,
                   saved: saved,
                 ),
+                if (sent case final a?
+                    when a.status == AdminAnswerStatus.notSent ||
+                        a.status == AdminAnswerStatus.notSentYet)
+                  AdminAnswerStatusLine(
+                    key: ValueKey('admin-question-page-status-${question.id}'),
+                    answer: a,
+                    padding: const EdgeInsets.only(top: 8),
+                  ),
               ],
             ),
           ),

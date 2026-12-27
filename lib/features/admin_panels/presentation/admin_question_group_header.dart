@@ -29,8 +29,10 @@ class AdminQuestionGroupHeader extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(title, style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 2),
-                  Text(line, style: Theme.of(context).textTheme.bodySmall),
+                  if (line.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(line, style: Theme.of(context).textTheme.bodySmall),
+                  ],
                 ],
               ),
             ),

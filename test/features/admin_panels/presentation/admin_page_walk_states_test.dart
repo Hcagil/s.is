@@ -197,7 +197,7 @@ final states =
         before: null,
         go: (tester) async {
           await tab(tester, 'Tasks');
-          expect(find.text('There are no tasks right now'), findsOneWidget);
+          expect(find.text('No other tasks'), findsOneWidget);
         },
       ),
       'Talk empty': (

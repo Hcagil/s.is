@@ -817,3 +817,12 @@ font is never fetched at run time.
 - Turning a person on is a database step.
 
 **Rejected.** Reusing the owner's tables, functions and bucket, because they assume exactly one owner, a new phone key there deletes all waiting rows, and whoever is let in can read and delete every file.
+## 2026-12-27 — A send from the admin view waits on the phone and goes by itself
+
+**Decision.** A message, answer or file that gets no answer, no route, a time-out, a 5xx, 408, 429 or rate limit waits from the first try, on the direct road and the cloud road alike. A message or answer keeps its `answer_id`; a file keeps its file id, and one the computer already names is not sent again. A refusal (bad request, a sign-in that cannot be renewed, a missing conversation) is not retried: the text stays in its box, or its line says "not sent". Retries: after 2, 5, 10 and 30 s, then doubling to 5 min, inside the app's own share of the hourly send limit; a retry after the direct road gave no answer takes the cloud road. The waiting text rests encrypted in the phone's secure storage next to the drafts and goes with them on wipe, new link and sign-out; a file waits as the app's private copy. After 29 days it ends as "not sent" instead of going.
+
+**Why.** A lost connection must not lose what was written, and the computer applies one `answer_id` once, so sending again is safe: if the first road took it and only the answer was lost, the second try makes no second message, and the computer's row with that id (`aid`) ends the wait on the phone.
+
+**Consequences.**
+- A computer that does not send `aid` can show a message twice until its result arrives.
+- A waiting item has no remove action; a new answer to the same question or task replaces the older one.

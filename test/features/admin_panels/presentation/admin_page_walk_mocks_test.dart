@@ -17,6 +17,8 @@ Future<void> main() async {
       await h.approvedOnComputer(t, [
         {'n': 7, 'v': 1},
       ]);
+      await t.ensureVisible(approvedChip);
+      await t.pump();
       await t.tap(approvedChip);
       await h.go(t);
       expect(mockRow('f2'), findsOneWidget);
@@ -63,7 +65,7 @@ Future<void> main() async {
             allowCut: (text, lines) =>
                 s == 2.0 ||
                 (name == 'Talk inside a mock' &&
-                    ((lines == 1 && text.startsWith('About Mock-M-')) ||
+                    ((lines == 1 && text.startsWith('About A mock with')) ||
                         (lines == 2 && text.startsWith('Mock-M-00005')))),
           );
           expect(faults, isEmpty, reason: faults.join('\n'));

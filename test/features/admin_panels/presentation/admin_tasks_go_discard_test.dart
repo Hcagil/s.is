@@ -65,7 +65,7 @@ void main() {
       await rig.deliver(tester, [okResult(a.epoch, a.upSeq)]);
       expect(find.text('first task'), findsNothing);
       expect(find.text('second task'), findsOneWidget);
-      expect(find.text('Your go 1'), findsOneWidget);
+      expect(find.text('Waits for you 1'), findsOneWidget);
       expect(sent().length, 1);
     });
     scene('$what: a refused decision comes back and can be sent again', (

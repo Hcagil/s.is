@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../app/back_button.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
 
@@ -89,9 +90,8 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
             padding: const EdgeInsets.fromLTRB(4, 8, 16, 8),
             child: Row(
               children: [
-                IconButton(
+                SisBackButton(
                   key: const ValueKey('admin-questions-back'),
-                  icon: const Icon(Icons.arrow_back),
                   onPressed: widget.onBack,
                 ),
                 Expanded(

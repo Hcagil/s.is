@@ -15,7 +15,7 @@ import '../application/admin_mock_undo.dart';
 import '../domain/admin_marks.dart';
 import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
-import 'admin_conn_icon.dart';
+import 'admin_conn_sheet.dart';
 import 'admin_dashboard_view.dart';
 import 'admin_english.dart';
 import 'admin_kept_pages.dart';
@@ -145,15 +145,20 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
         (s) => (
           s.snapshot.dashboard?.mockApproved,
           s.snapshot.dashboard?.mockTakenBack,
+          s.snapshot.dashboard?.mockTakenBackIds,
         ),
       ),
       (_, lists) {
-        final (listed, takenBack) = lists;
+        final (listed, takenBack, takenBackIds) = lists;
         if (listed == null) return;
         unawaited(
           ref
               .read(adminFilesProvider.notifier)
-              .settleTakenBack(listed, takenBack ?? const {}),
+              .settleTakenBack(
+                listed,
+                takenBack ?? const {},
+                takenBackIds ?? const {},
+              ),
         );
       },
     );
@@ -196,21 +201,30 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     final full = _questionPage;
     return Scaffold(
       backgroundColor: t.background,
-      appBar: full
+      // A conversation has its own header, with one back arrow.
+      appBar: full || (_index == 1 && _kept.conversation != null)
           ? null
           : AppBar(
-              title: Text(l.adminTitle),
-              actions: [
-                if (gate == AdminGate.ready)
-                  AdminConnIcon(
-                    panels.conn,
-                    () => unawaited(
-                      ref.read(adminPanelsProvider.notifier).reconnect(),
-                    ),
-                  ),
-              ],
+              // The open panel's own name; "Admin Panels" while none is open.
+              title: Text(
+                gate != AdminGate.ready
+                    ? l.adminTitle
+                    : switch (_index) {
+                        0 => l.adminDashboard,
+                        1 => l.adminTalk,
+                        2 => l.adminQuestions,
+                        3 => l.adminTasks,
+                        4 => l.adminCards,
+                        _ => l.adminMockTab,
+                      },
+              ),
+              actions: [if (gate == AdminGate.ready) const AdminConnAction()],
             ),
+      // Every page runs on behind the floating bar, not behind a notice bar
+      // (Talk lays its notice over the messages itself).
+      extendBody: _index == 1 || ref.watch(adminMockUndoProvider) == null,
       body: SafeArea(
+        bottom: gate != AdminGate.ready,
         child: switch (gate) {
           AdminGate.checking => const Align(
             alignment: Alignment.topCenter,
@@ -233,6 +247,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
             1 => AdminTalkView(
               key: const ValueKey('admin-panel-0'),
               kept: _kept,
+              onConversation: () => setState(() {}),
             ),
             2 => AdminQuestionsView(
               key: const ValueKey('admin-panel-1'),
@@ -305,9 +320,12 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                       3: NavigationDestination(
                         icon: _badged(
                           const Icon(Icons.checklist_rounded),
-                          openTab == 'tasks' ? 0 : counts['tasks'] ?? 0,
+                          panels.tasksWaiting,
                         ),
-                        selectedIcon: const Icon(Icons.checklist_rounded),
+                        selectedIcon: _badged(
+                          const Icon(Icons.checklist_rounded),
+                          panels.tasksWaiting,
+                        ),
                         label: l.adminTasks,
                       ),
                       4: NavigationDestination(
@@ -353,8 +371,9 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
 }
 
 /// The icon with the number of new items on it; no badge at 0.
-Widget _badged(Widget icon, int n) =>
-    n == 0 ? icon : Badge(label: Text('$n'), child: icon);
+Widget _badged(Widget icon, int n) => n == 0
+    ? icon
+    : Badge(offset: const Offset(11, -4), label: Text('$n'), child: icon);
 
 class _Message extends StatelessWidget {
   const _Message({required this.text, this.buttonLabel, this.onPressed});
@@ -382,23 +401,6 @@ class _Message extends StatelessWidget {
               const SizedBox(height: 24),
               FilledButton(
                 key: const ValueKey('admin-message-button'),
-                // The brand gradient, darkened until white reads at 4.5.
-                style: FilledButton.styleFrom(
-                  backgroundBuilder: (context, states, child) => DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          SisBrand.forWhiteText(t.brandDeep),
-                          SisBrand.forWhiteText(t.brand),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: child,
-                  ),
-                ),
                 onPressed: onPressed,
                 child: Text(buttonLabel!),
               ),

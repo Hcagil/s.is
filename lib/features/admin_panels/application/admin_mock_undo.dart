@@ -55,6 +55,13 @@ class AdminMockUndo extends Notifier<AdminMockNotice?> {
     state = null;
   }
 
+  /// The computer refused the take-back while [notice] was still standing.
+  void takeBackRefused(AdminMockNotice notice) {
+    if (ref.mounted && identical(state, notice)) {
+      state = AdminMockNotice(AdminMockNoticeKind.failed, notice.entryId);
+    }
+  }
+
   /// Sends the take-back text for an approved mock to its chat, then marks the entry as taken back.
   Future<void> takeBack(String entryId) async {
     final entry = ref
@@ -78,10 +85,10 @@ class AdminMockUndo extends Notifier<AdminMockNotice?> {
     final files = ref.read(adminFilesProvider.notifier);
     state = null;
     try {
-      final failure = await panels.sendTalk(
-        adminMockTakeBackText(entry.mock!, entry.version),
-        conv: entry.conv,
-      );
+      final line = adminMockTakeBackText(entry.mock!, entry.version);
+      final failure = await panels.sendTalk(line, conv: entry.conv);
+      // Still waiting on the phone: nothing is taken back yet, the chat shows the line.
+      if (failure == null && panels.talkWaits(line, entry.conv)) return;
       if (failure == null) {
         if (ref.mounted) {
           dashboard = ref.read(adminPanelsProvider).snapshot.dashboard;

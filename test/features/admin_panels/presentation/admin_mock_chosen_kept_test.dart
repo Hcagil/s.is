@@ -19,6 +19,7 @@ Future<MockListHost> two(WidgetTester t) async {
 }
 
 Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
+  await showChip(t, f);
   await t.tap(f);
   await h.go(t);
 }
@@ -49,7 +50,7 @@ void main() {
     for (final other in ['Questions', 'Questions']) {
       await tab(t, h, other);
       expect(mockRow('f1'), findsNothing);
-      await tab(t, h, 'Mock');
+      await tab(t, h, 'Mocks');
       expect(mockRow('f1'), findsOneWidget);
       expect(mockRow('f2'), findsNothing);
     }

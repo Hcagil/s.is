@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 
 /// A Talk row that scrolls itself into the middle of the list once when it
 /// is first built and lights up for a moment (an id link opened the
@@ -30,13 +31,21 @@ class _AdminAnchorFlashState extends State<AdminAnchorFlash>
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(
-          Scrollable.ensureVisible(
-            context,
-            alignment: 0.5,
+        unawaited(() async {
+          final list = Scrollable.of(context);
+          final position = list.position;
+          final row = context.findRenderObject()! as RenderBox;
+          final view = list.context.findRenderObject()! as RenderBox;
+          final top = row.localToGlobal(Offset.zero, ancestor: view).dy;
+          final free = view.size.height - MediaQuery.paddingOf(context).bottom;
+          // Reversed list: more pixels moves the rows down.
+          final to = position.pixels + (free - row.size.height) / 2 - top;
+          await position.animateTo(
+            to.clamp(position.minScrollExtent, position.maxScrollExtent),
             duration: const Duration(milliseconds: 300),
-          ),
-        );
+            curve: Curves.ease,
+          );
+        }());
       }
     });
     _timer = Timer(const Duration(milliseconds: 1500), () {
@@ -59,7 +68,7 @@ class _AdminAnchorFlashState extends State<AdminAnchorFlash>
         color: _lit
             ? SisBrand.of(context).brand.withValues(alpha: 0.25)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(SisSizes.radiusCard),
       ),
       child: widget.child,
     );

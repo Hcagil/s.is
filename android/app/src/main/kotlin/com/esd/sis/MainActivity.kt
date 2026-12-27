@@ -129,6 +129,14 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val previewGuard = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sis/preview_guard")
+        previewGuard.setMethodCallHandler { call, result ->
+            val id = call.arguments as? Number
+            if (call.method != "guard" || id == null) return@setMethodCallHandler result.notImplemented()
+            result.success(
+                PreviewRendererGuard.guard(flutterEngine, id.toLong()) { previewGuard.invokeMethod("gone", null) },
+            )
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

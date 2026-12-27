@@ -63,6 +63,8 @@ void main() {
       await h.approvedOnComputer(t, [
         {'n': 5, 'v': 3},
       ]);
+      await t.ensureVisible(approvedChip);
+      await t.pump();
       await t.tap(approvedChip);
       await h.go(t);
       await h.openMock(t, 'f1');
@@ -137,7 +139,11 @@ void main() {
     '200 mocks: the computer approves one that is off screen: the number drops, what I see does not move',
     (WidgetTester t) async {
       final h = await many(t);
-      expect(mockRow('f200'), findsNothing, reason: 'setup: off screen');
+      expect(
+        mockRow('f200').hitTestable(),
+        findsNothing,
+        reason: 'setup: off screen',
+      );
       expect(mockRow('f005'), findsOneWidget, reason: 'setup: on screen');
       await listArrives(t, h, [
         {'n': 200, 'v': 1},
@@ -164,7 +170,10 @@ void main() {
       // The rows in view, from top to bottom.
       final rows = [
         for (var i = 1; i <= 200; i++)
-          if (mockRow('f${'$i'.padLeft(3, '0')}').evaluate().isNotEmpty)
+          if (mockRow('f${'$i'.padLeft(3, '0')}')
+              .hitTestable()
+              .evaluate()
+              .isNotEmpty)
             'f${'$i'.padLeft(3, '0')}',
       ];
       double top(String id) => t.getTopLeft(mockRow(id)).dy;

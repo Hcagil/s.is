@@ -7,6 +7,7 @@ import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/file_attachment.dart';
+import '../../chat/presentation/video_player_page.dart';
 import '../application/admin_files_controller.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_file_entry.dart';
@@ -67,6 +68,9 @@ Future<void> openAdminFile(
     } else {
       await holdAdminFile(context, ref, entry);
     }
+  } else if (adminChatMessage(entry).file!.mime.startsWith('video/')) {
+    // The chat's own player, not a phone app (card R-160).
+    await openVideoPlayer(context, path);
   } else {
     final ok = await ref.read(deviceFilesProvider).open(path);
     if (!ok && context.mounted) {

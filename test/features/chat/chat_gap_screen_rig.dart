@@ -67,8 +67,9 @@ Future<void> openChat(
   WidgetTester t, {
   int n = 120,
   Future<int?>? unread,
+  ChatFake? fake,
 }) async {
-  chat = ChatFake()..history['c1'] = rows(n);
+  chat = (fake ?? ChatFake())..history['c1'] = rows(n);
   reactions = ReactionFake();
   c = await settled(
     ProviderContainer.test(

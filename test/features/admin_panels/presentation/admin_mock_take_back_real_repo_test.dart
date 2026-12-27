@@ -15,11 +15,18 @@ import '../../../support/talk_picker_host.dart' show talkBridge;
 
 /// The real screen, notifiers and repository; only the server's HTTP and the cipher are fakes.
 class RealRepoScene {
-  RealRepoScene({this.handle, this.more = const [], RealRepoScene? before})
-    : rig = before?.rig ?? DoorRig(),
-      _row = before?._row ?? 0,
-      drafts = SpyAdminDraftStore(before?.drafts.saved),
-      _again = before != null;
+  RealRepoScene({
+    this.handle,
+    this.more = const [],
+    this.direct = false,
+    RealRepoScene? before,
+  }) : rig = before?.rig ?? DoorRig(),
+       _row = before?._row ?? 0,
+       drafts = SpyAdminDraftStore(before?.drafts.saved),
+       _again = before != null;
+
+  /// The phone also has the direct way to the computer ([DoorRig.doorHttp]).
+  final bool direct;
 
   /// [rig], keys and [drafts] go on after a restart of the app ("before").
   final DoorRig rig;
@@ -33,8 +40,8 @@ class RealRepoScene {
   Future<void> start(WidgetTester t) async {
     // The server client keeps a real timer, so it is made outside the test clock.
     final panels = await t.runAsync(() async {
-      if (!_again) await rig.saveKeys();
-      return rig.cloud;
+      if (!_again) await rig.saveKeys(directRail: direct);
+      return direct ? rig.repo : rig.cloud;
     });
     h = TakeBackHost(
       panels: panels,

@@ -371,26 +371,20 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final store = shownBefore.isEmpty ? _storeOf(ref) : null;
     final asker = store is BusyAwareStore ? store as BusyAwareStore : null;
     var busy = false;
-    if (store != null) {
-      final first = asker == null
-          ? await store.newest(conversationId, limit: messagePageSize)
-          : await asker.newestUnlessBusy(
-              conversationId,
-              limit: messagePageSize,
-            );
-      busy = first == null;
-      stored = first ?? const <Message>[];
+    // [rows] plus the lines a notification saved for this chat; read again once a busy store answers.
+    Future<List<Message>> withSaved(List<Message> rows) async {
+      var all = rows;
       // Text the notification saved while the app was closed (push_inbox) follows the stored rows, so the first frame already shows it.
       final inbox = _pushInboxOf(ref);
       if (inbox != null) {
         final saved = [
           for (final m in await inbox.pushInbox())
             if (m.conversationId == conversationId &&
-                !stored.any((s) => s.id == m.id))
+                !all.any((s) => s.id == m.id))
               m,
         ];
         if (saved.isNotEmpty) {
-          stored = [...stored, ...saved];
+          all = [...all, ...saved];
           StartupMarks.mark('chat-push-rows');
         }
       }
@@ -400,15 +394,27 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       if (owner != null) {
         final pending = [
           for (final m in await _pendingLines(ref, owner, {
-            for (final s in stored) s.id,
+            for (final s in all) s.id,
           }))
             if (m.conversationId == conversationId) m,
         ];
         if (pending.isNotEmpty) {
-          stored = [...stored, ...pending];
+          all = [...all, ...pending];
           StartupMarks.mark('chat-push-rows');
         }
       }
+      return all;
+    }
+
+    if (store != null) {
+      final first = asker == null
+          ? await store.newest(conversationId, limit: messagePageSize)
+          : await asker.newestUnlessBusy(
+              conversationId,
+              limit: messagePageSize,
+            );
+      busy = first == null;
+      stored = await withSaved(first ?? const <Message>[]);
       if (alive && ref.mounted && stored.isNotEmpty) {
         final queued = ref.read(sendQueueProvider)[conversationId] ?? const [];
         state = AsyncData([
@@ -455,8 +461,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         if (!alive) return const [];
         if (rows != null) {
           busy = false;
-          final ids = {for (final m in rows) m.id};
-          stored = [...rows, ...stored.where((m) => !ids.contains(m.id))];
+          stored = await withSaved(rows);
+          if (!alive) return const [];
         }
         pause *= 2;
         if (pause > const Duration(seconds: 2)) {

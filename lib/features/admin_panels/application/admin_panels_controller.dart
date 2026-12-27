@@ -1380,7 +1380,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         }
         if (flush) {
           if (ref.mounted && _wipeCount == wipedAt) {
-            _refuse(message, why: failure.message);
+            _refuse(message, switch (failure) {
+              DeniedFailure() => AdminRefusal.denied,
+              _ when failure.message == failureStrings.failServer =>
+                AdminRefusal.server,
+              _ => null,
+            });
           }
           return failure;
         }
@@ -1475,7 +1480,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       '${message['conv'] ?? message['id'] ?? ''}';
 
   /// Marks a waiting message as not sent; a refused question or task is open again.
-  void _refuse(Map<String, Object?> message, {String? why}) {
+  void _refuse(Map<String, Object?> message, [AdminRefusal? refusal]) {
     final answers = [...state.answers];
     final i = answers.indexWhere(
       (a) => a.message['answer_id'] == message['answer_id'],
@@ -1484,7 +1489,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       answers[i] = answers[i].copyWith(
         status: AdminAnswerStatus.notSent,
         code: AdminAnswerCode.badRequest,
-        why: why,
+        refusal: refusal,
       );
     }
     final id = message['id'];

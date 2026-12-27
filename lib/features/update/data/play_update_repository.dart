@@ -67,8 +67,11 @@ final class PlayUpdateRepository
     }
   }
 
-  // With Play's 700 ms question the whole tap stays near 1 second.
-  static const _stepLimit = Duration(milliseconds: 200);
+  // A timeout cannot cancel the native start: Play is told until when it may
+  // still open, and Dart waits longer than that, so only one page opens.
+  static const _startBy = Duration(milliseconds: 200);
+  // With Play's 700 ms question the whole tap stays within 1 second.
+  static const _answerBy = Duration(milliseconds: 300);
 
   // Play is named natively so no other app can take a market:// link; without Play, the web page.
   @override
@@ -76,8 +79,10 @@ final class PlayUpdateRepository
     const channel = MethodChannel('sis/store');
     try {
       final opened = await channel
-          .invokeMethod<bool>('openPlayListing')
-          .timeout(_stepLimit);
+          .invokeMethod<bool>('openPlayListing', {
+            'before': DateTime.now().add(_startBy).millisecondsSinceEpoch,
+          })
+          .timeout(_answerBy);
       if (opened ?? false) return true;
     } catch (_) {
       // Play could not be opened; fall through to the web listing.
@@ -86,7 +91,7 @@ final class PlayUpdateRepository
       return await launchUrl(
         Uri.parse('https://play.google.com/store/apps/details?id=com.esd.sis'),
         mode: LaunchMode.externalApplication,
-      ).timeout(_stepLimit);
+      );
     } catch (_) {
       return false;
     }

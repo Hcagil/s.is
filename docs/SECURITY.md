@@ -729,7 +729,8 @@ the truth (DECISIONS 2026-10-17).
 - **Push feed.** `chat_list.json` in the app support directory exists only for
   the Android push code, which reads picture paths from it. `lastMessage`,
   `lastMessageAt` and `lastSenderId` are always null: it never holds message
-  text. It is written to a `.part` file and renamed. A static epoch in the
+  text. A chat with nothing unread also carries `readAt`, the time of its newest
+  message, so a push for a message already read is not shown. It is written to a `.part` file and renamed. A static epoch in the
   writer is raised by every clear. A list save captures the epoch at the start
   of `save()` and writes the feed only if the database took the list and the
   epoch has not changed; the writer checks the epoch again around its rename.

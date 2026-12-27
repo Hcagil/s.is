@@ -283,12 +283,14 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('sharing off: never announced, also not after coming back', () async {
+    // Before the phone starts: a write behind a running phone races its own
+    // profile load, and it then announces itself with the old choice.
+    await zane.share(presence: false, typing: true);
+
     final y = yara.container();
     y.listen(onlineMembersProvider, (_, _) {});
     final z = zane.container();
     z.listen(onlineMembersProvider, (_, _) {});
-
-    await zane.share(presence: false, typing: true);
 
     await eventually(
       () => z.read(onlineMembersProvider),
@@ -318,6 +320,56 @@ void main() {
       (s) => s.contains(zane.id),
       window: const Duration(seconds: 10),
       reason: 'announced although sharing is off',
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('sharing switched off in the app: gone, and never back after coming '
+      'back', () async {
+    final y = yara.container();
+    y.listen(onlineMembersProvider, (_, _) {});
+    final z = zane.container();
+    z.listen(onlineMembersProvider, (_, _) {});
+
+    await eventually(
+      () => y.read(onlineMembersProvider),
+      (s) => s.contains(zane.id),
+      reason: 'yara never saw zane online',
+    );
+
+    final r = await z
+        .read(ownProfileProvider.notifier)
+        .setSharing(presence: false);
+    expect(r, isA<Ok<OwnProfile>>(), reason: 'the switch was refused');
+
+    await eventually(
+      () => y.read(onlineMembersProvider),
+      (s) => !s.contains(zane.id),
+      timeout: const Duration(seconds: 5),
+      reason: 'yara still sees zane after he switched sharing off',
+    );
+
+    await never(
+      () => y.read(onlineMembersProvider),
+      (s) => s.contains(zane.id),
+      reason: 'zane came back after he switched sharing off',
+    );
+
+    proxy.cut();
+    await eventually(joined, (j) => !j, reason: 'zane never dropped');
+    proxy.restore();
+
+    await eventually(
+      joined,
+      (j) => j,
+      timeout: const Duration(seconds: 45),
+      reason: 'zane never rejoined',
+    );
+
+    await never(
+      () => y.read(onlineMembersProvider),
+      (s) => s.contains(zane.id),
+      window: const Duration(seconds: 10),
+      reason: 'announced again although sharing is off',
     );
   }, timeout: const Timeout(Duration(minutes: 2)));
 }

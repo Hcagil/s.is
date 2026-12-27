@@ -10,6 +10,9 @@ import io.flutter.plugin.common.MethodChannel
 internal object StorePage {
     fun handle(context: Context, call: MethodCall, result: MethodChannel.Result) {
         if (call.method != "openPlayListing") return result.notImplemented()
+        // Dart has stopped waiting and opens the web page: a late start would be a second page.
+        val before = call.argument<Number>("before")?.toLong()
+        if (before != null && System.currentTimeMillis() > before) return result.success(false)
         try {
             val uri = Uri.parse("market://details?id=com.esd.sis")
             context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

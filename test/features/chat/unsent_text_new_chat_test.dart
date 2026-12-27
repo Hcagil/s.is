@@ -251,6 +251,7 @@ void main() {
     'a text saved before the first answer of the run stays at that answer',
     (WidgetTester t) async {
       final chat = await run(t, holding: true);
+      await until(t, 'the first read', () async => chat.gates.isNotEmpty);
       expect(chat.gates, isNotEmpty, reason: 'setup: the first read is out');
       await save(t, 'c8');
       expect(await stored(t, 'c8'), 'words', reason: 'setup');

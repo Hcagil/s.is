@@ -804,3 +804,17 @@ font is never fetched at run time.
 - On a docs-only change the two checks run for a few seconds and are green, instead of being skipped.
 - The VM-service step runs only the files in `tool/vmservice_tests.txt`; `tool/check_vmservice_list.sh` fails when the list and the tags differ.
 - No check was removed. Each test machine builds its own development image and Rust library. `tool/ci_local.sh` runs the same checks one after another.
+
+## 2026-12-27 — A notification shows the time its message was sent
+
+**Decision.** Every notification carries the message's own time: the server's `sent_at`, else the push service's send time, else the time of arrival, never in the future. A push delivered twice does not post the message again.
+
+## 2026-12-27 — A sharing switch turned off counts at once
+
+**Decision.** Turning off online status, typing or last seen counts on this phone immediately, is kept on it, and is sent again at each settings read that still says "on", until the server says off or refuses. With no connection the person is told calmly, not with an error.
+
+## 2026-12-27 — A chat's list stands still while somebody reads further up
+
+**Decision.** More than 100 px above the newest message nothing is added below; deletions, edits and other changes of shown rows apply, and the person's own message goes to the newest. Back at the newest, what arrived is read in without a hole. Until then the open chat counts those messages as unread everywhere and nothing marks them read; leaving the chat keeps them unread, opening it again marks them read.
+
+**Consequence.** With more than a page missed, coming back while at the newest shows the newest page and loads older rows on scrolling up.

@@ -42,15 +42,16 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// True while the member reads above the newest message: no row is added until [release].
   bool _reading = false;
 
-  /// A live row of another member arrived meanwhile and was not seen.
-  bool _unseen = false;
-
   /// A retry fell while the list stood still: release() runs it.
   bool _retryOwed = false;
 
   void holdStill() {
     // Also while a rebuild is out: it then leaves the list as it stands.
-    if (_jumped || (state.value?.isEmpty ?? true)) return;
+    if (state.value?.isEmpty ?? true) return;
+    ref
+        .read(readingUpProvider.notifier)
+        .set(ref.read(openConversationProvider));
+    if (_jumped) return;
     _reading = true;
     _holdTimer?.cancel();
     _holdTimer = null;
@@ -59,11 +60,14 @@ class MessagesController extends AsyncNotifier<List<Message>> {
 
   /// The member stands at the newest message again: what came meanwhile is read in, without a hole.
   void release() {
-    // Kept across a rebuild: what arrived unseen is read once they are here.
-    final conversationId = ref.read(openConversationProvider);
-    if (_unseen && conversationId != null && ref.read(appVisibleProvider)) {
-      _unseen = false;
-      ref.read(conversationListProvider.notifier).markRead(conversationId);
+    if (_jumped) return; // a window is not the newest yet
+    // At the newest: what arrived meanwhile is read now.
+    final up = ref.read(readingUpProvider);
+    if (up != null &&
+        up == ref.read(openConversationProvider) &&
+        ref.read(appVisibleProvider)) {
+      ref.read(readingUpProvider.notifier).set(null);
+      ref.read(conversationListProvider.notifier).markRead(up);
     }
     if (!_reading) return;
     _reading = false;
@@ -136,6 +140,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   }
 
   void _hold(Message message) {
+    if (_reading) return; // saved already: release() reads it in
     _held[message.id] = message;
     // No read is out (the last one failed): ask again, so the row is not left above a hole.
     if (_landed.isEmpty) verifyNewest(force: true);
@@ -235,7 +240,6 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       final left = _stateFor;
       if (left != null && !wasJumped) _remember(left, _unbroken(state.value));
       _endGap(); // it belonged to the chat left
-      _unseen = false;
       _stateFor = conversationId;
       _catchUpRetries = 0; // a new chat open starts its own count
       // Launder the carried value, as ConversationListController.build does:
@@ -320,12 +324,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       // Open on screen means read; tell the server so the count stays zero.
       // Only while the app is visible: one that lands while it is hidden is
       // marked by the resume catch-up, when the member actually returns.
-      if (!message.isFrom(_me ?? '')) {
-        if (_reading) {
-          _unseen = true;
-        } else if (ref.read(appVisibleProvider)) {
-          ref.read(conversationListProvider.notifier).markRead(conversationId);
-        }
+      if (!message.isFrom(_me ?? '') &&
+          ref.read(readingUpProvider) != conversationId &&
+          ref.read(appVisibleProvider)) {
+        ref.read(conversationListProvider.notifier).markRead(conversationId);
       }
     }
 

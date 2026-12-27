@@ -458,6 +458,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
         !counted &&
         message.senderId != me &&
         (ref.read(openConversationProvider) != message.conversationId ||
+            // Open, but the reader stands further up: not seen.
+            ref.read(readingUpProvider) == message.conversationId ||
             !ref.read(appVisibleProvider));
     return [existing.withPreview(message, counts: counts), ...updated];
   }
@@ -477,6 +479,16 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     // is in flight, and reading state then throws.
     if (result is! Ok) return;
     _changeRow(ownerId, conversationId, (c) => c.read());
+  }
+
+  /// [markRead] for a moment nobody asked for it (leaving the chat): not while messages wait below the reading place.
+  Future<void> markReadIfSeen(String conversationId) async {
+    if (ref.read(readingUpProvider) == conversationId &&
+        (state.value?.any((c) => c.id == conversationId && c.unread > 0) ??
+            false)) {
+      return;
+    }
+    await markRead(conversationId);
   }
 
   /// Loads are numbered, so a late older answer deletes nothing.

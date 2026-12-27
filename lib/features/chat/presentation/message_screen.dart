@@ -135,6 +135,8 @@ Future<void> openConversation(
   ref.read(openConversationProvider.notifier).open(conversationId);
   // The count the chat had when it opened, taken before it is marked read (the unread line needs it).
   final unread = _unreadCountAtOpen(ref, conversationId);
+  // Opening starts at the newest again.
+  ref.read(readingUpProvider.notifier).set(null);
   // Opening is reading. Not awaited: the screen must not wait on it.
   unawaited(unread.then((_) => list.markRead(conversationId)));
   // Its notification leaves the shade.
@@ -152,8 +154,9 @@ Future<void> openConversation(
     ),
   );
   // Again on leaving, so a message that landed while the screen was open is
-  // read before the list below re-reads the counts.
-  await list.markRead(conversationId);
+  // read before the list below re-reads the counts. Not what waits below a
+  // reader who left from further up.
+  await list.markReadIfSeen(conversationId);
   // Only while this chat is still the open one: the member may already have
   // opened another during the markRead above, and closing (or restoring
   // `previous`) then would pull that chat's messages out from under it.

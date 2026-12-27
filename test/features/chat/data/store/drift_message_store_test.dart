@@ -17,6 +17,7 @@ import 'package:sis/features/chat/domain/shared_location.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 void main() {
   late StoreHarness h;
@@ -165,8 +166,18 @@ void main() {
       'deleteConversation removes its messages and sync state only',
       () async {
         final s = store();
-        await s.reconcilePage('c1', [msg('a')], reachedStart: true);
-        await s.reconcilePage('c2', [msg('b', conv: 'c2')], reachedStart: true);
+        await s.reconcilePage(
+          'c1',
+          [msg('a')],
+          asked: await s.heldIds('c1'),
+          reachedStart: true,
+        );
+        await s.reconcilePage(
+          'c2',
+          [msg('b', conv: 'c2')],
+          asked: await s.heldIds('c2'),
+          reachedStart: true,
+        );
         await s.deleteConversation('c1');
         expect(await s.newest('c1'), isEmpty);
         expect(await s.syncState('c1'), isNull);
@@ -377,10 +388,12 @@ void main() {
         for (var i = 1; i <= 5; i++) msg('m$i', t: i),
         msg('other', conv: 'c2', t: 1),
       ]);
-      await s.reconcilePage('c1', [
-        msg('m2', t: 2),
-        msg('m4', t: 4),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [msg('m2', t: 2), msg('m4', t: 4)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       // m1 is below the page (reachedStart lifts the lower bound) and m3 is in
       // range: both go. m5 is newer than the page: kept.
       expect(ids(await s.newest('c1')), ['m2', 'm4', 'm5']);
@@ -399,10 +412,12 @@ void main() {
         await s.upsertAll([for (var i = 1; i <= 6; i++) msg('m$i', t: i)]);
         // The server no longer has m4 (in range: deleted); m6 is newer than the
         // page, so it is kept.
-        await s.reconcilePage('c1', [
-          msg('m3', t: 3, body: 'edited'),
-          msg('m5', t: 5),
-        ], reachedStart: false);
+        await s.reconcilePage(
+          'c1',
+          [msg('m3', t: 3, body: 'edited'), msg('m5', t: 5)],
+          asked: await s.heldIds('c1'),
+          reachedStart: false,
+        );
         final got = await s.newest('c1');
         expect(ids(got), ['m1', 'm2', 'm3', 'm5', 'm6']);
         expect(got[2].body, 'edited');
@@ -415,12 +430,18 @@ void main() {
 
     test('a page overlapping the previous block extends it', () async {
       final s = store();
-      await s.reconcilePage('c1', [
-        for (var i = 1; i <= 4; i++) msg('m$i', t: i),
-      ], reachedStart: false);
-      await s.reconcilePage('c1', [
-        for (var i = 3; i <= 6; i++) msg('m$i', t: i),
-      ], reachedStart: false);
+      await s.reconcilePage(
+        'c1',
+        [for (var i = 1; i <= 4; i++) msg('m$i', t: i)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
+      await s.reconcilePage(
+        'c1',
+        [for (var i = 3; i <= 6; i++) msg('m$i', t: i)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
       final sync = (await s.syncState('c1'))!;
       expect(sync.contiguousFrom!.isAtSameMomentAs(at(1)), isTrue);
       expect(sync.newestAt!.isAtSameMomentAs(at(6)), isTrue);
@@ -430,12 +451,18 @@ void main() {
 
     test('an overlapping page keeps a complete block complete', () async {
       final s = store();
-      await s.reconcilePage('c1', [
-        for (var i = 1; i <= 3; i++) msg('m$i', t: i),
-      ], reachedStart: true);
-      await s.reconcilePage('c1', [
-        for (var i = 2; i <= 5; i++) msg('m$i', t: i),
-      ], reachedStart: false);
+      await s.reconcilePage(
+        'c1',
+        [for (var i = 1; i <= 3; i++) msg('m$i', t: i)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
+      await s.reconcilePage(
+        'c1',
+        [for (var i = 2; i <= 5; i++) msg('m$i', t: i)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
       final sync = (await s.syncState('c1'))!;
       expect(sync.complete, isTrue);
       expect(sync.contiguousFrom!.isAtSameMomentAs(at(1)), isTrue);
@@ -444,13 +471,19 @@ void main() {
 
     test('a page after a gap starts a new, incomplete block', () async {
       final s = store();
-      await s.reconcilePage('c1', [
-        for (var i = 1; i <= 3; i++) msg('m$i', t: i),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [for (var i = 1; i <= 3; i++) msg('m$i', t: i)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       // m4..m9 were never fetched: a gap.
-      await s.reconcilePage('c1', [
-        for (var i = 10; i <= 12; i++) msg('m$i', t: i),
-      ], reachedStart: false);
+      await s.reconcilePage(
+        'c1',
+        [for (var i = 10; i <= 12; i++) msg('m$i', t: i)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
       final sync = (await s.syncState('c1'))!;
       expect(sync.complete, isFalse);
       expect(sync.contiguousFrom!.isAtSameMomentAs(at(10)), isTrue);
@@ -469,7 +502,12 @@ void main() {
     test('an empty page with reachedStart empties the chat', () async {
       final s = store();
       await s.upsertAll([msg('a'), msg('b', t: 1)]);
-      await s.reconcilePage('c1', const [], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        const [],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       expect(await s.newest('c1'), isEmpty);
       expect((await s.syncState('c1'))!.complete, isTrue);
     });
@@ -565,7 +603,12 @@ void main() {
         ),
       ]);
       expect(ids(await s.search('istanbul')), ['tr1']);
-      await s.reconcilePage('c1', [msg('ph1', t: 5)], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [msg('ph1', t: 5)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       expect(await s.search('istanbul'), isEmpty);
     });
   });
@@ -645,7 +688,12 @@ void main() {
       final a = store('owner-1');
       await a.upsertAll([msg('mine')]);
       await a.saveCursor(ChangeCursor(at(1), 'cur'));
-      await a.reconcilePage('c1', [msg('mine')], reachedStart: true);
+      await a.reconcilePage(
+        'c1',
+        [msg('mine')],
+        asked: await a.heldIds('c1'),
+        reachedStart: true,
+      );
       final b = store('owner-2');
       expect(await b.newest('c1'), isEmpty);
       expect(await b.search('hello'), isEmpty);

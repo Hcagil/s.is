@@ -10,6 +10,7 @@ import 'package:sis/features/chat/domain/message.dart';
 
 import '../features/chat/data/store/store_harness.dart';
 import '../support/fakes.dart';
+import '../support/store_asked.dart';
 
 /// Time from messagesProvider build to the stored first frame (store.newest
 /// 50 + mapping) on a REAL encrypted store holding 100,000 messages over 50
@@ -97,7 +98,12 @@ void main() {
     _say('cold open (new store instance): ${ms(cold)} ms');
     _say('warm open (instance already open): ${ms(warm)} ms');
     final rw = Stopwatch()..start();
-    await seed.reconcilePage('c49', const [], reachedStart: true);
+    await seed.reconcilePage(
+      'c49',
+      const [],
+      asked: await seed.heldIds('c49'),
+      reachedStart: true,
+    );
     _say(
       'reconcile of an empty first page over 2,000 stored rows: '
       '${rw.elapsedMilliseconds} ms',

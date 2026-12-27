@@ -65,16 +65,22 @@ class SpyStore implements MessageStore {
   }
 
   @override
+  Future<Set<String>> messageIds(String conversationId) async =>
+      await inner.messageIds(conversationId);
+
+  @override
   Future<void> reconcilePage(
     String conversationId,
     List<Message> page, {
     required bool reachedStart,
+    required Set<String> asked,
   }) {
     calls.add('reconcile:$conversationId');
     return inner.reconcilePage(
       conversationId,
       page,
       reachedStart: reachedStart,
+      asked: asked,
     );
   }
 

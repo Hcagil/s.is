@@ -967,6 +967,15 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get shareFailed => 'Paylaşılamadı';
+
+  @override
+  String get shareFirstTen => 'Yalnızca ilk 10 öğe eklendi';
+
+  @override
+  String get shareSomeFailed => 'Bazıları eklenemedi';
+
+  @override
   String get avatarTakePhoto => 'Fotoğraf çek';
 
   @override
@@ -1320,6 +1329,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get updateTestFlightOpenFailed =>
       'TestFlight açılamadı. TestFlight uygulamasını açın ve Güncelle\'ye dokunun.';
+
+  @override
+  String get updatePlayOpenFailed =>
+      'Google Play açılamadı. SIS\'i güncellemek için Google Play\'de profil simgenize dokunun.';
 
   @override
   String get updateTestFlightHint =>

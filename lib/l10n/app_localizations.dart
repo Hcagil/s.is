@@ -1784,6 +1784,24 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 photo could not be read and was not sent.} other{{count} photos could not be read and were not sent.}}'**
   String shareUnreadable(int count);
 
+  /// Notice: nothing shared by another app could be taken
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share'**
+  String get shareFailed;
+
+  /// Notice: another app shared more than 10 files
+  ///
+  /// In en, this message translates to:
+  /// **'Only the first 10 were added'**
+  String get shareFirstTen;
+
+  /// Notice: some shared files could not be taken
+  ///
+  /// In en, this message translates to:
+  /// **'Some were not added'**
+  String get shareSomeFailed;
+
   /// Picture menu: use the camera
   ///
   /// In en, this message translates to:
@@ -2365,6 +2383,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not open TestFlight. Open the TestFlight app and tap Update.'**
   String get updateTestFlightOpenFailed;
+
+  /// Error: notice when Update now cannot open Google Play on Android
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open Google Play. To update SIS, tap your profile icon in Google Play.'**
+  String get updatePlayOpenFailed;
 
   /// Hint under Update now on the iPhone update card
   ///

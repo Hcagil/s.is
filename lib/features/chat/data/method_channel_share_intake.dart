@@ -50,6 +50,8 @@ final class MethodChannelShareIntake implements ShareIntake {
     final rawItems = raw['items'] as List<Object?>? ?? const [];
     final content = SharedContent(
       text: (raw['text'] as String?) ?? '',
+      failed: (raw['failed'] as int?) ?? 0,
+      total: (raw['total'] as int?) ?? 0,
       items: [
         for (final entry in rawItems)
           SharedItem(
@@ -59,7 +61,8 @@ final class MethodChannelShareIntake implements ShareIntake {
           ),
       ],
     );
-    return content.isEmpty ? null : content;
+    // Empty without a text: files were shared and none could be taken.
+    return content.isEmpty && raw['text'] != null ? null : content;
   }
 
   @override

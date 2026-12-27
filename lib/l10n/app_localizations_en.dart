@@ -972,6 +972,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get shareFailed => 'Could not share';
+
+  @override
+  String get shareFirstTen => 'Only the first 10 were added';
+
+  @override
+  String get shareSomeFailed => 'Some were not added';
+
+  @override
   String get avatarTakePhoto => 'Take photo';
 
   @override
@@ -1327,6 +1336,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get updateTestFlightOpenFailed =>
       'Could not open TestFlight. Open the TestFlight app and tap Update.';
+
+  @override
+  String get updatePlayOpenFailed =>
+      'Could not open Google Play. To update SIS, tap your profile icon in Google Play.';
 
   @override
   String get updateTestFlightHint =>

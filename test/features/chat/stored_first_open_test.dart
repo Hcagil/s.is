@@ -23,6 +23,7 @@ import '../../support/fakes.dart';
 import '../../support/opener_fakes.dart' show ForgetSpyOpener;
 import '../../support/store_spy.dart';
 import 'data/store/store_harness.dart';
+import '../../support/store_asked.dart';
 
 List<Message> _rows(int from, int to, {String conv = 'c1'}) => [
   for (var i = from; i < to; i++) msg('h$i', conv: conv, t: i, body: 'row $i'),
@@ -398,7 +399,12 @@ void main() {
       'inside the stored contiguous range it is answered from the store',
       () async {
         chat.history['c1'] = _rows(0, 150);
-        await real.reconcilePage('c1', _rows(0, 150), reachedStart: false);
+        await real.reconcilePage(
+          'c1',
+          _rows(0, 150),
+          asked: await real.heldIds('c1'),
+          reachedStart: false,
+        );
         await open('c1');
         await settle();
         expect(shown(), _ids(100, 150));
@@ -428,7 +434,12 @@ void main() {
       'a short stored block of a not-complete chat asks the server',
       () async {
         chat.history['c1'] = _rows(0, 120);
-        await real.reconcilePage('c1', _rows(50, 120), reachedStart: false);
+        await real.reconcilePage(
+          'c1',
+          _rows(50, 120),
+          asked: await real.heldIds('c1'),
+          reachedStart: false,
+        );
         await real.upsertAll(_rows(30, 50)); // older, but outside the range
         await open('c1');
         await settle();
@@ -441,7 +452,12 @@ void main() {
 
     test('a complete chat answers a short block from the store', () async {
       chat.history['c1'] = _rows(0, 70);
-      await real.reconcilePage('c1', _rows(0, 70), reachedStart: true);
+      await real.reconcilePage(
+        'c1',
+        _rows(0, 70),
+        asked: await real.heldIds('c1'),
+        reachedStart: true,
+      );
       await open('c1');
       await settle();
       expect(
@@ -544,7 +560,12 @@ void main() {
       'a window inside contiguousFrom..newestAt comes from the store',
       () async {
         chat.history['c1'] = _rows(0, 150);
-        await real.reconcilePage('c1', _rows(20, 150), reachedStart: false);
+        await real.reconcilePage(
+          'c1',
+          _rows(20, 150),
+          asked: await real.heldIds('c1'),
+          reachedStart: false,
+        );
         await open('c1');
         await settle();
 
@@ -560,7 +581,12 @@ void main() {
 
     test('a window reaching below contiguousFrom asks the server', () async {
       chat.history['c1'] = _rows(0, 150);
-      await real.reconcilePage('c1', _rows(20, 150), reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        _rows(20, 150),
+        asked: await real.heldIds('c1'),
+        reachedStart: false,
+      );
       await open('c1');
       await settle();
 

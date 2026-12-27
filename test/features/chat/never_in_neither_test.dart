@@ -200,6 +200,7 @@ void main() {
       },
       wrapDrafts: drafts,
     );
+    await listShown(t);
     net.up = false;
     await open(t);
     await wait(t, 3);
@@ -610,6 +611,7 @@ void main() {
         online,
         wrapQueue: (s) => FaultyStore(s)..failAllLoads = true,
       );
+      await listShown(t);
       online.up = false;
       online.failAfter = const Duration(seconds: 1);
       await open(t);
@@ -769,6 +771,7 @@ void main() {
       gallery: gallery,
       wrapQueue: (s) => FaultyStore(s)..failSaves = 100000,
     );
+    await listShown(t);
     net.up = false;
     net.failAfter = const Duration(seconds: 1);
     await open(t);

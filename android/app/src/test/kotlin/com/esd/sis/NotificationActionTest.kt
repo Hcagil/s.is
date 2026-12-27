@@ -99,6 +99,32 @@ class NotificationActionTest {
             ?.messages?.map { it.text.toString() }
             ?: listOf(n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
 
+    @Test
+    @Config(sdk = [30])
+    fun `API 30 locked - a Reply never waits for the draw lock`() {
+        arrives()
+        locked(true)
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = kotlin.concurrent.thread {
+            InstantPush.exclusive {
+                held.countDown()
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        assertTrue(held.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        CountingServer().use { server ->
+            val start = System.nanoTime()
+            tapReply(server.url, "typed on the lock screen")
+            val ms = (System.nanoTime() - start) / 1_000_000
+            release.countDown()
+            holder.join()
+            assertTrue("the tap waited $ms ms for the draw lock", ms < 2000)
+            waitFor("a Not sent line") { notSent() }
+            assertEquals("connections made", 0, server.connections.get())
+        }
+    }
+
     // ---- ActionClient: the same status map as the Dart client ----
 
     @Test

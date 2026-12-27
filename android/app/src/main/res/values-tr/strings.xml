@@ -4,6 +4,7 @@
     <string name="action_reply">Yanıtla</string>
     <string name="action_reply_hint">Mesaj</string>
     <string name="action_not_sent">Gönderilemedi</string>
+    <string name="action_mark_read_failed">Okundu olarak işaretlenemedi</string>
     <string name="notification_fallback">Yeni mesaj</string>
     <string name="reaction_generic">Mesajınıza yeni tepki</string>
     <string name="reaction_to_message">Mesajınıza %1$s tepkisini verdi</string>

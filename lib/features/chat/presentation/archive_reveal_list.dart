@@ -17,6 +17,7 @@ class ArchiveRevealList extends StatefulWidget {
     required this.separatorBuilder,
     required this.onRefresh,
     this.bottomPadding = 0,
+    this.findItemIndexCallback,
   });
 
   /// null = no archived chats: plain list, no hidden row
@@ -28,6 +29,9 @@ class ArchiveRevealList extends StatefulWidget {
 
   /// Empty room under the last row, so floating buttons never cover it.
   final double bottomPadding;
+
+  /// Lets a row keep its state when the order changes.
+  final ChildIndexGetter? findItemIndexCallback;
 
   @override
   State<ArchiveRevealList> createState() => _ArchiveRevealListState();
@@ -73,6 +77,7 @@ class _ArchiveRevealListState extends State<ArchiveRevealList> {
               itemCount: widget.itemCount,
               itemBuilder: widget.itemBuilder,
               separatorBuilder: widget.separatorBuilder,
+              findItemIndexCallback: widget.findItemIndexCallback,
             ),
             if (widget.header != null)
               // Lets even a short list scroll far enough to hide the header.

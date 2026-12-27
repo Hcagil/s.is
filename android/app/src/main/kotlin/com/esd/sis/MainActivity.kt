@@ -31,6 +31,7 @@ private const val REPLY_CHANNEL = "sis/encrypted_reply"
 private const val LAUNCH_TAP_CHANNEL = "sis/launch_tap"
 private const val DEVICE_FACTS_CHANNEL = "sis/device_facts"
 private const val DOWNLOADS_CHANNEL = "sis/downloads"
+private const val STORE_CHANNEL = "sis/store"
 private const val REQUEST_TONE = 9103
 private const val REQUEST_ATTACHMENTS = 9101
 private const val REQUEST_PICTURE = 9102
@@ -103,6 +104,24 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun cleanCaptures() = CaptureFolder.clean(File(cacheDir, "captures"), captureInUse)
 
+    // Android 10+: the parts of the screen where a drag is ours and not the back swipe.
+    private fun setBackSwipeExclusion(call: MethodCall, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val v = call.arguments as IntArray
+                // The Flutter view: Dart's pixels start at its corner.
+                val view = findViewById<android.view.View>(io.flutter.embedding.android.FlutterFragment.FLUTTER_VIEW_ID)
+                    ?: window.decorView
+                view.systemGestureExclusionRects = (0 until v.size / 4).map { i ->
+                    android.graphics.Rect(v[4 * i], v[4 * i + 1], v[4 * i + 2], v[4 * i + 3])
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("sis.crop", "back swipe exclusion", e)
+            }
+        }
+        result.success(null)
+    }
+
     override fun onDestroy() {
         pickExecutor.shutdown()
         super.onDestroy()
@@ -129,6 +148,7 @@ class MainActivity : FlutterFragmentActivity() {
                         runOnUiThread { result.success(null) }
                     }
                     "cropPicture" -> cropPicture(call, result)
+                    "setBackSwipeExclusion" -> setBackSwipeExclusion(call, result)
                     "cutoutSupported" -> result.success(stickerCutout.supported().also { if (it) stickerCutout.requestModel() })
                     "cutoutMask" -> cutoutMask(call, result)
                     else -> result.notImplemented()
@@ -201,6 +221,8 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "take") result.success(takeLaunchTap()) else result.notImplemented()
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORE_CHANNEL)
+            .setMethodCallHandler { call, result -> StorePage.handle(this, call, result) }
         shareReader.cleanStale()
         handleShare(intent)
     }

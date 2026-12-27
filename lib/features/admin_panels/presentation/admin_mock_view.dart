@@ -427,10 +427,11 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
       children: [
         Align(
           alignment: Alignment.centerLeft,
-          // Wraps like the Questions chips (large letters).
-          child: Padding(
+          // One line; too wide (large letters): swipe sideways.
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
+            child: Row(
               spacing: 8,
               children: [
                 chip(

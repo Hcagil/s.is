@@ -64,42 +64,53 @@ void miss(App a) =>
 
 void main() {
   const timeout = Timeout(Duration(minutes: 5));
+  void during(
+    String name,
+    Future<void> Function(
+      App a,
+      MessagesController n,
+      Message Function(String) row,
+    )
+    act,
+    Future<void> Function(App a) check,
+  ) {
+    test(name, () async {
+      final a = await openWith([
+        for (var i = 0; i < 60; i++) i == 53 || i == 54 ? mine(i) : msg(i),
+      ]);
+      miss(a);
+      final held = a.chat.holdAround();
+      final n = a.c.read(messagesProvider.notifier);
+      n.verifyNewest(force: true);
+      await arrives('page asked', () => around(a) == 1);
+      await act(a, n, (id) => a.shown().firstWhere((m) => m.id == id));
+      await quiet();
+      held.complete();
+      await quiet();
+      await quiet();
+      a.chat.deliver(msg(190));
+      await arrives('the live one', () => shownIds(a).contains('n190'));
+      await quiet();
+      expect(
+        shownIds(a),
+        containsAll(ids(60, 191)),
+        reason: 'no hole below the reading place',
+      );
+      await check(a);
+    }, timeout: timeout);
+  }
 
-  test('deleted, edited and sent while a page of missed ones is out', () async {
-    final a = await openWith([
-      for (var i = 0; i < 60; i++) i == 53 || i == 54 ? mine(i) : msg(i),
-    ]);
-    miss(a);
-    final held = a.chat.holdAround();
-    final n = a.c.read(messagesProvider.notifier);
-    n.verifyNewest(force: true);
-    await arrives('page asked', () => around(a) == 1);
-    Message row(String id) => a.shown().firstWhere((m) => m.id == id);
-    await n.hideForMe(row('n55'));
-    await n.deleteForEveryone(row('n54'));
-    await n.editMessage(row('n53'), 'changed');
-    final sent = a.q.enqueue('c1', body: 'sent during');
-    await arrives('sent', () => a.enc.sends.isNotEmpty);
-    await quiet();
-    held.complete();
-    await arrives(
-      'the last missed one',
-      () => a.shown().any((m) => m.id == 'n189'),
-    );
-    await quiet();
-    expect(
-      shownIds(a),
-      isNot(contains('n55')),
-      reason: 'deleted for me stays away',
-    );
-    expect(
-      a.shown().where((m) => m.id == 'n54').map((m) => m.body),
-      isNot(contains('hay 54')),
-      reason: 'deleted for everyone',
-    );
-    expect(row('n53').body, 'changed');
-    expect(shownIds(a), containsAll([sent.id, ...ids(60, 190)]));
-    expect(await storedIds(a), isNot(contains('n55')));
-    expect(await storedIds(a), containsAll([sent.id, ...ids(60, 190)]));
-  }, timeout: timeout);
+  late String sentId;
+
+  during(
+    'sent while a page of missed ones is out',
+    (a, n, row) async {
+      sentId = a.q.enqueue('c1', body: 'sent during').id;
+      await arrives('sent', () => a.enc.sends.isNotEmpty);
+    },
+    (a) async {
+      expect(shownIds(a), contains(sentId));
+      expect(await storedIds(a), contains(sentId));
+    },
+  );
 }

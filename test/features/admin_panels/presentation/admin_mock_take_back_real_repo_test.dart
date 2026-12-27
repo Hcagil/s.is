@@ -152,7 +152,8 @@ void main() {
       await s.dashboard(t, {
         'mock_approved': listed([(5, 3)]),
       });
-      s.rig.cloudHttp.failing.add('admin_view_send');
+      // A real refusal; a server error (500) waits, see "a busy server".
+      s.rig.cloudHttp.refusing['admin_view_send'] = (403, '42501');
       await h.takeBack(t, 'f1');
       expect(barSays('Not sent. The approval still counts.'), findsOneWidget);
       expect(
@@ -160,7 +161,7 @@ void main() {
         findsOneWidget,
         reason: 'still in the Approved list',
       );
-      s.rig.cloudHttp.failing.clear();
+      s.rig.cloudHttp.refusing.clear();
       await h.press(t, retryButton);
       expect(undoBar, findsOneWidget);
       expect(barSays('Taken back'), findsOneWidget);

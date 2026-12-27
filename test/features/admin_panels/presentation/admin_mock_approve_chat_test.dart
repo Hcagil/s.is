@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 
-import '../../../support/l10n.dart';
 import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_in_chat.dart';
 import '../../../support/mock_leave_frames.dart' show noAnimations;
@@ -95,17 +94,16 @@ void main() {
 
   linksScene(
     r,
-    'point 2: sending fails: the mock stays open with the notice, the card does not change',
+    // Point 25 of the approved list (Mock-M-00015); before: the mock stayed
+    // open with a notice.
+    'look 25: sending fails: the mock closes, the same place in the chat, the card is not Approved',
     semantics: false,
     (t) async {
       final before = await fromCard(t);
       r.q.repo.sendResult = const Err(NetworkFailure('x'));
       await t.tap(byK('admin-preview-approve'));
+      expect(await c.untilClosed(t), isTrue, reason: 'the mock closes');
       await r.go(t, 40);
-      expect(c.viewer, findsOneWidget);
-      expect(find.text(l10nEn.adminMockApproveNotSent), findsOneWidget);
-      expect(byK('admin-preview-approve'), findsOneWidget);
-      await c.closeBy(t, 'Close');
       expect(c.mark('f1'), findsNothing);
       c.samePlaces(t, before);
     },

@@ -1399,7 +1399,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             return flush ? failure : null;
           }
         }
-        if (flush) {
+        // Approve and Take back have no box to stay in: the Mocks row says
+        // "Not sent" with the reason and Resend.
+        if (flush || (kept && epoch != null && _mockOf(message) != null)) {
+          await stored;
           if (ref.mounted && _wipeCount == wipedAt) {
             _refuse(message, switch (failure) {
               DeniedFailure() => AdminRefusal.denied,

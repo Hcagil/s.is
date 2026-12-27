@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/bubble_box.dart';
 import '../../../app/delivery_tick.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
@@ -479,7 +480,6 @@ class _Bubble extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = SisBrand.of(context);
-    final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final words = mine
         ? Text(linkifyAdminIds(text), style: TextStyle(color: fg))
@@ -490,7 +490,7 @@ class _Bubble extends ConsumerWidget {
             onOtherLink: (id) => openAdminIdLink(context, ref, id),
           );
     final small = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: fg.withValues(alpha: SisTokens.timeOpacity));
+        ?.copyWith(color: SisBubbleBox.timeInk(t, mine: mine));
     final clock = pending
         ? Row(
             mainAxisSize: MainAxisSize.min,
@@ -502,63 +502,52 @@ class _Bubble extends ConsumerWidget {
           )
         : Text(time, style: small);
 
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-        ),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (mine && about != null) AdminAboutLine(about!, color: fg),
-            if (card case final card?)
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  GestureDetector(
-                    // The card's button is the one for screen readers.
-                    excludeFromSemantics: true,
-                    onTap: onWords,
-                    // A hold is not a press: nothing happens, as on every
-                    // other message.
-                    onLongPress: onWords == null ? null : () {},
-                    child: words,
+    return SisBubbleBox(
+      mine: mine,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (mine && about != null) AdminAboutLine(about!, color: fg),
+          if (card case final card?)
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GestureDetector(
+                  // The card's button is the one for screen readers.
+                  excludeFromSemantics: true,
+                  onTap: onWords,
+                  // A hold is not a press: nothing happens, as on every
+                  // other message.
+                  onLongPress: onWords == null ? null : () {},
+                  child: words,
+                ),
+                const SizedBox(height: 8),
+                card,
+              ],
+            )
+          else
+            words,
+          if (replaced)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    AppLocalizations.of(context).adminFileReplaced,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: small,
                   ),
-                  const SizedBox(height: 8),
-                  card,
-                ],
-              )
-            else
-              words,
-            if (replaced)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      AppLocalizations.of(context).adminFileReplaced,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: small,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  clock,
-                ],
-              )
-            else
-              clock,
-          ],
-        ),
+                ),
+                const SizedBox(width: 8),
+                clock,
+              ],
+            )
+          else
+            clock,
+        ],
       ),
     );
   }

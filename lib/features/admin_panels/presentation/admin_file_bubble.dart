@@ -4,10 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/bubble_box.dart';
 import '../../../app/delivery_tick.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
-import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
 import '../../chat/domain/message.dart';
@@ -100,11 +100,10 @@ class AdminFileBubble extends ConsumerWidget {
     final t = SisBrand.of(context);
     final mine = entry.dir == AdminFileDir.up;
     final failed = mine && entry.state == AdminFileState.failed;
-    final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
     final timeStyle = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: fg.withValues(alpha: 0.7));
+        ?.copyWith(color: SisBubbleBox.timeInk(t, mine: mine));
     final words = captionAbove ? '' : m.body;
     final clock = Text(clockTime(at ?? m.createdAt), style: timeStyle);
     // Like the normal chat: the pending tick while our file goes up.
@@ -279,31 +278,20 @@ class AdminFileBubble extends ConsumerWidget {
             ],
           );
 
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        key: ValueKey('admin-file-bubble-${entry.id}'),
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+    return SisBubbleBox(
+      mine: mine,
+      boxKey: ValueKey('admin-file-bubble-${entry.id}'),
+      child: switch (entry.meta?.about ?? caption?.about) {
+        final about? when mine => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            AdminAboutLine(about, color: fg),
+            content,
+          ],
         ),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(SisSizes.radiusCard),
-        ),
-        child: switch (entry.meta?.about ?? caption?.about) {
-          final about? when mine => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              AdminAboutLine(about, color: fg),
-              content,
-            ],
-          ),
-          _ => content,
-        },
-      ),
+        _ => content,
+      },
     );
   }
 }

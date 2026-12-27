@@ -958,6 +958,11 @@ void main() {
     test('a message arriving while hidden is not marked read; after '
         'resume the server holds the read', () async {
       final c = await sanaIn(direct);
+      int unread() => c
+          .read(conversationListProvider)
+          .requireValue
+          .singleWhere((x) => x.id == direct)
+          .unread;
       c.read(appVisibleProvider.notifier).set(false);
       final before = await theoSeesSanaReadAt();
 
@@ -979,6 +984,7 @@ void main() {
         isFalse,
         reason: 'marked read while hidden (before: $before, now: $hidden)',
       );
+      expect(unread(), greaterThan(0), reason: 'unread until the return');
 
       c.read(appVisibleProvider.notifier).set(true);
       c.read(resumeCatchUpProvider)();
@@ -987,6 +993,10 @@ void main() {
         final at = await theoSeesSanaReadAt();
         return at != null && !at.isBefore(theirs.createdAt);
       }, 'the server to record the read after resume');
+      await eventually(() async => unread() == 0, 'the list to say read');
+      // The server's own number for this chat, not only this phone's.
+      final rows = (await sana.conversations() as Ok<List<Conversation>>).value;
+      expect(rows.singleWhere((x) => x.id == direct).unread, 0);
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
 }

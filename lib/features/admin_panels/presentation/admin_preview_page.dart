@@ -501,6 +501,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
           automaticallyImplyLeading: false,
           leadingWidth: 120,
           leading: TextButton(
+            key: const ValueKey('admin-preview-close'),
             onPressed: () => unawaited(_close()),
             child: Text(l.adminPreviewClose),
           ),

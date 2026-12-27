@@ -54,6 +54,8 @@ ClaimedKeys keysOf(String identity, {String otk = ''}) => ClaimedKeys(
 class _SignedIn extends SessionController {
   @override
   Future<SessionState> build() async => const Allowed(me);
+
+  void leave() => state = const AsyncData(SignedOut());
 }
 
 /// The fake server, with sentHash on its answers to this phone's send or edit.
@@ -143,6 +145,26 @@ class _Server extends ChatFake {
 
   Completer<void>? gate;
   int staleAnswers = 0;
+
+  /// Whether messagesBefore answers from [history], like the server.
+  bool answersBefore = false;
+
+  @override
+  Future<Result<List<Message>>> messagesBefore(
+    String conversationId,
+    DateTime before, {
+    int limit = 500,
+  }) async {
+    if (!answersBefore) {
+      return super.messagesBefore(conversationId, before, limit: limit);
+    }
+    final rows = history[conversationId] ?? const <Message>[];
+    final filtered = rows.where((m) => !m.createdAt.isAfter(before)).toList();
+    final result = filtered.length > limit
+        ? filtered.sublist(filtered.length - limit)
+        : filtered;
+    return Ok(result);
+  }
 
   /// The real repository opens locked rows before answering.
   Future<List<Message>> Function(List<Message>)? opened;

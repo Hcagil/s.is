@@ -308,8 +308,11 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
   void _maybeLoadOlder() {
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
-    final far = position.extentBefore > position.viewportDimension;
+    // Up to this far up counts as standing at the newest message.
+    final far = position.extentBefore > _atNewest;
     final messages = ref.read(messagesProvider.notifier);
+    // Above the newest message the list stands still (nothing moves under the eyes); back there, what came meanwhile is read in.
+    far ? messages.holdStill() : messages.release();
     // Back at the newest message after being away: check nothing was missed.
     if (_far.value && !far) messages.verifyNewest();
     _far.value = far;
@@ -317,7 +320,9 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
     if (position.extentBefore < 600) unawaited(messages.loadNewer());
   }
 
-  /// True while the list is more than a screen above its newest message.
+  static const _atNewest = 100.0;
+
+  /// True while the list is above [_atNewest]: it stands still and the button to the newest shows.
   final _far = ValueNotifier<bool>(false);
 
   /// Jump to the newest message. Nothing waits on the network: a jumped
@@ -786,7 +791,9 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
       final appended =
           now.last.id != was.last.id && now.any((m) => m.id == was.last.id);
       final live = !ref.read(messagesProvider.notifier).isJumped;
-      if (live && appended && now.last.isFrom(me ?? '')) {
+      // Near the newest, the page goes to whatever comes in, as at the very bottom.
+      final near = _scroll.hasClients && _scroll.position.pixels <= _atNewest;
+      if (live && appended && (now.last.isFrom(me ?? '') || near)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !_scroll.hasClients) return;
           _generation++; // stops a scroll to the unread line still running

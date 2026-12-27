@@ -33,6 +33,13 @@ void main() {
       ),
     ];
     openChat(a, 'c1');
+    await until(
+      'old1 is stored',
+      () async => (await select(
+        a.store,
+        "SELECT id FROM messages WHERE id = 'old1'",
+      )).isNotEmpty,
+    );
     await quiet();
     a.c.dispose();
 
@@ -52,5 +59,5 @@ void main() {
       );
       expect([for (final r in rows) r['body']], ['earlier']);
     });
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }

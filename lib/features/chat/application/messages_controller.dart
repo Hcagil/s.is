@@ -39,9 +39,41 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// live, newest window.
   bool _jumped = false;
 
-  /// Counts this member's own optimistic deletes and hides, so a background
-  /// re-read that began before one cannot undo it (see _verify).
-  int _ownEdits = 0;
+  /// True while the member reads above the newest message: no row is added until [release].
+  bool _reading = false;
+
+  /// A live row of another member arrived meanwhile and was not seen.
+  bool _unseen = false;
+
+  /// A retry fell while the list stood still: release() runs it.
+  bool _retryOwed = false;
+
+  void holdStill() {
+    // Also while a rebuild is out: it then leaves the list as it stands.
+    if (_jumped || (state.value?.isEmpty ?? true)) return;
+    _reading = true;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _held.clear(); // saved already: release() reads them in
+  }
+
+  /// The member stands at the newest message again: what came meanwhile is read in, without a hole.
+  void release() {
+    // Kept across a rebuild: what arrived unseen is read once they are here.
+    final conversationId = ref.read(openConversationProvider);
+    if (_unseen && conversationId != null && ref.read(appVisibleProvider)) {
+      _unseen = false;
+      ref.read(conversationListProvider.notifier).markRead(conversationId);
+    }
+    if (!_reading) return;
+    _reading = false;
+    if (_retryOwed) {
+      _retryOwed = false;
+      ref.invalidateSelf();
+    } else {
+      verifyNewest(force: true);
+    }
+  }
 
   /// One per server read of the newest page now in flight: the rows this phone
   /// stored since it was asked, by id (see [_sinceAsked]).
@@ -79,6 +111,78 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   bool _noOlder = false;
   bool _loadingOlder = false;
   bool _loadingNewer = false;
+
+  /// Set while the server has not yet answered whether rows are missing: the newest row the shown list surely reaches without a hole.
+  DateTime? _gapAfter;
+
+  /// Another member's live rows waiting for that answer, by id.
+  final _held = <String, Message>{};
+
+  /// Runs from the first of them: after 5 s without an answer they show.
+  Timer? _holdTimer;
+
+  /// The 5 s passed: further rows stand at once until the answer.
+  bool _holdOver = false;
+
+  static DateTime? _newest(List<Message>? list) =>
+      list?.where((m) => !m.isPending).lastOrNull?.createdAt;
+
+  void _endGap() {
+    _gapAfter = null;
+    _holdOver = false;
+    _held.clear();
+    _holdTimer?.cancel();
+    _holdTimer = null;
+  }
+
+  void _hold(Message message) {
+    _held[message.id] = message;
+    // No read is out (the last one failed): ask again, so the row is not left above a hole.
+    if (_landed.isEmpty) verifyNewest(force: true);
+    if (_holdOver) {
+      _release();
+    } else {
+      _holdTimer ??= Timer(const Duration(seconds: 5), _release);
+    }
+  }
+
+  /// [list] with the waiting rows it lacks, in order; [list] itself when none.
+  List<Message> _withHeld(List<Message> list) {
+    final ids = {for (final m in list) m.id};
+    final added = [
+      for (final m in _held.values)
+        if (!ids.contains(m.id) &&
+            m.deletion != MessageDeletion.vanished &&
+            !_isHidden(m.id))
+          m,
+    ];
+    if (added.isEmpty) return list;
+    return [...list, ...added]
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  }
+
+  /// No answer in time: the waiting rows are added below what stands. The mark stays, so the next answer fills in above them.
+  void _release() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    if (!ref.mounted || state.hasError) return;
+    _holdOver = true;
+    final current = state.value ?? const <Message>[];
+    _gapAfter ??= _newest(current);
+    final next = _withHeld(current);
+    _held.clear();
+    if (!identical(next, current)) state = AsyncData(next);
+  }
+
+  List<Message>? _unbroken(List<Message>? list) {
+    final after = _gapAfter;
+    if (after == null || list == null) return list;
+    return [
+      for (final m in list)
+        if (m.isPending || !m.createdAt.isAfter(after)) m,
+    ];
+  }
+
   int _catchUpRetries = 0;
   static const _maxCatchUpRetries = 5;
   DateTime _verifiedAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -124,10 +228,14 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
     final wasJumped = _jumped;
     _jumped = false;
+    _reading = false;
+    _retryOwed = false;
     final conversationId = ref.watch(openConversationProvider);
     if (_stateFor != conversationId) {
       final left = _stateFor;
-      if (left != null && !wasJumped) _remember(left, state.value);
+      if (left != null && !wasJumped) _remember(left, _unbroken(state.value));
+      _endGap(); // it belonged to the chat left
+      _unseen = false;
       _stateFor = conversationId;
       _catchUpRetries = 0; // a new chat open starts its own count
       // Launder the carried value, as ConversationListController.build does:
@@ -161,10 +269,16 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // carried over (its previews are read again).
     final shownBefore = fromJump
         ? const <Message>[]
-        : (state.value ?? const <Message>[]);
+        : (_unbroken(state.value) ?? const <Message>[]);
+    // In the same chat the mark and the waiting rows go on through a rebuild.
+    ref.onDispose(() {
+      _holdTimer?.cancel();
+      _holdTimer = null;
+    });
+    _held.values.toList().forEach(_hold);
 
     final repo = ref.read(chatRepositoryProvider);
-    final buffered = <Message>[];
+    final buffered = <Message>[..._held.values];
     var loaded = false;
     StreamSubscription<Message>? sub;
     ref.onDispose(() => unawaited(sub?.cancel()));
@@ -178,6 +292,17 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       _persist([message]);
       if (!loaded) {
         buffered.add(message);
+        // Another member's new row also shows after 5 s without an answer.
+        if (_held.containsKey(message.id)) {
+          _held[message.id] = message;
+        } else if (!message.isDeleted &&
+            message.editedAt == null &&
+            !message.isFrom(_me ?? '')) {
+          final newest = _newest(state.value);
+          if (newest == null || message.createdAt.isAfter(newest)) {
+            _hold(message);
+          }
+        }
         return;
       }
       if (message.isDeleted) {
@@ -195,8 +320,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       // Open on screen means read; tell the server so the count stays zero.
       // Only while the app is visible: one that lands while it is hidden is
       // marked by the resume catch-up, when the member actually returns.
-      if (!message.isFrom(_me ?? '') && ref.read(appVisibleProvider)) {
-        ref.read(conversationListProvider.notifier).markRead(conversationId);
+      if (!message.isFrom(_me ?? '')) {
+        if (_reading) {
+          _unseen = true;
+        } else if (ref.read(appVisibleProvider)) {
+          ref.read(conversationListProvider.notifier).markRead(conversationId);
+        }
       }
     }
 
@@ -306,19 +435,35 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       // Offline: what is stored and what waits to be sent count as something
       // to show.
       final shown = shownBefore.isNotEmpty ? shownBefore : stored;
-      final offline = [
+      // What stands stays, also a row shown below the mark; the question stays open.
+      final kept = [
         ...shown,
+        for (final m in state.value ?? const <Message>[])
+          if (m.conversationId == conversationId &&
+              !m.isPending &&
+              !shown.any((s) => s.id == m.id))
+            m,
+      ];
+      final offline = [
+        ...kept,
         for (final p
             in ref.read(sendQueueProvider)[conversationId] ?? const <Message>[])
-          if (!shown.any((m) => m.id == p.id)) p,
+          if (!kept.any((m) => m.id == p.id)) p,
       ];
+      if (_held.isNotEmpty) _gapAfter ??= _newest(shown);
       if (failed is DeniedFailure || offline.isEmpty) throw failed;
       // A few quick tries, then a slow one; never the error page over messages.
       final quick = _catchUpRetries < _maxCatchUpRetries;
       if (quick) _catchUpRetries++;
       // Cancelled with the build: no timer outlives the chat.
       final retry = Timer(Duration(seconds: quick ? 5 : 30), () {
-        if (alive && ref.mounted) ref.invalidateSelf();
+        if (alive && ref.mounted) {
+          if (_reading) {
+            _retryOwed = true;
+          } else {
+            ref.invalidateSelf();
+          }
+        }
       });
       ref.onDispose(retry.cancel);
       return offline;
@@ -335,7 +480,6 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             unawaited(
               _verify(
                 conversationId,
-                _ownEdits,
                 () => alive,
               ).then((_) => _fillPreviews(conversationId, () => alive)),
             );
@@ -345,7 +489,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             _catchUpRetries++;
             // Cancelled with the build: no timer outlives the chat.
             final retry = Timer(const Duration(seconds: 5), () {
-              if (alive && ref.mounted) ref.invalidateSelf();
+              if (alive && ref.mounted) {
+                if (_reading) {
+                  _retryOwed = true;
+                } else {
+                  ref.invalidateSelf();
+                }
+              }
             });
             ref.onDispose(retry.cancel);
           }
@@ -362,21 +512,42 @@ class MessagesController extends AsyncNotifier<List<Message>> {
           !asked.contains(id) &&
           !answeredIds.contains(id) &&
           !landed.containsKey(id);
-      // A row stored since the question (change feed, notification) must show with the answer. The newest page only, so the cost does not grow with the chat.
-      final newest = await askStore.older(
-        conversationId,
-        DateTime.utc(9999),
-        limit: messagePageSize,
-      );
-      later.addAll(newest.where((m) => isLater(m.id)));
+      // Rows stored since the question (change feed, notification) must show with the answer, with no hole down to it: read page by page until the answer is reached (an empty answer: until a page holds nothing new). The usual open reads one page.
+      var before = DateTime.utc(9999);
+      while (true) {
+        final batch = await askStore.older(
+          conversationId,
+          before,
+          limit: messagePageSize,
+        );
+        later.addAll(batch.where((m) => isLater(m.id)));
+        if (batch.length < messagePageSize) break;
+        if (answered.isEmpty
+            ? batch.every((m) => asked.contains(m.id))
+            : !batch.first.createdAt.isAfter(answered.last.createdAt)) {
+          break;
+        }
+        before = batch.first.createdAt;
+      }
       if (!alive) return const [];
     }
     _landed.remove(landed);
+    // Scrolled up while this read was out: the list stays as it stands, release() reads the rest in.
+    if (_reading && shownBefore.isNotEmpty) {
+      loaded = true;
+      // What changed on a shown row while the read was out shows at once.
+      final changed = {for (final m in buffered) m.id: m};
+      return [
+        for (final m in state.value ?? shownBefore)
+          changed[m.id] == null ? m : _keepText(m, changed[m.id]!),
+      ];
+    }
     final value = _sinceAsked(conversationId, [
       ...later,
       ...landed.values,
     ], answered);
     loaded = true;
+    _endGap();
     final known = {
       for (final m in shownBefore)
         if (m.attachmentPreview != null) m.id: m.attachmentPreview!,
@@ -444,16 +615,16 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
     final pending = ref.read(sendQueueProvider)[conversationId] ?? const [];
     // A later turn, so the list below is already the state when it runs.
-    final edits = _ownEdits;
     // Previews (one batched read) start at once, beside the verify read;
     // verify may add rows, so they are looked at again after it.
     unawaited(
       Future(() {
         unawaited(_fillPreviews(conversationId, () => alive));
+        // The first answer is in: rows are only missing here if the join is still out, and its own read above asks then.
         return _verify(
           conversationId,
-          edits,
           () => alive,
+          mayMiss: false,
         ).then((_) => _fillPreviews(conversationId, () => alive));
       }),
     );
@@ -493,6 +664,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (store == null) return;
     final keep = <Message>[];
     for (final m in list) {
+      if (_isHidden(m.id)) continue;
       if (m.deletion == MessageDeletion.vanished) {
         storeWrite(_removeVanished(ref, store, m));
       } else {
@@ -562,7 +734,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// -- build()'s own read, with a fresh subscription. Not while a build is
   /// loading (it is fresh) or a search jump is on screen.
   void catchUp() {
-    if (_jumped || state.isLoading) return;
+    if (_jumped || _reading || state.isLoading) return;
     ref.invalidateSelf();
   }
 
@@ -574,6 +746,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final conversationId = ref.read(openConversationProvider);
     if (conversationId == null ||
         _jumped ||
+        _reading ||
         state.isLoading ||
         state.hasError ||
         (state.value == null || (state.value!.isEmpty && !force))) {
@@ -589,7 +762,6 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     unawaited(
       _verify(
         conversationId,
-        _ownEdits,
         alive,
       ).then((_) => _fillPreviews(conversationId, alive)),
     );
@@ -788,11 +960,53 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
     if (newer.isNotEmpty || live) state = AsyncData([...now, ...newer]);
     if (live) {
-      final edits = _ownEdits;
-      unawaited(
-        _verify(conversationId, edits, () => ref.mounted && epoch == _epoch),
-      );
+      unawaited(_verify(conversationId, () => ref.mounted && epoch == _epoch));
     }
+  }
+
+  /// Most pages read to close a hole before the list starts over at the newest page.
+  static const _maxGapPages = 10;
+
+  /// The rows between what is shown and [page], a full newest page that does not reach back to it (more than a page was missed): read forward page by page, so the list never has a hole. Null: stop, the read is stale, or the chat is rebuilt (a failed read or too much to page), which shows the newest page alone and loads older rows on scroll.
+  Future<List<Message>?> _missedBefore(
+    String conversationId,
+    List<Message> page,
+    bool Function() stale,
+  ) async {
+    // Only the rows surely without a hole count: a live row standing below is not one of them.
+    final current = _unbroken(state.value) ?? const <Message>[];
+    if (page.length < messagePageSize ||
+        current.any((m) => m.id == page.first.id)) {
+      return const [];
+    }
+    var anchor = current
+        .where(
+          (m) => !m.isPending && m.createdAt.isBefore(page.first.createdAt),
+        )
+        .lastOrNull;
+    final gap = <Message>[];
+    for (var i = 0; anchor != null; i++) {
+      final from = anchor.createdAt;
+      if (!from.isBefore(page.first.createdAt)) break;
+      final more = i < _maxGapPages
+          ? await ref
+                .read(chatRepositoryProvider)
+                .messagesAround(conversationId, anchor)
+          : null;
+      if (stale()) return null;
+      if (more is! Ok<List<Message>>) {
+        ref.invalidateSelf();
+        return null;
+      }
+      final newer = [
+        for (final m in more.value)
+          if (m.createdAt.isAfter(from)) m,
+      ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      if (newer.isEmpty) break;
+      gap.addAll(newer);
+      anchor = newer.last;
+    }
+    return gap;
   }
 
   /// The first read can be served before the join took effect on the server:
@@ -801,25 +1015,45 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// an edit or delete that landed in the window replaces the old row.
   Future<void> _verify(
     String conversationId,
-    int edits,
-    bool Function() alive,
-  ) async {
+    bool Function() alive, {
+    bool mayMiss = true,
+  }) async {
     if (!alive() || !ref.mounted) return;
+    // From here the question "is anything missing?" is open; a failed answer leaves it open.
+    if (mayMiss) _gapAfter ??= _newest(state.value);
+    // A delete or hide made meanwhile does not end the read: hidden rows are skipped below and in _persist, and a deleted row is never rolled back (_newer).
+    bool stale() =>
+        !alive() ||
+        !ref.mounted ||
+        _jumped ||
+        _reading ||
+        ref.read(openConversationProvider) != conversationId;
     final landed = <String, Message>{};
     _landed.add(landed);
-    final result = await ref
-        .read(chatRepositoryProvider)
-        .messages(conversationId);
-    _landed.remove(landed);
-    // A delete or hide made meanwhile is not on the server yet: this read
-    // would put the row back.
-    if (!alive() || !ref.mounted || _jumped || edits != _ownEdits) return;
-    if (ref.read(openConversationProvider) != conversationId) return;
+    final List<Message> answer;
+    try {
+      final result = await ref
+          .read(chatRepositoryProvider)
+          .messages(conversationId);
+      if (stale() || result is! Ok<List<Message>>) return;
+      final page = result.value;
+      final gap = await _missedBefore(conversationId, page, stale);
+      if (gap == null) return;
+      final inPage = {for (final m in page) m.id};
+      answer = _sinceAsked(conversationId, landed.values, [
+        for (final m in gap)
+          if (!inPage.contains(m.id)) m,
+        ...page,
+      ]);
+    } finally {
+      _landed.remove(landed);
+    }
+    if (stale()) return; // the chat closed while the reads ran
     final current = state.value;
-    if (result is! Ok<List<Message>> || current == null) return;
-    final answer = _sinceAsked(conversationId, landed.values, result.value);
+    if (current == null) return;
     _persist(answer);
-    var next = current;
+    var next = _withHeld(current);
+    _endGap();
     for (final m in answer) {
       if (m.deletion == MessageDeletion.vanished || _isHidden(m.id)) {
         continue;
@@ -885,6 +1119,11 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// it was already upserted to the final, non-pending message above, and
   /// must stay.
   void _onQueueChanged(List<Message>? previous, List<Message> next) {
+    // His own message just queued goes to the newest, as today.
+    if (_reading &&
+        next.any((m) => !(previous?.any((p) => p.id == m.id) ?? false))) {
+      release();
+    }
     // Sending from a jumped window goes back to live first, so the sent
     // message shows at the bottom without a gap.
     if (_jumped && next.isNotEmpty) returnToLive();
@@ -919,6 +1158,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// A message deleted for everyone replaces its old self, and its photo
   /// leaves this phone's cache.
   void _deleted(Message message) {
+    if (_held.containsKey(message.id)) _held[message.id] = message;
     final current = state.value;
     if (current == null) return;
     final i = current.indexWhere((m) => m.id == message.id);
@@ -944,6 +1184,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// An edited message replaces its old self, in place, on this screen --
   /// and on every other open screen through the same Realtime update.
   void _edited(Message message) {
+    if (_held.containsKey(message.id)) _held[message.id] = message;
     final current = state.value;
     if (current == null) return;
     final i = current.indexWhere((m) => m.id == message.id);
@@ -964,7 +1205,6 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// rolled back when the server refuses; other open screens get it through
   /// Realtime.
   Future<Result<void>> deleteForEveryone(Message message) async {
-    _ownEdits++;
     // What the server will leave (a vanish inside 15 min): shown at the tap;
     // the Realtime echo corrects it if the clocks disagree at the edge.
     final placeholder = Message(
@@ -993,7 +1233,6 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// Hides [message] from this member only (delete for me). It leaves the
   /// list at once and comes back when the server refuses.
   Future<Result<void>> hideForMe(Message message) async {
-    _ownEdits++;
     _hidden[message.id] = _me;
     // A read in flight must not put it back from what was stored since it was asked.
     for (final landed in _landed) {
@@ -1078,9 +1317,6 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   }
 
   void _append(Message message) {
-    // A jumped window has no live end: a live row is read when paging down
-    // (loadNewer); appending it here would leave a gap.
-    if (_jumped) return;
     final current = state.value;
     if (current == null) return;
     final i = current.indexWhere((m) => m.id == message.id);
@@ -1093,7 +1329,23 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       final p = message.attachmentPath != null && message.isFrom(_me ?? '')
           ? current.indexWhere((m) => m.isPendingOf(message))
           : -1;
+      // Only a truly new row is gated: a shown one (or my own pending photo) is replaced where it stands, also while the list stands still. A jumped window has no live end: appending there would leave a gap.
+      if (p < 0) {
+        if (_jumped) return;
+        if (_reading) {
+          if (!message.isFrom(_me ?? '')) return; // saved already
+          release();
+        }
+      }
       if (p < 0 && !message.isPending) {
+        // While missed pages are out, another person's live row would stand right after the old rows; it is saved already and lands with the pages.
+        final after = _gapAfter;
+        if (after != null &&
+            !message.isFrom(_me ?? '') &&
+            message.createdAt.isAfter(after)) {
+          _hold(message);
+          return;
+        }
         // A row older than the oldest shown one (Realtime delivered it late) is
         // ignored, like the open's buffered merge: loadOlder fetches it in
         // order. A row inside the shown range goes in sorted, never at the end.
@@ -1541,7 +1793,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         when ref.mounted &&
             ref.read(openConversationProvider) == conversationId &&
             _requestedAnchorId == anchor.id) {
-      if (!_jumped) _liveBeforeJump = state.value;
+      if (!_jumped) _liveBeforeJump = _unbroken(state.value);
+      _endGap();
       _jumped = true;
       // A page read for the old list must not land in this window.
       _epoch++;

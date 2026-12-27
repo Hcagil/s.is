@@ -239,10 +239,12 @@ final class DriftMessageStore
   }) => _run(fallback, body, write: write);
 
   /// Runs [body] on the open database; any failure returns [fallback], except a [write] that fails after its retries (or cannot open the store), which throws [StoreWriteException] (no message: the SQL error can hold row data). A closed, erased or owner-less store still returns [fallback] for a write: that is on purpose.
+  /// [retry] false = one try only, for a read that fixes what was here before a server question: a later try also sees what was saved since, and the answer would remove it. A failed one answers [fallback], so nothing is removed this time.
   Future<T> _run<T>(
     T fallback,
     Future<T> Function(StoreDatabase db) body, {
     bool write = false,
+    bool retry = true,
   }) async {
     if (_closed || ownerId.isEmpty) return fallback;
     var record = _BeginRecord();
@@ -267,7 +269,8 @@ final class DriftMessageStore
             zoneValues: {_beginKey: record},
           );
         } catch (e) {
-          if (n >= 9 ||
+          if (!retry ||
+              n >= 9 ||
               !(e is DriftRemoteException ||
                   e is DriftWrappedException ||
                   e is SqliteException)) {
@@ -616,16 +619,17 @@ final class DriftMessageStore
           prev.newestAt != null &&
           prev.contiguousFrom != null &&
           prev.newestAt! >= oldest;
-      // A held chat never lifts contiguousFrom or completeness from a page the server may have cut short.
+      // A held chat never lifts contiguousFrom or completeness from a page the server may have cut short. A full page that does not reach the old block is not cut short: rows are missing in between, so the stored block starts at this page.
+      final apart = !joined && !reachedStart;
       final from = held
-          ? (prev?.contiguousFrom == null
+          ? (prev?.contiguousFrom == null || apart
                 ? oldest
                 : math.min(prev!.contiguousFrom!, oldest))
           : (reachedStart
                 ? oldest
                 : (joined ? math.min(prev.contiguousFrom!, oldest) : oldest));
       final complete = held
-          ? (prev?.complete ?? false)
+          ? (!apart && (prev?.complete ?? false))
           : (reachedStart || (joined && prev.complete));
       await db
           .into(db.syncStates)
@@ -888,7 +892,7 @@ final class DriftMessageStore
           ..addColumns([db.messages.id])
           ..where(db.messages.conversationId.equals(conversationId));
         return {for (final r in await q.get()) r.read(db.messages.id)!};
-      });
+      }, retry: false);
 
   @override
   Future<Set<String>> conversationIds() => _run<Set<String>>(const {}, (
@@ -904,7 +908,7 @@ final class DriftMessageStore
         )
         .get();
     return {for (final r in rows) r.read<String>('id')};
-  });
+  }, retry: false);
 
   @override
   Future<void> saveCursor(ChangeCursor c) => _write((db) async {

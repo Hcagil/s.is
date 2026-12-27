@@ -84,6 +84,17 @@ class RealRepoScene {
     await h.go(t, 40);
   }
 
+  /// The computer sends [items] and the phone reads them.
+  Future<void> computer(WidgetTester t, List<AdminItem> items) async {
+    _put({
+      't': 'items',
+      'cursor': 5 + _row,
+      'items': [for (final i in items) _wire(i)],
+    });
+    h.container.read(adminPanelsProvider.notifier).refresh().ignore();
+    await h.go(t, 40);
+  }
+
   /// The approval and take-back lines the phone sealed for the computer.
   List<Object?> get lines => [
     for (final m in LinkRustApi.current.sealed)

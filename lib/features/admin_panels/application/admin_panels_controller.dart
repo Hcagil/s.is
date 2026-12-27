@@ -75,6 +75,11 @@ const adminHistWait = Duration(seconds: 30);
 const adminTalkWait = Duration(seconds: 30);
 
 /// The panels' state; it is dropped when the screen is left.
+/// Null also for a failure the screen already shows as "Not sent": then no
+/// notice, and the box does not keep the text too.
+Failure? adminUnshown(Failure? f) =>
+    f is NetworkFailure && f.reason == 'shown' ? null : f;
+
 final adminPanelsProvider =
     NotifierProvider.autoDispose<AdminPanelsController, AdminPanelsState>(
       AdminPanelsController.new,
@@ -1399,9 +1404,23 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             return flush ? failure : null;
           }
         }
-        // Approve and Take back have no box to stay in: the Mocks row says
-        // "Not sent" with the reason and Resend.
-        if (flush || (kept && epoch != null && _mockOf(message) != null)) {
+        // Refused: the line says "Not sent" with the reason and Resend (a mock
+        // line has no box, so also when nothing could be stored).
+        // A clear no of the server; a road that gave no answer is not one.
+        final refused =
+            failure is DeniedFailure ||
+            (failure is NetworkFailure &&
+                !failure.retryable &&
+                failure.reason == null &&
+                failure.message == failureStrings.failServer);
+        if (flush ||
+            (kept &&
+                epoch != null &&
+                // Not after an unlink: nothing of it stays on the phone.
+                ref.mounted &&
+                state.gate == AdminGate.ready &&
+                (_mockOf(message) != null ||
+                    (refused && kind != 'task' && _lockCount == lockedAt)))) {
           await stored;
           if (ref.mounted && _wipeCount == wipedAt) {
             _refuse(message, switch (failure) {
@@ -1816,7 +1835,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// Sends the owner's answer to one question; the card then shows as waiting.
   Future<Failure?> answerQuestion(String id, String answer) {
-    return _send({
+    return _sendTapped({
       'answer_id': _newAnswerId(),
       'kind': 'question',
       'id': id,
@@ -1923,13 +1942,29 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     String? conv,
     AdminMockAbout? about,
     String? answerId,
-  }) => _send({
+  }) => _sendTapped({
     'answer_id': answerId ?? _newAnswerId(),
     'kind': 'talk',
     'text': text,
     'conv': ?conv,
     'about': ?about?.toJson(),
   });
+
+  /// A first send: reason 'shown' when the message now stands on screen as
+  /// "Not sent" (see [adminUnshown]). A mock line returns why.
+  Future<Failure?> _sendTapped(Map<String, Object?> message) async {
+    final f = await _send(message);
+    final shown =
+        f != null &&
+        ref.mounted &&
+        _mockOf(message) == null &&
+        state.answers.any(
+          (a) =>
+              a.message['answer_id'] == message['answer_id'] &&
+              a.status == AdminAnswerStatus.notSent,
+        );
+    return shown ? NetworkFailure(f.message, reason: 'shown') : f;
+  }
 
   /// Sends one file pointer sealed like any up message. Never tracked in the answers list: the pointer holds the file key, and a retry must seal a NEW pointer (new key, new path).
   Future<Failure?> sendFilePointer(Map<String, Object?> pointer) =>

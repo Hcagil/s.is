@@ -191,10 +191,12 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview>
     final cleared = panels.clearCount;
     final marks = _marks[n]!;
     final sentKey = _key(n, sent: true);
-    final failure = await panels.sendTalk(
-      adminDesignMarksText(_subjects[n - 1].name, marks),
-      conv: entry.conv,
-      about: AdminMockAbout.fromEntry(entry),
+    final failure = adminUnshown(
+      await panels.sendTalk(
+        adminDesignMarksText(_subjects[n - 1].name, marks),
+        conv: entry.conv,
+        about: AdminMockAbout.fromEntry(entry),
+      ),
     );
     // A sign-out or a new link during the send empties the store: stay out.
     if (failure == null &&

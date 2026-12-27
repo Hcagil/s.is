@@ -766,9 +766,9 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       // A page above may have sent it already.
       if (ref.read(adminPanelsProvider).sentQuestions.contains(q.id)) continue;
       if (a == null) continue;
-      final f = await ref
-          .read(adminPanelsProvider.notifier)
-          .answerQuestion(q.id, a);
+      final f = adminUnshown(
+        await ref.read(adminPanelsProvider.notifier).answerQuestion(q.id, a),
+      );
       if (!mounted) return;
       if (f != null) {
         showSisNotice(

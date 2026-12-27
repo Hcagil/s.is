@@ -195,7 +195,8 @@ final lastSeenProvider = FutureProvider.autoDispose.family<DateTime?, String>((
   final unconfirmed = ref.watch(
     unconfirmedOffProvider.select((s) => s.contains(ShareKind.lastSeen)),
   );
-  if (share == false && unconfirmed) return null;
+  // No own profile yet: the own wish is not known, so nothing is shown or asked.
+  if (share == null || (share == false && unconfirmed)) return null;
   final answer = await ref.read(presenceRepositoryProvider).lastSeenOf(userId);
   return switch (answer) {
     Ok(:final value) when share != false => value,

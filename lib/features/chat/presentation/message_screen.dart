@@ -310,6 +310,8 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
     final position = _scroll.position;
     final far = position.extentBefore > position.viewportDimension;
     final messages = ref.read(messagesProvider.notifier);
+    // Above the newest message the list stands still (nothing moves under the eyes); back there, what came meanwhile is read in.
+    position.extentBefore > 8 ? messages.holdStill() : messages.release();
     // Back at the newest message after being away: check nothing was missed.
     if (_far.value && !far) messages.verifyNewest();
     _far.value = far;

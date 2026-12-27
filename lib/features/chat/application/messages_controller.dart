@@ -39,6 +39,32 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// live, newest window.
   bool _jumped = false;
 
+  /// True while the member reads above the newest message: no row is added until [release].
+  bool _reading = false;
+
+  /// A live row of another member arrived meanwhile and was not seen.
+  bool _unseen = false;
+
+  void holdStill() {
+    if (_jumped || state.isLoading) return;
+    _reading = true;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _held.clear(); // saved already: release() reads them in
+  }
+
+  /// The member stands at the newest message again: what came meanwhile is read in, without a hole.
+  void release() {
+    if (!_reading) return;
+    _reading = false;
+    final conversationId = ref.read(openConversationProvider);
+    if (_unseen && conversationId != null && ref.read(appVisibleProvider)) {
+      ref.read(conversationListProvider.notifier).markRead(conversationId);
+    }
+    _unseen = false;
+    verifyNewest(force: true);
+  }
+
   /// One per server read of the newest page now in flight: the rows this phone
   /// stored since it was asked, by id (see [_sinceAsked]).
   final _landed = <Map<String, Message>>[];
@@ -192,6 +218,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
     final wasJumped = _jumped;
     _jumped = false;
+    _reading = false;
+    _unseen = false;
     final conversationId = ref.watch(openConversationProvider);
     if (_stateFor != conversationId) {
       final left = _stateFor;
@@ -281,8 +309,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       // Open on screen means read; tell the server so the count stays zero.
       // Only while the app is visible: one that lands while it is hidden is
       // marked by the resume catch-up, when the member actually returns.
-      if (!message.isFrom(_me ?? '') && ref.read(appVisibleProvider)) {
-        ref.read(conversationListProvider.notifier).markRead(conversationId);
+      if (!message.isFrom(_me ?? '')) {
+        if (_reading) {
+          _unseen = true;
+        } else if (ref.read(appVisibleProvider)) {
+          ref.read(conversationListProvider.notifier).markRead(conversationId);
+        }
       }
     }
 
@@ -414,7 +446,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       if (quick) _catchUpRetries++;
       // Cancelled with the build: no timer outlives the chat.
       final retry = Timer(Duration(seconds: quick ? 5 : 30), () {
-        if (alive && ref.mounted) ref.invalidateSelf();
+        if (alive && ref.mounted && !_reading) ref.invalidateSelf();
       });
       ref.onDispose(retry.cancel);
       return offline;
@@ -440,7 +472,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             _catchUpRetries++;
             // Cancelled with the build: no timer outlives the chat.
             final retry = Timer(const Duration(seconds: 5), () {
-              if (alive && ref.mounted) ref.invalidateSelf();
+              if (alive && ref.mounted && !_reading) ref.invalidateSelf();
             });
             ref.onDispose(retry.cancel);
           }
@@ -669,7 +701,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// -- build()'s own read, with a fresh subscription. Not while a build is
   /// loading (it is fresh) or a search jump is on screen.
   void catchUp() {
-    if (_jumped || state.isLoading) return;
+    if (_jumped || _reading || state.isLoading) return;
     ref.invalidateSelf();
   }
 
@@ -681,6 +713,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final conversationId = ref.read(openConversationProvider);
     if (conversationId == null ||
         _jumped ||
+        _reading ||
         state.isLoading ||
         state.hasError ||
         (state.value == null || (state.value!.isEmpty && !force))) {
@@ -960,6 +993,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         !alive() ||
         !ref.mounted ||
         _jumped ||
+        _reading ||
         ref.read(openConversationProvider) != conversationId;
     final landed = <String, Message>{};
     _landed.add(landed);
@@ -1052,6 +1086,11 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// it was already upserted to the final, non-pending message above, and
   /// must stay.
   void _onQueueChanged(List<Message>? previous, List<Message> next) {
+    // His own message just queued goes to the newest, as today.
+    if (_reading &&
+        next.any((m) => !(previous?.any((p) => p.id == m.id) ?? false))) {
+      release();
+    }
     // Sending from a jumped window goes back to live first, so the sent
     // message shows at the bottom without a gap.
     if (_jumped && next.isNotEmpty) returnToLive();
@@ -1248,6 +1287,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // A jumped window has no live end: a live row is read when paging down
     // (loadNewer); appending it here would leave a gap.
     if (_jumped) return;
+    if (_reading) {
+      if (!message.isFrom(_me ?? '')) return; // saved already
+      release();
+    }
     final current = state.value;
     if (current == null) return;
     final i = current.indexWhere((m) => m.id == message.id);

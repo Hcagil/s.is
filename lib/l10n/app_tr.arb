@@ -169,6 +169,7 @@
   "settingsShowLastSeenHint": "Bu kapalıyken siz de kimsenin son görülmesini göremezsiniz.",
   "settingsShowRead": "Mesajları okuduğumu göster",
   "settingsShowReadHint": "Bu kapalıyken başkalarının mesajlarınızı ne zaman okuduğunu göremezsiniz.",
+  "settingsSwitchOffNotSent": "Bu telefonda kapatıldı, SIS internet bağlantısı kurulunca başkaları için de kapatır.",
   "settingsAvatarVisibility": "Profil fotoğrafını kimler görsün",
   "settingsAvatarEveryone": "Herkes",
   "settingsAvatarEveryoneHint": "Profilinizi görebilen herkes",

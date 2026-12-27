@@ -573,6 +573,8 @@
   "@settingsShowRead": {"description": "Privacy switch for read receipts"},
   "settingsShowReadHint": "While this is off, you can't see when others read yours.",
   "@settingsShowReadHint": {"description": "Explains the read receipts switch"},
+  "settingsSwitchOffNotSent": "It's off on this phone, and SIS turns it off for others once you're connected.",
+  "@settingsSwitchOffNotSent": {"description": "Calm notice: a privacy switch was turned off without a connection"},
   "settingsAvatarVisibility": "Who can see my profile photo",
   "@settingsAvatarVisibility": {"description": "Heading above the profile picture audience options"},
   "settingsAvatarEveryone": "Everyone",

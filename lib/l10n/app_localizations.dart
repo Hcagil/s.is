@@ -1112,6 +1112,12 @@ abstract class AppLocalizations {
   /// **'While this is off, you can\'t see when others read yours.'**
   String get settingsShowReadHint;
 
+  /// Calm notice: a privacy switch was turned off without a connection
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s off on this phone, and SIS turns it off for others once you\'re connected.'**
+  String get settingsSwitchOffNotSent;
+
   /// Heading above the profile picture audience options
   ///
   /// In en, this message translates to:

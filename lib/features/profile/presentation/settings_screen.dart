@@ -51,7 +51,19 @@ Future<void> _setSharing(
     await ref.read(lastSeenReporterProvider)();
   }
   if (result case Err(:final failure) when context.mounted) {
-    showSisNotice(context, failure.message, isError: true);
+    // A turn-off with no connection already counts here: said calmly.
+    final kept =
+        (presence == false || typing == false || lastSeen == false) &&
+        failure is NetworkFailure &&
+        failure.retryable &&
+        failure.busy == null;
+    showSisNotice(
+      context,
+      kept
+          ? AppLocalizations.of(context).settingsSwitchOffNotSent
+          : failure.message,
+      isError: !kept,
+    );
   }
 }
 

@@ -556,6 +556,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu kapalıyken başkalarının mesajlarınızı ne zaman okuduğunu göremezsiniz.';
 
   @override
+  String get settingsSwitchOffNotSent =>
+      'Bu telefonda kapatıldı, SIS internet bağlantısı kurulunca başkaları için de kapatır.';
+
+  @override
   String get settingsAvatarVisibility => 'Profil fotoğrafını kimler görsün';
 
   @override

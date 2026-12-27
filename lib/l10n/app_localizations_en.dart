@@ -561,6 +561,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'While this is off, you can\'t see when others read yours.';
 
   @override
+  String get settingsSwitchOffNotSent =>
+      'It\'s off on this phone, and SIS turns it off for others once you\'re connected.';
+
+  @override
   String get settingsAvatarVisibility => 'Who can see my profile photo';
 
   @override

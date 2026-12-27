@@ -39,8 +39,8 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   bool _unsure = false;
   // "off" being saved right now: a read cannot end these.
   final _sending = <ShareKind>{};
-  // An "off" the server never got is sent once more; one it refused is not.
-  final _resent = <ShareKind>{};
+  // An "off" the server never got is sent again at every read that says "on",
+  // until it says off or refuses.
   final _refused = <ShareKind>{};
 
   @override
@@ -51,7 +51,6 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     _asks = 0;
     _unsure = false;
     _sending.clear();
-    _resent.clear();
     _refused.clear();
     ref.onDispose(() => _timer?.cancel());
     // Reconnected: ask again now, not at the next pause.
@@ -96,18 +95,14 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
         if (row.shares(kind) && !_refused.contains(kind)) kind,
     };
     await wish.keepOnly(row.userId, {..._sending, ...still});
-    final waiting = still.difference(_sending);
-    if (waiting.isEmpty) {
+    if (still.isEmpty) {
       _unsure = false;
       _asks = 0;
       _timer?.cancel();
     } else {
       _unsure = true;
-      final again = waiting.difference(_resent);
-      if (again.isNotEmpty) {
-        _resent.addAll(again);
-        unawaited(_resend(again));
-      }
+      final again = still.difference(_sending);
+      if (again.isNotEmpty) unawaited(_resend(again));
     }
     return row.hiding(await wish.of(row.userId));
   }
@@ -124,7 +119,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     if (_unsure && !(_timer?.isActive ?? false)) _later();
   }
 
-  // The "off" that never arrived, sent once more.
+  // The "off" that never arrived, sent again.
   Future<void> _resend(Set<ShareKind> off) async {
     final wish = ref.read(shareWishProvider);
     final repo = ref.read(profileRepositoryProvider);
@@ -137,9 +132,19 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     );
     _sending.removeAll(off);
     if (!ref.mounted || gen != wish.generation) return;
-    if (result case Ok(:final value)) {
-      wish.generation++;
-      await _take(value, wish.generation);
+    switch (result) {
+      // An answer still saying "on" waits for the next read: a send never
+      // starts from a send's own answer.
+      case Ok(:final value) when !off.any(value.shares):
+        wish.generation++;
+        await _take(value, wish.generation);
+      case Ok():
+        break;
+      case Err(:final failure):
+        if (failure is! NetworkFailure) {
+          _refused.addAll(off);
+          unawaited(_ask());
+        }
     }
   }
 
@@ -224,7 +229,6 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       shareLastSeen,
       shareReadStatus,
     ].any((value) => value != null);
-    _resent.removeAll({...off, ...on});
     _refused.removeAll({...off, ...on});
     final wish = ref.read(shareWishProvider);
     // Read now: the provider may be gone after the wait below.

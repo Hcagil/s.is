@@ -206,6 +206,9 @@ void main() {
       );
       w.chat.conversationsResult = conversationsResult;
       await home(t, w);
+      // Wide: just after midnight a row shows a date instead of a time, and
+      // beside it a name must not wrap.
+      t.view.physicalSize = const Size(700, 900) * t.view.devicePixelRatio;
       await healthy(
         t,
         'names',

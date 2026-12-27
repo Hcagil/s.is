@@ -79,6 +79,15 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// While missed pages are read: the newest row the shown list reaches without a hole. Later rows (live ones) are not carried over if the paging does not finish.
   DateTime? _gapAfter;
 
+  /// Runs from the first live row held back: after 5 s the chat starts over at the newest page.
+  Timer? _holdTimer;
+
+  void _endGap() {
+    _gapAfter = null;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+  }
+
   List<Message>? _unbroken(List<Message>? list) {
     final after = _gapAfter;
     if (after == null || list == null) return list;
@@ -137,7 +146,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (_stateFor != conversationId) {
       final left = _stateFor;
       if (left != null && !wasJumped) _remember(left, _unbroken(state.value));
-      _gapAfter = null; // it belonged to the chat left
+      _endGap(); // it belonged to the chat left
       _stateFor = conversationId;
       _catchUpRetries = 0; // a new chat open starts its own count
       // Launder the carried value, as ConversationListController.build does:
@@ -172,7 +181,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final shownBefore = fromJump
         ? const <Message>[]
         : (_unbroken(state.value) ?? const <Message>[]);
-    _gapAfter = null;
+    _endGap();
+    ref.onDispose(() => _holdTimer?.cancel());
 
     final repo = ref.read(chatRepositoryProvider);
     final buffered = <Message>[];
@@ -830,6 +840,18 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         )
         .lastOrNull;
     _gapAfter = anchor?.createdAt;
+    // A live row already shown past the hole comes off until the pages land.
+    if (anchor != null) {
+      final reached = anchor.createdAt;
+      final kept = [
+        for (final m in current)
+          if (m.isPending ||
+              m.isFrom(_me ?? '') ||
+              !m.createdAt.isAfter(reached))
+            m,
+      ];
+      if (kept.length != current.length) state = AsyncData(kept);
+    }
     final gap = <Message>[];
     for (var i = 0; anchor != null; i++) {
       final from = anchor.createdAt;
@@ -890,7 +912,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (stale()) return; // the chat closed while the reads ran
     final current = state.value;
     if (current == null) return;
-    _gapAfter = null;
+    _endGap();
     _persist(answer);
     var next = current;
     for (final m in answer) {
@@ -1165,6 +1187,16 @@ class MessagesController extends AsyncNotifier<List<Message>> {
           ? current.indexWhere((m) => m.isPendingOf(message))
           : -1;
       if (p < 0 && !message.isPending) {
+        // While missed pages are out, another person's live row would stand right after the old rows; it is saved already and lands with the pages.
+        final after = _gapAfter;
+        if (after != null &&
+            !message.isFrom(_me ?? '') &&
+            message.createdAt.isAfter(after)) {
+          _holdTimer ??= Timer(const Duration(seconds: 5), () {
+            if (ref.mounted) ref.invalidateSelf();
+          });
+          return;
+        }
         // A row older than the oldest shown one (Realtime delivered it late) is
         // ignored, like the open's buffered merge: loadOlder fetches it in
         // order. A row inside the shown range goes in sorted, never at the end.
@@ -1613,7 +1645,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             ref.read(openConversationProvider) == conversationId &&
             _requestedAnchorId == anchor.id) {
       if (!_jumped) _liveBeforeJump = _unbroken(state.value);
-      _gapAfter = null;
+      _endGap();
       _jumped = true;
       // A page read for the old list must not land in this window.
       _epoch++;

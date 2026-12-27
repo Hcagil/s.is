@@ -116,17 +116,30 @@ void main() {
     return out;
   }
 
-  for (final missed in [60, 130]) {
-    for (final how in ['rejoin']) {
+  Future<void> scrollDownToEnd(WidgetTester t) async {
+    for (
+      var i = 0;
+      i < 400 && (position(t).extentBefore > 0 || messages().isJumped);
+      i++
+    ) {
+      await t.drag(list(), const Offset(0, -600));
+      await frames(t, 2);
+    }
+    await frames(t, 10);
+  }
+
+  for (final missed in [1, 60, 130, 700]) {
+    for (final how in ['rejoin', 'back', 'failed page']) {
       testWidgets(
-        '$missed missed, $how: the rows around the reading place stay in the list',
+        '$missed missed, $how: the list stands still until scrolled down',
         (t) async {
-          await open(t);
+          final n = missed == 1 ? 121 : 120;
+          await open(t, n: n);
           await scrollUpBy(t, 1500);
           await frames(t);
           final before = place(t);
           expect(before, isNotEmpty, reason: 'fixture: messages on screen');
-          chat.history['c1'] = _history(120 + missed);
+          chat.history['c1'] = _history(n + missed);
           if (how == 'failed page') {
             chat.messagesAroundResult = const Err(
               NetworkFailure('No connection', retryable: true),
@@ -138,7 +151,9 @@ void main() {
             messages().verifyNewest(force: true);
           }
           await frames(t, 40);
-          final ids = {for (final m in c.read(messagesProvider).value!) m.id};
+          final after = place(t);
+          final ids = [for (final m in c.read(messagesProvider).value!) m.id];
+          expect(ids.last, 'c1-${n - 1}', reason: 'the list stands still');
           expect(
             ids,
             containsAll([
@@ -146,11 +161,24 @@ void main() {
             ]),
             reason: 'rows around the reading place left the list',
           );
-          expect(
-            ids,
-            contains('c1-${119 + missed}'),
-            reason: 'the missed ones came in',
-          );
+          for (final e in before.entries) {
+            expect(after[e.key], isNotNull, reason: '${e.key} left the screen');
+            expect(
+              after[e.key],
+              closeTo(e.value, 1.0),
+              reason: '${e.key} moved',
+            );
+          }
+          chat.messagesAroundResult = null;
+          await scrollDownToEnd(t);
+          final end = [
+            for (final m in c.read(messagesProvider).value!)
+              int.parse(m.id.substring(3)),
+          ];
+          expect(end.last, n + missed - 1, reason: 'the missed ones came in');
+          expect(end, [
+            for (var i = end.first; i <= end.last; i++) i,
+          ], reason: 'no gap, each once, in order');
         },
       );
     }

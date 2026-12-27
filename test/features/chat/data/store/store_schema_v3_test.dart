@@ -10,6 +10,7 @@ import 'package:sis/features/chat/domain/read_marks.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 List<(String, bool, DateTime?, DateTime?)> rows(List<ReadMark> marks) =>
     [for (final m in marks) (m.userId, m.shares, m.readAt, m.deliveredAt)]
@@ -54,10 +55,15 @@ void main() {
 
   test('a real v2 file keeps messages, search, sync state, list, meta olm_account and read_marks, and gets usable olm_sessions and send_queue', () async {
     final v2 = messages();
-    await v2.reconcilePage('c1', [
-      msg('m1', t: 1, body: 'kahvaltı hazır'),
-      msg('m2', t: 2, body: 'geliyorum'),
-    ], reachedStart: true);
+    await v2.reconcilePage(
+      'c1',
+      [
+        msg('m1', t: 1, body: 'kahvaltı hazır'),
+        msg('m2', t: 2, body: 'geliyorum'),
+      ],
+      asked: await v2.heldIds('c1'),
+      reachedStart: true,
+    );
     await v2.saveCursor(ChangeCursor(at(2), 'm2'));
     await DriftChatListSnapshotStore(v2)
         .save('owner-1', const [Conversation(id: 'c1', title: 'Aile')]);
@@ -101,7 +107,7 @@ void main() {
       final r = await db.customSelect('PRAGMA user_version').getSingle();
       return r.read<int>('user_version');
     });
-    expect(version, 6); // the current schema
+    expect(version, 7); // the current schema
 
     final tableSet = await tables(v3);
     expect(tableSet.contains('olm_sessions'), isTrue);
@@ -143,10 +149,15 @@ void main() {
 
   test('a real v1 file gets all three new tables', () async {
     final v1 = messages();
-    await v1.reconcilePage('c1', [
-      msg('m1', t: 1, body: 'kahvaltı hazır'),
-      msg('m2', t: 2, body: 'geliyorum'),
-    ], reachedStart: true);
+    await v1.reconcilePage(
+      'c1',
+      [
+        msg('m1', t: 1, body: 'kahvaltı hazır'),
+        msg('m2', t: 2, body: 'geliyorum'),
+      ],
+      asked: await v1.heldIds('c1'),
+      reachedStart: true,
+    );
     await v1.saveCursor(ChangeCursor(at(2), 'm2'));
     await DriftChatListSnapshotStore(v1)
         .save('owner-1', const [Conversation(id: 'c1', title: 'Aile')]);
@@ -174,7 +185,7 @@ void main() {
       final r = await db.customSelect('PRAGMA user_version').getSingle();
       return r.read<int>('user_version');
     });
-    expect(version2, 6);
+    expect(version2, 7);
 
     final tableSet2 = await tables(v3b);
     expect(tableSet2.contains('read_marks'), isTrue);
@@ -197,7 +208,7 @@ void main() {
         final r = await db.customSelect('PRAGMA user_version').getSingle();
         return r.read<int>('user_version');
       });
-      expect(version3, 6);
+      expect(version3, 7);
 
       final tableSet3 = await tables(fresh);
       expect(tableSet3.contains('reaction_plains'), isTrue);

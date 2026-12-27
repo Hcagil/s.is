@@ -5,6 +5,7 @@ import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 void main() {
   late DriftMessageStore store;
@@ -32,9 +33,12 @@ void main() {
 
   test('reconcilePage skips placeholder when stored row is readable', () async {
     await store.upsertAll([msg('m1')]); // stored 'hello'
-    await store.reconcilePage('c1', [
-      msg('m1', body: lockedBodyPlaceholder),
-    ], reachedStart: false);
+    await store.reconcilePage(
+      'c1',
+      [msg('m1', body: lockedBodyPlaceholder)],
+      asked: await store.heldIds('c1'),
+      reachedStart: false,
+    );
     expect(await bodyOf('m1'), equals('hello'));
   });
 
@@ -86,10 +90,12 @@ void main() {
     'reconcilePage batch: placeholder skip does not delete stored row',
     () async {
       await store.upsertAll([msg('m1')]); // stored 'hello'
-      await store.reconcilePage('c1', [
-        msg('m1', body: lockedBodyPlaceholder),
-        msg('m2', body: 'new', t: 1),
-      ], reachedStart: false);
+      await store.reconcilePage(
+        'c1',
+        [msg('m1', body: lockedBodyPlaceholder), msg('m2', body: 'new', t: 1)],
+        asked: await store.heldIds('c1'),
+        reachedStart: false,
+      );
       expect(await bodyOf('m1'), equals('hello'));
       expect(await bodyOf('m2'), equals('new'));
     },

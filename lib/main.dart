@@ -47,9 +47,14 @@ import 'features/admin_panels/data/switching_admin_panels_repository.dart';
 import 'features/admin_panels/data/webview_preview.dart';
 import 'features/admin_panels/presentation/admin_preview_page.dart';
 import 'features/auth/application/session_controller.dart';
+import 'features/backup/application/backup_providers.dart';
+import 'features/backup/data/rust_backup_cipher.dart';
+import 'features/backup/data/secure_backup_key_store.dart';
+import 'features/backup/data/supabase_backup_repository.dart';
 import 'features/auth/data/file_last_session_store.dart';
 import 'features/auth/data/secure_session_storage.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
+import 'features/chat/application/back_swipe_exclusion.dart';
 import 'features/chat/application/chat_controllers.dart';
 import 'features/chat/application/chat_drafts.dart';
 import 'features/chat/application/invite_link_controller.dart';
@@ -62,11 +67,13 @@ import 'features/chat/application/message_opener.dart';
 import 'features/chat/application/security_code_controller.dart';
 import 'features/chat/application/reaction_opener.dart';
 import 'features/chat/application/text_locker.dart';
+import 'features/chat/data/method_channel_back_swipe.dart';
 import 'features/chat/data/external_picker_channel.dart';
 import 'features/chat/data/file_video_importer.dart';
 import 'features/chat/data/method_channel_encrypted_reply.dart';
 import 'features/chat/data/method_channel_share_intake.dart';
 import 'features/chat/data/file_attachment_cache.dart';
+import 'features/chat/data/store/drift_backup_source.dart';
 import 'features/chat/data/store/drift_chat_list_snapshot_store.dart';
 import 'features/chat/data/store/drift_draft_store.dart';
 import 'features/chat/data/store/drift_message_store.dart';
@@ -528,6 +535,16 @@ Future<void> main() async {
             builtStore = store;
             return store;
           }),
+          backupSetupProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            final cipher = RustBackupCipher();
+            return (
+              remote: SupabaseBackupRepository(client),
+              source: DriftBackupSource(builtStore!),
+              keys: SecureBackupKeyStore(cipher),
+              cipher: cipher,
+            );
+          }),
           draftStoreProvider.overrideWith((ref) {
             ref.watch(messageStoreProvider);
             return DriftDraftStore(builtStore!);
@@ -618,6 +635,7 @@ Future<void> main() async {
           sharedVideoImporterProvider.overrideWithValue(
             FileVideoImporter(deviceFiles),
           ),
+          backSwipeExclusionProvider.overrideWithValue(keepFromBackSwipe),
           pictureCropperProvider.overrideWithValue(
             const NativePictureCropper(),
           ),

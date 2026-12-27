@@ -71,10 +71,15 @@ abstract interface class MessageStore {
   /// [reachedStart]; never rows newer than the page's newest; an empty page
   /// deletes nothing unless [reachedStart]), and moves the chat's [StoredSync]. [reachedStart] is
   /// true when the page is shorter than the page size, i.e. it holds the
-  /// first message.
+  /// first message. [asked] is the ids of this chat that were stored when the
+  /// page was asked for (read before the request went out); only those are
+  /// ever deleted, so a row written later is never dropped by an older answer.
+  /// When not [reachedStart], a row at the same instant as the page's oldest is
+  /// kept (the page may have been cut there).
   Future<void> reconcilePage(
     String conversationId,
     List<Message> page, {
+    required Set<String> asked,
     required bool reachedStart,
   });
 
@@ -114,6 +119,9 @@ abstract interface class MessageStore {
 
   /// Saves the change cursor.
   Future<void> saveCursor(ChangeCursor cursor);
+
+  /// Ids of every stored message of the chat; empty when the read fails.
+  Future<Set<String>> messageIds(String conversationId);
 
   /// Ids of every chat that has stored messages, a sync state or a list row.
   Future<Set<String>> conversationIds();

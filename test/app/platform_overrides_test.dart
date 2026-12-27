@@ -27,6 +27,7 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 
 import '../support/google_sign_in_stand_ins.dart';
 import '../support/url_launcher_platform.dart';
+import '../support/store_channel.dart';
 
 const _config = RuntimeConfig(
   supabaseUrl: 'http://supabase.test',
@@ -107,8 +108,11 @@ void main() {
         final update = c.read(updateRepositoryProvider);
         expect(update, isA<PlayUpdateRepository>());
         expect(update, isNot(isA<TestFlightUpdateRepository>()));
+        final store = FakeStore()..install();
+        addTearDown(store.remove);
         expect(await update.openStoreListing(), isTrue);
-        expect(urls.launches.first.url, 'market://details?id=com.esd.sis');
+        expect(store.calls, ['openPlayListing']);
+        expect(urls.launches, isEmpty);
 
         final r = await c.read(authRepositoryProvider).signInWithGoogle();
         expect(r, isA<Ok<void>>(), reason: '$r');

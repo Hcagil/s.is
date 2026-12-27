@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tool/ci_local.sh `sb_isolate` and `sb_cleanup` tests
 # 1 free slot: id, project_id, 7 ports in 25100..25109, api/db ports, exported vars, original config unchanged, .temp not copied
-# 2 a long dir name is cut to 30 chars
+# 2 a long dir name is cut: the whole id fits Supabase's 40 characters with a 7-digit pid
 # 3 a slot whose lock is held is skipped
 # 4 a slot with a busy port is skipped
 # 5 every port busy: non-zero, no hang
@@ -83,8 +83,10 @@ cmp "$tmp/My Work.Tree_X/supabase/config.toml" supabase/config.toml || fail "1: 
 # 2
 fixture "abcdefghijklmnopqrstuvwxyz0123456789XYZ"
 iso "$tmp/abcdefghijklmnopqrstuvwxyz0123456789XYZ"
-id="ci-abcdefghijklmnopqrstuvwxyz0123-$$"
-var SB_ID | grep -qxF "$id" || fail "2: SB_ID"
+id=$(var SB_ID)
+[[ $id == ci-abcdefghijklmnopqrst*-$$ ]] || fail "2: SB_ID $id"
+long=${id%-*}-1234567
+[ "${#long}" -le 40 ] || fail "2: $long has ${#long} characters, Supabase cuts at 40"
 
 # 3
 fixture "w3"

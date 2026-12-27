@@ -88,6 +88,45 @@ Future<void> hop(WidgetTester t) async {
   }
 }
 
+/// Waits for the list's first answer. Cut the network only after it: a first
+/// read that meets the dead [Net] is never answered, and the list stays empty.
+Future<void> listShown(WidgetTester t) async {
+  for (var i = 0; i < 100; i++) {
+    await hop(t);
+    final finder = find.byKey(const ValueKey('conversation-c1'));
+    if (finder.evaluate().isNotEmpty) {
+      return;
+    }
+  }
+  fail('the chat list did not come within 100 rounds');
+}
+
+/// Waits for [ok] with the app running; [what] names it when it never comes.
+Future<void> until(
+  WidgetTester t,
+  String what,
+  Future<bool> Function() ok,
+) async {
+  var there = false;
+  for (var i = 0; i < 100; i++) {
+    unawaited(ok().then((yes) => there = there || yes));
+    await hop(t);
+    if (there) return;
+  }
+  fail('$what did not come within 100 rounds');
+}
+
+/// Waits until the server's first list is on the phone, not only on the screen:
+/// what a test saves before it is judged by that answer, and a restart needs it.
+Future<void> listStored(WidgetTester t) async {
+  await listShown(t);
+  final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
+  await until(t, 'the chat list on the phone', () async {
+    final list = await c.read(chatListSnapshotStoreProvider).load('u1');
+    return list != null && list.isNotEmpty;
+  });
+}
+
 Future<NetChat> startApp(
   WidgetTester t, {
   required Net net,

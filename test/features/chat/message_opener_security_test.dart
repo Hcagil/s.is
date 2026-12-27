@@ -14,6 +14,7 @@ import 'package:sis/features/chat/domain/message_envelope.dart';
 
 import '../../support/opener_fakes.dart';
 import 'data/store/store_harness.dart' show StoreHarness, at;
+import '../../support/store_asked.dart';
 
 Message locked(String id, {int t = 0, int olmType = 1}) => Message(
   id: id,
@@ -137,15 +138,20 @@ void main() {
     test('store: reconcilePage never replaces a deleted row with a '
         'non-deleted one', () async {
       await real.upsertAll([deletedCopy('m1')]);
-      await real.reconcilePage('c1', [
-        Message(
-          id: 'm1',
-          conversationId: 'c1',
-          senderId: 'bob',
-          body: 'resurrected',
-          createdAt: at(0),
-        ),
-      ], reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        [
+          Message(
+            id: 'm1',
+            conversationId: 'c1',
+            senderId: 'bob',
+            body: 'resurrected',
+            createdAt: at(0),
+          ),
+        ],
+        asked: await real.heldIds('c1'),
+        reachedStart: false,
+      );
       expect((await stored('m1'))?.isDeleted, isTrue);
     });
   });

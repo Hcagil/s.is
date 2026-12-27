@@ -16,6 +16,9 @@ final class ConnectivityNetworkProbe implements NetworkProbe {
   final _channel = const MethodChannel('sis/network');
 
   @override
+  Stream<void> get changes => _connectivity.onConnectivityChanged.map((_) {});
+
+  @override
   Future<NetworkKind?> current() async {
     try {
       final results = await _connectivity.checkConnectivity();

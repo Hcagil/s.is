@@ -11,6 +11,7 @@ import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/data/store/drift_reaction_store.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 void main() {
   late StoreHarness h;
@@ -107,9 +108,12 @@ void main() {
     'a v3 file (no reaction_plains) is upgraded and keeps its messages',
     () async {
       final v3 = open();
-      await v3.reconcilePage('c1', [
-        msg('m1', t: 1, body: 'hello'),
-      ], reachedStart: true);
+      await v3.reconcilePage(
+        'c1',
+        [msg('m1', t: 1, body: 'hello')],
+        asked: await v3.heldIds('c1'),
+        reachedStart: true,
+      );
       await v3.run<void>(null, (db) async {
         await db.customStatement('DROP TABLE reaction_plains');
         await db.customStatement('PRAGMA user_version = 3');

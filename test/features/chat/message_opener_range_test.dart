@@ -13,6 +13,7 @@ import 'package:sis/features/chat/domain/message_envelope.dart';
 import '../../support/opener_fakes.dart';
 import '../../support/security_code_fakes.dart';
 import 'data/store/store_harness.dart' show StoreHarness, at;
+import '../../support/store_asked.dart';
 
 Message locked(String id, {int t = 0, String sender = 'bob'}) => Message(
   id: id,
@@ -58,10 +59,12 @@ void main() {
       engine.answer[ct(id)] = () => Ok(encodeEnvelope(id: id, text: text));
   // tests here
   test('A: locked body when contiguousFrom set and createdAt after', () async {
-    await real.reconcilePage('c1', [
-      plain('p2', t: 2, body: 'kept'),
-      plain('p3', t: 3, body: 'kept 3'),
-    ], reachedStart: false);
+    await real.reconcilePage(
+      'c1',
+      [plain('p2', t: 2, body: 'kept'), plain('p3', t: 3, body: 'kept 3')],
+      asked: await real.heldIds('c1'),
+      reachedStart: false,
+    );
     opens('l1', 'locked hello');
     await make().open([locked('l1', t: 5)]);
     expect(memory.held['c1'], equals(at(5)));
@@ -73,10 +76,12 @@ void main() {
   });
 
   test('B: body kept when createdAt before contiguousFrom', () async {
-    await real.reconcilePage('c1', [
-      plain('p2', t: 2, body: 'kept'),
-      plain('p3', t: 3, body: 'kept 3'),
-    ], reachedStart: false);
+    await real.reconcilePage(
+      'c1',
+      [plain('p2', t: 2, body: 'kept'), plain('p3', t: 3, body: 'kept 3')],
+      asked: await real.heldIds('c1'),
+      reachedStart: false,
+    );
     opens('l1', 'locked hello');
     await make().open([locked('l1', t: 5)]);
     expect(memory.held['c1'], equals(at(5)));
@@ -99,10 +104,12 @@ void main() {
   });
 
   test('D: locked body when createdAt exactly at contiguousFrom', () async {
-    await real.reconcilePage('c1', [
-      plain('p2', t: 2, body: 'kept'),
-      plain('p3', t: 3, body: 'kept 3'),
-    ], reachedStart: false);
+    await real.reconcilePage(
+      'c1',
+      [plain('p2', t: 2, body: 'kept'), plain('p3', t: 3, body: 'kept 3')],
+      asked: await real.heldIds('c1'),
+      reachedStart: false,
+    );
     opens('l1', 'locked hello');
     await make().open([locked('l1', t: 5)]);
     expect(memory.held['c1'], equals(at(5)));

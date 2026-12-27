@@ -26,6 +26,10 @@ class SecureChannelFake {
   final items = <String?, Map<String, String>>{};
   final calls = <SecureCall>[];
 
+  /// Keys that exist but readAll leaves out, as the iOS plugin does with a
+  /// value that is not text.
+  final hiddenFromReadAll = <String>{};
+
   /// When it returns true for a reading call (read, containsKey, readAll),
   /// that call fails the way a broken Keystore entry does.
   bool Function(String? group, String? key) failRead = (_, _) => false;
@@ -74,7 +78,8 @@ class SecureChannelFake {
           if (call.method == 'containsKey') {
             return items[group]?.containsKey(key) ?? false;
           }
-          return Map.of(items[group] ?? const {});
+          return Map.of(items[group] ?? const <String, String>{})
+            ..removeWhere((k, _) => hiddenFromReadAll.contains(k));
         case 'write':
           if (failWrite(group, key)) {
             throw PlatformException(code: '-25308', message: 'write refused');

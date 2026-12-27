@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import java.util.UUID
@@ -38,7 +39,15 @@ class EncryptedReplyActivity : Activity() {
 
         // Below API 31 the system cannot hold a Reply behind the unlock: refused while the phone is locked, nothing is kept or sent, and the existing "not sent" line shows (same guard as NotificationActionReceiver).
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked) {
-            NotificationActionReceiver().afterAction(this, conversationId, true, null, false)
+            val app = applicationContext
+            // Off the main thread: afterAction waits for the draw lock, and a draw may be waiting for the main thread. The thread outlives finish().
+            Thread {
+                try {
+                    NotificationActionReceiver().afterAction(app, conversationId, true, null, false)
+                } catch (e: Exception) {
+                    Log.w("EncryptedReply", "failed: ${e.javaClass.simpleName}")
+                }
+            }.start()
             finish()
             return
         }

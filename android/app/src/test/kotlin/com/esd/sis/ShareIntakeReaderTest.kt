@@ -322,6 +322,56 @@ class ShareIntakeReaderTest {
     }
 
     @Test
+    fun `total and failed counts are reported correctly`() {
+        // 12 good photos
+        val got1 = ShareIntakeReader(context).read(send(*(1..12).map { photo(name = "a$it.jpg") }.toTypedArray()))!!
+        assertEquals(12, got1["total"])
+        assertEquals(0, got1["failed"])
+        assertEquals(10, items(got1).size)
+        // 10 good photos
+        val got2 = ShareIntakeReader(context).read(send(*(1..10).map { photo(name = "b$it.jpg") }.toTypedArray()))!!
+        assertEquals(10, got2["total"])
+        assertEquals(0, got2["failed"])
+        assertEquals(10, items(got2).size)
+        // good, refused, good
+        val got3 = ShareIntakeReader(context).read(send(photo(), photo("0@$other"), photo()))!!
+        assertEquals(3, got3["total"])
+        assertEquals(1, got3["failed"])
+        assertEquals(2, items(got3).size)
+    }
+
+    @Test
+    fun `with more than ten shared a refused file among the first ten counts as failed`() {
+        val uris4 = (1..12).map { if (it == 2 || it == 12) photo("0@$other", "c$it.jpg") else photo(name = "c$it.jpg") }
+        val got4 = ShareIntakeReader(context).read(send(*uris4.toTypedArray()))!!
+        assertEquals(12, got4["total"])
+        assertEquals("items=" + items(got4).size, 1, got4["failed"])
+        assertEquals(9, items(got4).size)
+    }
+
+    @Test
+    fun `with more than ten shared a too large photo among the first ten counts as failed`() {
+        val uris = (1..12).map { if (it == 2) sized(photoCap + 1) else photo(name = "d$it.jpg") }
+        val got = ShareIntakeReader(context).read(send(*uris.toTypedArray()))!!
+        assertEquals(12, got["total"])
+        assertEquals("items=" + items(got).size, 1, got["failed"])
+        assertEquals(9, items(got).size)
+    }
+
+    @Test
+    fun `a share where every file fails is still an answer`() {
+        val got = ShareIntakeReader(context).read(send(photo("0@$other"), photo("0@$other")))!!
+        assertEquals(2, got["total"])
+        assertEquals(2, got["failed"])
+        assertEquals(0, items(got).size)
+    }
+
+    @Test
+    fun `nothing shared is no answer`() {
+        assertNull(ShareIntakeReader(context).read(send()))
+    }
+
+    @Test
     fun `text whose unit 3999 is a lead surrogate is cut to 3999 units`() {
         val text = "a".repeat(3999) + "\uD83D\uDE00" + "b".repeat(100)
         assertTrue(text[3999].isHighSurrogate())

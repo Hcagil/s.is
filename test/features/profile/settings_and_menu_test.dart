@@ -400,19 +400,75 @@ void main() {
       expect(switchOn(t, 'share-typing'), isFalse);
     });
 
+    const notSent =
+        "It's off on this phone, and SIS turns it off for others once you're connected.";
+
     testWidgets('a refused change keeps the stored value and says why', (
+      t,
+    ) async {
+      final p = ProfileFake(profile: maya)
+        ..saveResult = const Err(DeniedFailure());
+      await pumpApp(t, p);
+      await openPrivacy(t);
+      await flip(t, 'share-presence');
+      expect(p.saves, hasLength(1));
+      expect(switchOn(t, 'share-presence'), isTrue);
+      expect(find.text(notSent), findsNothing);
+      await t.pumpAndSettle(const Duration(seconds: 6));
+    });
+
+    testWidgets(
+      'off without a connection stays off, says so and is sent again',
+      (t) async {
+        final p = ProfileFake(profile: maya)
+          ..saveResult = const Err(
+            NetworkFailure('the network is unreachable', retryable: true),
+          );
+        await pumpApp(t, p);
+        await openPrivacy(t);
+        await flip(t, 'share-presence');
+        expect(find.text(notSent), findsOneWidget);
+        expect(switchOn(t, 'share-presence'), isFalse);
+        expect(find.textContaining('the network is unreachable'), findsNothing);
+        expect(p.saves.length, greaterThan(1));
+        expect(p.saves.every((s) => s.sharePresence == false), isTrue);
+        await t.pumpAndSettle(const Duration(seconds: 6));
+      },
+    );
+
+    testWidgets(
+      'on without a connection says the usual error, not the off words',
+      (t) async {
+        final p = ProfileFake(
+          profile: const OwnProfile(
+            userId: 'u1',
+            displayName: 'Maya Profile',
+            tag: 'maya',
+            onboardingDone: true,
+            sharePresence: false,
+          ),
+        )..saveResult = const Err(NetworkFailure('the network is unreachable'));
+        await pumpApp(t, p);
+        await openPrivacy(t);
+        await flip(t, 'share-presence');
+        expect(find.text(notSent), findsNothing);
+        expect(find.textContaining('the network is unreachable'), findsWidgets);
+        expect(switchOn(t, 'share-presence'), isFalse);
+        await t.pumpAndSettle(const Duration(seconds: 6));
+      },
+    );
+
+    testWidgets('read status off without a connection says the usual error', (
       t,
     ) async {
       final p = ProfileFake(profile: maya)
         ..saveResult = const Err(NetworkFailure('the network is unreachable'));
       await pumpApp(t, p);
       await openPrivacy(t);
-
-      await flip(t, 'share-presence');
-
-      expect(p.saves, hasLength(1));
-      expect(switchOn(t, 'share-presence'), isTrue);
+      await flip(t, 'share-read-status');
+      expect(find.text(notSent), findsNothing);
       expect(find.textContaining('the network is unreachable'), findsWidgets);
+      expect(switchOn(t, 'share-read-status'), isTrue);
       await t.pumpAndSettle(const Duration(seconds: 6));
     });
 

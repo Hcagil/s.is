@@ -230,7 +230,7 @@ void main() {
     },
   );
 
-  testWidgets('off with no connection, back much later', (
+  testWidgets('off with no connection, back much later: the off is sent', (
     WidgetTester t,
   ) async {
     final a = await start(t, Server());
@@ -242,9 +242,14 @@ void main() {
     await hidden(t, a, const Duration(minutes: 30), 'no connection yet');
     a.server.refuse = null;
     a.server.down = false;
-    await pass(t, const Duration(minutes: 5));
-    expect(a.shown, isTrue, reason: 'the server says on');
-    expect(a.visible, isTrue, reason: 'the server says on');
+    await hidden(
+      t,
+      a,
+      const Duration(minutes: 5),
+      'the off is still to be sent',
+    );
+    expect(a.server.profile.sharePresence, isFalse, reason: 'the off was sent');
+    expect(a.shown, isFalse, reason: 'the switch stays where he put it');
     await end(t, a);
   });
 

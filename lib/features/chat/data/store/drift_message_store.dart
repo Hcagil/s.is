@@ -616,16 +616,17 @@ final class DriftMessageStore
           prev.newestAt != null &&
           prev.contiguousFrom != null &&
           prev.newestAt! >= oldest;
-      // A held chat never lifts contiguousFrom or completeness from a page the server may have cut short.
+      // A held chat never lifts contiguousFrom or completeness from a page the server may have cut short. A full page that does not reach the old block is not cut short: rows are missing in between, so the stored block starts at this page.
+      final apart = !joined && !reachedStart;
       final from = held
-          ? (prev?.contiguousFrom == null
+          ? (prev?.contiguousFrom == null || apart
                 ? oldest
                 : math.min(prev!.contiguousFrom!, oldest))
           : (reachedStart
                 ? oldest
                 : (joined ? math.min(prev.contiguousFrom!, oldest) : oldest));
       final complete = held
-          ? (prev?.complete ?? false)
+          ? (!apart && (prev?.complete ?? false))
           : (reachedStart || (joined && prev.complete));
       await db
           .into(db.syncStates)

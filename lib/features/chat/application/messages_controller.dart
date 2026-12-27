@@ -805,6 +805,50 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
   }
 
+  /// Most pages read to close a hole before the list starts over at the newest page.
+  static const _maxGapPages = 10;
+
+  /// The rows between what is shown and [page], a full newest page that does not reach back to it (more than a page was missed): read forward page by page, so the list never has a hole. Null: stop, the read is stale, or the chat is rebuilt (a failed read or too much to page), which shows the newest page alone and loads older rows on scroll.
+  Future<List<Message>?> _missedBefore(
+    String conversationId,
+    List<Message> page,
+    bool Function() stale,
+  ) async {
+    final current = state.value ?? const <Message>[];
+    if (page.length < messagePageSize ||
+        current.any((m) => m.id == page.first.id)) {
+      return const [];
+    }
+    var anchor = current
+        .where(
+          (m) => !m.isPending && m.createdAt.isBefore(page.first.createdAt),
+        )
+        .lastOrNull;
+    final gap = <Message>[];
+    for (var i = 0; anchor != null; i++) {
+      final from = anchor.createdAt;
+      if (!from.isBefore(page.first.createdAt)) break;
+      final more = i < _maxGapPages
+          ? await ref
+                .read(chatRepositoryProvider)
+                .messagesAround(conversationId, anchor)
+          : null;
+      if (stale()) return null;
+      if (more is! Ok<List<Message>>) {
+        ref.invalidateSelf();
+        return null;
+      }
+      final newer = [
+        for (final m in more.value)
+          if (m.createdAt.isAfter(from)) m,
+      ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      if (newer.isEmpty) break;
+      gap.addAll(newer);
+      anchor = newer.last;
+    }
+    return gap;
+  }
+
   /// The first read can be served before the join took effect on the server:
   /// a message sent in between is in neither it nor the stream. A second read,
   /// after both, closes that window. Merged by id, so nothing is shown twice;
@@ -815,19 +859,37 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     bool Function() alive,
   ) async {
     if (!alive() || !ref.mounted) return;
-    final landed = <String, Message>{};
-    _landed.add(landed);
-    final result = await ref
-        .read(chatRepositoryProvider)
-        .messages(conversationId);
-    _landed.remove(landed);
     // A delete or hide made meanwhile is not on the server yet: this read
     // would put the row back.
-    if (!alive() || !ref.mounted || _jumped || edits != _ownEdits) return;
-    if (ref.read(openConversationProvider) != conversationId) return;
+    bool stale() =>
+        !alive() ||
+        !ref.mounted ||
+        _jumped ||
+        edits != _ownEdits ||
+        ref.read(openConversationProvider) != conversationId;
+    final landed = <String, Message>{};
+    _landed.add(landed);
+    final List<Message> answer;
+    try {
+      final result = await ref
+          .read(chatRepositoryProvider)
+          .messages(conversationId);
+      if (stale() || result is! Ok<List<Message>>) return;
+      final page = result.value;
+      final gap = await _missedBefore(conversationId, page, stale);
+      if (gap == null) return;
+      final inPage = {for (final m in page) m.id};
+      answer = _sinceAsked(conversationId, landed.values, [
+        for (final m in gap)
+          if (!inPage.contains(m.id)) m,
+        ...page,
+      ]);
+    } finally {
+      _landed.remove(landed);
+    }
+    if (stale()) return; // the chat closed while the reads ran
     final current = state.value;
-    if (result is! Ok<List<Message>> || current == null) return;
-    final answer = _sinceAsked(conversationId, landed.values, result.value);
+    if (current == null) return;
     _persist(answer);
     var next = current;
     for (final m in answer) {

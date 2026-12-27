@@ -568,7 +568,7 @@ Deno.test({
   name: 'an answer for another shop => shape at step shop, no total',
   fn: async () => {
     await setup();
-    onShop = () => shopReply('25', 5);
+    onShop = () => shopReply('31', 5);
     await failsAt('shape', 'shop');
   },
 });

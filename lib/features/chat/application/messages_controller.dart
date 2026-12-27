@@ -49,7 +49,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   bool _retryOwed = false;
 
   void holdStill() {
-    if (_jumped || state.isLoading) return;
+    // Also while a rebuild is out: it then leaves the list as it stands.
+    if (_jumped || (state.value?.isEmpty ?? true)) return;
     _reading = true;
     _holdTimer?.cancel();
     _holdTimer = null;
@@ -58,13 +59,14 @@ class MessagesController extends AsyncNotifier<List<Message>> {
 
   /// The member stands at the newest message again: what came meanwhile is read in, without a hole.
   void release() {
-    if (!_reading) return;
-    _reading = false;
+    // Kept across a rebuild: what arrived unseen is read once they are here.
     final conversationId = ref.read(openConversationProvider);
     if (_unseen && conversationId != null && ref.read(appVisibleProvider)) {
+      _unseen = false;
       ref.read(conversationListProvider.notifier).markRead(conversationId);
     }
-    _unseen = false;
+    if (!_reading) return;
+    _reading = false;
     if (_retryOwed) {
       _retryOwed = false;
       ref.invalidateSelf();
@@ -227,13 +229,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final wasJumped = _jumped;
     _jumped = false;
     _reading = false;
-    _unseen = false;
     _retryOwed = false;
     final conversationId = ref.watch(openConversationProvider);
     if (_stateFor != conversationId) {
       final left = _stateFor;
       if (left != null && !wasJumped) _remember(left, _unbroken(state.value));
       _endGap(); // it belonged to the chat left
+      _unseen = false;
       _stateFor = conversationId;
       _catchUpRetries = 0; // a new chat open starts its own count
       // Launder the carried value, as ConversationListController.build does:
@@ -530,6 +532,11 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       if (!alive) return const [];
     }
     _landed.remove(landed);
+    // Scrolled up while this read was out: the list stays as it stands, release() reads the rest in.
+    if (_reading && shownBefore.isNotEmpty) {
+      loaded = true;
+      return state.value ?? shownBefore;
+    }
     final value = _sinceAsked(conversationId, [
       ...later,
       ...landed.values,

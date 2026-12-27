@@ -842,6 +842,10 @@ void main() {
       // Every try of the write fails until the app is closed.
       store!.failSaves = 1000;
       await send(t, 'save fails');
+      // The save follows the box's write: wait for the try, not for a time.
+      for (var i = 0; i < 100 && store!.failSaves == 1000; i++) {
+        await hop(t);
+      }
       expect(
         store!.failSaves,
         lessThan(1000),
@@ -859,6 +863,10 @@ void main() {
     await offlineChat(t, fault: (f) => store = f);
     store!.holdNextSave = true;
     await send(t, 'first text');
+    for (var i = 0; i < 100 && store!.holdNextSave; i++) {
+      await hop(t);
+    }
+    expect(store!.holdNextSave, isFalse, reason: 'setup: a save is held');
     await send(t, 'second text');
     store!.release.complete();
     await hop(t);

@@ -6,6 +6,11 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import 'preview_session.dart';
+
+// The native side wraps the Android web view so a dead renderer is reported.
+const _guardChannel = MethodChannel('sis/preview_guard');
+
 /// The marks the page hands over, or null. [url] is untrusted: only the exact
 /// address `<entry origin>/<token>/_sis/marks/<subject>/<marks>` is read.
 ({int subject, String marks})? previewMarksOf(Uri entryUri, String url) {
@@ -67,10 +72,10 @@ class _PreviewWebViewState extends State<_PreviewWebView> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF000000))
       // Chromium would log console lines with the token URL to logcat.
-      ..setOnConsoleMessage((_) {})
-      ..setNavigationDelegate(
-        NavigationDelegate(onNavigationRequest: _onNavigation),
-      );
+      ..setOnConsoleMessage((_) {});
+    final delegated = _controller.setNavigationDelegate(
+      NavigationDelegate(onNavigationRequest: _onNavigation),
+    );
 
     final platform = _controller.platform;
     if (platform is AndroidWebViewController) {
@@ -91,7 +96,27 @@ class _PreviewWebViewState extends State<_PreviewWebView> {
     unawaited(_controller.clearLocalStorage());
     unawaited(WebViewCookieManager().clearCookies());
 
-    unawaited(_controller.loadRequest(widget.entryUri));
+    unawaited(_load(delegated));
+  }
+
+  /// Loads the page; on Android only after the crash guard is on the web view.
+  Future<void> _load(Future<void> delegated) async {
+    final platform = _controller.platform;
+    if (platform is AndroidWebViewController) {
+      await delegated;
+      _guardChannel.setMethodCallHandler((call) async {
+        if (call.method == 'gone') PreviewSession.viewerFailed();
+      });
+      try {
+        await _guardChannel.invokeMethod<bool>(
+          'guard',
+          platform.webViewIdentifier,
+        );
+      } on MissingPluginException {
+        // No guard on this build: the page still opens.
+      }
+    }
+    if (mounted) await _controller.loadRequest(widget.entryUri);
   }
 
   NavigationDecision _onNavigation(NavigationRequest request) {

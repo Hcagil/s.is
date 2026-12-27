@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
 import '../../../app/new_theme.dart';
+import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
@@ -105,7 +106,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
       }
       _handle = h;
       _entryId = entryId;
-      unawaited(h.failed.then((_) => _close()));
+      unawaited(h.failed.then((_) => _failed(h)));
       _showNotice('updated');
     } catch (e) {
       dev.log('preview reload failed: ${e.runtimeType}', name: 'sis.preview');
@@ -284,6 +285,19 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     });
   }
 
+  /// The server or the web view's renderer died: the mock closes and says so.
+  Future<void> _failed(PreviewHandle handle) async {
+    if (!mounted || _closing || !identical(handle, _handle)) return;
+    if (handle is PreviewMarksHandle && handle.viewerCrashed) {
+      showSisNotice(
+        context,
+        AppLocalizations.of(context).adminPreviewError,
+        isError: true,
+      );
+    }
+    await _close();
+  }
+
   Future<void> _start(String path) async {
     try {
       final h = await ref.read(previewOpenerProvider)(path);
@@ -292,7 +306,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         return;
       }
       _handle = h;
-      unawaited(h.failed.then((_) => _close()));
+      unawaited(h.failed.then((_) => _failed(h)));
       setState(() {});
     } catch (e) {
       dev.log('preview open failed: ${e.runtimeType}', name: 'sis.preview');

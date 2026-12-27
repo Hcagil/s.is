@@ -251,7 +251,10 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     final current = state.value;
     if (current != null && off.isNotEmpty) {
       _sending.addAll(off);
-      ref.read(unconfirmedOffProvider.notifier).set({..._sending});
+      ref.read(unconfirmedOffProvider.notifier).set({
+        ...ref.read(unconfirmedOffProvider),
+        ..._sending,
+      });
       // Counts at once, and is kept on the phone before the request goes out.
       state = AsyncData(current.hiding(off));
       await wish.add(current.userId, off);

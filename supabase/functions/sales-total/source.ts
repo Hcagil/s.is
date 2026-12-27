@@ -1,10 +1,10 @@
-export type SalesStep = 'page' | 'action' | 'report' | 'parse';
+export type SalesStep = 'page' | 'action' | 'report' | 'shops' | 'shop';
 export type SalesErrorCode = 'login' | 'timeout' | 'shape' | 'config' | 'other';
 export class SalesError extends Error { constructor(readonly code: SalesErrorCode, readonly step?: SalesStep) { super(code); } }
 
 /**
  * The one place that talks to the sales source; base URL from secret SALES_SOURCE_URL (so a fake server can stand in), SALES_SOURCE_USER / SALES_SOURCE_PASSWORD;
- * returns the money total exactly as the source prints it.
+ * returns the sum of all shops' totals as "1.234.567,50". Any shop that fails fails the whole ask.
  */
 async function readCapped(res: Response): Promise<string> {
   const reader = res.body?.getReader();
@@ -25,6 +25,25 @@ async function readCapped(res: Response): Promise<string> {
   return chunks.map((c) => decoder.decode(c, { stream: true })).join('') + decoder.decode();
 }
 
+// Plain string search and JSON.parse only: no pattern runs over the page.
+function shopIds(html: string): string[] {
+  const at = html.indexOf('branches: [');
+  const block = at < 0 ? '' : html.slice(at + 'branches: '.length, at + 8192);
+  const end = block.indexOf('}]');
+  if (end < 0) throw new SalesError('shape');
+  let list: unknown;
+  try {
+    list = JSON.parse(block.slice(0, end + 2));
+  } catch {
+    throw new SalesError('shape');
+  }
+  if (!Array.isArray(list) || list.length === 0 || list.length > 20) throw new SalesError('shape');
+  const ids = list.map((s) => (s as { id?: unknown } | null)?.id);
+  if (!ids.every((id): id is string => typeof id === 'string' && /^[0-9]{1,10}$/.test(id))) throw new SalesError('shape');
+  if (new Set(ids).size !== ids.length) throw new SalesError('shape'); // a shop twice would count twice
+  return ids;
+}
+
 export async function fetchSalesTotal(day: string, prev: boolean): Promise<string> {
   void day; // shortcut: durum picks the day on the source's side; tarihBaslangic/tarihBitis not sent, add if the real call shows durum alone is not enough
   const baseUrl = Deno.env.get('SALES_SOURCE_URL');
@@ -35,6 +54,7 @@ export async function fetchSalesTotal(day: string, prev: boolean): Promise<strin
   }
   const base = baseUrl.replace(/\/+$/, '');
   const signal = AbortSignal.timeout(15000);
+  const durum = prev ? 'dun' : 'bugun';
   let step: SalesStep = 'page';
   try {
     // the site rejects a login without the anti-forgery token (hidden field + matching cookie from the login page)
@@ -64,18 +84,35 @@ export async function fetchSalesTotal(day: string, prev: boolean): Promise<strin
     if (res.status >= 400 || set.length === 0) throw new SalesError('login', step);
     const cookie = [...pre, ...set.map((c) => c.split(';')[0])].join('; ');
     step = 'report';
-    const res2 = await fetch(`${base}/OzetRaporlar/List?durum=${prev ? 'dun' : 'bugun'}`, { redirect: 'manual', signal, headers: { Cookie: cookie } });
+    const res2 = await fetch(`${base}/OzetRaporlar/List?durum=${durum}`, { redirect: 'manual', signal, headers: { Cookie: cookie } });
     if (res2.status !== 200) {
       await res2.body?.cancel();
       throw new SalesError('login', step); // a wrong login also answers 302: only 200 means the session is accepted
     }
-    step = 'parse';
-    const html = await readCapped(res2);
-    // the regex backtracks badly on a crafted body, so it only sees the 512 bytes after the label
-    const i = html.indexOf('Toplam Ciro</div>');
-    const m = i < 0 ? null : html.slice(i, i + 512).match(/Toplam Ciro<\/div>\s*<[^>]*class="[^"]*dash-stat-value[^"]*"[^>]*>\s*([0-9.,]+)\s*</);
-    if (!m) throw new SalesError('shape', step);
-    return m[1];
+    step = 'shops';
+    const ids = shopIds(await readCapped(res2));
+    step = 'shop';
+    let kurus = 0; // whole kurus: no rounding errors in the sum
+    for (const id of ids) {
+      const r = await fetch(`${base}/BranchReportData/SummaryBranch?durum=${durum}&branchId=${id}`, { redirect: 'manual', signal, headers: { Cookie: cookie } });
+      if (r.status !== 200) {
+        await r.body?.cancel();
+        const signedOut = (r.status >= 300 && r.status < 400) || r.status === 401 || r.status === 403;
+        throw new SalesError(signedOut ? 'login' : 'other', step);
+      }
+      const text = await readCapped(r); // outside the try: a timeout stays a timeout
+      let body: { ok?: unknown; ciro?: unknown } | null;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        throw new SalesError('shape', step);
+      }
+      const ciro = body?.ciro;
+      if (body?.ok !== true || typeof ciro !== 'number' || !Number.isFinite(ciro) || ciro < 0) throw new SalesError('shape', step);
+      kurus += Math.round(ciro * 100);
+    }
+    const lira = String(Math.floor(kurus / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return `${lira},${String(kurus % 100).padStart(2, '0')}`;
   } catch (e) {
     if (e instanceof SalesError) throw e.step ? e : new SalesError(e.code, step);
     const n = (e as { name?: string }).name;

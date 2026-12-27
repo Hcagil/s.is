@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
+import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/attachment.dart';
 import '../domain/own_profile.dart';
 import '../domain/profile_repository.dart';
@@ -48,6 +49,11 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     _unsure = false;
     _sending.clear();
     ref.onDispose(() => _timer?.cancel());
+    // Reconnected: ask again now, not at the next pause.
+    final rejoin = ref
+        .watch(realtimeRejoinedProvider)
+        .listen((_) => retryIfFailed());
+    ref.onDispose(rejoin.cancel);
     // Once the profile says the first-run screen is done, the session marker
     // may stand in for the gate on the next cold start.
     listenSelf((_, next) {
@@ -147,6 +153,8 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       if (shareLastSeen == false) ShareKind.lastSeen,
     };
     final wish = ref.read(shareWishProvider);
+    // Read now: the provider may be gone after the wait below.
+    final repo = ref.read(profileRepositoryProvider);
     final current = state.value;
     if (current != null && off.isNotEmpty) {
       _sending.addAll(off);
@@ -155,18 +163,16 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       await wish.add(current.userId, off);
     }
     final gen = wish.generation;
-    final result = await ref
-        .read(profileRepositoryProvider)
-        .save(
-          displayName: displayName,
-          tag: tag,
-          onboardingDone: onboardingDone,
-          sharePresence: sharePresence,
-          shareTyping: shareTyping,
-          shareLastSeen: shareLastSeen,
-          shareReadStatus: shareReadStatus,
-          avatarVisibility: avatarVisibility,
-        );
+    final result = await repo.save(
+      displayName: displayName,
+      tag: tag,
+      onboardingDone: onboardingDone,
+      sharePresence: sharePresence,
+      shareTyping: shareTyping,
+      shareLastSeen: shareLastSeen,
+      shareReadStatus: shareReadStatus,
+      avatarVisibility: avatarVisibility,
+    );
     _sending.removeAll(off);
     if (!ref.mounted) return result;
     if (result case Ok(:final value)) {

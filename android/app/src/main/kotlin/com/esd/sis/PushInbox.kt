@@ -104,6 +104,12 @@ object PushInbox {
         return result.toString()
     }
 
+    /** When the newest message of one chat was sent: what its notification shows as its time. */
+    fun newestAt(chat: JSONObject): Long {
+        val lines = chat.getJSONArray("l")
+        return (0 until lines.length()).maxOfOrNull { lines.getJSONObject(it).optLong("a") } ?: 0L
+    }
+
     /** What tells two lines apart: a replaced reaction keeps its "m" with a new "a", and old pushes have no "m". */
     fun lineKey(line: JSONObject): String = line.optString("m") + "|" + line.optLong("a")
 

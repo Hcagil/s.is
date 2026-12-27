@@ -287,6 +287,8 @@ object InstantPush {
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setColor(ContextCompat.getColor(context, R.color.notification_accent))
             .setContentTitle("SIS")
+            .setWhen((0 until inboxChats.length()).maxOf { PushInbox.newestAt(inboxChats.getJSONObject(it)) })
+            .setShowWhen(true)
             .setContentText(summaryText(context, inboxChats))
             .setStyle(
                 NotificationCompat.InboxStyle().also { s ->
@@ -339,6 +341,25 @@ object InstantPush {
         } catch (e: Throwable) {
             android.util.Log.w("InstantPush", "picture failed: ${e.javaClass.simpleName}")
         }
+    }
+
+    private const val DRAWN_KEY = "flutter.sis.push_drawn"
+    private const val DRAWN_MAX = 200
+
+    private fun wasDrawn(prefs: android.content.SharedPreferences, key: String): Boolean = key in prefs.getString(DRAWN_KEY, "")!!.split(',')
+
+    private fun rememberDrawn(prefs: android.content.SharedPreferences, key: String) {
+        val old = prefs.getString(DRAWN_KEY, "")!!.split(',').filter { it.isNotEmpty() }
+        prefs.edit().putString(DRAWN_KEY, (old + key).takeLast(DRAWN_MAX).joinToString(",")).commit()
+    }
+
+    /** When the message was sent: the server's "sent_at" (millis, text), else Firebase's "google.sent_time" (Long, sometimes text), else now. Never in the future (a wrong phone clock). */
+    fun sentAt(extras: Bundle): Long {
+        val now = System.currentTimeMillis()
+        val sent = extras.getString("sent_at")?.toLongOrNull()
+            ?: extras.getString("google.sent_time")?.toLongOrNull()
+            ?: extras.getLong("google.sent_time", 0L)
+        return if (sent <= 0 || sent > now) now else sent
     }
 
     /** [postSummaryNow] false when more pushes are queued behind this one: the last of them posts the group summary, which depends only on the stored inbox. [paced] false skips the pacing sleeps (a big queued burst must not outlast the receiver's time limit). */
@@ -395,6 +416,17 @@ object InstantPush {
             if (conversationId == null || title == null || text == null) return false
 
             val id = notificationId(conversationId)
+
+            // A push delivered twice changes nothing: no new time, no new sound, also after the chat was read. A reaction is keyed by Firebase's own message id (a changed emoji is a new push).
+            val drawnKey = if (reaction) extras.getString("google.message_id") else pushMessageId
+            if (!redraw && drawnKey != null && wasDrawn(prefs, drawnKey)) {
+                // The repeat may be the one that posts a burst's summary: post it only while a chat notification is still up.
+                val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (postSummaryNow && system.activeNotifications.any { it.notification.group == GROUP }) {
+                    postSummary(context, PushInbox.parse(prefs.getString("flutter.sis.push_inbox.$owner", null)))
+                }
+                return false
+            }
 
             // The inbox below always gets [text] (locked for an encrypted push); the real text only lives in memory.
             // Older lines of this chat whose text was lost with a dead process: ask the peek to read them back from the phone's store (memory only; max 50; uuid shape).
@@ -464,7 +496,7 @@ object InstantPush {
                 shownSender,
                 chat,
                 text,
-                System.currentTimeMillis(),
+                sentAt(extras),
                 lineKey,
                 extras.getString("sender_id")?.takeIf { it.isNotEmpty() },
             )
@@ -495,6 +527,7 @@ object InstantPush {
                 NotificationPicture.uri(context, l.optString("i"))?.let { message.setData("image/jpeg", it) }
                 style.addMessage(message)
             }
+            val at = PushInbox.newestAt(entry)
             val notification = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setColor(ContextCompat.getColor(context, R.color.notification_accent))
@@ -507,7 +540,8 @@ object InstantPush {
                 .setGroup(GROUP)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setWhen(System.currentTimeMillis())
+                .setWhen(at)
+                .setShowWhen(true)
                 .apply { if (entry.optInt("n", 0) > 1) setSubText(context.getString(R.string.summary_many, entry.optInt("n"))) }
                 .apply { if (!loud) setSilent(true).setOnlyAlertOnce(true) }
                 .apply { if (badge > 0) setNumber(badge) }
@@ -520,6 +554,8 @@ object InstantPush {
                             .setColor(ContextCompat.getColor(context, R.color.notification_accent))
                             .setContentTitle(context.getString(R.string.notification_public_title))
                             .setContentText(lockedText)
+                            .setWhen(at)
+                            .setShowWhen(true)
                             .build(),
                     )
                 }
@@ -544,6 +580,7 @@ object InstantPush {
 
             if (paced) pace()
             NotificationManagerCompat.from(context).notify(id, notification)
+            if (!redraw && drawnKey != null) rememberDrawn(prefs, drawnKey)
 
             if (postSummaryNow) {
                 if (paced) pace()

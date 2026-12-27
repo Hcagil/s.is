@@ -221,6 +221,10 @@ final class LocalPushDisplay {
       await _plugin.cancel(id: _summaryId);
       return;
     }
+    // The time of the newest waiting message, not of this redraw (as InstantPush.postSummary).
+    final newest = inbox
+        .expand((c) => c.lines)
+        .fold(0, (at, l) => l.at > at ? l.at : at);
     await _plugin.show(
       id: _summaryId,
       title: 'SIS',
@@ -236,6 +240,7 @@ final class LocalPushDisplay {
           groupKey: _group,
           setAsGroupSummary: true,
           silent: true,
+          when: newest > 0 ? newest : null,
           groupAlertBehavior: GroupAlertBehavior.children,
           styleInformation: InboxStyleInformation(
             [

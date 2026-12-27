@@ -587,6 +587,10 @@ revoke all on function app_private.panel_people_check() from public, anon, authe
 create trigger panel_people_check before insert or update on app_private.panel_people
   for each row execute function app_private.panel_people_check();
 
+-- lock order (items, then queue, then notes); a new statement in any of the four keeps it:
+-- send and put: account row, panel:<id>, calls, items, keys; key change: account row, panel:<id>, calls, keys, items, queue
+-- removal: rights row, account row, panel:<id>, keys, items, queue, notes
+-- cleanup: items, calls, queue, notes; it takes neither account row nor panel:<id>, and skips rows others hold
 create function app_private.cleanup_panel() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -597,7 +601,6 @@ begin
   delete from app_private.panel_items where id in (select x.id from app_private.panel_items x where x.created_at < now() - v_keep for update skip locked);
   get diagnostics v_n = row_count;
   delete from app_private.panel_calls where ctid = any(array(select x.ctid from app_private.panel_calls x where x.called_at < now() - interval '24 hours' for update skip locked));
-  delete from app_private.panel_notes where id in (select x.id from app_private.panel_notes x where x.created_at < now() - interval '1 hour' for update skip locked);
   insert into app_private.storage_removal_queue (bucket, path)
     select o.bucket_id, o.name from storage.objects o
      where o.bucket_id in ('panel-files', 'panel-pictures') and o.created_at < now() - v_keep
@@ -617,6 +620,7 @@ begin
   insert into app_private.storage_removal_queue (bucket, path)
     select t.bucket_id, t.name from t where t.over_pic or t.total > app_private.panel_setting('person_bytes') + (select b.file_size_limit from storage.buckets b where b.id = 'panel-files')
     on conflict (bucket, path) do nothing;
+  delete from app_private.panel_notes where id in (select x.id from app_private.panel_notes x where x.created_at < now() - interval '1 hour' for update skip locked);
   return v_n;
 end $$;
 revoke all on function app_private.cleanup_panel() from public, anon, authenticated;

@@ -205,6 +205,14 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
               s.latestLine(m.conv, adminMockApprovalText(m.mock!, m.version)),
         ),
       );
+      final back = ref.watch(
+        adminPanelsProvider.select(
+          (s) =>
+              s.latestLine(m.conv, adminMockTakeBackText(m.mock!, m.version)),
+        ),
+      );
+      // The line of the step that did not happen.
+      final refused = state == AdminMockState.approved ? back : sent;
       final stateName = switch (state) {
         AdminMockState.toCheck => l.adminMockStateToCheck,
         AdminMockState.changing => l.adminMockStateChanging,
@@ -343,12 +351,10 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
             },
             onLongPress: () => askDeleteAdminMock(context, ref, m),
           ),
-          if (sent != null &&
-              sent.status == AdminAnswerStatus.notSent &&
-              state != AdminMockState.approved)
+          if (refused != null && refused.status == AdminAnswerStatus.notSent)
             AdminAnswerStatusLine(
               key: ValueKey('admin-mock-refused-${m.id}'),
-              answer: sent,
+              answer: refused,
               bare: true,
             ),
           if (!last) const FadeDivider(),

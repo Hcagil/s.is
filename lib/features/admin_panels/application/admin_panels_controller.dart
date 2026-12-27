@@ -894,6 +894,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
                 .read(adminFilesProvider.notifier)
                 .markRefused('${answer.message['answer_id']}'),
           );
+          unawaited(
+            ref
+                .read(adminFilesProvider.notifier)
+                .markTakeBackRefused(answer.conv, '${answer.message['text']}'),
+          );
         }
         if (answer.kind == 'pin' && answer.conv != null) {
           state = state.copyWith(
@@ -1955,6 +1960,19 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         await ref
             .read(adminFilesProvider.notifier)
             .markApproved(mock.id, approvalId: message['answer_id'] as String);
+      }
+      if (mock != null &&
+          message['text'] == adminMockTakeBackText(mock.mock!, mock.version) &&
+          !talkWaits(message['text'] as String, mock.conv)) {
+        await ref
+            .read(adminFilesProvider.notifier)
+            .markTakenBack(
+              mock.id,
+              listed: adminMockUpTo(
+                mock,
+                state.snapshot.dashboard?.mockApproved ?? const {},
+              ),
+            );
       }
     }
     return f;

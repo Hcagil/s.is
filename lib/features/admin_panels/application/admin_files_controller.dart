@@ -19,6 +19,7 @@ import '../domain/admin_file_entry.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_item.dart';
 import '../domain/admin_marks.dart';
+import '../domain/admin_mock_approval.dart';
 import 'admin_chat_message.dart';
 import 'admin_copies.dart';
 import 'admin_mock_update.dart';
@@ -137,6 +138,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   final _refused = <String>{};
+  final _refusedBack = <(String?, String)>{};
 
   Future<void> _load() async {
     final gen = _gen;
@@ -847,13 +849,31 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     if (_unapprove()) await _persist();
   }
 
-  /// True when an entry lost its approval.
+  /// The computer refused the take-back [line]: that mock stays approved.
+  Future<void> markTakeBackRefused(String? conv, String line) async {
+    _refusedBack.add((conv, line));
+    if (_unapprove()) await _persist();
+  }
+
+  /// Applies the computer's refusals; true when an entry changed.
   bool _unapprove() {
     bool refused(AdminFileEntry e) =>
         e.approved && _refused.contains(e.approvalId);
-    if (!state.any(refused)) return false;
+    bool refusedBack(AdminFileEntry e) =>
+        e.mock != null &&
+        e.takeBack != AdminTakeBack.none &&
+        _refusedBack.contains((
+          e.conv,
+          adminMockTakeBackText(e.mock!, e.version),
+        ));
+    if (!state.any(refused) && !state.any(refusedBack)) return false;
     state = [
-      for (final e in state) refused(e) ? e.copyWith(approved: false) : e,
+      for (final e in state)
+        refused(e)
+            ? e.copyWith(approved: false)
+            : refusedBack(e)
+            ? e.copyWith(approved: true, takeBack: AdminTakeBack.none)
+            : e,
     ];
     return true;
   }
@@ -874,6 +894,15 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
 
   /// Marks an approved mock version as taken back: listed if it was already listed, otherwise sent. Saved with the entry.
   Future<void> markTakenBack(String id, {required bool listed}) async {
+    // A resend uses the same words: its old refusal is over.
+    for (final e in state) {
+      if (e.id == id && e.mock != null) {
+        _refusedBack.remove((
+          e.conv,
+          adminMockTakeBackText(e.mock!, e.version),
+        ));
+      }
+    }
     _set(
       id,
       (e) => e.copyWith(

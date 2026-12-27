@@ -21,6 +21,27 @@ final shareWishProvider = Provider<ShareWish>((ref) {
   return wish;
 });
 
+/// Switches whose "off" the server refused with nobody tapping: the privacy
+/// page tells the member.
+final refusedOffProvider = NotifierProvider<RefusedOff, Set<ShareKind>>(
+  RefusedOff.new,
+);
+
+class RefusedOff extends Notifier<Set<ShareKind>> {
+  @override
+  Set<ShareKind> build() {
+    // Never for another account.
+    ref.watch(currentUserIdProvider);
+    return const {};
+  }
+
+  void add(Set<ShareKind> kinds) => state = {...state, ...kinds};
+
+  void remove(Set<ShareKind> kinds) {
+    if (state.any(kinds.contains)) state = state.difference(kinds);
+  }
+}
+
 final class ShareWish {
   ShareWish(this._store);
   final ShareWishStore? _store;

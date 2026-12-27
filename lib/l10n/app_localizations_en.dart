@@ -562,7 +562,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSwitchOffNotSent =>
-      'It\'s off on this phone, and SIS turns it off for others once you\'re connected.';
+      'It\'s off on this phone, and SIS keeps trying to turn it off for others too.';
+
+  @override
+  String settingsSwitchOffRefused(String setting) {
+    return '\"$setting\" couldn\'t be turned off, so others can see it. Try again.';
+  }
 
   @override
   String get settingsAvatarVisibility => 'Who can see my profile photo';

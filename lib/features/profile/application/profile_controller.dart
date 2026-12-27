@@ -95,6 +95,11 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
         if (row.shares(kind) && !_refused.contains(kind)) kind,
     };
     await wish.keepOnly(row.userId, {..._sending, ...still});
+    // Off at the server now: a refusal not told yet is over.
+    ref.read(refusedOffProvider.notifier).remove({
+      for (final kind in ShareKind.values)
+        if (!row.shares(kind)) kind,
+    });
     if (still.isEmpty) {
       _unsure = false;
       _asks = 0;
@@ -131,7 +136,12 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       shareLastSeen: off.contains(ShareKind.lastSeen) ? false : null,
     );
     _sending.removeAll(off);
-    if (!ref.mounted || gen != wish.generation) return;
+    if (!ref.mounted) return;
+    // He tapped meanwhile: asked again, so that switch and server agree.
+    if (gen != wish.generation) {
+      unawaited(_ask());
+      return;
+    }
     switch (result) {
       // An answer still saying "on" waits for the next read: a send never
       // starts from a send's own answer.
@@ -143,6 +153,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       case Err(:final failure):
         if (failure is! NetworkFailure) {
           _refused.addAll(off);
+          ref.read(refusedOffProvider.notifier).add(off);
           unawaited(_ask());
         }
     }
@@ -230,6 +241,8 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       shareReadStatus,
     ].any((value) => value != null);
     _refused.removeAll({...off, ...on});
+    // He is acting on it: an older refusal is not told any more.
+    ref.read(refusedOffProvider.notifier).remove({...off, ...on});
     final wish = ref.read(shareWishProvider);
     // Read now: the provider may be gone after the wait below.
     final repo = ref.read(profileRepositoryProvider);

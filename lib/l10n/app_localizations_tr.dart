@@ -557,7 +557,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get settingsSwitchOffNotSent =>
-      'Bu telefonda kapatıldı, SIS internet bağlantısı kurulunca başkaları için de kapatır.';
+      'Bu telefonda kapatıldı, SIS başkaları için de kapatmayı kendiliğinden deniyor.';
+
+  @override
+  String settingsSwitchOffRefused(String setting) {
+    return '\"$setting\" kapatılamadı, başkaları görebiliyor. Tekrar deneyin.';
+  }
 
   @override
   String get settingsAvatarVisibility => 'Profil fotoğrafını kimler görsün';

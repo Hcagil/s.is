@@ -45,6 +45,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// A live row of another member arrived meanwhile and was not seen.
   bool _unseen = false;
 
+  /// A retry fell while the list stood still: release() runs it.
+  bool _retryOwed = false;
+
   void holdStill() {
     if (_jumped || state.isLoading) return;
     _reading = true;
@@ -62,7 +65,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       ref.read(conversationListProvider.notifier).markRead(conversationId);
     }
     _unseen = false;
-    verifyNewest(force: true);
+    if (_retryOwed) {
+      _retryOwed = false;
+      ref.invalidateSelf();
+    } else {
+      verifyNewest(force: true);
+    }
   }
 
   /// One per server read of the newest page now in flight: the rows this phone
@@ -220,6 +228,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     _jumped = false;
     _reading = false;
     _unseen = false;
+    _retryOwed = false;
     final conversationId = ref.watch(openConversationProvider);
     if (_stateFor != conversationId) {
       final left = _stateFor;
@@ -446,7 +455,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       if (quick) _catchUpRetries++;
       // Cancelled with the build: no timer outlives the chat.
       final retry = Timer(Duration(seconds: quick ? 5 : 30), () {
-        if (alive && ref.mounted && !_reading) ref.invalidateSelf();
+        if (alive && ref.mounted) {
+          if (_reading) {
+            _retryOwed = true;
+          } else {
+            ref.invalidateSelf();
+          }
+        }
       });
       ref.onDispose(retry.cancel);
       return offline;
@@ -472,7 +487,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             _catchUpRetries++;
             // Cancelled with the build: no timer outlives the chat.
             final retry = Timer(const Duration(seconds: 5), () {
-              if (alive && ref.mounted && !_reading) ref.invalidateSelf();
+              if (alive && ref.mounted) {
+                if (_reading) {
+                  _retryOwed = true;
+                } else {
+                  ref.invalidateSelf();
+                }
+              }
             });
             ref.onDispose(retry.cancel);
           }

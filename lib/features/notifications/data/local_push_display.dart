@@ -151,6 +151,8 @@ final class LocalPushDisplay {
     // go up under the next member's account.
     await PushReceiptLog.clear();
     await prefs.remove(_keyFor(previousOwner));
+    // The drawn ids belong to the member, like the inbox.
+    await prefs.remove('sis.push_drawn');
     // The owner is stored BEFORE the shade is cleared: cancelAll can throw
     // (in release, R8 broke its Gson use), and the owner was then never
     // written, so every push was dropped as no_owner.

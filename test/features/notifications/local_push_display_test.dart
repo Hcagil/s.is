@@ -251,6 +251,32 @@ void main() {
     });
   });
 
+  // The native receiver keeps the ids of the last messages it drew, so the
+  // same push twice is dropped. They belong to the member, like the inbox.
+  group('the list of drawn message ids', () {
+    const drawn = 'flutter.sis.push_drawn';
+    setUp(() async {
+      await signedIn();
+      disk.values[drawn] = '00000000-0000-4000-8000-000000000001';
+      newIsolate();
+    });
+
+    test('goes at sign-out', () async {
+      await LocalPushDisplay.forUser(null);
+      expect(disk.values.containsKey(drawn), isFalse);
+    });
+
+    test('goes when another member signs in', () async {
+      await LocalPushDisplay.forUser('member-b');
+      expect(disk.values.containsKey(drawn), isFalse);
+    });
+
+    test('stays for the same member', () async {
+      await LocalPushDisplay.forUser('member-a');
+      expect(disk.values.containsKey(drawn), isTrue);
+    });
+  });
+
   group('signing out', () {
     setUp(signedIn);
 

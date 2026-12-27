@@ -116,4 +116,39 @@ void main() {
     final text = File('${support.path}/chat_list.json').readAsStringSync();
     expect(text.contains('secret words'), false);
   });
+
+  group('my own message is not a read', () {
+    // Bob writes at 10:00 while this phone is offline; my waiting message
+    // goes out at 10:01. The late push of 10:00 was never read and must show.
+    final sent = DateTime.utc(2026, 9, 22, 12, 30, 15, 123, 456);
+    final late = sent.add(const Duration(minutes: 60));
+    final mine = sent.add(const Duration(minutes: 61));
+
+    void expectNotRead(Map<String, Object?> row, DateTime at) {
+      final readAt = row['readAt'] as int?;
+      expect(
+        readAt == null || readAt < at.millisecondsSinceEpoch,
+        isTrue,
+        reason: 'read up to $readAt',
+      );
+    }
+
+    test('my message goes out before the late one arrives', () async {
+      await saved(chat());
+      final row = await saved(chat(at: mine, from: 'member-a'));
+      expectNotRead(row, late);
+    });
+
+    test('my message goes out after the late one arrived unread', () async {
+      await saved(chat());
+      await saved(chat(at: late, unread: 1));
+      final row = await saved(chat(at: mine, from: 'member-a', unread: 1));
+      expectNotRead(row, late);
+    });
+
+    test('my message is the newest at the first save', () async {
+      final row = await saved(chat(at: mine, from: 'member-a'));
+      expectNotRead(row, late);
+    });
+  });
 }

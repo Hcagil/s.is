@@ -199,7 +199,7 @@ object PushInbox {
         }
     }
 
-    /** The time of the newest message of [conversationId] the chat list snapshot says is read ("readAt", written by PushFeedWriter); null when it does not say. */
+    /** The time of the newest message of [conversationId] the chat list snapshot says is read ("readAt", written by PushFeedWriter); null when it does not say or is later than now. */
     fun readUpTo(snapshot: String?, owner: String, conversationId: String): Long? {
         if (snapshot == null) return null
         return try {
@@ -207,7 +207,7 @@ object PushInbox {
             if (root.optString("owner") != owner) return null
             val list = root.getJSONArray("list")
             val chat = (0 until list.length()).map { list.getJSONObject(it) }.firstOrNull { it.optString("id") == conversationId }
-            chat?.optLong("readAt", 0L)?.takeIf { it > 0 }
+            chat?.optLong("readAt", 0L)?.takeIf { it > 0 && it <= System.currentTimeMillis() }
         } catch (e: Exception) {
             null
         }

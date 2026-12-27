@@ -43,7 +43,12 @@ final class PushFeedWriter {
               'lastMessageAt': null,
               'lastSenderId': null,
               // Every message up to this time was read: the push code never notifies it again.
-              if (c.unread == 0 && !c.markedUnread && c.lastMessageAt != null)
+              // Only what the member really READ from others may raise it, never the member's own message.
+              if (c.unread == 0 &&
+                  !c.markedUnread &&
+                  c.lastMessageAt != null &&
+                  c.lastSenderId != null &&
+                  c.lastSenderId != ownerId)
                 'readAt': c.lastMessageAt!.millisecondsSinceEpoch,
             },
         ],

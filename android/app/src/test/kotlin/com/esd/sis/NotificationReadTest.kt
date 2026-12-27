@@ -179,6 +179,12 @@ class NotificationReadTest {
     }
 
     @Test
+    fun `a read time far in the future silences nothing`() {
+        saved("read-9", (now + 24 * 365 * hours).toString())
+        assertNotNull(arrives("read-9", now))
+    }
+
+    @Test
     fun `a reaction to a read message still shows`() {
         saved("read-10", now.toString())
         val intent = push("read-10", yesterday.toString(), null).apply {

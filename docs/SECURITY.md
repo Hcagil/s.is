@@ -730,7 +730,12 @@ the truth (DECISIONS 2026-10-17).
   the Android push code, which reads picture paths from it. `lastMessage`,
   `lastMessageAt` and `lastSenderId` are always null: it never holds message
   text. A chat with nothing unread also carries `readAt`, the time of its newest
-  message, so a push for a message already read is not shown. It is written to a `.part` file and renamed. A static epoch in the
+  message, so a push for a message already read is not shown. `readAt` is
+  written only when that newest message is another member's. The Android
+  receiver keeps the ids (ids only) of the last 200 messages it drew, so a
+  repeated push is dropped; that list is removed at sign-out and when another
+  member signs in, like the receipts and the inbox.
+  It is written to a `.part` file and renamed. A static epoch in the
   writer is raised by every clear. A list save captures the epoch at the start
   of `save()` and writes the feed only if the database took the list and the
   epoch has not changed; the writer checks the epoch again around its rename.

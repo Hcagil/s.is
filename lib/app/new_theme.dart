@@ -176,6 +176,17 @@ ThemeData sisNewTheme(Brightness brightness) {
 /// opener's context before the route is built.
 Widget Function(Widget) sisKeepLook(BuildContext context) {
   final theme = Theme.of(context);
-  final keep = theme.extension<SisBrand>()?.newLook ?? false;
-  return (child) => keep ? Theme(data: theme, child: child) : child;
+  final brand = theme.extension<SisBrand>();
+  if (brand == null || !brand.newLook) return (child) => child;
+  // A panel page's theme is see-through (the page paints behind it); a page
+  // opened on top needs its own colour, or it is black.
+  final data = theme.scaffoldBackgroundColor == Colors.transparent
+      ? theme.copyWith(
+          scaffoldBackgroundColor: brand.background,
+          appBarTheme: theme.appBarTheme.copyWith(
+            backgroundColor: brand.background,
+          ),
+        )
+      : theme;
+  return (child) => Theme(data: data, child: child);
 }

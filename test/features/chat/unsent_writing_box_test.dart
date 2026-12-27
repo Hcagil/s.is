@@ -173,6 +173,17 @@ void main() {
     }
   }
 
+  /// Waits, with a limit, until the store holds [text]: a close right after
+  /// typing would come before the save on a slow store.
+  Future<void> savedText(WidgetTester t, DraftStore store, String text) async {
+    var saved = '';
+    for (var i = 0; i < 100 && !saved.contains(text); i++) {
+      store.load('u1', 'c1').then((d) => saved = d?.text ?? '');
+      await hop(t);
+    }
+    expect(saved, contains(text), reason: 'setup: "$text" is saved');
+  }
+
   Future<bool> onPhone(WidgetTester t, String id) {
     final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
     final store = c.read(messageStoreProvider) as DriftMessageStore;
@@ -258,6 +269,7 @@ void main() {
             1,
             reason: 'box: ${box()}',
           );
+          await savedText(t, gate!.inner, 'typed now');
           await close(t);
 
           await start(t, Net());
@@ -325,6 +337,7 @@ void main() {
       }
 
       both('when the saved row arrives');
+      await savedText(t, gate!.inner, 'typed now');
       await close(t);
 
       // third run: a restart shows the same

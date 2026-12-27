@@ -317,6 +317,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             selected: _sel[q.id] ?? -1,
             saved: _saved.contains(q.id),
             controller: _controller(q.id),
+            sent: s.latestAnswer('question', id: q.id),
             onSelected: (i) => setState(() {
               _sel[q.id] = i;
               // Tapping Other again reopens the saved text for editing.
@@ -609,6 +610,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               : _answerOf(q),
           onTap: () => _openPage(q),
           onOpenConv: q.conv == null ? null : () => _openConv(q.conv!),
+          refused: a?.status == AdminAnswerStatus.notSent,
         ),
       ),
       if (a != null && (a.status != AdminAnswerStatus.sending || !q.waiting))

@@ -136,6 +136,8 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     return const [];
   }
 
+  final _refused = <String>{};
+
   Future<void> _load() async {
     final gen = _gen;
     final started = ref.read(adminClockProvider)();
@@ -178,6 +180,7 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
               : e,
       ...fresh,
     ];
+    _unapprove();
     await _persist();
     if (gen != _gen) return;
     unawaited(_noteSizes());
@@ -838,8 +841,26 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
     await _persist();
   }
 
+  /// The computer refused the approval message [approvalId]: that mock is not approved.
+  Future<void> markRefused(String approvalId) async {
+    _refused.add(approvalId);
+    if (_unapprove()) await _persist();
+  }
+
+  /// True when an entry lost its approval.
+  bool _unapprove() {
+    bool refused(AdminFileEntry e) =>
+        e.approved && _refused.contains(e.approvalId);
+    if (!state.any(refused)) return false;
+    state = [
+      for (final e in state) refused(e) ? e.copyWith(approved: false) : e,
+    ];
+    return true;
+  }
+
   /// Remembers that the owner approved this mock version (kept with the entry, so it survives a restart).
   Future<void> markApproved(String id, {String? approvalId}) async {
+    _refused.remove(approvalId);
     _set(
       id,
       (e) => e.copyWith(

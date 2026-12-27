@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../domain/admin_answer.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
 import 'admin_number.dart';
 import 'admin_talk_time.dart';
 import 'admin_answer_area.dart';
+import 'admin_answer_status.dart';
 import 'admin_block.dart';
 
 /// The number and text of a question, as the question page draws them.
@@ -116,6 +118,7 @@ class AdminQuestionPage extends StatelessWidget {
     this.onTalk,
     this.onOpenConv,
     this.convTitle,
+    this.sent,
   });
 
   final AdminQuestion question;
@@ -133,6 +136,9 @@ class AdminQuestionPage extends StatelessWidget {
   /// The title of the conversation the question came from; null when that conversation is not on the phone (the line is then grey and cannot be tapped).
   final String? convTitle;
   final VoidCallback? onOpenConv;
+
+  /// The last answer sent from this phone for this question.
+  final AdminAnswer? sent;
 
   @override
   Widget build(BuildContext context) {
@@ -183,6 +189,14 @@ class AdminQuestionPage extends StatelessWidget {
                   onAdvance: onAdvance,
                   saved: saved,
                 ),
+                if (sent case final a?
+                    when a.status == AdminAnswerStatus.notSent ||
+                        a.status == AdminAnswerStatus.notSentYet)
+                  AdminAnswerStatusLine(
+                    key: ValueKey('admin-question-page-status-${question.id}'),
+                    answer: a,
+                    padding: const EdgeInsets.only(top: 8),
+                  ),
               ],
             ),
           ),

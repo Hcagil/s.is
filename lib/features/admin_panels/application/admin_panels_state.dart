@@ -152,6 +152,15 @@ final class AdminPanelsState {
     return null;
   }
 
+  /// The newest send of exactly this talk line, or null.
+  AdminAnswer? latestLine(String? conv, String text) {
+    for (final a in answers.reversed) {
+      if (a.kind != 'talk') continue;
+      if (a.conv == conv && a.message['text'] == text) return a;
+    }
+    return null;
+  }
+
   /// The messages of conversation [conv] (null = none) the computer has not confirmed, oldest first.
   List<AdminAnswer> unconfirmedTalk(String? conv) => [
     for (final a in answers)

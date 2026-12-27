@@ -13,11 +13,14 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_mock_undo.dart';
 import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
+import '../domain/admin_answer.dart';
 import '../domain/admin_file_entry.dart';
+import '../domain/admin_mock_approval.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_groups.dart';
 import '../domain/admin_plain_title.dart';
 import '../domain/admin_id_links.dart';
+import 'admin_answer_status.dart';
 import 'admin_dot_after.dart';
 import 'admin_english.dart';
 import 'admin_file_flow.dart';
@@ -196,6 +199,12 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
       final state = stateOf(m);
       final id = l.adminMockLabel(adminMockNumber(m.mock!));
       final date = adminQuestionTime(l, m.at ~/ 1000, DateTime.now()) ?? '';
+      final sent = ref.watch(
+        adminPanelsProvider.select(
+          (s) =>
+              s.latestLine(m.conv, adminMockApprovalText(m.mock!, m.version)),
+        ),
+      );
       final stateName = switch (state) {
         AdminMockState.toCheck => l.adminMockStateToCheck,
         AdminMockState.changing => l.adminMockStateChanging,
@@ -334,6 +343,14 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
             },
             onLongPress: () => askDeleteAdminMock(context, ref, m),
           ),
+          if (sent != null &&
+              sent.status == AdminAnswerStatus.notSent &&
+              state != AdminMockState.approved)
+            AdminAnswerStatusLine(
+              key: ValueKey('admin-mock-refused-${m.id}'),
+              answer: sent,
+              bare: true,
+            ),
           if (!last) const FadeDivider(),
         ],
       );

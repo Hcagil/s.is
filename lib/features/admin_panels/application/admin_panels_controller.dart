@@ -888,6 +888,13 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           status: AdminAnswerStatus.notSent,
           code: result.code,
         );
+        if (answer.kind == 'talk') {
+          unawaited(
+            ref
+                .read(adminFilesProvider.notifier)
+                .markRefused('${answer.message['answer_id']}'),
+          );
+        }
         if (answer.kind == 'pin' && answer.conv != null) {
           state = state.copyWith(
             pinOverride: {...state.pinOverride}..remove(answer.conv),
@@ -1941,6 +1948,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               a,
         ],
       );
+      final mock = _mockOf(message);
+      if (mock != null &&
+          message['text'] == adminMockApprovalText(mock.mock!, mock.version) &&
+          !talkWaits(message['text'] as String, mock.conv)) {
+        await ref
+            .read(adminFilesProvider.notifier)
+            .markApproved(mock.id, approvalId: message['answer_id'] as String);
+      }
     }
     return f;
   }

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/bubble_box.dart';
+import '../../../app/chat_header.dart';
 import '../../../app/delivery_tick.dart';
+import '../../../app/grey_option.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../app/floating_bar.dart';
@@ -14,6 +16,7 @@ import '../application/admin_files_controller.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_talk_composer.dart';
 import 'admin_answer_status.dart';
+import 'admin_conn_sheet.dart';
 import 'admin_cut_name.dart';
 import 'admin_file_bubble.dart';
 import 'admin_file_row.dart';
@@ -77,6 +80,9 @@ class AdminConversationView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(adminPanelsProvider);
     final l = AppLocalizations.of(context);
+    final title = adminPlainTitle(topic);
+    // The title is "name · number".
+    final parts = title.split(' · ');
 
     final msgs = s.snapshot.messages.where((m) => m.conv == conv).toList();
     final files = ref
@@ -233,36 +239,38 @@ class AdminConversationView extends ConsumerWidget {
         return Column(
           children: [
             if (head)
-              Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey('admin-talk-back'),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    onPressed: onBack,
+              SisChatHeader(
+                backKey: const ValueKey('admin-talk-back'),
+                onBack: onBack,
+                // A long name with large letters scrolls here; the
+                // write box keeps its room.
+                title: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.max(48, box.maxHeight / 4),
                   ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 16),
-                      // A long name with large letters scrolls here; the
-                      // write box keeps its room.
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: math.max(48, box.maxHeight / 4),
-                        ),
-                        child: SingleChildScrollView(
-                          key: const ValueKey('admin-talk-title'),
-                          child: AdminCutName(
-                            adminPlainTitle(topic),
-                            // The title is "name · number"; about.name may be shortened.
-                            name: about == null
-                                ? ''
-                                : adminPlainTitle(topic).split(' · ').first,
-                            style: Theme.of(context).textTheme.titleLarge,
-                            below: true,
-                            numberStyle: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      ),
+                  child: SingleChildScrollView(
+                    key: const ValueKey('admin-talk-title'),
+                    // Two lines at most: the name is cut, the number stays.
+                    child: AdminCutName(
+                      title,
+                      name: parts.length > 1 ? parts.first : '',
+                      maxLines: parts.length > 1 ? 1 : 2,
+                      // The number stands on the second line.
+                      below: parts.length > 1,
+                      style: Theme.of(context).textTheme.titleLarge,
+                      numberStyle: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+                actions: [
+                  const AdminConnAction(),
+                  // Grey: not in Talk yet.
+                  GreyOption(
+                    name: 'talk-menu',
+                    label: MaterialLocalizations.of(context).showMenuTooltip,
+                    child: IconButton(
+                      icon: const Icon(Icons.more_vert_rounded),
+                      onPressed: () {},
                     ),
                   ),
                 ],

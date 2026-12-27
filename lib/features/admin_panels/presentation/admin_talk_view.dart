@@ -30,7 +30,10 @@ class AdminTalkView extends ConsumerStatefulWidget {
   /// What stays open while another panel is shown; null = nothing is kept.
   final AdminKeptPages? kept;
 
-  const AdminTalkView({super.key, this.kept});
+  /// A conversation opened or closed: the screen reads [kept] again.
+  final VoidCallback? onConversation;
+
+  const AdminTalkView({super.key, this.kept, this.onConversation});
 
   @override
   ConsumerState<AdminTalkView> createState() => _AdminTalkViewState();
@@ -47,10 +50,19 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
   }
 
   bool _showDone = false;
+  late bool _told = _open != null;
+
+  /// The screen is told in the same frame, so the list keeps its room.
+  void _show(String? id) {
+    setState(() => _open = id);
+    _told = id != null;
+    widget.onConversation?.call();
+  }
 
   @override
   void initState() {
     super.initState();
+    _told; // read before a gone conversation is dropped
     final s = ref.read(adminPanelsProvider);
     // It may be gone since it was kept.
     if (s.hasSnapshot && !s.snapshot.conversations.any((c) => c.id == _open)) {
@@ -80,6 +92,13 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
       });
     }
 
+    if (_told != (_open != null)) {
+      _told = _open != null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onConversation?.call();
+      });
+    }
+
     if (_open != null) {
       final c = convs.where((c) => c.id == _open).firstOrNull;
       if (c != null) {
@@ -96,7 +115,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) setState(() => _open = null);
+          if (!didPop) _show(null);
         },
         child: AdminConversationView(
           key: ValueKey('admin-conv-$_open'),
@@ -104,7 +123,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
           topic: c?.topic ?? '',
           place: _kept.place,
           onPlace: (p) => _kept.place = p,
-          onBack: () => setState(() => _open = null),
+          onBack: () => _show(null),
         ),
       );
     }
@@ -206,7 +225,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
               unawaited(
                 ref.read(adminPanelsProvider.notifier).requestHistory(c.id),
               );
-              setState(() => _open = c.id);
+              _show(c.id);
             },
           ),
         ),

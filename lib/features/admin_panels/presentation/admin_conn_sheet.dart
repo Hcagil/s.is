@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../application/admin_panels_controller.dart';
 import '../domain/admin_panels_repository.dart';
+import 'admin_conn_icon.dart';
 import 'admin_english.dart';
 import 'admin_talk_time.dart';
 
@@ -62,4 +65,22 @@ Future<void> showAdminConnSheet(BuildContext context, AdminDirectMiss miss) {
       ),
     ),
   );
+}
+
+/// The connection icon of a top row; a tap tries the direct way again.
+class AdminConnAction extends ConsumerWidget {
+  const AdminConnAction({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final conn = ref.watch(adminPanelsProvider.select((s) => s.conn));
+    return AdminConnIcon(conn, () async {
+      final n = ref.read(adminPanelsProvider.notifier);
+      await n.reconnect();
+      final miss = n.directMiss;
+      if (miss != null && context.mounted) {
+        await showAdminConnSheet(context, miss);
+      }
+    });
+  }
 }

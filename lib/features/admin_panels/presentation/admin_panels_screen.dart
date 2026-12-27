@@ -15,7 +15,6 @@ import '../application/admin_mock_undo.dart';
 import '../domain/admin_marks.dart';
 import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
-import 'admin_conn_icon.dart';
 import 'admin_conn_sheet.dart';
 import 'admin_dashboard_view.dart';
 import 'admin_english.dart';
@@ -202,7 +201,8 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     final full = _questionPage;
     return Scaffold(
       backgroundColor: t.background,
-      appBar: full
+      // A conversation has its own header, with one back arrow.
+      appBar: full || (_index == 1 && _kept.conversation != null)
           ? null
           : AppBar(
               // The open panel's own name; "Admin Panels" while none is open.
@@ -218,17 +218,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                         _ => l.adminMockTab,
                       },
               ),
-              actions: [
-                if (gate == AdminGate.ready)
-                  AdminConnIcon(panels.conn, () async {
-                    final n = ref.read(adminPanelsProvider.notifier);
-                    await n.reconnect();
-                    final miss = n.directMiss;
-                    if (miss != null && context.mounted) {
-                      await showAdminConnSheet(context, miss);
-                    }
-                  }),
-              ],
+              actions: [if (gate == AdminGate.ready) const AdminConnAction()],
             ),
       // Every page runs on behind the floating bar, not behind a notice bar
       // (Talk lays its notice over the messages itself).
@@ -257,6 +247,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
             1 => AdminTalkView(
               key: const ValueKey('admin-panel-0'),
               kept: _kept,
+              onConversation: () => setState(() {}),
             ),
             2 => AdminQuestionsView(
               key: const ValueKey('admin-panel-1'),

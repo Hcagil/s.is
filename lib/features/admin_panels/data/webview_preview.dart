@@ -122,7 +122,10 @@ class _PreviewWebViewState extends State<_PreviewWebView> {
 
   NavigationDecision _onNavigation(NavigationRequest request) {
     // The page is untrusted: a huge address is not even parsed.
-    if (request.url.length > 2048) return NavigationDecision.prevent;
+    // Our own start address carries all marks and may be longer.
+    if (request.url.length > 2048 && request.url != '${widget.entryUri}') {
+      return NavigationDecision.prevent;
+    }
     final uri = Uri.tryParse(request.url);
     if (uri != null &&
         uri.scheme == 'http' &&

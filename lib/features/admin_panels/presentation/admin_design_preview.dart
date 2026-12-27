@@ -64,12 +64,15 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview>
   int _last = 0;
   int? _sentNow;
   bool _sending = false;
+  late final int _openedClears;
+  Timer? _latest;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _drafts; // read now: dispose() may not use ref
+    _openedClears = ref.read(adminPanelsProvider.notifier).clearCount;
     if (_entry?.mock == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onGone();
@@ -82,6 +85,7 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _latest?.cancel();
     unawaited(_drafts.flush());
     super.dispose();
   }
@@ -114,7 +118,7 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview>
       final prefix = adminDesignMarksPrefix(mock, sent: sent);
       await _drafts.prune(prefix, {
         for (final e in stay)
-          for (var n = 1; n <= _subjects.length; n++)
+          for (var n = 1; n <= 40; n++)
             adminDesignMarksKey(
               mock,
               e.version,
@@ -152,12 +156,21 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview>
     }
     // Unchanged marks: nothing to do, however often the page says so.
     if (!_ready || _marks[n] == marks) return;
+    // A new link since the page was opened: its marks belong to nobody.
+    if (ref.read(adminPanelsProvider.notifier).clearCount != _openedClears) {
+      return;
+    }
     setState(() {
       _marks[n] = marks;
       _last = n;
     });
     // Collected: written after half a second of quiet, and on close.
     unawaited(_drafts.write(_key(n), marks));
+    // A page that never goes quiet is still written within five seconds.
+    _latest ??= Timer(const Duration(seconds: 5), () {
+      _latest = null;
+      unawaited(_drafts.flush());
+    });
   }
 
   /// The finished subject still to be sent: the last marked one first.

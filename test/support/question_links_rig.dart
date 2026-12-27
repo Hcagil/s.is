@@ -73,12 +73,21 @@ AdminItem says(
   String from = 'manager',
   int at = 1000,
   int seq = 2,
+  Object? aid,
 }) => AdminItem(
   id: 'm:$id',
   kind: 'talk',
   seq: seq,
   removed: false,
-  fields: {'id': id, 'at': at, 'from': from, 'text': text, 'conv': conv},
+  fields: {
+    'id': id,
+    'at': at,
+    'from': from,
+    'text': text,
+    'conv': conv,
+    // the phone's own id, sent back with the owner's row
+    'aid': ?aid,
+  },
 );
 
 AdminItem decided(

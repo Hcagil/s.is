@@ -29,6 +29,8 @@ class TakeBackHost extends MockListHost {
     super.drafts,
     super.panels,
     super.brightness,
+    super.handle,
+    super.more,
   });
 
   /// Over the real repository the first page keeps loading a while, so it never settles.

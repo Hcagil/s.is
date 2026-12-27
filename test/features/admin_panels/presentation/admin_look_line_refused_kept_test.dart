@@ -65,6 +65,11 @@ void main() {
 
   void refusedLine() {
     expect(notSent, findsOneWidget);
+    expect(
+      find.text("You don't have permission to do that."),
+      findsOneWidget,
+      reason: 'the reason is named',
+    );
     expect(resend, findsOneWidget);
   }
 

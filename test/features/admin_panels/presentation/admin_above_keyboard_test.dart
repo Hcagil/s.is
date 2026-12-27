@@ -7,6 +7,7 @@ import 'package:sis/features/admin_panels/domain/admin_item.dart';
 import '../../../support/mock_list_host.dart';
 import '../../../support/spy_admin_draft_store.dart';
 import '../application/admin_file_fakes.dart' show testNowSeconds;
+import 'admin_talk_sending_line_test.dart' show clock;
 
 /// The question id and the three‑line draft.
 const ask = 'Q-M-00001';
@@ -113,11 +114,18 @@ Future<void> check(
     expect(h.drafts.saved['talk:c1'], three, reason: 'setup: saved');
   }
 
-  for (final words in ['Sending', 'Not sent yet']) {
+  expect(
+    find.textContaining('Not sent yet'),
+    line == 'Not sent yet' ? findsOneWidget : findsNothing,
+    reason: 'setup: the line above the box',
+  );
+  // A message on its way stands in the chat with the small clock
+  // (Q-M-00695, m-2737); before, a line above the box said "Sending".
+  if (line != 'Not sent yet') {
     expect(
-      find.textContaining(words),
-      words == line ? findsOneWidget : findsNothing,
-      reason: 'setup: the line above the box',
+      clock,
+      line == 'Sending' ? findsOneWidget : findsNothing,
+      reason: 'setup: the message on its way',
     );
   }
 

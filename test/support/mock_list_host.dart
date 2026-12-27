@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/application/admin_files_controller.dart';
@@ -63,10 +64,15 @@ class MockListHost extends TalkPickerHost {
     super.photoIds,
     super.panels,
     super.brightness,
+    PreviewHandle Function()? handle,
+    List<Override> more = const [],
   }) : super(
          extra: [
-           previewOpenerProvider.overrideWithValue((p) async => _Handle()),
+           previewOpenerProvider.overrideWithValue(
+             (p) async => handle?.call() ?? _Handle(),
+           ),
            previewViewProvider.overrideWithValue((uri) => Text('view $uri')),
+           ...more,
          ],
        );
 

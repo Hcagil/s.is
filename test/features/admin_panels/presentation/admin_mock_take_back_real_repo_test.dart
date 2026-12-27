@@ -1,28 +1,47 @@
 import 'dart:convert';
 
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/data/crypto/rust/frb_generated.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
+import 'package:sis/features/admin_panels/domain/preview_viewer.dart';
 
 import '../../../support/admin_door_rig.dart';
 import '../../../support/mock_list_host.dart';
+import '../../../support/spy_admin_draft_store.dart';
 import '../../../support/take_back_host.dart';
 import '../../../support/talk_picker_host.dart' show talkBridge;
 
 /// The real screen, notifiers and repository; only the server's HTTP and the cipher are fakes.
 class RealRepoScene {
-  final rig = DoorRig();
+  RealRepoScene({this.handle, this.more = const [], RealRepoScene? before})
+    : rig = before?.rig ?? DoorRig(),
+      _row = before?._row ?? 0,
+      drafts = SpyAdminDraftStore(before?.drafts.saved),
+      _again = before != null;
+
+  /// [rig], keys and [drafts] go on after a restart of the app ("before").
+  final DoorRig rig;
+  final SpyAdminDraftStore drafts;
+  final bool _again;
+  final PreviewHandle Function()? handle;
+  final List<Override> more;
   late final TakeBackHost h;
-  int _row = 0;
+  int _row;
 
   Future<void> start(WidgetTester t) async {
     // The server client keeps a real timer, so it is made outside the test clock.
     final panels = await t.runAsync(() async {
-      await rig.saveKeys();
+      if (!_again) await rig.saveKeys();
       return rig.cloud;
     });
-    h = TakeBackHost(panels: panels);
+    h = TakeBackHost(
+      panels: panels,
+      drafts: drafts,
+      handle: handle,
+      more: more,
+    );
     _put({
       't': 'snapshot',
       'id': 's1',

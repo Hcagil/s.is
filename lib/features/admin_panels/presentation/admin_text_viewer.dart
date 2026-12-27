@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/back_button.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
@@ -42,10 +43,9 @@ class AdminTextViewer extends StatelessWidget {
       backgroundColor: SisBrand.of(context).background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: IconButton(
+        leading: SisBackButton(
           key: const ValueKey('admin-text-viewer-back'),
           tooltip: l.adminTalkFileViewerBack,
-          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(

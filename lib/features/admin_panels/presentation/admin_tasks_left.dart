@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/back_button.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../app/tokens.dart';
@@ -246,9 +247,8 @@ class _TaskDetailsPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(4, 8, 16, 0),
               child: Row(
                 children: [
-                  IconButton(
+                  SisBackButton(
                     key: const ValueKey('admin-task-details-back'),
-                    icon: const Icon(Icons.arrow_back),
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
                   Expanded(

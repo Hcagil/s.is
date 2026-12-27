@@ -356,13 +356,23 @@ class MessagesController extends AsyncNotifier<List<Message>> {
           !asked.contains(id) &&
           !answeredIds.contains(id) &&
           !landed.containsKey(id);
-      // A row stored since the question (change feed, notification) must show with the answer. The newest page only, so the cost does not grow with the chat.
-      final newest = await askStore.older(
-        conversationId,
-        DateTime.utc(9999),
-        limit: messagePageSize,
-      );
-      later.addAll(newest.where((m) => isLater(m.id)));
+      // Rows stored since the question (change feed, notification) must show with the answer, with no hole down to it: read page by page until the answer is reached (an empty answer: until a page holds nothing new). The usual open reads one page.
+      var before = DateTime.utc(9999);
+      while (true) {
+        final batch = await askStore.older(
+          conversationId,
+          before,
+          limit: messagePageSize,
+        );
+        later.addAll(batch.where((m) => isLater(m.id)));
+        if (batch.length < messagePageSize) break;
+        if (answered.isEmpty
+            ? batch.every((m) => asked.contains(m.id))
+            : !batch.first.createdAt.isAfter(answered.last.createdAt)) {
+          break;
+        }
+        before = batch.first.createdAt;
+      }
       if (!alive) return const [];
     }
     _landed.remove(landed);

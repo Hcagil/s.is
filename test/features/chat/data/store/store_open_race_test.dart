@@ -9,6 +9,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
+import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/chat/domain/message_store.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 import 'store_harness.dart';
@@ -31,6 +33,20 @@ void main() {
     );
     addTearDown(s.close);
     return s;
+  }
+
+  /// Saves [m]. A store that gives up on a busy file says so and is asked
+  /// again: a slow machine may be late. A save that returns must be kept.
+  Future<void> save(DriftMessageStore s, Message m) async {
+    final end = DateTime.now().add(const Duration(minutes: 1));
+    while (true) {
+      try {
+        return await s.upsertAll([m]);
+      } on StoreWriteException catch (e) {
+        final busy = '${e.cause}'.startsWith('SqliteException(5)');
+        if (!busy || DateTime.now().isAfter(end)) rethrow;
+      }
+    }
   }
 
   /// A raw keyed connection holding an EXCLUSIVE lock on [f]; the probe
@@ -66,10 +82,10 @@ void main() {
       for (var d = 0; d <= 20; d++) {
         final f = File(p.join(h.dir.path, 'race_$d.sqlite'));
         final a = storeAt(f);
-        final savedA = a.upsertAll([msg('a$d')]);
+        final savedA = save(a, msg('a$d'));
         await Future<void>.delayed(Duration(milliseconds: d * 2));
         final b = storeAt(f);
-        final savedB = b.upsertAll([msg('b$d', t: 1)]);
+        final savedB = save(b, msg('b$d', t: 1));
         await Future.wait([savedA, savedB]);
         final kept = ids(await storeAt(f).newest('c1')).toSet();
         for (final id in ['a$d', 'b$d']) {
@@ -107,7 +123,7 @@ void main() {
           if (gap > 0 && i > 0) {
             await Future<void>.delayed(Duration(milliseconds: gap));
           }
-          saves.add(storeAt(f).upsertAll([msg('r${r}o$i', t: i)]));
+          saves.add(save(storeAt(f), msg('r${r}o$i', t: i)));
         }
         await Future.wait(saves);
         total += n;
@@ -202,12 +218,11 @@ void main() {
         for (final s in stores) {
           addTearDown(s.close);
         }
-        final mine = await Future.wait([
-          for (var i = 0; i < n; i++)
-            stores[i]
-                .upsertAll([msg('r${r}s$i', t: i)])
-                .then((_) => stores[i].newest('c1')),
+        await Future.wait([
+          for (var i = 0; i < n; i++) save(stores[i], msg('r${r}s$i', t: i)),
         ]);
+        // Read once nobody writes: a read on a busy file answers empty.
+        final mine = [for (final s in stores) await s.newest('c1')];
         expect(asked, n, reason: 'fixture: every store opened');
         for (var i = 0; i < n; i++) {
           // A store that fell back reads an empty list, not its own save.

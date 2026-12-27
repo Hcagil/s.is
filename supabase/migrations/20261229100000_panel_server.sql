@@ -590,6 +590,7 @@ create trigger panel_people_check before insert or update on app_private.panel_p
 -- lock order (items, then queue, then notes); a new statement in any of the four keeps it:
 -- send and put: account row, panel:<id>, calls, items, keys; key change: account row, panel:<id>, calls, keys, items, queue
 -- removal: rights row, account row, panel:<id>, keys, items, queue, notes
+-- the invite list and an e-mail change come first to their own row (e-mail: no key update), then remove in that order
 -- cleanup: items, calls, queue, notes; it takes neither account row nor panel:<id>, and skips rows others hold
 create function app_private.cleanup_panel() returns integer
 language plpgsql security definer set search_path = '' as $$
@@ -625,7 +626,8 @@ begin
 end $$;
 revoke all on function app_private.cleanup_panel() from public, anon, authenticated;
 
--- off the invite list ends the panel like losing the right; coming back needs a new grant, key and comparison
+-- a panel right whose holder is no longer allowed ends like losing the right (an address leaves the invite list,
+-- or an account e-mail changes); coming back needs a new grant, key and comparison
 create function app_private.panel_uninvited() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -635,13 +637,15 @@ begin
     end if;
   end if;
   delete from app_private.person_rights r
-   using auth.users u
-   where u.id = r.user_id and r.right_name = 'panel' and lower(btrim(u.email)) = old.email;
+   where r.right_name = 'panel' and not app_private.is_allowed(r.user_id);
   return null;
 end $$;
 revoke all on function app_private.panel_uninvited() from public, anon, authenticated;
 create trigger panel_uninvited after delete or update on app_private.allowlist
   for each row execute function app_private.panel_uninvited();
+create trigger panel_email_changed after update of email on auth.users
+  for each row when (old.email is distinct from new.email)
+  execute function app_private.panel_uninvited();
 select cron.schedule('panel-cleanup', '43 * * * *', 'select app_private.cleanup_panel()');
 
 -- the panel's bridge accounts are automation accounts: no app path, not a person, not in the tester list.

@@ -1413,24 +1413,38 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
                 !failure.retryable &&
                 failure.reason == null &&
                 failure.message == failureStrings.failServer);
+        // A Resend of a line the computer had refused: that line stays as it is.
+        final accepted =
+            ref.mounted &&
+            state.answers.any(
+              (a) =>
+                  a.upSeq != 0 &&
+                  a.message['answer_id'] == message['answer_id'],
+            );
         if (flush ||
             (kept &&
                 epoch != null &&
+                !accepted &&
                 // Not after an unlink: nothing of it stays on the phone.
                 ref.mounted &&
                 state.gate == AdminGate.ready &&
                 (_mockOf(message) != null ||
                     (refused && kind != 'task' && _lockCount == lockedAt)))) {
           await stored;
-          if (ref.mounted && _wipeCount == wipedAt) {
-            _refuse(message, switch (failure) {
-              DeniedFailure() => AdminRefusal.denied,
-              _ when failure.message == failureStrings.failServer =>
-                AdminRefusal.server,
-              _ => null,
-            });
+          // Not stored on the phone: the text stays in its box.
+          if (flush ||
+              _mockOf(message) != null ||
+              await drafts.hasOut(answerId)) {
+            if (ref.mounted && _wipeCount == wipedAt) {
+              _refuse(message, switch (failure) {
+                DeniedFailure() => AdminRefusal.denied,
+                _ when failure.message == failureStrings.failServer =>
+                  AdminRefusal.server,
+                _ => null,
+              });
+            }
+            return failure;
           }
-          return failure;
         }
         unawaited(
           drafts.updateOut(answerId, (r) => r.sent.upSeq == 0 ? null : r),

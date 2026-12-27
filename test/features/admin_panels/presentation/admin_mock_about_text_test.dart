@@ -111,7 +111,11 @@ void main() {
         mockItem('f1', 5, name: 'Tag **back** `x`', version: 3),
       );
       await h.send(t, 'hello');
-      expect(find.text('About Tag back x'), findsOneWidget, reason: 'chip');
+      expect(
+        find.text('About Tag back x'),
+        findsNWidgets(2),
+        reason: 'chip and line',
+      );
       expect(h.texts.single['about'], {
         'mock': 5,
         'name': 'Tag **back** `x`',
@@ -140,7 +144,7 @@ void main() {
       );
       expect(
         find.textContaining('About Tag back x', findRichText: true),
-        findsNWidgets(2),
+        findsNWidgets(3), // chip, the sent line, the computer's line
       );
       await h.close(t);
     },

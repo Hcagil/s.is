@@ -13,6 +13,12 @@ abstract interface class ShareWishStore {
 
 /// This profile with every switch in [off] shown and used as off.
 extension HidingProfile on OwnProfile {
+  bool shares(ShareKind kind) => switch (kind) {
+    ShareKind.presence => sharePresence,
+    ShareKind.typing => shareTyping,
+    ShareKind.lastSeen => shareLastSeen,
+  };
+
   OwnProfile hiding(Set<ShareKind> off) {
     if (off.isEmpty) return this;
     return OwnProfile(

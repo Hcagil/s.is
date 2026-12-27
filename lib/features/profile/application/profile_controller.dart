@@ -39,6 +39,9 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   bool _unsure = false;
   // "off" being saved right now: a read cannot end these.
   final _sending = <ShareKind>{};
+  // An "off" the server never got is sent once more; one it refused is not.
+  final _resent = <ShareKind>{};
+  final _refused = <ShareKind>{};
 
   @override
   Future<OwnProfile> build() async {
@@ -48,6 +51,8 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     _asks = 0;
     _unsure = false;
     _sending.clear();
+    _resent.clear();
+    _refused.clear();
     ref.onDispose(() => _timer?.cancel());
     // Reconnected: ask again now, not at the next pause.
     final rejoin = ref
@@ -64,7 +69,12 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     final gen = ref.read(shareWishProvider).generation;
     switch (await ref.read(profileRepositoryProvider).load()) {
       case Ok(:final value):
-        return _known(value, gen);
+        final shown = await _known(value, gen);
+        if (_unsure && ref.mounted) _later();
+        if (shown != null) return shown;
+        // Answered too late to trust: private, and asked again.
+        if (ref.mounted) _later();
+        return value.hiding(ShareKind.values.toSet());
       case Err(:final failure):
         // A failed first load is asked again by itself too.
         if (uid != null && ref.mounted) _later();
@@ -72,16 +82,65 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     }
   }
 
-  /// The server's row. Asked after the last wish, it ends the wishes.
-  Future<OwnProfile> _known(OwnProfile row, int gen) async {
+  /// The server's row, or null when it is too old to trust or another
+  /// account's. A fresh one ends the wishes it agrees with.
+  Future<OwnProfile?> _known(OwnProfile row, int gen) async {
     final wish = ref.read(shareWishProvider);
-    if (gen == wish.generation) {
+    final me = ref.read(currentUserIdProvider);
+    if (gen != wish.generation || (me != null && row.userId != me)) {
+      return null;
+    }
+    // Still on at the server although he turned it off: the wish stays.
+    final still = {
+      for (final kind in await wish.kept(row.userId))
+        if (row.shares(kind) && !_refused.contains(kind)) kind,
+    };
+    await wish.keepOnly(row.userId, {..._sending, ...still});
+    final waiting = still.difference(_sending);
+    if (waiting.isEmpty) {
       _unsure = false;
       _asks = 0;
       _timer?.cancel();
-      await wish.keepOnly(row.userId, {..._sending});
+    } else {
+      _unsure = true;
+      final again = waiting.difference(_resent);
+      if (again.isNotEmpty) {
+        _resent.addAll(again);
+        unawaited(_resend(again));
+      }
     }
     return row.hiding(await wish.of(row.userId));
+  }
+
+  // A save's or a read's row: shown only when _known trusts it.
+  Future<void> _take(OwnProfile row, int gen) async {
+    final shown = await _known(row, gen);
+    if (!ref.mounted) return;
+    if (shown == null) {
+      unawaited(_ask());
+      return;
+    }
+    state = AsyncData(shown);
+    if (_unsure && !(_timer?.isActive ?? false)) _later();
+  }
+
+  // The "off" that never arrived, sent once more.
+  Future<void> _resend(Set<ShareKind> off) async {
+    final wish = ref.read(shareWishProvider);
+    final repo = ref.read(profileRepositoryProvider);
+    final gen = wish.generation;
+    _sending.addAll(off);
+    final result = await repo.save(
+      sharePresence: off.contains(ShareKind.presence) ? false : null,
+      shareTyping: off.contains(ShareKind.typing) ? false : null,
+      shareLastSeen: off.contains(ShareKind.lastSeen) ? false : null,
+    );
+    _sending.removeAll(off);
+    if (!ref.mounted || gen != wish.generation) return;
+    if (result case Ok(:final value)) {
+      wish.generation++;
+      await _take(value, wish.generation);
+    }
   }
 
   void _later() {
@@ -102,8 +161,10 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     if (result case Ok(:final value)) {
       final shown = await _known(value, gen);
       if (!ref.mounted) return;
-      state = AsyncData(shown);
-      if (!_unsure) return;
+      if (shown != null) {
+        state = AsyncData(shown);
+        if (!_unsure) return;
+      }
     }
     _later();
   }
@@ -152,6 +213,19 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       if (shareTyping == false) ShareKind.typing,
       if (shareLastSeen == false) ShareKind.lastSeen,
     };
+    final on = <ShareKind>{
+      if (sharePresence == true) ShareKind.presence,
+      if (shareTyping == true) ShareKind.typing,
+      if (shareLastSeen == true) ShareKind.lastSeen,
+    };
+    final switched = [
+      sharePresence,
+      shareTyping,
+      shareLastSeen,
+      shareReadStatus,
+    ].any((value) => value != null);
+    _resent.removeAll({...off, ...on});
+    _refused.removeAll({...off, ...on});
     final wish = ref.read(shareWishProvider);
     // Read now: the provider may be gone after the wait below.
     final repo = ref.read(profileRepositoryProvider);
@@ -162,6 +236,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       state = AsyncData(current.hiding(off));
       await wish.add(current.userId, off);
     }
+    if (current != null && on.isNotEmpty) await wish.drop(current.userId, on);
     final gen = wish.generation;
     final result = await repo.save(
       displayName: displayName,
@@ -175,19 +250,22 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     );
     _sending.removeAll(off);
     if (!ref.mounted) return result;
-    if (result case Ok(:final value)) {
-      final shown = await _known(value, gen);
-      if (ref.mounted) state = AsyncData(shown);
-    } else if ([
-      sharePresence,
-      shareTyping,
-      shareLastSeen,
-      shareReadStatus,
-    ].any((on) => on != null)) {
-      // A read asked before this failure does not say what happened.
-      wish.generation++;
-      _unsure = true;
-      unawaited(_ask());
+    final fresh = gen == wish.generation;
+    // A read asked before this answer does not say what happened.
+    if (switched) wish.generation++;
+    switch (result) {
+      case Ok(:final value):
+        if (fresh) {
+          await _take(value, wish.generation);
+        } else {
+          unawaited(_ask());
+        }
+      case Err(:final failure):
+        if (switched) {
+          if (failure is! NetworkFailure) _refused.addAll(off);
+          _unsure = true;
+          unawaited(_ask());
+        }
     }
     return result;
   }
@@ -222,8 +300,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
         .read(profileRepositoryProvider)
         .setAvatar(image, previousPath: previous);
     if (result case Ok(:final value) when ref.mounted) {
-      final shown = await _known(value, gen);
-      if (ref.mounted) state = AsyncData(shown);
+      await _take(value, gen);
     }
     return result;
   }
@@ -237,8 +314,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
         .read(profileRepositoryProvider)
         .removeAvatar(previous);
     if (result case Ok(:final value) when ref.mounted) {
-      final shown = await _known(value, gen);
-      if (ref.mounted) state = AsyncData(shown);
+      await _take(value, gen);
     }
     return result;
   }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
+import 'package:sis/features/profile/application/profile_controller.dart';
 import 'package:sis/features/profile/domain/share_wish.dart';
 
 import 'lost_switch_test.dart' hide main;
@@ -92,6 +93,71 @@ void main() {
       await close(t, p);
     },
   );
+
+  testWidgets(
+    'RUN4 an old answer on after a saved second off leaves the switch off',
+    (t) async {
+      final server = Slow();
+      final p = await open(t, server, Store());
+      server.refuse = const Err(offline);
+      final old = server.loadGate = Completer<void>();
+      await p.share(false);
+      await flush(t);
+      server.loadGate = null;
+      server.refuse = null;
+      await p.share(false);
+      await flush(t);
+      old.complete();
+      await flush(t);
+      await watch(t, const Duration(minutes: 5), () {
+        expect(p.visible, isFalse);
+        expect(p.shown, isFalse);
+      });
+      await close(t, p);
+    },
+  );
+
+  testWidgets('RUN4 off without a connection is sent once more on reconnect', (
+    t,
+  ) async {
+    final server = Server();
+    final p = await open(t, server, Store());
+    server.refuse = const Err(offline);
+    server.down = true;
+    await p.share(false);
+    await flush(t);
+    server.saves.clear();
+    server.refuse = null;
+    server.down = false;
+    await watch(t, const Duration(minutes: 10), () {
+      expect(p.visible, isFalse, reason: 'announced');
+      expect(p.shown, isNot(true), reason: 'the switch jumped back');
+    });
+    expect(server.profile.sharePresence, isFalse);
+    expect(server.saves.where((x) => x.sharePresence == false), hasLength(1));
+    await close(t, p);
+  });
+
+  testWidgets('RUN4 a slow name save that answers after off changes nothing', (
+    t,
+  ) async {
+    final server = Slow();
+    final p = await open(t, server, Store());
+    final g = server.saveHold = Completer<void>();
+    final n = p.c.read(ownProfileProvider.notifier).save(displayName: 'Maya K');
+    await flush(t);
+    server.saveHold = null;
+    await p.share(false);
+    await flush(t);
+    g.complete();
+    await n;
+    await flush(t);
+    await watch(t, const Duration(minutes: 2), () {
+      expect(p.visible, isFalse);
+    });
+    expect(p.shown, isFalse);
+    await close(t, p);
+  });
 
   testWidgets('RUN4 start while signed out removes a kept wish', (t) async {
     final store = Store()..kept['u1'] = {ShareKind.presence};

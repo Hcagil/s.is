@@ -34,6 +34,7 @@ import '../features/notifications/application/push_controller.dart';
 import '../features/notifications/presentation/notification_explainer_screen.dart';
 import '../features/presence/application/presence_controllers.dart';
 import '../features/profile/application/profile_controller.dart';
+import '../features/profile/application/share_wish.dart';
 import '../features/profile/presentation/onboarding_screen.dart';
 import '../features/device/application/device_report_controller.dart';
 import '../features/update/application/release_notes_controller.dart';
@@ -268,6 +269,8 @@ class _SessionGateState extends ConsumerState<SessionGate> {
     ref.watch(encryptedReplySenderProvider);
     // Saves to the message backup by itself; nothing is shown.
     ref.watch(backupUploaderProvider);
+    // From the start: a kept "off" is removed when nobody is signed in.
+    ref.watch(shareWishProvider);
     // A Realtime re-join or a push while the app is open fetches what was missed at once.
     ref.watch(liveCatchUpProvider);
     // A reaction push while the app is open shows the top card in another chat.

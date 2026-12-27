@@ -6284,6 +6284,12 @@ abstract class AppLocalizations {
   /// **'Preview'**
   String get adminPreviewTitle;
 
+  /// Design preview: sends the marks of one finished subject (copy-lead pending)
+  ///
+  /// In en, this message translates to:
+  /// **'Send: {name}'**
+  String adminMarksSend(String name);
+
   /// Preview viewer: the preview is broken or too big (copy-lead final)
   ///
   /// In en, this message translates to:

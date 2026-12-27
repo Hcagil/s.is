@@ -1063,6 +1063,7 @@
   "messageShowLess": "Daha az göster",
   "adminPreviewClose": "Kapat",
   "adminPreviewTitle": "Önizleme",
+  "adminMarksSend": "Gönder: {name}",
   "adminPreviewError": "Bu önizleme açılamadı.",
   "adminMockTab": "Mock'lar",
   "adminMockChangingCount": "Değiştiriliyor {n}",

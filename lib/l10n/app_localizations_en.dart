@@ -3673,6 +3673,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminPreviewTitle => 'Preview';
 
   @override
+  String adminMarksSend(String name) {
+    return 'Send: $name';
+  }
+
+  @override
   String get adminPreviewError => 'This preview could not be opened.';
 
   @override

@@ -45,6 +45,7 @@ import 'features/admin_panels/data/supabase_admin_push.dart';
 import 'features/admin_panels/data/switching_admin_file_transfer.dart';
 import 'features/admin_panels/data/switching_admin_panels_repository.dart';
 import 'features/admin_panels/data/webview_preview.dart';
+import 'features/admin_panels/presentation/admin_design_preview.dart';
 import 'features/admin_panels/presentation/admin_preview_page.dart';
 import 'features/auth/application/session_controller.dart';
 import 'features/auth/data/file_last_session_store.dart';
@@ -494,6 +495,9 @@ Future<void> main() async {
                 sweepUntrackedInbox(tracked: tracked, before: before),
           ),
           previewViewProvider.overrideWithValue(webViewPreview),
+          previewMarksViewProvider.overrideWithValue(
+            (uri, onMarks) => webViewPreview(uri, onMarks: onMarks),
+          ),
           locationShareRepositoryProvider.overrideWithValue(
             SupabaseLocationShareRepository(client),
           ),

@@ -2327,6 +2327,8 @@
   "@adminPreviewClose": {"description": "Preview viewer top bar: closes the preview (copy-lead final)"},
   "adminPreviewTitle": "Preview",
   "@adminPreviewTitle": {"description": "Preview viewer top bar: fixed label (copy-lead final)"},
+  "adminMarksSend": "Send: {name}",
+  "@adminMarksSend": {"description": "Design preview: sends the marks of one finished subject (copy-lead pending)", "placeholders": {"name": {"type": "String"}}},
   "adminPreviewError": "This preview could not be opened.",
   "@adminPreviewError": {"description": "Preview viewer: the preview is broken or too big (copy-lead final)"},
   "adminMockTab": "Mocks",

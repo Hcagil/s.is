@@ -3620,6 +3620,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminPreviewTitle => 'Önizleme';
 
   @override
+  String adminMarksSend(String name) {
+    return 'Gönder: $name';
+  }
+
+  @override
   String get adminPreviewError => 'Bu önizleme açılamadı.';
 
   @override

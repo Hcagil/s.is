@@ -22,6 +22,7 @@ import '../domain/admin_marks.dart';
 import '../domain/admin_plain_title.dart';
 import '../domain/preview_viewer.dart';
 import 'admin_conversation_view.dart';
+import 'admin_design_preview.dart';
 import 'admin_english.dart';
 import 'admin_undo_bar.dart';
 
@@ -464,7 +465,17 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         ),
       );
     } else {
-      body = ref.read(previewViewProvider)(_handle!.entryUri);
+      final handle = _handle!;
+      body =
+          handle is PreviewMarksHandle &&
+              handle.subjects != null &&
+              _mock != null
+          ? AdminDesignPreview(
+              key: ValueKey(handle.entryUri),
+              handle: handle,
+              entryId: _entryId,
+            )
+          : ref.read(previewViewProvider)(handle.entryUri);
     }
 
     return PopScope(

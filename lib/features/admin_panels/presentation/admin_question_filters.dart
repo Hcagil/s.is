@@ -43,8 +43,8 @@ Widget adminGroupChip(
         ),
         if (draftLabel != null)
           Positioned(
-            top: _spaceAbove(context) - 6,
-            right: -6,
+            top: _spaceAbove(context) - 10,
+            right: -8,
             child: const IgnorePointer(child: _DraftMark()),
           ),
       ],
@@ -122,7 +122,7 @@ class AdminQuestionFilters extends StatelessWidget {
       // With big letters the arrow needs room above the buttons.
       padding: EdgeInsets.fromLTRB(
         16,
-        math.max(0, 6 - _spaceAbove(context)),
+        math.max(0, 10 - _spaceAbove(context)),
         16,
         0,
       ),

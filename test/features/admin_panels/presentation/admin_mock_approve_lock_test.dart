@@ -163,6 +163,7 @@ void main() {
           );
           expect(mockRow('f1'), findsNothing);
           expect(lightOfShown(mockRow('f2')), 1);
+          await showChip(t, approvedChip);
           await t.tap(approvedChip);
           await h.go(t);
           expect(mockRow('f1'), findsOneWidget);

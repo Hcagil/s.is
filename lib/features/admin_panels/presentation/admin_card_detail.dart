@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/back_button.dart';
 import '../../../app/sis_markdown.dart';
+import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
 import 'admin_block.dart';
@@ -20,9 +22,8 @@ class AdminCardDetail extends StatelessWidget {
       children: [
         Row(
           children: [
-            IconButton(
+            SisBackButton(
               key: const ValueKey('admin-card-back'),
-              icon: const Icon(Icons.arrow_back_rounded),
               onPressed: onBack,
             ),
             Expanded(
@@ -36,7 +37,7 @@ class AdminCardDetail extends StatelessWidget {
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: sisUnderBar(context, const EdgeInsets.all(16)),
             children: [
               // SisMarkdown takes its format from bodyMedium.
               Theme(

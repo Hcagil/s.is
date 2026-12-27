@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
+import '../../../app/new_theme.dart';
+import '../../../app/notice.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
@@ -15,10 +17,13 @@ import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_mock_approval.dart';
+import '../domain/admin_answer.dart';
+import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_plain_title.dart';
 import '../domain/preview_viewer.dart';
 import 'admin_conversation_view.dart';
+import 'admin_design_preview.dart';
 import 'admin_english.dart';
 import 'admin_undo_bar.dart';
 
@@ -103,7 +108,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
       }
       _handle = h;
       _entryId = entryId;
-      unawaited(h.failed.then((_) => _close()));
+      unawaited(h.failed.then((_) => _failed(h)));
       _showNotice('updated');
     } catch (e) {
       dev.log('preview reload failed: ${e.runtimeType}', name: 'sis.preview');
@@ -120,11 +125,15 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (entry == null || conv == null || entry.mock == null) return;
     final label = AppLocalizations.of(context)
         .adminMockLabel(adminMockNumber(entry.mock!));
-    final title = '$label: ${adminPlainTitle(entry.mockName!)}';
+    final title = AppLocalizations.of(context)
+        .adminMockSheetTitle(adminPlainTitle(entry.mockName!), label);
     final top = MediaQuery.paddingOf(context).top;
     unawaited(
       showModalBottomSheet<void>(
         context: context,
+        backgroundColor: sisNewTheme(MediaQuery.platformBrightnessOf(context))
+            .bottomSheetTheme
+            .backgroundColor,
         isScrollControlled: true,
         showDragHandle: false,
         builder: (ctx) {
@@ -200,6 +209,9 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     unawaited(
       showModalBottomSheet<void>(
         context: context,
+        backgroundColor: sisNewTheme(MediaQuery.platformBrightnessOf(context))
+            .bottomSheetTheme
+            .backgroundColor,
         builder: (ctx) {
           _sheet = ModalRoute.of(ctx) as Route<void>?;
           return adminEnglish(
@@ -231,7 +243,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (entry == null ||
         entry.conv == null ||
         entry.mock == null ||
-        _approving) {
+        _approving ||
+        adminMockSuperseded(ref.read(adminFilesProvider), entry)) {
       return;
     }
     final panels = ref.read(adminPanelsProvider.notifier);
@@ -241,15 +254,31 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (!undo.startApprove(id)) return;
     _approving = true;
     try {
+      final answerId = panels.newAnswerId();
+      final line = adminMockApprovalText(entry.mock!, entry.version);
       final f = await panels.sendTalk(
-        adminMockApprovalText(entry.mock!, entry.version),
+        line,
         conv: entry.conv,
+        answerId: answerId,
       );
-      if (f == null) {
+      if (f == null && panels.talkWaits(line, entry.conv)) {
+        // Not Approved before the computer has it: the chat shows it waiting.
+        if (mounted && !_closing) await _close();
+      } else if (f == null) {
         // _approving stays true: one approval, one close.
-        await files.markApproved(id);
+        await files.markApproved(id, approvalId: answerId);
         if (mounted && !_closing) await _close();
         undo.approved(id);
+      } else if (ref
+          .read(adminPanelsProvider)
+          .answers
+          .any(
+            (a) =>
+                a.message['answer_id'] == answerId &&
+                a.status == AdminAnswerStatus.notSent,
+          )) {
+        // Refused: the mock closes, its row says "Not sent" with Resend.
+        if (mounted && !_closing) await _close();
       } else {
         _approving = false;
         _showNotice('approveFailed');
@@ -268,6 +297,30 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     });
   }
 
+  /// The server or the web view's renderer died: the mock closes and says so.
+  Future<void> _failed(PreviewHandle handle) async {
+    if (!mounted || _closing || !identical(handle, _handle)) return;
+    if (handle is PreviewMarksHandle && handle.viewerCrashed) {
+      showSisNotice(
+        context,
+        AppLocalizations.of(context).adminPreviewStopped,
+        isError: true,
+      );
+    }
+    await _close();
+  }
+
+  /// The mock's file entry is gone: close with the usual notice.
+  Future<void> _gone() async {
+    if (!mounted || _closing) return;
+    showSisNotice(
+      context,
+      AppLocalizations.of(context).adminPreviewError,
+      isError: true,
+    );
+    await _close();
+  }
+
   Future<void> _start(String path) async {
     try {
       final h = await ref.read(previewOpenerProvider)(path);
@@ -276,7 +329,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         return;
       }
       _handle = h;
-      unawaited(h.failed.then((_) => _close()));
+      unawaited(h.failed.then((_) => _failed(h)));
       setState(() {});
     } catch (e) {
       dev.log('preview open failed: ${e.runtimeType}', name: 'sis.preview');
@@ -393,6 +446,33 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         return e != null && adminMockIsShipping(e, shipping);
       }),
     );
+    // A newer version is known: this one cannot be approved any more.
+    final superseded = ref.watch(
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        return e != null && adminMockSuperseded(s, e);
+      }),
+    );
+    final newer = ref.watch(
+      adminFilesProvider.select((s) {
+        final e = s.where((e) => e.id == _entryId).firstOrNull;
+        if (e == null) return null;
+        AdminFileEntry? best;
+        for (final o in s) {
+          if (o.isMock &&
+              o.mock == e.mock &&
+              adminSentAfter(o, e) &&
+              (best == null || adminSentAfter(o, best))) {
+            best = o;
+          }
+        }
+        return best;
+      }),
+    );
+    final direct = ref.watch(
+      adminPanelsProvider.select((s) => s.conn == AdminConn.direct),
+    );
+    final version = '${newer?.version ?? ''}';
     final Widget body;
     if (_closing || (_handle == null && !_error)) {
       body = const Align(
@@ -407,7 +487,18 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         ),
       );
     } else {
-      body = ref.read(previewViewProvider)(_handle!.entryUri);
+      final handle = _handle!;
+      body =
+          handle is PreviewMarksHandle &&
+              handle.subjects != null &&
+              _mock != null
+          ? AdminDesignPreview(
+              key: ValueKey(handle.entryUri),
+              handle: handle,
+              entryId: _entryId,
+              onGone: () => unawaited(_gone()),
+            )
+          : ref.read(previewViewProvider)(handle.entryUri);
     }
 
     return PopScope(
@@ -421,6 +512,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
           automaticallyImplyLeading: false,
           leadingWidth: 120,
           leading: TextButton(
+            key: const ValueKey('admin-preview-close'),
             onPressed: () => unawaited(_close()),
             child: Text(l.adminPreviewClose),
           ),
@@ -462,6 +554,8 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
                         ),
                       ),
                     )
+                  : superseded
+                  ? const SizedBox.shrink()
                   : Semantics(
                       label: l.adminMockApproveA11y,
                       button: true,
@@ -486,6 +580,60 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         ),
         body: Column(
           children: [
+            // Why there is no Approve button: a newer version is known.
+            if (newer != null && !approved && hasConv)
+              Container(
+                key: const ValueKey('admin-preview-newer'),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                child: Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      newer.opensPreview
+                          ? l.adminMockNewer(version)
+                          : newer.gone
+                          ? '${l.adminMockNewer(version)} ${l.adminMockFileGone}'
+                          : newer.state == AdminFileState.receiving
+                          ? '${l.adminMockNewer(version)} ${l.adminTalkFileDownloading}'
+                          : newer.state == AdminFileState.failed && !direct
+                          ? l.adminMockNewerWaits(version)
+                          : newer.state == AdminFileState.failed
+                          ? l.adminMockNewerFailed(version)
+                          : newer.state == AdminFileState.expired
+                          ? l.adminMockNewerExpired(version)
+                          : l.adminMockNewer(version),
+                    ),
+                    if (newer.opensPreview)
+                      OutlinedButton(
+                        key: const ValueKey('admin-preview-open-newer'),
+                        // The line's own colour: the accent is unreadable on it.
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Theme.of(context)
+                              .colorScheme
+                              .onSecondaryContainer,
+                          side: BorderSide(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSecondaryContainer,
+                          ),
+                        ),
+                        onPressed: () {
+                          ref
+                              .read(adminPanelsProvider.notifier)
+                              .markMockSeen(adminMockMark(newer));
+                          unawaited(_reload(newer.id));
+                        },
+                        child: Text(l.adminMockOpenNewer),
+                      ),
+                  ],
+                ),
+              ),
             if (_notice != null)
               Container(
                 key: const ValueKey('admin-preview-notice'),

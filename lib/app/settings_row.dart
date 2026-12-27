@@ -63,7 +63,7 @@ class SisSettingsRow extends StatelessWidget {
             padding: SisTokens.settingsRowPadding,
             child: Row(
               children: [
-                Icon(icon, color: iconColor ?? t.muted),
+                Icon(icon, color: iconColor ?? (t.newLook ? t.brand : t.muted)),
                 const SizedBox(width: 16),
                 Expanded(
                   child: subtitle == null

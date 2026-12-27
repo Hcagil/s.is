@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/admin_draft_store.dart';
+import '../domain/admin_out_record.dart';
 import '../domain/admin_question_draft.dart';
 
 /// Where the unsent panel text is kept on the phone (set in main; memory only until then).
@@ -214,6 +215,91 @@ class AdminDrafts {
       m[key] = choice.withSent(mark).encode();
       return true;
     });
+  }
+
+  /// Writes the record of a send at the tap; a record the server already took is kept as it is.
+  Future<void> putOut(AdminOutRecord r, DateTime now) {
+    final key = '$adminOutPrefix${r.answerId}';
+    return _change((m) {
+      final existing = AdminOutRecord.tryParse(m[key] ?? '');
+      if (existing != null && existing.sent.upSeq > 0) return false;
+      _removed.remove(key);
+      m[key] = r.encode();
+      _dropOld(m, now);
+      return true;
+    }, current: true);
+  }
+
+  /// Changes an existing record only, so nothing comes back after a wipe. A null result removes it.
+  Future<void> updateOut(
+    String answerId,
+    AdminOutRecord? Function(AdminOutRecord r) edit,
+  ) {
+    final key = '$adminOutPrefix$answerId';
+    return _change((m) {
+      final r = AdminOutRecord.tryParse(m[key] ?? '');
+      if (r == null) return false;
+      final next = edit(r);
+      if (next == null) {
+        _removed.add(key);
+        m.remove(key);
+      } else {
+        m[key] = next.encode();
+      }
+      return true;
+    }, current: true);
+  }
+
+  /// Every kept record, oldest first; too old ones are dropped.
+  Future<List<AdminOutRecord>> outRecords(DateTime now) async {
+    final wipes = _wipes;
+    var out = <AdminOutRecord>[];
+    await _change((m) {
+      final changed = _dropOld(m, now);
+      out = _outs(m).values.toList()
+        ..sort((a, b) => a.sent.at.compareTo(b.sent.at));
+      return changed;
+    }, current: true);
+    return wipes == _wipes ? out : [];
+  }
+
+  /// True when the record of [answerId] really is on the phone (a save that failed is silent).
+  Future<bool> hasOut(String answerId) async {
+    await flush();
+    return (await _store.load()).containsKey('$adminOutPrefix$answerId');
+  }
+
+  /// The readable records of [m] by key.
+  Map<String, AdminOutRecord> _outs(Map<String, String> m) => {
+    for (final e in m.entries)
+      if (e.key.startsWith(adminOutPrefix))
+        e.key: ?AdminOutRecord.tryParse(e.value),
+  };
+
+  /// Removes taken records older than [adminOutKeep] and, past [adminOutMax],
+  /// the oldest of those. A waiting one is never dropped: it ends as "Not sent".
+  bool _dropOld(Map<String, String> m, DateTime now) {
+    final limit = now.subtract(adminOutKeep).millisecondsSinceEpoch;
+    final alive =
+        _outs(m).entries
+            .where((e) => e.value.sent.upSeq == 0 || e.value.sent.at >= limit)
+            .toList()
+          ..sort((a, b) => a.value.sent.at.compareTo(b.value.sent.at));
+    final taken = alive.where((e) => e.value.sent.upSeq > 0).length;
+    var over = taken > adminOutMax ? taken - adminOutMax : 0;
+    final kept = <String>{
+      for (final e in alive)
+        if (e.value.sent.upSeq == 0 || over-- <= 0) e.key,
+    };
+    final dead = [
+      for (final k in m.keys)
+        if (k.startsWith(adminOutPrefix) && !kept.contains(k)) k,
+    ];
+    for (final k in dead) {
+      _removed.add(k);
+      m.remove(k);
+    }
+    return dead.isNotEmpty;
   }
 
   /// Drops drafts under [prefix] whose id is not in [live].

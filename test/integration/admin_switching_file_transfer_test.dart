@@ -306,7 +306,7 @@ void main() {
   });
 
   test(
-    'direct rail: receive tries the tunnel, then falls back to the cloud',
+    'direct rail: receive tries the tunnel and never takes the cloud',
     () async {
       final cloud = RecCloud();
       final x = SwitchingAdminFileTransfer(
@@ -326,22 +326,20 @@ void main() {
         bridgeUid: '11111111-2222-4333-8444-555555555555',
       );
       expect(doorHits, isNotEmpty);
-      expect(cloud.receives.length, 1);
-      expect(r, isA<Ok<String>>());
-      expect((r as Ok<String>).value, '/cloud/in.bin');
+      expect(cloud.receives, isEmpty);
+      expect(r, isA<Err<String>>());
     },
   );
 
-  test('cloud rail: receive goes to the cloud only', () async {
+  test('no direct way: receive fails and never takes the cloud', () async {
     final cloud = RecCloud();
     final x = SwitchingAdminFileTransfer(cloud, Rail(AdminRail.cloud), owner);
     final r = await x.receive(
       testPointer(exp: 4000000000),
       bridgeUid: '11111111-2222-4333-8444-555555555555',
     );
-    expect(cloud.receives.length, 1);
+    expect(cloud.receives, isEmpty);
     expect(doorHits, isEmpty);
-    expect(r, isA<Ok<String>>());
-    expect((r as Ok<String>).value, '/cloud/in.bin');
+    expect(r, isA<Err<String>>());
   });
 }

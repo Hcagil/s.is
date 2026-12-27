@@ -58,19 +58,25 @@ void main() {
 
   // Test A
   for (final scale in [1.0, 2.0]) {
-    testWidgets('the two chips fit on a narrow phone, letters x$scale', (
-      t,
-    ) async {
-      final h = MockListHost();
-      await h.openPanels(t);
-      await h.addMocks(t, [mockItem('f1', 5, name: longName, version: 3)]);
-      await h.openTab(t, 'Mock');
-      await narrow(t, h, scale);
-      expect(t.takeException(), isNull, reason: 'no overflow');
-      fits(t, toCheck);
-      fits(t, approvedChip);
-      await h.close(t);
-    });
+    testWidgets(
+      'the two chips can be used on a narrow phone, letters x$scale',
+      (t) async {
+        final h = MockListHost();
+        await h.openPanels(t);
+        await h.addMocks(t, [mockItem('f1', 5, name: longName, version: 3)]);
+        await h.openTab(t, 'Mock');
+        await narrow(t, h, scale);
+        expect(t.takeException(), isNull, reason: 'no overflow');
+        // 320 wide is a known limit (the row swipes): no overlap, both usable
+        expect(t.getRect(toCheck).overlaps(t.getRect(approvedChip)), isFalse);
+        for (final chip in [toCheck, approvedChip]) {
+          await t.ensureVisible(chip);
+          await t.pump();
+          expect(chip.hitTestable(), findsOneWidget);
+        }
+        await h.close(t);
+      },
+    );
   }
 
   // Test B

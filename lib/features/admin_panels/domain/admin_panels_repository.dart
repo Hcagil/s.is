@@ -104,6 +104,42 @@ abstract interface class AdminRestable {
   void endRest();
 }
 
+/// Why the last direct try did not happen or failed. A kind only: no name, address or key.
+enum AdminDirectWhy { noKey, resting, name, noAnswer, refused }
+
+/// Where one direct try failed.
+enum AdminTryStep { noKey, expired, name, connect, tls, timeout, refused }
+
+/// One failed direct try. Never a message, an address or a key.
+final class AdminTry {
+  const AdminTry(this.step, this.at, {this.ms = 0, this.error, this.number});
+  final AdminTryStep step;
+  final DateTime at;
+  final int ms;
+  final String? error;
+  final int? number;
+}
+
+final class AdminDirectMiss {
+  const AdminDirectMiss(this.why, this.at, {this.lastTry});
+  final AdminDirectWhy why;
+  final DateTime at;
+
+  /// The last real try; a pause is not one.
+  final AdminTry? lastTry;
+}
+
+/// A road that keeps why it is not direct.
+abstract interface class AdminMissRail {
+  /// Null while the direct way is in use or nothing was tried.
+  AdminDirectMiss? get directMiss;
+}
+
+/// Can send past the direct road: for a retry after that road gave no answer.
+abstract interface class AdminOtherRoad {
+  Future<Result<AdminSentRef?>> sendByCloud(Map<String, Object?> message);
+}
+
 abstract interface class AdminPanelsRepository {
   /// null = this account is not the owner (the server returned no row).
   Future<Result<AdminStatus?>> status();

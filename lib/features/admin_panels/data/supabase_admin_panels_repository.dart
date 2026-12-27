@@ -53,13 +53,27 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
 
   Failure _asFailure(Object e) => switch (e) {
     PostgrestException(:final code) when code == 'RLMT1' =>
-      NetworkFailure.localized((s) => s.adminRate),
+      NetworkFailure.localized((s) => s.adminRate, reason: 'rate'),
     // Only the real server says "denied"; a door's 401/403 is a network error.
     PostgrestException(:final code)
         when code == '42501' && _rail == AdminRail.cloud =>
       const DeniedFailure(),
     _ => readableFailure(e, typeOnly: _rail == AdminRail.direct),
   };
+
+  /// A door that refuses the sign-in is final for a new send (the app cannot renew it); a waiting one keeps waiting ('door').
+  Failure _sendFailure(Failure f) =>
+      _rail == AdminRail.direct &&
+          f is NetworkFailure &&
+          f.busy == ServerBusy.signInExpired
+      ? NetworkFailure.localized((s) => s.failServer, reason: 'door')
+      : _rail == AdminRail.direct && f is NetworkFailure && f.offline
+      ? NetworkFailure.localized(
+          (s) => s.failOffline,
+          retryable: true,
+          reason: 'silent',
+        )
+      : f;
 
   /// A rate limit is no fault of the road.
   void _roadFailed(
@@ -445,7 +459,7 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
     );
     switch (linked) {
       case Err(:final failure):
-        return Err(failure);
+        return Err(_sendFailure(failure));
       case Ok(value: final pair):
         final (k, epoch) = pair;
         try {
@@ -493,9 +507,9 @@ final class SupabaseAdminPanelsRepository implements AdminCloudRepository {
             await _keys.delete();
             return const Err(DeniedFailure());
           }
-          return Err(_asFailure(e));
+          return Err(_sendFailure(_asFailure(e)));
         } catch (e) {
-          return Err(_asFailure(e));
+          return Err(_sendFailure(_asFailure(e)));
         }
     }
   }

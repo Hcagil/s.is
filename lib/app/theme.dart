@@ -224,6 +224,14 @@ class SisBrand extends ThemeExtension<SisBrand> {
     required this.prism,
     this.mine,
     this.chatBackground,
+    this.onBrand,
+    this.badge,
+    this.onBadge,
+    this.bubbleStart,
+    this.bubbleEnd,
+    this.onBubble,
+    this.theirsStroke,
+    this.newLook = false,
   });
 
   final Color background, surface, surfaceHigh, text, muted, line;
@@ -235,10 +243,17 @@ class SisBrand extends ThemeExtension<SisBrand> {
   /// Chat-area colour of a custom theme; null: the theme's own.
   final Color? chatBackground;
 
+  /// True inside the new look; shared widgets read it.
+  final bool newLook;
+
+  /// Set only by the new look; null: today's colours.
+  final Color? onBrand, badge, onBadge, bubbleStart, bubbleEnd, onBubble;
+  final Color? theirsStroke;
+
   /// Text on my bubble: white (the built-in look) while it reads at 4.5:1,
   /// else black or white, whichever reads better.
   Color get onMine => mine == null
-      ? const Color(0xFFFFFFFF)
+      ? onBubble ?? const Color(0xFFFFFFFF)
       : Color(readableOnWhitePreferred(mine!.toARGB32()));
 
   /// Text on the other person's bubble: [text] while it reads at 4.5:1, else
@@ -297,8 +312,18 @@ class SisBrand extends ThemeExtension<SisBrand> {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: mine == null
-        ? [forWhiteText(brandDeep), forWhiteText(brand)]
+        ? [
+            _forBubbleText(bubbleStart ?? brandDeep),
+            _forBubbleText(bubbleEnd ?? brand),
+          ]
         : [mine!, mine!],
+  );
+
+  /// [c] darkened until the bubble's ink, which may be off-white, reads at
+  /// 4.5:1.
+  Color _forBubbleText(Color c) => forWhiteText(
+    c,
+    min: 4.5 * _whiteContrastBase / (onMine.computeLuminance() + 0.05),
   );
 
   /// S3, the soft-edged unread pill.
@@ -368,7 +393,23 @@ class SisBrand extends ThemeExtension<SisBrand> {
     LinearGradient? prism,
     Color? mine,
     Color? chatBackground,
+    Color? onBrand,
+    Color? badge,
+    Color? onBadge,
+    Color? bubbleStart,
+    Color? bubbleEnd,
+    Color? onBubble,
+    Color? theirsStroke,
+    bool? newLook,
   }) => SisBrand(
+    onBrand: onBrand ?? this.onBrand,
+    badge: badge ?? this.badge,
+    onBadge: onBadge ?? this.onBadge,
+    bubbleStart: bubbleStart ?? this.bubbleStart,
+    bubbleEnd: bubbleEnd ?? this.bubbleEnd,
+    onBubble: onBubble ?? this.onBubble,
+    theirsStroke: theirsStroke ?? this.theirsStroke,
+    newLook: newLook ?? this.newLook,
     background: background ?? this.background,
     surface: surface ?? this.surface,
     surfaceHigh: surfaceHigh ?? this.surfaceHigh,

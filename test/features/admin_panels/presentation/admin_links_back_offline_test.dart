@@ -34,7 +34,12 @@ void main() {
   Future<void> scrollToAsking(WidgetTester t) async {
     await t.dragUntilVisible(
       byK('admin-msg-m40').hitTestable(),
-      find.byType(Scrollable).hitTestable().first,
+      find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.up,
+          )
+          .hitTestable()
+          .first,
       const Offset(0, 150),
       maxIteration: 200,
     );

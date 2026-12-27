@@ -10,11 +10,14 @@ import '../domain/admin_assembler.dart';
 import '../domain/admin_item.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
+import '../domain/admin_mock_approval.dart';
+import '../domain/admin_file_entry.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_panels_repository.dart';
 import '../domain/admin_push.dart';
 import '../domain/admin_seen_store.dart';
 import '../domain/admin_snapshot.dart';
+import '../domain/admin_out_record.dart';
 import '../domain/admin_question_draft.dart';
 import '../domain/admin_snapshot_store.dart';
 import 'admin_drafts.dart';
@@ -72,6 +75,11 @@ const adminHistWait = Duration(seconds: 30);
 const adminTalkWait = Duration(seconds: 30);
 
 /// The panels' state; it is dropped when the screen is left.
+/// Null also for a failure the screen already shows as "Not sent": then no
+/// notice, and the box does not keep the text too.
+Failure? adminUnshown(Failure? f) =>
+    f is NetworkFailure && f.reason == 'shown' ? null : f;
+
 final adminPanelsProvider =
     NotifierProvider.autoDispose<AdminPanelsController, AdminPanelsState>(
       AdminPanelsController.new,
@@ -152,6 +160,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// answer_id of messages whose send has not returned yet: they do not expire.
   final _inFlight = <Object?>{};
 
+  bool _flushing = false;
+  final _retryAfter = <String, DateTime>{};
+  final _delay = <String, Duration>{};
+  DateTime? _silentUntil;
+  Timer? _retryTimer;
+
   /// Results that matched no answer, as 'epoch:upSeq:ok:code'.
   final _early = <String>{};
 
@@ -192,6 +206,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Counts owner wipes; the Talk composer skips a file the picker returns after a wipe.
   int _wipeCount = 0;
   int get wipeCount => _wipeCount;
+
+  /// Counts clears of the saved data (new link, wipe): nothing old is written after.
+  int get clearCount => _clears;
   int get lockCount => _lockCount;
 
   /// The panels screen closes what lies above it.
@@ -446,6 +463,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _awaiting = false;
     _resyncDue = false;
     _pendingRead.clear();
+    _retryAfter.clear();
+    _delay.clear();
+    _retryTimer?.cancel();
+    _silentUntil = null;
     _assembler.reset();
     state = const AdminPanelsState();
     unawaited(ref.read(adminDraftsProvider).forget());
@@ -509,6 +530,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           _lastIdRail = null;
           _resyncFailed = false;
           if (moved) {
+            // Another road: what waits tries it at once.
+            _retryAfter.clear();
+            _delay.clear();
             // The other way has its own row ids and down numbers: read from the start and ask for a full snapshot.
             _lastId = 0;
             _sessionSeq = null;
@@ -742,6 +766,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         );
       }
     }
+    // The connection is back: waiting messages go without sitting out their wait.
+    if (state.failure != null) {
+      _retryAfter.clear();
+      _delay.clear();
+    }
+    final first = !state.hasSnapshot && has;
     state = state.copyWith(
       snapshot: snap,
       hasSnapshot: has,
@@ -768,7 +798,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
     await _ensureSeen();
     if (!ref.mounted || _lockCount != lockedAt) return;
+    // The first snapshot after a start: what was stored comes back now.
+    if (first && state.gate == AdminGate.ready) unawaited(_restoreSent());
     if (_early.isNotEmpty) _keepEarly();
+    _settleByRows();
+    unawaited(_flushWaiting());
     if (!has || gap || (_awaiting && _resyncDue)) await _resync(road);
   }
 
@@ -836,6 +870,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       used.add(key);
       final answer = answers[i];
       final target = answer.targetId;
+      if (answer.kind == 'talk') {
+        unawaited(
+          ref
+              .read(adminDraftsProvider)
+              .updateOut(
+                '${answer.message['answer_id']}',
+                (r) => result.ok
+                    ? null
+                    : AdminOutRecord(r.sent, code: result.code?.name),
+              ),
+        );
+      }
       if (result.ok) {
         answers[i] = answer.copyWith(
           status: AdminAnswerStatus.sent,
@@ -853,6 +899,18 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           status: AdminAnswerStatus.notSent,
           code: result.code,
         );
+        if (answer.kind == 'talk') {
+          unawaited(
+            ref
+                .read(adminFilesProvider.notifier)
+                .markRefused('${answer.message['answer_id']}'),
+          );
+          unawaited(
+            ref
+                .read(adminFilesProvider.notifier)
+                .markTakeBackRefused(answer.conv, '${answer.message['text']}'),
+          );
+        }
         if (answer.kind == 'pin' && answer.conv != null) {
           state = state.copyWith(
             pinOverride: {...state.pinOverride}..remove(answer.conv),
@@ -907,6 +965,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     for (var i = 0; i < answers.length; i++) {
       final a = answers[i];
       if (a.status != AdminAnswerStatus.sending) continue;
+      // Waiting for the computer: it keeps its clock.
+      if (a.upSeq == 0) continue;
       if (now.difference(a.sentAt) < adminAnswerWait) continue;
       if (_inFlight.contains(a.message['answer_id'])) continue;
       answers[i] = a.copyWith(status: AdminAnswerStatus.notSentYet);
@@ -945,12 +1005,15 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     final drafts = ref.read(adminDraftsProvider);
     final stored = await drafts.choices();
     if (!ref.mounted || _lockCount != lockedAt) return;
+    final out = await drafts.outRecords(ref.read(adminClockProvider)());
+    if (!ref.mounted || _lockCount != lockedAt) return;
     final live = {
       for (final q in state.snapshot.questions)
         q.id: adminQuestionFingerprint(q),
     };
     final answers = [...state.answers];
     var questions = state.sentQuestions;
+    var tasks = state.decidedTasks;
     for (final e in stored.entries) {
       if (live[e.key] != e.value.fingerprint) {
         unawaited(drafts.removeQuestion(e.key));
@@ -973,8 +1036,41 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       );
       questions = {...questions, e.key};
     }
-    state = state.copyWith(answers: answers, sentQuestions: questions);
     final codes = AdminAnswerCode.values.asNameMap();
+    for (final r in out) {
+      final kind = r.sent.message['kind'];
+      // Questions come back from their own records above.
+      if ((kind == 'question' && r.code == null) ||
+          (kind == 'task' && r.sent.upSeq != 0) ||
+          answers.any((a) => a.message['answer_id'] == r.answerId)) {
+        continue;
+      }
+      if (kind == 'task' && r.code == null) {
+        tasks = {...tasks, r.sent.message['id'] as String};
+      }
+      final refused = r.code;
+      answers.add(
+        AdminAnswer(
+          epoch: r.sent.epoch,
+          upSeq: r.sent.upSeq,
+          message: r.sent.message,
+          sentAt: DateTime.fromMillisecondsSinceEpoch(r.sent.at, isUtc: true),
+          held: r.sent.upSeq == 0,
+          status: refused == null
+              ? AdminAnswerStatus.sending
+              : AdminAnswerStatus.notSent,
+          code: refused == null
+              ? null
+              : codes[refused] ?? AdminAnswerCode.badRequest,
+          refusal: AdminRefusal.values.asNameMap()[r.refusal],
+        ),
+      );
+    }
+    state = state.copyWith(
+      answers: answers,
+      sentQuestions: questions,
+      decidedTasks: tasks,
+    );
     _applyResults([
       for (final r in {...?state.seen?['results'], ..._early})
         if (r.split(':') case [final e, final u, final ok, final code])
@@ -986,6 +1082,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           ),
     ]);
     _expireAnswers();
+    unawaited(_flushWaiting());
   }
 
   /// Forgets everything fetched so far (the link changed).
@@ -1141,6 +1238,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   }
 
   /// A unique id for one answer (the computer applies an answer id once).
+  /// A new answer id, for a caller that has to remember it.
+  String newAnswerId() => _newAnswerId();
+
   String _newAnswerId() =>
       'a${ref.read(adminClockProvider)().microsecondsSinceEpoch}-${_answerCounter++}';
 
@@ -1148,11 +1248,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   Future<Failure?> _send(
     Map<String, Object?> message, {
     bool track = true,
+    bool flush = false,
   }) async {
     final repo = ref.read(adminPanelsRepositoryProvider);
     final lockedAt = _lockCount;
     // Read marks have their own server limit; an attempt counts even when its answer is lost.
-    if (message['kind'] != 'read') {
+    if (message['kind'] != 'read' && !flush) {
       ref.read(adminSendLogProvider).own(ref.read(adminClockProvider)());
     }
     final wipedAt = _wipeCount;
@@ -1162,7 +1263,6 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         : null;
     final epoch = _epoch ?? state.link?.epoch;
     final tapped = ref.read(adminClockProvider)();
-    final had = state.sentQuestions.contains(question);
     void mark(int epoch, int upSeq) => unawaited(
       ref.read(adminDraftsProvider).markSent(question!, (
         epoch: epoch,
@@ -1171,21 +1271,80 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         message: message,
       )),
     );
-    if (question != null && epoch != null) {
+    final kind = message['kind'];
+    final kept = kind == 'talk' || kind == 'question' || kind == 'task';
+    final drafts = ref.read(adminDraftsProvider);
+    final answerId = '${message['answer_id']}';
+    AdminOutRecord record(int epoch, int upSeq) => AdminOutRecord((
+      epoch: epoch,
+      upSeq: upSeq,
+      at: tapped.millisecondsSinceEpoch,
+      message: message,
+    ));
+    final had = flush || state.sentQuestions.contains(question);
+    final hadTask = flush || state.decidedTasks.contains(message['id']);
+    Future<void>? stored;
+    // Written at the tap: a lock during the send loses nothing.
+    if (kept && epoch != null && !flush) {
+      stored = drafts.putOut(record(epoch, 0), tapped);
+      // The newest wish per question, task or mock counts: an older waiting one goes.
+      final mockEntry = kind == 'talk' ? _mockOf(message) : null;
+      final answers = <AdminAnswer>[];
+      for (final a in state.answers) {
+        // A Resend of the same message replaces its line.
+        if (a.upSeq == 0 && a.message['answer_id'] == message['answer_id']) {
+          continue;
+        }
+        if (a.upSeq == 0 &&
+            !_inFlight.contains(a.message['answer_id']) &&
+            ((kind != 'talk' &&
+                    a.kind == kind &&
+                    a.targetId == message['id']) ||
+                (mockEntry != null &&
+                    a.kind == 'talk' &&
+                    _mockOf(a.message)?.id == mockEntry.id))) {
+          unawaited(drafts.updateOut('${a.message['answer_id']}', (_) => null));
+        } else {
+          answers.add(a);
+        }
+      }
       // Sending from the tap, on screen and in the stored record (row 0 = not taken yet).
       state = state.copyWith(
         answers: [
-          ...state.answers,
+          ...answers,
           AdminAnswer(epoch: epoch, upSeq: 0, message: message, sentAt: tapped),
         ],
-        sentQuestions: {...state.sentQuestions, question},
+        sentQuestions: question == null
+            ? state.sentQuestions
+            : {...state.sentQuestions, question},
       );
-      mark(epoch, 0);
+      if (question != null) mark(epoch, 0);
+    }
+    // One conversation sends one after the other, the oldest first.
+    if (kind == 'talk' &&
+        !flush &&
+        epoch != null &&
+        state.answers.any(
+          (a) =>
+              a.upSeq == 0 &&
+              a.status == AdminAnswerStatus.sending &&
+              a.kind == 'talk' &&
+              a.conv == message['conv'] &&
+              a.message['answer_id'] != message['answer_id'],
+        )) {
+      _hold(message['answer_id']);
+      unawaited(Future(_flushWaiting));
+      return null;
     }
     _inFlight.add(message['answer_id']);
     final Result<AdminSentRef?> r;
     try {
-      r = await repo.send(message);
+      // A retry after the direct road gave no answer takes the other one.
+      final silent =
+          _silentUntil?.isAfter(ref.read(adminClockProvider)()) ?? false;
+      r = await (flush && silent && repo is AdminOtherRoad
+          ? (repo as AdminOtherRoad).sendByCloud(message)
+          : repo.send(message));
     } finally {
       _inFlight.remove(message['answer_id']);
     }
@@ -1205,6 +1364,97 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     switch (r) {
       case Err(:final failure):
+        // No connection, time-out or a busy server: it waits and goes again by itself.
+        if (kept &&
+            epoch != null &&
+            failure is NetworkFailure &&
+            // Already waiting: a sleeping computer or a rate limit refuses nothing.
+            (failure.retryable ||
+                failure.reason == 'rate' ||
+                (flush && failure.reason == 'door')) &&
+            ref.mounted &&
+            _wipeCount == wipedAt) {
+          await stored;
+          // Not stored on the phone: the text stays in its box.
+          if (await drafts.hasOut(answerId)) {
+            if (!flush) {
+              if (failure.reason == 'silent') {
+                _silentUntil = ref
+                    .read(adminClockProvider)()
+                    .add(const Duration(minutes: 1));
+              }
+              // Stored as waiting again, also after an earlier accepted send.
+              unawaited(drafts.updateOut(answerId, (_) => record(epoch, 0)));
+              _backOff(_laneOf(message), failure.retryAfter);
+              _hold(message['answer_id']);
+            }
+            if (ref.mounted && _lockCount == lockedAt) {
+              if (kind == 'task') {
+                state = state.copyWith(
+                  decidedTasks: {
+                    ...state.decidedTasks,
+                    message['id'] as String,
+                  },
+                );
+              }
+              _schedule();
+            }
+            return flush ? failure : null;
+          }
+        }
+        // Refused: the line says "Not sent" with the reason and Resend (a mock
+        // line has no box, so also when nothing could be stored).
+        // A clear no of the server; a road that gave no answer is not one.
+        final refused =
+            failure is DeniedFailure ||
+            (failure is NetworkFailure &&
+                !failure.retryable &&
+                failure.reason == null &&
+                failure.message == failureStrings.failServer);
+        // A Resend of a line the computer had refused: that line stays as it is.
+        final accepted =
+            ref.mounted &&
+            state.answers.any(
+              (a) =>
+                  a.upSeq != 0 &&
+                  a.message['answer_id'] == message['answer_id'],
+            );
+        if (flush ||
+            (kept &&
+                epoch != null &&
+                !accepted &&
+                // Not after an unlink: nothing of it stays on the phone.
+                ref.mounted &&
+                state.gate == AdminGate.ready &&
+                (_mockOf(message) != null ||
+                    (refused && kind != 'task' && _lockCount == lockedAt)))) {
+          await stored;
+          // Not stored on the phone: the text stays in its box.
+          if (flush ||
+              _mockOf(message) != null ||
+              await drafts.hasOut(answerId)) {
+            if (ref.mounted && _wipeCount == wipedAt) {
+              _refuse(message, switch (failure) {
+                DeniedFailure() => AdminRefusal.denied,
+                _ when failure.message == failureStrings.failServer =>
+                  AdminRefusal.server,
+                _ => null,
+              });
+            }
+            return failure;
+          }
+        }
+        unawaited(
+          drafts.updateOut(answerId, (r) => r.sent.upSeq == 0 ? null : r),
+        );
+        if (ref.mounted && kept && _wipeCount == wipedAt) {
+          _dropPending(message['answer_id']);
+        }
+        if (kind == 'task' && !hadTask && ref.mounted) {
+          state = state.copyWith(
+            decidedTasks: {...state.decidedTasks}..remove(message['id']),
+          );
+        }
         if (ref.mounted && question != null && _wipeCount == wipedAt) {
           unawaited(ref.read(adminDraftsProvider).unmarkSent(question));
           _dropPending(message['answer_id']);
@@ -1216,6 +1466,40 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         }
         return failure;
       case Ok(value: final sent):
+        // A success ends the back-off of its lane.
+        _delay.remove(_laneOf(message));
+        // A waiting mock line marks the mock only once it has really left.
+        final mock = flush ? _mockOf(message) : null;
+        if (mock != null && ref.mounted && _wipeCount == wipedAt) {
+          final files = ref.read(adminFilesProvider.notifier);
+          unawaited(
+            message['text'] == adminMockApprovalText(mock.mock!, mock.version)
+                ? files.markApproved(mock.id, approvalId: answerId)
+                : files.markTakenBack(
+                    mock.id,
+                    listed: adminMockUpTo(
+                      mock,
+                      state.snapshot.dashboard?.mockApproved ?? const {},
+                    ),
+                  ),
+          );
+        }
+        // A question or task has its own kept record or the computer's list.
+        if (kept) {
+          unawaited(
+            drafts.updateOut(
+              answerId,
+              (_) => kind == 'talk' && sent != null
+                  ? record(sent.epoch, sent.upSeq)
+                  : null,
+            ),
+          );
+        }
+        if (ref.mounted &&
+            (kind == 'talk' || kind == 'task') &&
+            _wipeCount == wipedAt) {
+          _dropPending(message['answer_id']);
+        }
         if (sent != null && (!track || message['kind'] == 'read')) {
           _noResult.add('${sent.epoch}:${sent.upSeq}');
         }
@@ -1234,7 +1518,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           if (track) _track(message, sent, at: since);
           _schedule(); // switch to the fast rate now
         } else if (ref.mounted &&
-            question != null &&
+            (question != null || kind == 'talk') &&
             sent != null &&
             _unlocked &&
             _wipeCount == wipedAt) {
@@ -1244,6 +1528,179 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
         }
         return null;
     }
+  }
+
+  /// Waiting messages of one conversation, question or task share their retry time.
+  String _laneOf(Map<String, Object?> message) =>
+      '${message['conv'] ?? message['id'] ?? ''}';
+
+  /// Marks a waiting message as not sent; a refused question or task is open again.
+  void _refuse(Map<String, Object?> message, [AdminRefusal? refusal]) {
+    final answers = [...state.answers];
+    final i = answers.indexWhere(
+      (a) => a.message['answer_id'] == message['answer_id'],
+    );
+    if (i >= 0) {
+      answers[i] = answers[i].copyWith(
+        status: AdminAnswerStatus.notSent,
+        code: AdminAnswerCode.badRequest,
+        refusal: refusal,
+      );
+    }
+    final id = message['id'];
+    state = state.copyWith(
+      answers: answers,
+      sentQuestions: message['kind'] == 'question'
+          ? ({...state.sentQuestions}..remove(id))
+          : state.sentQuestions,
+      decidedTasks: message['kind'] == 'task'
+          ? ({...state.decidedTasks}..remove(id))
+          : state.decidedTasks,
+    );
+    final drafts = ref.read(adminDraftsProvider);
+    unawaited(
+      drafts.updateOut(
+        '${message['answer_id']}',
+        (r) => AdminOutRecord(
+          r.sent,
+          code: AdminAnswerCode.badRequest.name,
+          refusal: refusal?.name,
+        ),
+      ),
+    );
+    if (message['kind'] == 'question') unawaited(drafts.unmarkSent('$id'));
+  }
+
+  /// Sets the wait of a lane: 2, 5, 10, 30 s, then doubled up to 5 min, or the server's longer wait.
+  void _backOff(String lane, Duration? server) {
+    final last = _delay[lane];
+    // The first retries come quickly: the road may only have blinked.
+    var next = switch (last?.inSeconds) {
+      null => const Duration(seconds: 2),
+      2 => const Duration(seconds: 5),
+      5 => const Duration(seconds: 10),
+      10 => const Duration(seconds: 30),
+      _ => last! * 2,
+    };
+    if (next > const Duration(minutes: 5)) next = const Duration(minutes: 5);
+    _delay[lane] = next;
+    final wait = server != null && server > next ? server : next;
+    _retryAfter[lane] = ref.read(adminClockProvider)().add(wait);
+    // The retry does not depend on a read: on a silent road the reads hang too.
+    _retryTimer?.cancel();
+    _retryTimer = Timer(wait, () {
+      if (!ref.mounted) return;
+      _retryAfter.remove(lane);
+      unawaited(_flushWaiting());
+    });
+  }
+
+  /// Sends what waits, oldest first; a conversation that fails waits, the others go on.
+  Future<void> _flushWaiting() async {
+    if (_flushing || !_unlocked || state.gate != AdminGate.ready) return;
+    unawaited(ref.read(adminFilesProvider.notifier).flushWaiting());
+    _flushing = true;
+    try {
+      final lockedAt = _lockCount;
+      bool waits(AdminAnswer a) =>
+          a.upSeq == 0 && a.status == AdminAnswerStatus.sending;
+      final waiting = [
+        for (final a in state.answers)
+          if (waits(a) && !_inFlight.contains(a.message['answer_id'])) a,
+      ]..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+      // Order: nothing overtakes a send of the same conversation that is still out.
+      final stuck = <String>{
+        for (final a in state.answers)
+          if (waits(a) && _inFlight.contains(a.message['answer_id']))
+            _laneOf(a.message),
+      };
+      for (final a in waiting) {
+        if (!ref.mounted || _lockCount != lockedAt) return;
+        final lane = _laneOf(a.message);
+        final now = ref.read(adminClockProvider)();
+        if (stuck.contains(lane) ||
+            (_retryAfter[lane]?.isAfter(now) ?? false) ||
+            !state.answers.contains(a)) {
+          continue;
+        }
+        // A message kept past its time is not sent any more.
+        if (now.difference(a.sentAt) > adminOutKeep) {
+          _refuse(a.message);
+          continue;
+        }
+        if (!ref.read(adminSendLogProvider).takeAuto(now)) return;
+        final failure = await _send(a.message, flush: true);
+        if (!ref.mounted || _lockCount != lockedAt) return;
+        if (state.answers.any(
+          (x) => waits(x) && x.message['answer_id'] == a.message['answer_id'],
+        )) {
+          stuck.add(lane);
+          _backOff(lane, failure is NetworkFailure ? failure.retryAfter : null);
+        }
+      }
+    } finally {
+      _flushing = false;
+    }
+  }
+
+  /// A message whose own row the computer now shows (its aid) has arrived: the kept record and the waiting line go.
+  void _settleByRows() {
+    final seen = {for (final m in state.snapshot.messages) ?m.aid};
+    if (seen.isEmpty) return;
+    final done = [
+      for (final a in state.answers)
+        if (a.kind == 'talk' && seen.contains(a.message['answer_id'])) a,
+    ];
+    if (done.isEmpty) return;
+    state = state.copyWith(
+      answers: [
+        for (final a in state.answers)
+          if (!done.contains(a)) a,
+      ],
+    );
+    for (final a in done) {
+      unawaited(
+        ref
+            .read(adminDraftsProvider)
+            .updateOut('${a.message['answer_id']}', (_) => null),
+      );
+    }
+  }
+
+  /// True while a talk line with this text still waits on the phone.
+  bool talkWaits(String text, String? conv) => state.answers.any(
+    (a) =>
+        a.kind == 'talk' &&
+        a.upSeq == 0 &&
+        a.status == AdminAnswerStatus.sending &&
+        a.conv == conv &&
+        a.message['text'] == text,
+  );
+
+  /// The mock whose approval or take-back line this message is, or null.
+  AdminFileEntry? _mockOf(Map<String, Object?> message) {
+    final text = message['text'];
+    if (text is! String || !adminIsMockLine(text)) return null;
+    for (final e in ref.read(adminFilesProvider)) {
+      final mock = e.mock;
+      if (mock == null || e.conv != message['conv']) continue;
+      if (text == adminMockApprovalText(mock, e.version) ||
+          text == adminMockTakeBackText(mock, e.version)) {
+        return e;
+      }
+    }
+    return null;
+  }
+
+  /// Marks the waiting entry of one send as one that could not leave.
+  void _hold(Object? answerId) {
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      answers: [
+        for (final a in state.answers)
+          a.message['answer_id'] == answerId ? a.copyWith(held: true) : a,
+      ],
+    );
   }
 
   /// Removes the not-yet-taken entry of one send.
@@ -1394,7 +1851,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// Sends the owner's answer to one question; the card then shows as waiting.
   Future<Failure?> answerQuestion(String id, String answer) {
-    return _send({
+    return _sendTapped({
       'answer_id': _newAnswerId(),
       'kind': 'question',
       'id': id,
@@ -1500,19 +1957,36 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     String text, {
     String? conv,
     AdminMockAbout? about,
-  }) => _send({
-    'answer_id': _newAnswerId(),
+    String? answerId,
+  }) => _sendTapped({
+    'answer_id': answerId ?? _newAnswerId(),
     'kind': 'talk',
     'text': text,
     'conv': ?conv,
     'about': ?about?.toJson(),
   });
 
+  /// A first send: reason 'shown' when the message now stands on screen as
+  /// "Not sent" (see [adminUnshown]). A mock line returns why.
+  Future<Failure?> _sendTapped(Map<String, Object?> message) async {
+    final f = await _send(message);
+    final shown =
+        f != null &&
+        ref.mounted &&
+        _mockOf(message) == null &&
+        state.answers.any(
+          (a) =>
+              a.message['answer_id'] == message['answer_id'] &&
+              a.status == AdminAnswerStatus.notSent,
+        );
+    return shown ? NetworkFailure(f.message, reason: 'shown') : f;
+  }
+
   /// Sends one file pointer sealed like any up message. Never tracked in the answers list: the pointer holds the file key, and a retry must seal a NEW pointer (new key, new path).
   Future<Failure?> sendFilePointer(Map<String, Object?> pointer) =>
       _send({'answer_id': _newAnswerId(), ...pointer}, track: false);
 
-  /// Sends an answer again with a NEW sequence number (the same answer id; the computer can still apply it twice when the first send arrived but its answer was lost). [asNewConversation] drops the conversation: the text starts a new one.
+  /// Sends an answer again with a NEW sequence number (the same answer id; the computer applies it once). [asNewConversation] drops the conversation: the text starts a new one.
   Future<Failure?> retryAnswer(
     AdminAnswer old, {
     bool asNewConversation = false,
@@ -1537,10 +2011,32 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           for (final a in state.answers)
             if (!(a.epoch == old.epoch &&
                 a.upSeq == old.upSeq &&
-                a.message['answer_id'] == old.message['answer_id']))
+                a.message['answer_id'] == old.message['answer_id'] &&
+                !(a.upSeq == 0 && a.status == AdminAnswerStatus.sending)))
               a,
         ],
       );
+      final mock = _mockOf(message);
+      if (mock != null &&
+          message['text'] == adminMockApprovalText(mock.mock!, mock.version) &&
+          !talkWaits(message['text'] as String, mock.conv)) {
+        await ref
+            .read(adminFilesProvider.notifier)
+            .markApproved(mock.id, approvalId: message['answer_id'] as String);
+      }
+      if (mock != null &&
+          message['text'] == adminMockTakeBackText(mock.mock!, mock.version) &&
+          !talkWaits(message['text'] as String, mock.conv)) {
+        await ref
+            .read(adminFilesProvider.notifier)
+            .markTakenBack(
+              mock.id,
+              listed: adminMockUpTo(
+                mock,
+                state.snapshot.dashboard?.mockApproved ?? const {},
+              ),
+            );
+      }
     }
     return f;
   }
@@ -1697,6 +2193,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     await _sendRead(e.key, e.value);
   }
 
+  /// Why the last direct try did not work; null while the direct way is in use.
+  AdminDirectMiss? get directMiss {
+    final repo = ref.read(adminPanelsRepositoryProvider);
+    return repo is AdminMissRail ? (repo as AdminMissRail).directMiss : null;
+  }
+
   /// The owner tapped the connection icon: the running try ends, the direct road's rest too, and one round starts.
   Future<void> reconnect() async {
     final repo = ref.read(adminPanelsRepositoryProvider);
@@ -1728,6 +2230,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     _foreground = false;
     _screen = false;
     _bg = false;
+    _retryTimer?.cancel();
+    _silentUntil = null;
     for (final t in _histTimers.values) {
       t.cancel();
     }

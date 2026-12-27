@@ -12,6 +12,7 @@ const adminQuestionTopics = <String>[
   'admin panels',
   'rules and cards',
   'tools',
+  'new design',
   'other',
 ];
 
@@ -429,6 +430,7 @@ final class AdminMessage {
     this.fileId,
     this.caption,
     this.about,
+    this.aid,
   });
 
   /// Parses values safely using `is` checks. Never throws.
@@ -463,8 +465,12 @@ final class AdminMessage {
           ? cap
           : null,
       about: AdminMockAbout.tryParse(f['about']),
+      aid: f['aid'] is String ? f['aid'] as String : null,
     );
   }
+
+  /// The phone's own id of the send this row came from; null from an older computer.
+  final String? aid;
 
   /// The mock this message is about, or null.
   final AdminMockAbout? about;

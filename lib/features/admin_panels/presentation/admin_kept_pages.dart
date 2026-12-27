@@ -1,3 +1,5 @@
+import '../domain/admin_dashboard.dart';
+import '../domain/admin_mock_groups.dart';
 import '../domain/admin_models.dart';
 
 /// What the owner left open in each admin panel while looking at another
@@ -13,8 +15,11 @@ final class AdminKeptPages {
   /// The open task id, or null.
   String? task;
 
-  /// The Tasks page shows All tasks (true) or Your go (false).
+  /// The Tasks page shows the other tasks (true) or what waits for him (false).
   bool allTasks = false;
+
+  /// Task stages opened with "Show all".
+  final Set<AdminTaskGroup> taskShowAll = {};
 
   /// True once the opening part of Tasks was picked: it is picked only once.
   bool taskPartChosen = false;
@@ -22,8 +27,11 @@ final class AdminKeptPages {
   /// The open card id, or null for the list.
   String? card;
 
-  /// The Mocks page shows Approved (true) or To check (false).
-  bool approvedMocks = false;
+  /// The Mocks button chosen: a state, or null = All.
+  AdminMockState? mockFilter;
+
+  /// True once the opening button of Mocks was picked: it is picked only once.
+  bool mockFilterChosen = false;
 
   /// The question group shown; null = All.
   AdminQuestionGroup? group;

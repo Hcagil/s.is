@@ -1,3 +1,6 @@
+/// Why the server itself refused a waiting message, when the phone knows it.
+enum AdminRefusal { server, denied }
+
 /// Error codes the server returns for an admin answer.
 enum AdminAnswerCode {
   convMissing,
@@ -86,6 +89,8 @@ final class AdminAnswer {
     this.status = AdminAnswerStatus.sending,
     this.code,
     this.resultConv,
+    this.held = false,
+    this.refusal,
   });
 
   final int epoch;
@@ -97,6 +102,12 @@ final class AdminAnswer {
 
   /// The conversation the computer opened for this answer (an ok result).
   final String? resultConv;
+
+  // shortcut: not stored, after a restart only [code] is left.
+  final AdminRefusal? refusal;
+
+  /// True when it waits on the phone because it could not leave.
+  final bool held;
 
   String get kind => message['kind'] as String? ?? '';
 
@@ -113,6 +124,8 @@ final class AdminAnswer {
     AdminAnswerStatus? status,
     AdminAnswerCode? code,
     String? resultConv,
+    bool? held,
+    AdminRefusal? refusal,
   }) {
     return AdminAnswer(
       epoch: epoch,
@@ -122,6 +135,8 @@ final class AdminAnswer {
       status: status ?? this.status,
       code: code ?? this.code,
       resultConv: resultConv ?? this.resultConv,
+      held: held ?? this.held,
+      refusal: refusal ?? this.refusal,
     );
   }
 }

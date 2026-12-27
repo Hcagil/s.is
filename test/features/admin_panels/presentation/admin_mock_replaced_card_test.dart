@@ -221,7 +221,14 @@ void main() {
       await mount(tester, h);
       await replaceOld(tester, h);
       await openConv(tester, 'c1');
-      expect(find.textContaining('Mock-M-00005: Old login'), findsOneWidget);
+      expect(find.textContaining('Old login'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('admin-mock-row-f1')),
+          matching: find.textContaining('Mock\u2011M\u201100005'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text(replacedEn), findsOneWidget);
       expect(find.byIcon(Icons.refresh), findsNothing);
       expect(find.byType(AdminFileRow), findsNothing);

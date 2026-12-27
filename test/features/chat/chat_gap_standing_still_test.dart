@@ -113,12 +113,12 @@ void main() {
   }
 
   Message fresh(String id, String sender) => Message(
-        id: id,
-        conversationId: 'c1',
-        senderId: sender,
-        body: 'fresh one',
-        createdAt: _t0.add(const Duration(days: 2)),
-      );
+    id: id,
+    conversationId: 'c1',
+    senderId: sender,
+    body: 'fresh one',
+    createdAt: _t0.add(const Duration(days: 2)),
+  );
 
   testWidgets('an edit of a shown row happens at once', (t) async {
     await readUp(t);
@@ -126,10 +126,7 @@ void main() {
     chat.deliver(fresh('c1-new', 'u2'));
     await messages().editMessage(m, 'changed text');
     await frames(t);
-    expect(
-      shown().firstWhere((x) => x.id == 'c1-114').body,
-      'changed text',
-    );
+    expect(shown().firstWhere((x) => x.id == 'c1-114').body, 'changed text');
     expect(
       shown().any((x) => x.id == 'c1-new'),
       isFalse,
@@ -137,8 +134,9 @@ void main() {
     );
   });
 
-  testWidgets('a delete for everyone of a shown row happens at once',
-      (t) async {
+  testWidgets('a delete for everyone of a shown row happens at once', (
+    t,
+  ) async {
     await readUp(t);
     final m = shown().firstWhere((m) => m.id == 'c1-114');
     chat.deliver(fresh('c1-new', 'u2'));
@@ -157,8 +155,7 @@ void main() {
 
   testWidgets('own message takes the person to the newest', (t) async {
     await readUp(t);
-    await t.enterText(
-        find.byKey(const ValueKey('composer-field')), 'mine now');
+    await t.enterText(find.byKey(const ValueKey('composer-field')), 'mine now');
     await frames(t);
     await t.tap(find.byKey(const ValueKey('composer-send')));
     await frames(t, 30);

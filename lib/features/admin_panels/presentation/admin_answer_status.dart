@@ -102,7 +102,7 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
       ],
       AdminAnswerStatus.notSent => [
         Text(l.adminAnswerNotSent, style: mutedStyle),
-        Text(_reason(l, answer.code), style: mutedStyle),
+        Text(answer.why ?? _reason(l, answer.code), style: mutedStyle),
         _retryButtons(l),
       ],
     };

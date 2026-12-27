@@ -19,25 +19,27 @@ class AdminConnIcon extends StatelessWidget {
       AdminConn.direct => (
         'direct',
         Icons.link_rounded,
-        light ? SisConnection.connectedOnLight : Colors.green,
+        light ? SisConnection.connectedOnLight : SisConnection.connectedOnDark,
         l.adminConnDirect,
       ),
       AdminConn.cloud => (
         'cloud',
         Icons.cloud_rounded,
-        light ? Colors.blue.shade700 : Colors.blue,
+        light ? SisConnection.cloudOnLight : SisConnection.cloudOnDark,
         l.adminConnCloud,
       ),
       AdminConn.connecting => (
         'connecting',
         Icons.sync_rounded,
-        light ? SisConnection.connectingOnLight : Colors.orange,
+        light
+            ? SisConnection.connectingOnLight
+            : SisConnection.connectingOnDark,
         l.adminConnConnecting,
       ),
       AdminConn.offline => (
         'offline',
         Icons.cloud_off_rounded,
-        Colors.red,
+        SisConnection.offline,
         l.adminConnOffline,
       ),
     };
@@ -55,7 +57,7 @@ class AdminConnIcon extends StatelessWidget {
           // Opaque: the default box lets the page text show through.
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.inverseSurface,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(SisSizes.radiusTag),
           ),
           textStyle: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: Theme.of(context).colorScheme.onInverseSurface),

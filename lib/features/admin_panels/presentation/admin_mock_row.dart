@@ -177,6 +177,8 @@ class AdminMockRow extends ConsumerWidget {
             _ApprovedMark(entryId: entry.id, approved: approved),
           ],
         ),
+        // Clear of the button's glow.
+        const SizedBox(height: 12),
         AdminNumber(l.adminMockLabel(adminMockNumber(entry.mock!))),
       ],
     );

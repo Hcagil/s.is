@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_dashboard.dart';
 import '../domain/admin_plain_title.dart';
@@ -305,7 +306,7 @@ class _GroupLabel extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: brand.surfaceHigh,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(SisSizes.radiusTag),
       ),
       child: Text(
         _groupTitle(AppLocalizations.of(context), group),

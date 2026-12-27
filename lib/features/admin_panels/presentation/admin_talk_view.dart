@@ -192,7 +192,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                 if (c.waiting > 0)
                   Badge(
                     backgroundColor: adminWorkDotColors['shell'],
-                    textColor: Colors.black,
+                    textColor: adminOnWorkBadge,
                     label: Text('${c.waiting}'),
                   ),
                 if (last[c.id] != null || c.at > 0)

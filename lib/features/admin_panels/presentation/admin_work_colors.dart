@@ -9,6 +9,9 @@ const Map<String, Color> adminWorkDotColors = {
   'stale': Color(0xFFE83342),
 };
 
+/// The number on the yellow badge.
+const adminOnWorkBadge = Colors.black;
+
 /// One hue per top-level caller family; index 0 is darkest (the manager's direct calls), each deeper call level is lighter.
 const List<List<Color>> adminThreadShades = [
   [Color(0xFF197739), Color(0xFF1D8640), Color(0xFF209547), Color(0xFF22A14D)],

@@ -206,7 +206,15 @@ EdgeInsets sisUnderBar(BuildContext context, EdgeInsets base) =>
 /// both to the screen edge and reads the covered height from
 /// MediaQuery.paddingOf(context).bottom.
 class SisUnderDock extends StatelessWidget {
-  const SisUnderDock({super.key, required this.child, required this.dock});
+  const SisUnderDock({
+    super.key,
+    required this.child,
+    required this.dock,
+    this.fill,
+  });
+
+  /// Paints the dock down to the screen edge, so nothing shows through under it.
+  final Color? fill;
 
   final Widget child;
   final Widget dock;
@@ -220,12 +228,15 @@ class SisUnderDock extends StatelessWidget {
       // The page's own Scaffold already makes room for the keyboard.
       resizeToAvoidBottomInset: false,
       body: child,
-      bottomNavigationBar: Padding(
-        padding: EdgeInsets.only(bottom: under),
-        child: MediaQuery.removePadding(
-          context: context,
-          removeBottom: true,
-          child: dock,
+      bottomNavigationBar: ColoredBox(
+        color: fill ?? Colors.transparent,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: under),
+          child: MediaQuery.removePadding(
+            context: context,
+            removeBottom: true,
+            child: dock,
+          ),
         ),
       ),
     );

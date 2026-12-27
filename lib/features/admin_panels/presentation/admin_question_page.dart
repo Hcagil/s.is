@@ -154,10 +154,11 @@ class AdminQuestionPage extends StatelessWidget {
                 if (onTalk != null)
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton(
+                    child: TextButton.icon(
                       key: ValueKey('admin-question-talk-${question.id}'),
                       onPressed: onTalk,
-                      child: Text(l.adminQuestionTalkInBox),
+                      icon: const Icon(Icons.chat_bubble_outline_rounded),
+                      label: Text(l.adminTalkAbout),
                     ),
                   ),
                 if (question.conv != null)

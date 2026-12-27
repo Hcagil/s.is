@@ -325,6 +325,7 @@ class AdminConversationView extends ConsumerWidget {
               ),
             Expanded(
               child: SisUnderDock(
+                fill: SisBrand.of(context).surface,
                 dock: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

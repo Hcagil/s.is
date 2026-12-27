@@ -8,6 +8,7 @@ import '../../../app/bubble_box.dart';
 import '../../../app/delivery_tick.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
 import '../../chat/domain/message.dart';
@@ -61,7 +62,7 @@ Widget? adminPhoto(AdminFileEntry entry, String? path, WidgetRef ref) {
           gaplessPlayback: true,
         );
   return ClipRRect(
-    borderRadius: BorderRadius.circular(6),
+    borderRadius: BorderRadius.circular(SisSizes.radiusBubbleTail),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 260, maxWidth: 280),
       child: w != null && h != null

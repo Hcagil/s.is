@@ -153,6 +153,11 @@ abstract final class SisGlass {
 abstract final class SisConnection {
   static const connectedOnLight = Color(0xFF388E3C);
   static const connectingOnLight = Color(0xFFE65100);
+  static const connectedOnDark = Colors.green;
+  static const cloudOnLight = Color(0xFF1976D2);
+  static const cloudOnDark = Colors.blue;
+  static const connectingOnDark = Colors.orange;
+  static const offline = Colors.red;
 }
 
 abstract final class SisSizes {

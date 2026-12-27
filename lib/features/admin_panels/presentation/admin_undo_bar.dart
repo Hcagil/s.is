@@ -176,7 +176,7 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
                 padding: const EdgeInsets.only(left: 16, right: 4),
                 decoration: BoxDecoration(
                   color: t.surfaceHigh,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(SisSizes.radiusInput),
                   border: Border.all(color: t.line),
                   boxShadow: [
                     BoxShadow(

@@ -62,7 +62,6 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview>
   final _sent = <int, String>{};
   Uri? _uri;
   int _last = 0;
-  String? _answerId;
   int? _sentNow;
   bool _sending = false;
 
@@ -179,12 +178,10 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview>
     final cleared = panels.clearCount;
     final marks = _marks[n]!;
     final sentKey = _key(n, sent: true);
-    final id = panels.newAnswerId();
     final failure = await panels.sendTalk(
       adminDesignMarksText(_subjects[n - 1].name, marks),
       conv: entry.conv,
       about: AdminMockAbout.fromEntry(entry),
-      answerId: id,
     );
     // A sign-out or a new link during the send empties the store: stay out.
     if (failure == null &&
@@ -197,7 +194,6 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview>
       _sending = false;
       if (failure == null) {
         _sent[n] = marks;
-        _answerId = id;
         _sentNow = n;
       }
     });
@@ -219,36 +215,69 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview>
         child: SisProgressLine(),
       );
     }
-    final answer = ref.watch(
-      adminPanelsProvider.select(
-        (s) => s.answers
-            .where((a) => a.message['answer_id'] == _answerId)
-            .firstOrNull,
-      ),
-    );
+    final answers = ref.watch(adminPanelsProvider.select((s) => s.answers));
     final n = _entry?.conv == null ? null : _pending();
-    // The subject of the last send, until one of its marks changes.
+    // Status lines for every subject whose marks were sent and not changed since.
+    // They come from the answers list, so they survive closing and reopening the page.
+    final statusLines = <Widget>[];
+    final linedSubjects = <int>{};
+    for (var i = 1; i <= _subjects.length; i++) {
+      final marks = _sent[i];
+      if (marks == null || marks.isEmpty || _marks[i] != marks) continue;
+      final text = adminDesignMarksText(_subjects[i - 1].name, marks);
+      final reply = answers
+          .where(
+            (a) =>
+                a.kind == 'talk' &&
+                a.conv == _entry?.conv &&
+                a.message['text'] == text,
+          )
+          .lastOrNull;
+      if (reply == null || reply.status == AdminAnswerStatus.sent) continue;
+      linedSubjects.add(i);
+      statusLines.add(
+        AdminAnswerStatusLine(
+          key: ValueKey('admin-marks-line-$i'),
+          answer: reply,
+          bare: true,
+          marksName: _subjects[i - 1].name,
+        ),
+      );
+    }
+    // "Marks sent" for the last send, only if its subject has no status line.
     final sent = _sentNow;
-    final name = sent == null || _marks[sent] != _sent[sent]
-        ? null
-        : _subjects[sent - 1].name;
+    if (sent != null &&
+        _marks[sent] == _sent[sent] &&
+        !linedSubjects.contains(sent)) {
+      statusLines.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text(
+            AppLocalizations.of(context)
+                .adminMarksSent(_subjects[sent - 1].name),
+            key: const ValueKey('admin-marks-sent'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: ref.read(previewMarksViewProvider)(uri, _onMarks)),
         // "Not sent" and Resend, the same line as everywhere else.
-        if (name != null)
-          if (answer != null && answer.status != AdminAnswerStatus.sent)
-            AdminAnswerStatusLine(answer: answer, bare: true, marksName: name)
-          else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text(
-                AppLocalizations.of(context).adminMarksSent(name),
-                key: const ValueKey('admin-marks-sent'),
-                style: Theme.of(context).textTheme.bodySmall,
+        if (statusLines.isNotEmpty)
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.25,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: statusLines,
               ),
             ),
+          ),
         if (n != null)
           SafeArea(
             top: false,

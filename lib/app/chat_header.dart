@@ -24,6 +24,9 @@ class SisChatHeader extends StatelessWidget {
         IconButton(
           key: backKey,
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          // The round glass follows the arrow's colour: without it, dark mode
+          // gets light glass.
+          color: Theme.of(context).colorScheme.onSurface,
           icon: const SisBackIcon(),
           onPressed: onBack,
         ),

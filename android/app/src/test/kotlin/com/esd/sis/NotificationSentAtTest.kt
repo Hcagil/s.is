@@ -123,13 +123,20 @@ class NotificationSentAtTest {
     }
 
     @Test
-    fun `empty and nonsense fall back to the time of Firebase`() {
-        val bads = listOf("", "yesterday", "12.5e3x")
+    fun `zero, minus, empty and nonsense fall back to the time of Firebase`() {
+        val bads = listOf("0", "-5", "", "yesterday", "12.5e3x")
         for ((i, bad) in bads.withIndex()) {
             val chat = "c-bad-$i"
             val result = shown(chat, bad, yesterday)
             near(yesterday, result, "sent_at=<$bad>")
         }
+    }
+
+    @Test
+    fun `seconds instead of milliseconds never show 1970`() {
+        val sentAtSeconds = (yesterday / 1000).toString()
+        val result = shown("chat-6", sentAtSeconds, yesterday)
+        near(yesterday, result, "seconds")
     }
 
     @Test

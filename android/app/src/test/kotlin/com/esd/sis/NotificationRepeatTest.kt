@@ -208,4 +208,18 @@ class NotificationRepeatTest {
         receive(intentB2)
         assertSame(n2, posted("chat8"))
     }
+
+    @Test
+    fun `general words first, then the same push with the text - the text comes in`() {
+        // Its own id: an opened text stays in memory by message id, across test classes.
+        PeekRunner.override = { null }
+        receive(push("chat9", yesterday, 901, ct = true))
+        assertEquals("New message", lines(posted("chat9")!!).last().text.toString())
+        PeekRunner.override = { "the real text" }
+        receive(push("chat9", yesterday, 901, ct = true))
+        val n = posted("chat9")!!
+        assertEquals("the real text", lines(n).last().text.toString())
+        assertEquals(1, lines(n).size)
+        near(yesterday, n.`when`, "chat")
+    }
 }

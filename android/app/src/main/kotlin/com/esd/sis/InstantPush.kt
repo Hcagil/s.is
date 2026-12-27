@@ -353,13 +353,48 @@ object InstantPush {
         prefs.edit().putString(DRAWN_KEY, (old + key).takeLast(DRAWN_MAX).joinToString(",")).commit()
     }
 
+    // Smaller than this is not milliseconds: seconds, zero, negative or nonsense.
+    private const val REAL_MS = 1_000_000_000_000L
+
+    private fun serverSentAt(extras: Bundle): Long? = extras.getString("sent_at")?.toLongOrNull()?.takeIf { it > REAL_MS }
+
     /** When the message was sent: the server's "sent_at" (millis, text), else Firebase's "google.sent_time" (Long, sometimes text), else now. Never in the future (a wrong phone clock). */
     fun sentAt(extras: Bundle): Long {
         val now = System.currentTimeMillis()
-        val sent = extras.getString("sent_at")?.toLongOrNull()
-            ?: extras.getString("google.sent_time")?.toLongOrNull()
-            ?: extras.getLong("google.sent_time", 0L)
-        return if (sent <= 0 || sent > now) now else sent
+        val sent = serverSentAt(extras)
+            ?: extras.getString("google.sent_time")?.toLongOrNull()?.takeIf { it > REAL_MS }
+            ?: extras.getLong("google.sent_time", 0L).takeIf { it > REAL_MS }
+        return if (sent == null) now else minOf(sent, now)
+    }
+
+    /** Read in the app already: the saved chat list says every message up to this server time was read. Unknown = not read. */
+    private fun wasRead(context: Context, owner: String?, conversationId: String, extras: Bundle): Boolean {
+        if (owner == null) return false
+        val sent = serverSentAt(extras) ?: return false
+        val snapshot = try {
+            File(context.filesDir, "chat_list.json").takeIf { it.exists() }?.readText()
+        } catch (e: Exception) {
+            null
+        }
+        return sent <= (PushInbox.readUpTo(snapshot, owner, conversationId) ?: return false)
+    }
+
+    /** A push that draws nothing may be the one that posts a burst's summary: post it only while a chat notification is still up. */
+    private fun keepSummary(context: Context, prefs: android.content.SharedPreferences, owner: String?, postSummaryNow: Boolean) {
+        val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (postSummaryNow && system.activeNotifications.any { it.notification.group == GROUP }) {
+            postSummary(context, PushInbox.parse(prefs.getString("flutter.sis.push_inbox.$owner", null)))
+        }
+    }
+
+    /** Whether the chat notification that is up still shows the general words for this push's line. */
+    private fun showsGeneralWords(context: Context, prefs: android.content.SharedPreferences, owner: String?, conversationId: String, lineKey: String?): Boolean {
+        val lines = PushInbox.find(PushInbox.parse(prefs.getString("flutter.sis.push_inbox.$owner", null)), conversationId)?.getJSONArray("l") ?: return false
+        val line = (0 until lines.length()).map { lines.getJSONObject(it) }.firstOrNull { it.optString("m") == lineKey } ?: return false
+        val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val posted = system.activeNotifications.firstOrNull { it.id == notificationId(conversationId) } ?: return false
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted.notification) ?: return false
+        return style.messages.any { it.timestamp == line.optLong("a") && it.text?.toString() == context.getString(R.string.notification_fallback) }
     }
 
     /** [postSummaryNow] false when more pushes are queued behind this one: the last of them posts the group summary, which depends only on the stored inbox. [paced] false skips the pacing sleeps (a big queued burst must not outlast the receiver's time limit). */
@@ -419,12 +454,11 @@ object InstantPush {
 
             // A push delivered twice changes nothing: no new time, no new sound, also after the chat was read. A reaction is keyed by Firebase's own message id (a changed emoji is a new push).
             val drawnKey = if (reaction) extras.getString("google.message_id") else pushMessageId
-            if (!redraw && drawnKey != null && wasDrawn(prefs, drawnKey)) {
-                // The repeat may be the one that posts a burst's summary: post it only while a chat notification is still up.
-                val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                if (postSummaryNow && system.activeNotifications.any { it.notification.group == GROUP }) {
-                    postSummary(context, PushInbox.parse(prefs.getString("flutter.sis.push_inbox.$owner", null)))
-                }
+            val repeat = !redraw && drawnKey != null && wasDrawn(prefs, drawnKey)
+            // A repeat is let through only when the posted line has general words and this push may bring the text.
+            val mayBringText = repeat && locked && !reaction && showsGeneralWords(context, prefs, owner, conversationId, pushMessageId)
+            if (!mayBringText && (repeat || (!redraw && !reaction && wasRead(context, owner, conversationId, extras)))) {
+                keepSummary(context, prefs, owner, postSummaryNow)
                 return false
             }
 
@@ -450,6 +484,11 @@ object InstantPush {
                 }
             } else {
                 null
+            }
+            // Still no text: the repeat changes nothing.
+            if (mayBringText && peeked == null) {
+                keepSummary(context, prefs, owner, postSummaryNow)
+                return false
             }
             if (olderIds.isNotEmpty()) {
                 extras.getString("message_id")?.let { PeekRunner.takeOlder(it) }?.forEach { (id, t) -> if (id in olderIds && t.isNotEmpty()) peekedTexts[id] = t }
@@ -477,7 +516,7 @@ object InstantPush {
 
             val tap = tapIntent(context, id, conversationId) ?: return false
             // As before the native takeover: a high-priority push (once drawn by Dart) alerts only when the shade has been quiet; any other push always alerted.
-            val loud = !redraw && (extras.getString("google.original_priority") != "high" || isLoud())
+            val loud = !redraw && !mayBringText && (extras.getString("google.original_priority") != "high" || isLoud())
 
             val line = body(peeked ?: text, shownSender, !chat.isNullOrEmpty())
             // The unread total the server computed for this member (see the push

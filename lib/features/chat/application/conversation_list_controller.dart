@@ -451,7 +451,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     final counts =
         !counted &&
         message.senderId != me &&
-        ref.read(openConversationProvider) != message.conversationId;
+        (ref.read(openConversationProvider) != message.conversationId ||
+            !ref.read(appVisibleProvider));
     return [existing.withPreview(message, counts: counts), ...updated];
   }
 

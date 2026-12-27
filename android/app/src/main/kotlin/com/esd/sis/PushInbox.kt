@@ -199,6 +199,20 @@ object PushInbox {
         }
     }
 
+    /** The time of the newest message of [conversationId] the chat list snapshot says is read ("readAt", written by PushFeedWriter); null when it does not say. */
+    fun readUpTo(snapshot: String?, owner: String, conversationId: String): Long? {
+        if (snapshot == null) return null
+        return try {
+            val root = JSONObject(snapshot)
+            if (root.optString("owner") != owner) return null
+            val list = root.getJSONArray("list")
+            val chat = (0 until list.length()).map { list.getJSONObject(it) }.firstOrNull { it.optString("id") == conversationId }
+            chat?.optLong("readAt", 0L)?.takeIf { it > 0 }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** The file name Dart's Uri.encodeComponent gives a storage path in the attachment cache. */
     fun cacheFileName(path: String): String =
         URLEncoder.encode(path, "UTF-8").replace("+", "%20").replace("%21", "!").replace("%7E", "~").replace("%27", "'").replace("%28", "(").replace("%29", ")")

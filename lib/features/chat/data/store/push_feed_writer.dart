@@ -42,6 +42,9 @@ final class PushFeedWriter {
               'lastMessage': null,
               'lastMessageAt': null,
               'lastSenderId': null,
+              // Every message up to this time was read: the push code never notifies it again.
+              if (c.unread == 0 && !c.markedUnread && c.lastMessageAt != null)
+                'readAt': c.lastMessageAt!.millisecondsSinceEpoch,
             },
         ],
       });

@@ -70,11 +70,11 @@ class NotificationActionTest {
         ShadowLog.clear()
     }
 
-    private fun push(token: String? = TOKEN, url: String? = URL) =
+    private fun push(token: String? = TOKEN, url: String? = URL, id: String = MSG) =
         Intent("com.google.android.c2dm.intent.RECEIVE").apply {
             putExtras(
                 Bundle().apply {
-                    putString("message_id", MSG)
+                    putString("message_id", id)
                     putString("conversation_id", chat)
                     putString("title", "Edge Team")
                     putString("body", "hello there")
@@ -89,8 +89,8 @@ class NotificationActionTest {
             )
         }
 
-    private fun arrives(token: String? = TOKEN, url: String? = URL) =
-        PushArrivalReceiver().onReceive(app, push(token, url))
+    private fun arrives(token: String? = TOKEN, url: String? = URL, id: String = MSG) =
+        PushArrivalReceiver().onReceive(app, push(token, url, id))
 
     private fun posted() = shadowOf(manager).getNotification(chatId)
 
@@ -229,7 +229,8 @@ class NotificationActionTest {
     fun `no ticket, an empty token, or a url that is not https get no buttons`() {
         for ((token, url) in listOf(null to URL, "" to URL, TOKEN to null, TOKEN to "http://project.example/x")) {
             manager.cancelAll()
-            arrives(token, url)
+            // Each pass is its own message: the same one again would be dropped.
+            arrives(token, url, java.util.UUID.randomUUID().toString())
             val n = posted()
             assertNotNull("still drawn ($token, $url)", n)
             assertTrue("no buttons for ($token, $url)", n.actions.isNullOrEmpty())

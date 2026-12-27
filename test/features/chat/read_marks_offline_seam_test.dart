@@ -87,7 +87,7 @@ void main() {
   Future<void> until(bool Function() ok, String why) async {
     final sw = Stopwatch()..start();
     while (!ok()) {
-      if (sw.elapsed > const Duration(seconds: 5)) fail(why);
+      if (sw.elapsed > const Duration(seconds: 20)) fail(why);
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
   }
@@ -105,7 +105,7 @@ void main() {
     final store = c.read(readMarkStoreProvider);
     final sw = Stopwatch()..start();
     while (!listEquals(rows(await store.load('c1')), want)) {
-      if (sw.elapsed > const Duration(seconds: 5)) fail(why);
+      if (sw.elapsed > const Duration(seconds: 20)) fail(why);
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
   }

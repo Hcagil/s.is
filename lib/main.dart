@@ -155,6 +155,8 @@ import 'features/notifications/data/platform_app_badge.dart';
 import 'features/notifications/data/reaction_opener.dart';
 import 'features/notifications/data/shared_prefs_alert_store.dart';
 import 'features/notifications/data/shared_prefs_notification_explainer_store.dart';
+import 'features/profile/application/share_wish.dart';
+import 'features/profile/data/shared_prefs_share_wish_store.dart';
 import 'features/notifications/data/supabase_alert_remote.dart';
 import 'features/notifications/data/supabase_notification_settings_repository.dart';
 import 'features/notifications/data/supabase_push_receipts.dart';
@@ -367,6 +369,9 @@ Future<void> main() async {
           ...appearanceOverrides,
           ...autoDownloadOverrides,
           runtimeConfigProvider.overrideWithValue(config),
+          shareWishStoreProvider.overrideWithValue(
+            const SharedPrefsShareWishStore(),
+          ),
           // A waiting message met an expired sign-in: the SDK shares one renewal between callers.
           renewSignInProvider.overrideWithValue(
             () => client.auth.refreshSession(),

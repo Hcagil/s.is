@@ -8,6 +8,8 @@ import '../../auth/application/session_controller.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/conversation.dart';
 import '../../profile/application/profile_controller.dart';
+import '../../profile/application/share_wish.dart';
+import '../../profile/domain/share_wish.dart';
 import '../domain/presence_repository.dart';
 
 final presenceRepositoryProvider = Provider<PresenceRepository>(
@@ -199,6 +201,13 @@ final lastSeenProvider = FutureProvider.autoDispose.family<DateTime?, String>((
 /// to the background; best effort, since a missed update only makes the
 /// shown time a little older.
 final lastSeenReporterProvider = Provider<Future<void> Function()>(
-  (ref) =>
-      () => ref.read(presenceRepositoryProvider).touchLastSeen(),
+  (ref) => () async {
+    // A wish to hide that has no answer yet: nothing is reported.
+    final me = ref.read(currentUserIdProvider);
+    if (me != null) {
+      final hidden = await ref.read(shareWishProvider).of(me);
+      if (hidden.contains(ShareKind.lastSeen)) return;
+    }
+    await ref.read(presenceRepositoryProvider).touchLastSeen();
+  },
 );

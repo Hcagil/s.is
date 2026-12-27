@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,6 +8,8 @@ import '../../auth/application/session_controller.dart';
 import '../../chat/domain/attachment.dart';
 import '../domain/own_profile.dart';
 import '../domain/profile_repository.dart';
+import '../domain/share_wish.dart';
+import 'share_wish.dart';
 
 final profileRepositoryProvider = Provider<ProfileRepository>(
   (_) => throw UnimplementedError('override in main'),
@@ -27,10 +30,24 @@ final ownProfileProvider =
     );
 
 class OwnProfileController extends AsyncNotifier<OwnProfile> {
+  // Seconds between asks while a value is unknown; the last one repeats.
+  static const _askWaits = [30, 60, 120, 240];
+  Timer? _timer;
+  int _asks = 0;
+  bool _asking = false;
+  bool _unsure = false;
+  // "off" being saved right now: a read cannot end these.
+  final _sending = <ShareKind>{};
+
   @override
   Future<OwnProfile> build() async {
     // The profile of whoever is signed in now; a switch loads the new one.
-    ref.watch(currentUserIdProvider);
+    final uid = ref.watch(currentUserIdProvider);
+    _timer?.cancel();
+    _asks = 0;
+    _unsure = false;
+    _sending.clear();
+    ref.onDispose(() => _timer?.cancel());
     // Once the profile says the first-run screen is done, the session marker
     // may stand in for the gate on the next cold start.
     listenSelf((_, next) {
@@ -38,10 +55,51 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
         ref.read(sessionControllerProvider.notifier).markOnboarded();
       }
     });
-    return switch (await ref.read(profileRepositoryProvider).load()) {
-      Ok(:final value) => value,
-      Err(:final failure) => throw failure,
-    };
+    final gen = ref.read(shareWishProvider).generation;
+    switch (await ref.read(profileRepositoryProvider).load()) {
+      case Ok(:final value):
+        return _known(value, gen);
+      case Err(:final failure):
+        // A failed first load is asked again by itself too.
+        if (uid != null && ref.mounted) _later();
+        throw failure;
+    }
+  }
+
+  /// The server's row. Asked after the last wish, it ends the wishes.
+  Future<OwnProfile> _known(OwnProfile row, int gen) async {
+    final wish = ref.read(shareWishProvider);
+    if (gen == wish.generation) {
+      _unsure = false;
+      _asks = 0;
+      _timer?.cancel();
+      await wish.keepOnly(row.userId, {..._sending});
+    }
+    return row.hiding(await wish.of(row.userId));
+  }
+
+  void _later() {
+    _unsure = true;
+    _timer?.cancel();
+    final wait = _askWaits[min(_asks++, _askWaits.length - 1)];
+    _timer = Timer(Duration(seconds: wait), () => unawaited(_ask()));
+  }
+
+  // Asks for the real values without clearing the screen.
+  Future<void> _ask() async {
+    if (_asking) return;
+    _asking = true;
+    final gen = ref.read(shareWishProvider).generation;
+    final result = await ref.read(profileRepositoryProvider).load();
+    _asking = false;
+    if (!ref.mounted) return;
+    if (result case Ok(:final value)) {
+      final shown = await _known(value, gen);
+      if (!ref.mounted) return;
+      state = AsyncData(shown);
+      if (!_unsure) return;
+    }
+    _later();
   }
 
   Future<void> retry() async {
@@ -51,9 +109,14 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     if (ref.mounted) state = next;
   }
 
-  /// Loads again if the last load failed (offline start).
+  /// Loads again if the last load failed (offline start), and asks again while
+  /// a switch is unknown.
   void retryIfFailed() {
-    if (state.hasError && !state.isLoading) unawaited(retry());
+    if (state.hasError && !state.isLoading) {
+      unawaited(retry());
+    } else if (_unsure) {
+      unawaited(_ask());
+    }
   }
 
   /// Saves a new name and/or tag. On failure the profile on screen is left
@@ -78,6 +141,20 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     bool? shareReadStatus,
     AvatarVisibility? avatarVisibility,
   }) async {
+    final off = <ShareKind>{
+      if (sharePresence == false) ShareKind.presence,
+      if (shareTyping == false) ShareKind.typing,
+      if (shareLastSeen == false) ShareKind.lastSeen,
+    };
+    final wish = ref.read(shareWishProvider);
+    final current = state.value;
+    if (current != null && off.isNotEmpty) {
+      _sending.addAll(off);
+      // Counts at once, and is kept on the phone before the request goes out.
+      state = AsyncData(current.hiding(off));
+      await wish.add(current.userId, off);
+    }
+    final gen = wish.generation;
     final result = await ref
         .read(profileRepositoryProvider)
         .save(
@@ -90,8 +167,21 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
           shareReadStatus: shareReadStatus,
           avatarVisibility: avatarVisibility,
         );
-    if (result case Ok(:final value) when ref.mounted) {
-      state = AsyncData(value);
+    _sending.removeAll(off);
+    if (!ref.mounted) return result;
+    if (result case Ok(:final value)) {
+      final shown = await _known(value, gen);
+      if (ref.mounted) state = AsyncData(shown);
+    } else if ([
+      sharePresence,
+      shareTyping,
+      shareLastSeen,
+      shareReadStatus,
+    ].any((on) => on != null)) {
+      // A read asked before this failure does not say what happened.
+      wish.generation++;
+      _unsure = true;
+      unawaited(_ask());
     }
     return result;
   }
@@ -121,11 +211,13 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   /// Uploads [image] as the member's own picture, replacing any previous one.
   Future<Result<OwnProfile>> setAvatar(PickedImage image) async {
     final previous = state.value?.avatarPath;
+    final gen = ref.read(shareWishProvider).generation;
     final result = await ref
         .read(profileRepositoryProvider)
         .setAvatar(image, previousPath: previous);
     if (result case Ok(:final value) when ref.mounted) {
-      state = AsyncData(value);
+      final shown = await _known(value, gen);
+      if (ref.mounted) state = AsyncData(shown);
     }
     return result;
   }
@@ -134,11 +226,13 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   Future<Result<OwnProfile>> removeAvatar() async {
     final previous = state.value?.avatarPath;
     if (previous == null) return Ok(state.requireValue);
+    final gen = ref.read(shareWishProvider).generation;
     final result = await ref
         .read(profileRepositoryProvider)
         .removeAvatar(previous);
     if (result case Ok(:final value) when ref.mounted) {
-      state = AsyncData(value);
+      final shown = await _known(value, gen);
+      if (ref.mounted) state = AsyncData(shown);
     }
     return result;
   }

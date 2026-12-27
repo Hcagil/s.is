@@ -156,6 +156,7 @@ class _AdminDesignPreviewState extends ConsumerState<AdminDesignPreview> {
     );
     final n = _entry?.conv == null ? null : _pending();
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: ref.read(previewMarksViewProvider)(uri, _onMarks)),
         // "Not sent" and Resend, the same line as everywhere else.

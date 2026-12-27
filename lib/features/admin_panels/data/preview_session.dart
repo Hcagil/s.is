@@ -92,6 +92,7 @@ final class PreviewSession implements PreviewMarksHandle {
     );
     PreviewSession? session;
     try {
+      final index = await File(bundle.files['index.html']!).readAsString();
       final server = await PreviewServer.start(
         bundle,
         onError: () {
@@ -100,7 +101,6 @@ final class PreviewSession implements PreviewMarksHandle {
           }
         },
       );
-      final index = await File(bundle.files['index.html']!).readAsString();
       session = PreviewSession._(
         server,
         bundle.dir,

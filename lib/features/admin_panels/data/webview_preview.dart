@@ -67,7 +67,8 @@ class _PreviewWebViewState extends State<_PreviewWebView> {
       onPermissionRequest: (request) => request.deny(),
     );
 
-    // Sandboxed WebView settings: no JavaScript channel, no app data in.
+    // Sandboxed WebView settings: no JavaScript channel. The only app
+    // data in is what the caller puts after # (the owner's own marks).
     _controller
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF000000))

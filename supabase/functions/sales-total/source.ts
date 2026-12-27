@@ -59,7 +59,10 @@ export async function fetchSalesTotal(day: string, prev: boolean): Promise<strin
   try {
     // the site rejects a login without the anti-forgery token (hidden field + matching cookie from the login page)
     const page = await fetch(`${base}/Authentication/Login`, { redirect: 'manual', signal });
-    const pre = page.headers.getSetCookie().map((c) => c.split(';')[0]);
+    const jar = new Map<string, string>(); // one cookie per name, the newest one, as a browser does
+    const keep = (r: Response) => { for (const c of r.headers.getSetCookie()) { const pair = c.split(';')[0]; jar.set(pair.split('=')[0], pair); } };
+    const cookies = () => [...jar.values()].join('; ');
+    keep(page);
     const pageHtml = page.status === 200 ? await readCapped(page) : (await page.body?.cancel(), '');
     // bounded window against regex backtracking
     const ti = pageHtml.indexOf('name="__RequestVerificationToken"');
@@ -72,19 +75,20 @@ export async function fetchSalesTotal(day: string, prev: boolean): Promise<strin
         field = tag.match(/value="([^"]*)"/)?.[1];
       }
     }
-    if (!field || !pre.some((c) => c.startsWith('__RequestVerificationToken='))) throw new SalesError('login', step);
+    if (!field || !jar.has('__RequestVerificationToken')) throw new SalesError('login', step);
     step = 'action';
     const res = await fetch(`${base}/Authentication/LoginAction`, {
       method: 'POST', redirect: 'manual', signal,
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: pre.join('; ') },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookies() },
       body: new URLSearchParams({ UygulamaTipi: '3', UserName: username, Password: password, __RequestVerificationToken: field })
     });
     await res.body?.cancel();
     const set = res.headers.getSetCookie();
     if (res.status >= 400 || set.length === 0) throw new SalesError('login', step);
-    const cookie = [...pre, ...set.map((c) => c.split(';')[0])].join('; ');
+    keep(res);
     step = 'report';
-    const res2 = await fetch(`${base}/OzetRaporlar/List?durum=${durum}`, { redirect: 'manual', signal, headers: { Cookie: cookie } });
+    const res2 = await fetch(`${base}/OzetRaporlar/List?durum=${durum}`, { redirect: 'manual', signal, headers: { Cookie: cookies() } });
+    keep(res2);
     if (res2.status !== 200) {
       await res2.body?.cancel();
       throw new SalesError('login', step); // a wrong login also answers 302: only 200 means the session is accepted
@@ -94,21 +98,21 @@ export async function fetchSalesTotal(day: string, prev: boolean): Promise<strin
     step = 'shop';
     let kurus = 0; // whole kurus: no rounding errors in the sum
     for (const id of ids) {
-      const r = await fetch(`${base}/BranchReportData/SummaryBranch?durum=${durum}&branchId=${id}`, { redirect: 'manual', signal, headers: { Cookie: cookie } });
+      const r = await fetch(`${base}/BranchReportData/SummaryBranch?durum=${durum}&branchId=${id}`, { redirect: 'manual', signal, headers: { Cookie: cookies() } });
       if (r.status !== 200) {
         await r.body?.cancel();
         const signedOut = (r.status >= 300 && r.status < 400) || r.status === 401 || r.status === 403;
         throw new SalesError(signedOut ? 'login' : 'other', step);
       }
       const text = await readCapped(r); // outside the try: a timeout stays a timeout
-      let body: { ok?: unknown; ciro?: unknown } | null;
+      let body: { id?: unknown; ok?: unknown; ciro?: unknown } | null;
       try {
         body = JSON.parse(text);
       } catch {
         throw new SalesError('shape', step);
       }
       const ciro = body?.ciro;
-      if (body?.ok !== true || typeof ciro !== 'number' || !Number.isFinite(ciro) || ciro < 0) throw new SalesError('shape', step);
+      if (body?.id !== id || body.ok !== true || typeof ciro !== 'number' || !Number.isFinite(ciro) || ciro < 0) throw new SalesError('shape', step);
       kurus += Math.round(ciro * 100);
     }
     const lira = String(Math.floor(kurus / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');

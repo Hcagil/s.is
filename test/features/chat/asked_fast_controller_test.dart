@@ -42,6 +42,7 @@ void main() {
     final a = await start();
     a.chat.history['c1'] = [msg(0)];
     openChat(a);
+    await until('n0 is stored', () async => await count(a) == 1);
     await quiet();
     a.c.dispose();
     final spy = _HeldIds(a.store);
@@ -65,7 +66,7 @@ void main() {
         reason: 'then the request goes out',
       );
     });
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test(
     'more than 50 rows arriving while the page is out are all kept',

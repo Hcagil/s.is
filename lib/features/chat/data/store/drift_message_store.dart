@@ -239,10 +239,12 @@ final class DriftMessageStore
   }) => _run(fallback, body, write: write);
 
   /// Runs [body] on the open database; any failure returns [fallback], except a [write] that fails after its retries (or cannot open the store), which throws [StoreWriteException] (no message: the SQL error can hold row data). A closed, erased or owner-less store still returns [fallback] for a write: that is on purpose.
+  /// [retry] false = one try only, for a read that fixes what was here before a server question: a later try also sees what was saved since, and the answer would remove it. A failed one answers [fallback], so nothing is removed this time.
   Future<T> _run<T>(
     T fallback,
     Future<T> Function(StoreDatabase db) body, {
     bool write = false,
+    bool retry = true,
   }) async {
     if (_closed || ownerId.isEmpty) return fallback;
     var record = _BeginRecord();
@@ -267,7 +269,8 @@ final class DriftMessageStore
             zoneValues: {_beginKey: record},
           );
         } catch (e) {
-          if (n >= 9 ||
+          if (!retry ||
+              n >= 9 ||
               !(e is DriftRemoteException ||
                   e is DriftWrappedException ||
                   e is SqliteException)) {
@@ -889,7 +892,7 @@ final class DriftMessageStore
           ..addColumns([db.messages.id])
           ..where(db.messages.conversationId.equals(conversationId));
         return {for (final r in await q.get()) r.read(db.messages.id)!};
-      });
+      }, retry: false);
 
   @override
   Future<Set<String>> conversationIds() => _run<Set<String>>(const {}, (
@@ -905,7 +908,7 @@ final class DriftMessageStore
         )
         .get();
     return {for (final r in rows) r.read<String>('id')};
-  });
+  }, retry: false);
 
   @override
   Future<void> saveCursor(ChangeCursor c) => _write((db) async {

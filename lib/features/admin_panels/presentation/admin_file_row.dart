@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/bubble_box.dart';
 import '../../../app/new_theme.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
@@ -31,7 +32,6 @@ class AdminFileRow extends ConsumerWidget {
     }
     final t = SisBrand.of(context);
     final mine = entry.dir == AdminFileDir.up;
-    final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final l = AppLocalizations.of(context);
 
@@ -144,64 +144,55 @@ class AdminFileRow extends ConsumerWidget {
       }
     }
 
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        key: ValueKey('admin-file-${entry.id}'),
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: BoxConstraints(
-          maxWidth: 0.78 * MediaQuery.sizeOf(context).width,
-        ),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(SisSizes.radiusCard),
-        ),
-        child: Semantics(
-          label: entry.name.isEmpty ? status : '${entry.name}, $status',
-          button: true,
-          excludeSemantics: true,
+    return SisBubbleBox(
+      mine: mine,
+      boxKey: ValueKey('admin-file-${entry.id}'),
+      child: Semantics(
+        label: entry.name.isEmpty ? status : '${entry.name}, $status',
+        button: true,
+        excludeSemantics: true,
+        onTap: onTap,
+        onLongPress: () => holdAdminFile(context, ref, entry),
+        child: InkWell(
           onTap: onTap,
           onLongPress: () => holdAdminFile(context, ref, entry),
-          child: InkWell(
-            onTap: onTap,
-            onLongPress: () => holdAdminFile(context, ref, entry),
-            child: Row(
-              children: [
-                leading,
-                const SizedBox(width: 12),
-                if (showText)
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          entry.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(color: fg),
+          child: Row(
+            children: [
+              leading,
+              const SizedBox(width: 12),
+              if (showText)
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        entry.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyLarge
+                            ?.copyWith(color: fg),
+                      ),
+                      Text(
+                        '$size · $type',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: SisBubbleBox.timeInk(t, mine: mine),
                         ),
-                        Text(
-                          '$size · $type',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: fg.withValues(alpha: 0.7)),
+                      ),
+                      Text(
+                        status,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: SisBubbleBox.timeInk(t, mine: mine),
                         ),
-                        Text(
-                          status,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: fg.withValues(alpha: 0.7)),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Flexible(
-                    child: Text(status, style: TextStyle(color: fg)),
+                      ),
+                    ],
                   ),
-              ],
-            ),
+                )
+              else
+                Flexible(
+                  child: Text(status, style: TextStyle(color: fg)),
+                ),
+            ],
           ),
         ),
       ),

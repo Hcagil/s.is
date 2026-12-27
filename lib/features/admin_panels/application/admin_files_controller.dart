@@ -1418,6 +1418,14 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
           unawaited(_retryFailed());
         } else if (next != AdminConn.connecting) {
           _retryTimer?.cancel();
+          // No direct way now: what failed to download waits for it.
+          for (final e in state) {
+            if (e.dir == AdminFileDir.down &&
+                e.state == AdminFileState.failed &&
+                e.pointer != null) {
+              _set(e.id, (x) => x.copyWith(waits: true));
+            }
+          }
         }
       },
     );

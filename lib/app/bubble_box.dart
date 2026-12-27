@@ -25,7 +25,7 @@ class SisBubbleBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = SisBrand.of(context);
-    final r = Radius.circular(t.bubbleRadius);
+    const r = Radius.circular(SisSizes.radiusBubble);
     const tail = Radius.circular(SisSizes.radiusBubbleTail);
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,

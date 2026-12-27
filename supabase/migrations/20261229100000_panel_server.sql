@@ -593,10 +593,11 @@ declare
   v_n integer;
   v_keep interval := make_interval(days => app_private.panel_setting('keep_days')::int);
 begin
-  delete from app_private.panel_items where created_at < now() - v_keep;
+  -- a row another call holds is left for the next hour: waiting for it could close a lock circle
+  delete from app_private.panel_items where id in (select x.id from app_private.panel_items x where x.created_at < now() - v_keep for update skip locked);
   get diagnostics v_n = row_count;
-  delete from app_private.panel_calls where called_at < now() - interval '24 hours';
-  delete from app_private.panel_notes where created_at < now() - interval '1 hour';
+  delete from app_private.panel_calls where ctid = any(array(select x.ctid from app_private.panel_calls x where x.called_at < now() - interval '24 hours' for update skip locked));
+  delete from app_private.panel_notes where id in (select x.id from app_private.panel_notes x where x.created_at < now() - interval '1 hour' for update skip locked);
   insert into app_private.storage_removal_queue (bucket, path)
     select o.bucket_id, o.name from storage.objects o
      where o.bucket_id in ('panel-files', 'panel-pictures') and o.created_at < now() - v_keep

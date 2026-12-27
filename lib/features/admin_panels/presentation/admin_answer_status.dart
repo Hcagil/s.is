@@ -7,7 +7,14 @@ import '../application/admin_panels_controller.dart';
 import '../domain/admin_answer.dart';
 
 class AdminAnswerStatusLine extends ConsumerStatefulWidget {
-  const AdminAnswerStatusLine({super.key, required this.answer});
+  const AdminAnswerStatusLine({
+    super.key,
+    required this.answer,
+    this.underBubble = false,
+  });
+
+  /// Under the message's own bubble (right side): the bubble already shows the text.
+  final bool underBubble;
 
   final AdminAnswer answer;
 
@@ -48,6 +55,7 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
   Widget _retryButtons(AppLocalizations l) {
     final answer = widget.answer;
     return Wrap(
+      alignment: widget.underBubble ? WrapAlignment.end : WrapAlignment.start,
       spacing: 8,
       children: [
         TextButton(
@@ -76,7 +84,7 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
     final l = AppLocalizations.of(context);
     final mutedStyle = Theme.of(context).textTheme.bodySmall;
 
-    final first = answer.kind == 'talk'
+    final first = answer.kind == 'talk' && !widget.underBubble
         ? '${answer.message['text']}'.trim().split('\n').first
         : null;
 
@@ -100,10 +108,14 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
     };
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: widget.underBubble
+          ? const EdgeInsets.only(bottom: 8)
+          : const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Column(
         key: const ValueKey('admin-answer-status'),
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: widget.underBubble
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
         children: [
           if (first != null)
             Text(first, maxLines: 1, overflow: TextOverflow.ellipsis),

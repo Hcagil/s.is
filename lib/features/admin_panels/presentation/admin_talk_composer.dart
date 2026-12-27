@@ -161,8 +161,9 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       ),
     );
     final box = SisWritingBox(
-      topGap: chip ? 0 : (widget.compact ? 4 : 8),
-      bottomGap: widget.compact ? 4 : 8,
+      // Under the chip the field keeps off the line; the height stays.
+      topGap: chip ? 3 : (widget.compact ? 4 : 8),
+      bottomGap: (widget.compact ? 4 : 8) - (chip ? 3 : 0),
       attach: KeyedSubtree(
         key: _attachKey,
         child: IconButton(

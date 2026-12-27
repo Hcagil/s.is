@@ -34,8 +34,8 @@ class AdminCutName extends StatelessWidget {
       return Text(
         whole,
         style: style,
-        maxLines: maxLines,
-        overflow: TextOverflow.ellipsis,
+        maxLines: below ? null : maxLines,
+        overflow: below ? null : TextOverflow.ellipsis,
       );
     }
     // From 1.4x letters the number has its own line, so it is never lost.
@@ -84,8 +84,10 @@ class AdminCutName extends StatelessWidget {
                 Text(
                   start,
                   style: style,
-                  maxLines: maxLines > 1 ? null : 1,
-                  overflow: maxLines > 1 ? null : TextOverflow.ellipsis,
+                  maxLines: below || maxLines > 1 ? null : 1,
+                  overflow: below || maxLines > 1
+                      ? null
+                      : TextOverflow.ellipsis,
                 ),
                 // Shrinks rather than losing its end.
                 FittedBox(

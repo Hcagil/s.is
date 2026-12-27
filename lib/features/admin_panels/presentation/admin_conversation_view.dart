@@ -193,10 +193,11 @@ class AdminConversationView extends ConsumerWidget {
     final waiting = <String>[];
     for (final a in s.unconfirmedTalk(conv)) {
       final id = '${a.message['answer_id']}';
-      // A mock line on its way does not move the chat; a waiting one shows.
-      if (a.status != AdminAnswerStatus.sending ||
-          msgs.any((m) => m.aid == id) ||
-          adminIsMockLine('${a.message['text']}') && !a.held) {
+      final sending = a.status == AdminAnswerStatus.sending;
+      // A mock line on its way does not move the chat; a waiting or refused
+      // one shows.
+      if (msgs.any((m) => m.aid == id) ||
+          sending && adminIsMockLine('${a.message['text']}') && !a.held) {
         continue;
       }
       waiting.add(id);
@@ -215,15 +216,28 @@ class AdminConversationView extends ConsumerWidget {
       }
       prev = a.sentAt;
       rowOf[id] = rows.length;
+      // Refused: it stays the bubble it was, its status under it.
       rows.add(
-        _Bubble(
-          key: ValueKey('admin-msg-$id'),
-          text: '${a.message['text']}',
-          mine: true,
-          about: AdminMockAbout.tryParse(a.message['about']),
-          time: clockTime(a.sentAt.toLocal()),
-          pending: true,
-          linkable: linkable,
+        Column(
+          key: ValueKey('admin-row-$id'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Bubble(
+              key: ValueKey('admin-msg-$id'),
+              text: '${a.message['text']}',
+              mine: true,
+              about: AdminMockAbout.tryParse(a.message['about']),
+              time: clockTime(a.sentAt.toLocal()),
+              pending: sending,
+              linkable: linkable,
+            ),
+            if (!sending)
+              AdminAnswerStatusLine(
+                key: ValueKey('admin-answer-line-${a.epoch}-${a.upSeq}-$id'),
+                answer: a,
+                underBubble: true,
+              ),
+          ],
         ),
       );
     }
@@ -250,13 +264,11 @@ class AdminConversationView extends ConsumerWidget {
                   ),
                   child: SingleChildScrollView(
                     key: const ValueKey('admin-talk-title'),
-                    // Two lines at most: the name is cut, the number stays.
+                    // The whole name, the number under it.
                     child: AdminCutName(
                       title,
                       name: parts.length > 1 ? parts.first : '',
-                      maxLines: parts.length > 1 ? 1 : 2,
-                      // The number stands on the second line.
-                      below: parts.length > 1,
+                      below: true,
                       style: Theme.of(context).textTheme.titleLarge,
                       numberStyle: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -316,13 +328,6 @@ class AdminConversationView extends ConsumerWidget {
                 dock: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (room == null)
-                      AdminUnconfirmedTalk(
-                        answers: [
-                          for (final a in s.unconfirmedTalk(conv))
-                            if (a.status != AdminAnswerStatus.sending) a,
-                        ],
-                      ),
                     AdminTalkComposer(
                       key: ValueKey('admin-composer-$conv'),
                       conv: conv,

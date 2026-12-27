@@ -12,6 +12,7 @@ import '../application/admin_panels_controller.dart';
 import '../domain/admin_dashboard.dart';
 import 'admin_pc_box.dart';
 import 'admin_talk_time.dart';
+import 'admin_tasks_left.dart';
 import 'admin_work_colors.dart';
 import 'admin_work_row.dart';
 
@@ -103,69 +104,50 @@ class AdminDashboardView extends ConsumerWidget {
             ],
           ),
         if (d.working.isNotEmpty) ...[
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              0,
-              d.ecoOn != null || d.focusMode != null ? 16 : 0,
-              0,
-              4,
-            ),
-            child: Text(
-              l.adminDashWorking,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          for (var i = 0; i < d.working.length; i++)
-            AdminWorkRow(
-              key: ValueKey('admin-dash-work-$i'),
-              entry: d.working[i],
-              entries: d.working,
-              family: families[i],
-            ),
+          adminTaskCard(l.adminDashWorking, '', [
+            for (var i = 0; i < d.working.length; i++)
+              AdminWorkRow(
+                key: ValueKey('admin-dash-work-$i'),
+                entry: d.working[i],
+                entries: d.working,
+                family: families[i],
+              ),
+          ]),
         ],
         if (d.usage.any((u) => _usageKinds.contains(u.kind))) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
-            child: Text(
-              l.adminDashUsage,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          for (final u in d.usage.where((u) => _usageKinds.contains(u.kind)))
-            Semantics(
-              label: _usageA11y(l, u),
-              excludeSemantics: true,
-              child: SisSettingsRow(
-                key: ValueKey('admin-dash-usage-${u.kind}'),
-                icon: Icons.speed_outlined,
-                title: _usageTitle(l, u.kind),
-                showArrow: false,
-                subtitle: _usageLine(l, u),
-                iconColor: u.percentUsed >= 90 ? t.danger : null,
+          adminTaskCard(l.adminDashUsage, '', [
+            for (final u in d.usage.where((u) => _usageKinds.contains(u.kind)))
+              Semantics(
+                label: _usageA11y(l, u),
+                excludeSemantics: true,
+                child: SisSettingsRow(
+                  key: ValueKey('admin-dash-usage-${u.kind}'),
+                  icon: Icons.speed_outlined,
+                  title: _usageTitle(l, u.kind),
+                  showArrow: false,
+                  subtitle: _usageLine(l, u),
+                  iconColor: u.percentUsed >= 90 ? t.danger : null,
+                ),
               ),
-            ),
+          ]),
         ],
         if (d.sessions.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
-            child: Text(
-              l.adminDashContext,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          for (final session in d.sessions)
-            SisSettingsRow(
-              key: ValueKey('admin-dash-ctx-${session.name}'),
-              icon: Icons.insights_outlined,
-              title: session.name,
-              showArrow: false,
-              subtitle: session.contextK == null
-                  ? null
-                  : '${session.contextK!.round()}k',
-              iconColor: (session.contextK != null && session.contextK! >= 230)
-                  ? t.danger
-                  : null,
-            ),
+          adminTaskCard(l.adminDashContext, '', [
+            for (final session in d.sessions)
+              SisSettingsRow(
+                key: ValueKey('admin-dash-ctx-${session.name}'),
+                icon: Icons.insights_outlined,
+                title: session.name,
+                showArrow: false,
+                subtitle: session.contextK == null
+                    ? null
+                    : '${session.contextK!.round()}k',
+                iconColor:
+                    (session.contextK != null && session.contextK! >= 230)
+                    ? t.danger
+                    : null,
+              ),
+          ]),
         ],
         AdminPcBox(pc: pc, nowSec: nowSec),
       ],

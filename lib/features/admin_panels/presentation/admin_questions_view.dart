@@ -506,7 +506,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       }
       (open.isEmpty ? done : out).add(
         Container(
-          margin: const EdgeInsets.only(bottom: 16),
+          margin: const EdgeInsets.only(bottom: 12),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: t.surface,

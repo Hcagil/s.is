@@ -107,7 +107,11 @@ class SisChoiceCard<T> extends StatelessWidget {
     this.title,
     this.subtitle,
     this.body,
+    this.ringColor,
   });
+
+  /// The circle of a choice not picked; null = the line colour.
+  final Color? ringColor;
 
   final T value;
   final T groupValue;
@@ -185,7 +189,10 @@ class SisChoiceCard<T> extends StatelessWidget {
                       height: 28,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: t.line, width: 1.5),
+                        border: Border.all(
+                          color: ringColor ?? t.line,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                 ],

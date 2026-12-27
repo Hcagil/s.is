@@ -167,10 +167,14 @@ class AdminMockRow extends ConsumerWidget {
                         l.adminMockLabel(adminMockNumber(entry.mock!)),
                       ),
                 excludeSemantics: true,
-                child: FilledButton(
-                  key: ValueKey('admin-mock-open-${entry.id}'),
-                  onPressed: onTap,
-                  child: Text(l.adminMockOpen),
+                // Clipped to its shape: no glow inside a card.
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(SisSizes.radiusButton),
+                  child: FilledButton(
+                    key: ValueKey('admin-mock-open-${entry.id}'),
+                    onPressed: onTap,
+                    child: Text(l.adminMockOpen),
+                  ),
                 ),
               ),
             ),
@@ -208,6 +212,10 @@ class AdminMockRow extends ConsumerWidget {
           decoration: BoxDecoration(
             color: t.theirs,
             borderRadius: BorderRadius.circular(SisSizes.radiusCard),
+            border: Border.all(
+              width: 1.5,
+              color: t.theirsStroke ?? Colors.transparent,
+            ),
           ),
           child: content,
         ),

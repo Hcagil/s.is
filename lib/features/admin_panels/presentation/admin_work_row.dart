@@ -75,6 +75,8 @@ class AdminWorkRow extends StatelessWidget {
             Expanded(
               child: SisSettingsRow(
                 icon: Icons.play_circle_outline_rounded,
+                // Not a button: grey, not the tappable rows' colour.
+                iconColor: t.muted,
                 title: adminPlainTitle(entry.title),
                 showArrow: false,
               ),

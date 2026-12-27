@@ -59,6 +59,7 @@ class AdminAnswerOptions extends StatelessWidget {
             _field(l)
           else
             SisChoiceCard<int>(
+              ringColor: SisBrand.of(context).muted,
               key: ValueKey('admin-question-text-card-${question.id}'),
               value: 0,
               groupValue: 0,
@@ -73,6 +74,7 @@ class AdminAnswerOptions extends StatelessWidget {
           for (int i = 0; i < question.answers.length; i++)
             if (!adminAnswerAsksToWrite(question.answers[i]))
               SisChoiceCard<int>(
+                ringColor: SisBrand.of(context).muted,
                 key: ValueKey('admin-question-choice-${question.id}-$i'),
                 value: i,
                 groupValue: selected,
@@ -86,6 +88,7 @@ class AdminAnswerOptions extends StatelessWidget {
                     : null,
               ),
           SisChoiceCard<int>(
+            ringColor: SisBrand.of(context).muted,
             key: ValueKey('admin-question-choice-${question.id}-other'),
             value: question.answers.length,
             groupValue: selected,

@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/application/admin_files_controller.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
+import 'package:sis/features/admin_panels/domain/admin_answer.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
 import 'package:sis/features/admin_panels/domain/preview_viewer.dart';
 import 'package:sis/features/admin_panels/presentation/admin_preview_page.dart';
@@ -63,10 +65,15 @@ class MockListHost extends TalkPickerHost {
     super.photoIds,
     super.panels,
     super.brightness,
+    PreviewHandle Function()? handle,
+    List<Override> more = const [],
   }) : super(
          extra: [
-           previewOpenerProvider.overrideWithValue((p) async => _Handle()),
+           previewOpenerProvider.overrideWithValue(
+             (p) async => handle?.call() ?? _Handle(),
+           ),
            previewViewProvider.overrideWithValue((uri) => Text('view $uri')),
+           ...more,
          ],
        );
 
@@ -95,11 +102,20 @@ class MockListHost extends TalkPickerHost {
 
   Future<void> computer(
     WidgetTester t,
-    List<AdminItem> Function(int seq) build,
-  ) async {
+    List<AdminItem> Function(int seq) build, {
+    List<AdminAnswerResult> results = const [],
+  }) async {
     _row++;
     repo.fetchQueue = [
-      [deltaRow(_row, _row, cursor: 5 + _row, items: build(_row))],
+      [
+        deltaRow(
+          _row,
+          _row,
+          cursor: 5 + _row,
+          items: build(_row),
+          results: results,
+        ),
+      ],
     ];
     await t.runAsync(
       () => container.read(adminPanelsProvider.notifier).refresh(),
@@ -128,7 +144,11 @@ class MockListHost extends TalkPickerHost {
 
   Future<void> openTab(WidgetTester t, String label) async {
     final bar = find.byKey(const ValueKey('admin-bottom-bar'));
-    final item = find.descendant(of: bar, matching: find.text(label));
+    // shortcut: callers still say 'Mock'; the button is called 'Mocks' (Mock-M-00013)
+    final item = find.descendant(
+      of: bar,
+      matching: find.text(label == 'Mock' ? 'Mocks' : label),
+    );
     if (label == 'Talk') {
       await t.drag(bar, const Offset(600, 0));
       await t.pump(const Duration(seconds: 1));
@@ -164,6 +184,14 @@ class MockListHost extends TalkPickerHost {
 }
 
 Finder k(String key) => find.byKey(ValueKey(key));
+
+/// A filter button may stand off screen: the row swipes.
+Future<void> showChip(WidgetTester t, Finder f) async {
+  if (f == toCheck || f == approvedChip) {
+    await t.ensureVisible(f);
+    await t.pump();
+  }
+}
 
 Finder mockRow(String id) => k('admin-mock-$id');
 

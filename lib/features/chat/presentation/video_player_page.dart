@@ -14,18 +14,25 @@ final videoSurfaceProvider = Provider<Widget Function(VideoPlayback)>(
   (ref) => throw UnimplementedError('videoSurfaceProvider is not overridden'),
 );
 
-/// Opens the full-screen player for the video file at [path].
-Future<void> openVideoPlayer(BuildContext context, String path) =>
-    Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        settings: fullScreenMedia,
-        transitionDuration: const Duration(milliseconds: 200),
-        reverseTransitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (_, _, _) => VideoPlayerPage(path: path),
-        transitionsBuilder: (_, animation, _, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
-    );
+/// Opens the full-screen player for the video file at [path]; [wrap] puts the
+/// opener's language and look around it.
+Future<void> openVideoPlayer(
+  BuildContext context,
+  String path, {
+  Widget Function(BuildContext, Widget)? wrap,
+}) => Navigator.of(context).push(
+  PageRouteBuilder<void>(
+    settings: fullScreenMedia,
+    transitionDuration: const Duration(milliseconds: 200),
+    reverseTransitionDuration: const Duration(milliseconds: 200),
+    pageBuilder: (inner, _, _) {
+      final page = VideoPlayerPage(path: path);
+      return wrap?.call(inner, page) ?? page;
+    },
+    transitionsBuilder: (_, animation, _, child) =>
+        FadeTransition(opacity: animation, child: child),
+  ),
+);
 
 /// Black full-screen video player: close, mute, scrub bar, play/pause, share.
 class VideoPlayerPage extends ConsumerStatefulWidget {

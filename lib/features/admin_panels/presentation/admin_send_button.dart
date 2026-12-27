@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 
 class AdminSendButton extends StatelessWidget {
@@ -18,6 +19,14 @@ class AdminSendButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
 
+    final theme = Theme.of(context);
+    // Grey until something can be sent; green only when all are answered
+    // (owner Q-M-00491); in between the look's own main button.
+    final off = onPressed == null;
+    final green = complete && !off;
+    final success = theme.brightness == Brightness.dark
+        ? SisPalette.dark.success
+        : SisPalette.light.success;
     return FilledButton(
       onPressed: onPressed,
       style: ButtonStyle(
@@ -25,11 +34,19 @@ class AdminSendButton extends StatelessWidget {
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 14),
         ),
-        backgroundBuilder: complete && onPressed != null
+        backgroundColor: off
+            ? WidgetStatePropertyAll(theme.colorScheme.surfaceContainerHighest)
+            : null,
+        foregroundColor: off
+            ? WidgetStatePropertyAll(theme.colorScheme.onSurfaceVariant)
+            : green
+            ? WidgetStatePropertyAll(theme.colorScheme.onPrimary)
+            : null,
+        backgroundBuilder: off || green
             ? (context, states, child) => DecoratedBox(
                 decoration: BoxDecoration(
-                  color: Colors.green.shade800,
-                  borderRadius: BorderRadius.circular(12),
+                  color: green ? success : null,
+                  borderRadius: BorderRadius.circular(SisSizes.radiusButton),
                 ),
                 child: child,
               )

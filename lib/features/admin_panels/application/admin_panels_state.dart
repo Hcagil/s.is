@@ -1,5 +1,6 @@
 import '../../../core/failure.dart';
 import '../domain/admin_answer.dart';
+import '../domain/admin_dashboard.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_panels_repository.dart';
@@ -151,6 +152,24 @@ final class AdminPanelsState {
     return null;
   }
 
+  /// The newest send of exactly this talk line, or null.
+  AdminAnswer? latestLine(String? conv, String text) {
+    for (final a in answers.reversed) {
+      if (a.kind != 'talk') continue;
+      if (a.conv == conv && a.message['text'] == text) return a;
+    }
+    return null;
+  }
+
+  /// The messages of conversation [conv] (null = none) the computer has not confirmed, oldest first.
+  List<AdminAnswer> unconfirmedTalk(String? conv) => [
+    for (final a in answers)
+      if (a.kind == 'talk' &&
+          a.conv == conv &&
+          a.status != AdminAnswerStatus.sent)
+        a,
+  ]..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+
   /// The read-only view of question [id]: a waiting or sent question with the answer to show, else its decided record; null when there is neither.
   AdminDecided? readOnlyQuestion(String id) {
     final q = snapshot.questions.where((x) => x.id == id).firstOrNull;
@@ -182,6 +201,12 @@ final class AdminPanelsState {
   int get unansweredQuestions => snapshot.questions
       .where((q) => !q.waiting && !sentQuestions.contains(q.id))
       .length;
+
+  /// Everything that waits for the owner on the Tasks page: Go or Discard
+  /// items not decided from this phone, plus "Your review".
+  int get tasksWaiting =>
+      snapshot.tasks.where((t) => !decidedTasks.contains(t.id)).length +
+      snapshot.taskBoard.count(AdminTaskGroup.waitsYou);
 
   /// How many items are new on each tab (keys talk, questions, tasks).
   Map<String, int> get newCounts => adminNewCounts(snapshot, seen, readUpto);

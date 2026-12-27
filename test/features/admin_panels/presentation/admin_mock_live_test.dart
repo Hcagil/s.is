@@ -398,7 +398,7 @@ void main() {
       expect(
         find.descendant(
           of: sheet(),
-          matching: find.textContaining('Mock-M-00012'),
+          matching: find.textContaining('Mock\u2011M\u201100012'),
         ),
         findsWidgets,
       );
@@ -422,7 +422,14 @@ void main() {
     await openChat(tester);
     await tester.dragUntilVisible(
       find.descendant(of: sheet(), matching: find.text('hello m1')),
-      find.descendant(of: sheet(), matching: find.byType(Scrollable)).first,
+      find
+          .descendant(
+            of: sheet(),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.up,
+            ),
+          )
+          .first,
       const Offset(0, 200),
     );
     expect(

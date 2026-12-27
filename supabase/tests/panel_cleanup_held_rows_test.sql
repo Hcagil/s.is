@@ -1,0 +1,28 @@
+begin;
+select * from no_plan();
+create extension if not exists dblink with schema extensions;
+create function cs() returns text language sql as $$ select format('host=%s port=%s dbname=%s user=postgres password=postgres', host(inet_server_addr()), inet_server_port(), current_database()) $$;
+create function rx(c text, q text) returns void language sql as $$ select extensions.dblink_exec(c, q) $$;
+create function one(c text, q text) returns text language sql as $$ select x from extensions.dblink(c, q) as t(x text) $$;
+select extensions.dblink_connect('f', cs());
+select extensions.dblink_connect('a', cs());
+select rx('f', $q$delete from auth.users where id = '00000000-0000-0000-0000-000000000f11'$q$);
+select rx('f', $q$insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values('00000000-0000-0000-0000-000000000f11','f11@sis.test',now(),'{}')$q$);
+select rx('f', $q$insert into app_private.panel_items(person_uid,dir,epoch,seq,body,created_at) select '00000000-0000-0000-0000-000000000f11','down',1,n,decode(repeat('ab',1073),'hex'),now()-interval '8 days' from generate_series(1,2) n$q$);
+select rx('f', $q$insert into app_private.panel_calls(person_uid,kind,called_at) select '00000000-0000-0000-0000-000000000f11','link',now()-make_interval(days=>n+1) from generate_series(1,2) n$q$);
+select rx('f', $q$insert into app_private.panel_notes(person_uid,created_at) select '00000000-0000-0000-0000-000000000f11',now()-make_interval(hours=>n+1) from generate_series(1,2) n$q$);
+select rx('f','begin');
+select one('f', $q$select seq::text from app_private.panel_items where person_uid='00000000-0000-0000-0000-000000000f11' and seq=1 for update$q$);
+select one('f', $q$select kind from app_private.panel_calls where person_uid='00000000-0000-0000-0000-000000000f11' and called_at < now()-interval '2 days 12 hours' for update$q$);
+select one('f', $q$select id::text from app_private.panel_notes where person_uid='00000000-0000-0000-0000-000000000f11' order by created_at limit 1 for update$q$);
+select rx('a','set lock_timeout = ''3s''');
+-- ASSERTS go here
+select lives_ok( 'select one(''a'',''select app_private.cleanup_panel()::text'')', 'cleanup does not wait for held rows');
+select is( one('a', 'select string_agg(seq::text, '','' order by seq) from app_private.panel_items where person_uid=''00000000-0000-0000-0000-000000000f11'''), '1', 'only the held item stays');
+select is( one('a', 'select count(*)::text from app_private.panel_calls where person_uid=''00000000-0000-0000-0000-000000000f11'''), '1', 'only the held call stays');
+select is( one('a', 'select count(*)::text from app_private.panel_calls where person_uid=''00000000-0000-0000-0000-000000000f11'' and called_at < now()-interval ''2 days 12 hours'''), '1', 'only the held call stays');
+select is( one('a', 'select count(*)::text from app_private.panel_notes where person_uid=''00000000-0000-0000-0000-000000000f11'''), '1', 'only the held note stays');
+select rx('f','rollback');
+select rx('f', $q$delete from auth.users where id = '00000000-0000-0000-0000-000000000f11'$q$);
+select * from finish();
+rollback;

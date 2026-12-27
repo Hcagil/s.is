@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/grey_option.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../app/writing_box.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/application/chat_controllers.dart';
@@ -25,6 +27,7 @@ import '../domain/admin_file_rules.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_cut_name.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({
@@ -146,57 +149,55 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     );
     // The chip's 48 px tap area reaches down to the box: no gap of its own then.
     final chip = _about != null && widget.showChip;
-    final box = Material(
-      color: t.surface,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            12,
-            chip ? 0 : (widget.compact ? 4 : 8),
-            8,
-            widget.compact ? 4 : 8,
-          ),
-          child: Row(
-            children: [
-              KeyedSubtree(
-                key: _attachKey,
-                child: IconButton(
-                  key: const ValueKey('admin-talk-attach'),
-                  icon: const Icon(Icons.attach_file_rounded),
-                  tooltip: l.adminTalkAttach,
-                  onPressed: sending || !hasBridge ? null : _attach,
-                ),
-              ),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('admin-talk-input'),
-                  controller: _c,
-                  focusNode: _focus,
-                  onChanged: (t) => unawaited(_drafts.write(_key, t)),
-                  inputFormatters: [
-                    LengthLimitingTextInputFormatter(adminDraftMax),
-                  ],
-                  minLines: 1,
-                  maxLines: widget.compact ? 1 : 5,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: l.adminTalkHint,
-                    border: InputBorder.none,
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('admin-talk-send'),
-                icon: const Icon(Icons.send_rounded),
-                tooltip: l.commonSend,
-                onPressed: sending ? null : _send,
-              ),
-            ],
+    // Grey: Talk has no voice messages yet. It gives way to written text and
+    // to very large letters.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13.9;
+    final mic = GreyOption(
+      name: 'talk-voice',
+      label: l.voiceButtonVoice,
+      child: IconButton(
+        icon: const Icon(Icons.mic_none_rounded),
+        onPressed: () {},
+      ),
+    );
+    final box = SisWritingBox(
+      // Under the chip the field keeps off the line; the height stays.
+      topGap: chip ? 3 : (widget.compact ? 4 : 8),
+      bottomGap: (widget.compact ? 4 : 8) - (chip ? 3 : 0),
+      attach: KeyedSubtree(
+        key: _attachKey,
+        child: IconButton(
+          key: const ValueKey('admin-talk-attach'),
+          icon: const Icon(Icons.attach_file_rounded),
+          tooltip: l.adminTalkAttach,
+          onPressed: sending || !hasBridge ? null : _attach,
+        ),
+      ),
+      field: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _c,
+        builder: (context, value, _) => TextField(
+          key: const ValueKey('admin-talk-input'),
+          controller: _c,
+          focusNode: _focus,
+          onChanged: (t) => unawaited(_drafts.write(_key, t)),
+          inputFormatters: [LengthLimitingTextInputFormatter(adminDraftMax)],
+          minLines: 1,
+          maxLines: widget.compact ? 1 : 5,
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.newline,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: SisWritingBox.fieldDecoration(
+            hint: l.adminTalkHint,
+            compact: widget.compact,
+            suffix: value.text.isEmpty && !large ? mic : null,
           ),
         ),
+      ),
+      send: IconButton.filled(
+        key: const ValueKey('admin-talk-send'),
+        icon: const Icon(Icons.arrow_upward_rounded),
+        tooltip: l.commonSend,
+        onPressed: sending ? null : _send,
       ),
     );
     return Column(
@@ -227,9 +228,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                               materialTapTargetSize:
                                   MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.compact,
-                              label: Text(
+                              label: AdminCutName(
                                 _aboutText(l, a),
-                                overflow: TextOverflow.ellipsis,
+                                name: adminPlainTitle(a.name),
+                                numberStyle: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall,
                               ),
                               onDeleted: () =>
                                   setState(() => _aboutRemoved = true),
@@ -245,14 +249,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                       height: 48,
                       child: Tooltip(
                         message: l.adminTalkAboutRemove(
-                          l.adminMockLabel(adminMockNumber(a.mock)),
+                          adminPlainTitle(a.name),
                         ),
                         excludeFromSemantics: true,
                         child: Semantics(
                           container: true,
                           button: true,
                           label: l.adminTalkAboutRemove(
-                            l.adminMockLabel(adminMockNumber(a.mock)),
+                            adminPlainTitle(a.name),
                           ),
                           onTap: () => setState(() => _aboutRemoved = true),
                           child: GestureDetector(

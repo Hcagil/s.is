@@ -18,7 +18,8 @@ void main() {
   const state = 'admin_view_state';
   const errors = <String, (int, String)>{
     '22023': (400, '22023'),
-    'bad request': (400, 'XX000'),
+    // a real server names its own code; XX000 is a server fault
+    'bad request': (400, 'P0001'),
     'server error': (500, 'XX000'),
     'token refused': (401, 'PGRST301'),
     'not allowed': (403, '42501'),
@@ -37,7 +38,8 @@ void main() {
   }
 
   group('admin door refuses', () {
-    for (final e in errors.entries) {
+    // A server error is no refusal: the message waits (Q-M-00695, tests below).
+    for (final e in errors.entries.where((e) => e.key != 'server error')) {
       test(
         'a message refused by the door (${e.key}): cloud next, not sent again, not delivered, a new one arrives by the cloud',
         () async {
@@ -95,7 +97,47 @@ void main() {
       );
     }
 
-    test('two messages without an answer from the door: cloud next, not sent again', () async {
+    // Before: not sent again by itself. Now (Q-M-00695, m-2735) it waits and
+    // goes again by itself, every try with the same id.
+    test('a server error of the door: the message waits, then the cloud gets it, one id', () async {
+      await fast(() async {
+        final s = await DoorScene.onDirect();
+        s.rig.doorHttp.refusing[send] = (500, 'XX000');
+        final cloudSends = s.rig.cloudHttp.count(send);
+        expect(
+          await s.ctrl.sendTalk('one', conv: 'c:1'),
+          isNull,
+          reason: 'it waits, no failure is shown',
+        );
+        expect(
+          s.state.answers.where((a) => a.status == AdminAnswerStatus.sent),
+          isEmpty,
+          reason: 'not shown as delivered while it waits',
+        );
+        await s.sec(40);
+        expect(s.rig.cloudHttp.count(send), greaterThan(cloudSends));
+        final tries = talks().length;
+        await s.sec(60);
+        expect(
+          talks(),
+          hasLength(tries),
+          reason: 'the cloud took it: no more tries',
+        );
+        expect(talks().map((m) => m['text']).toSet(), {'one'});
+        expect(
+          talks().map((m) => m['answer_id']).toSet(),
+          hasLength(1),
+          reason: 'every try has the same id',
+        );
+        expect(
+          s.state.answers.where((a) => a.status == AdminAnswerStatus.notSent),
+          isEmpty,
+        );
+        open(s);
+      });
+    });
+
+    test('two messages without an answer from the door: both wait, then the cloud gets them in order, one id each', () async {
       await fast(() async {
         final s = await DoorScene.onDirect();
         s.rig.doorHttp.silent.add(send);
@@ -106,10 +148,19 @@ void main() {
           reason: 'one failure stays direct',
         );
         await s.sec(2);
+        final cloudSends = s.rig.cloudHttp.count(send);
         await s.ctrl.sendTalk('two', conv: 'c:1');
-        await s.sec(12);
-        expect(s.rig.tunnel.rail, AdminRail.cloud);
-        expect(talks(), hasLength(2));
+        await s.sec(60);
+        expect(s.rig.cloudHttp.count(send), greaterThan(cloudSends + 1));
+        final tries = talks().length;
+        await s.sec(60);
+        expect(
+          talks(),
+          hasLength(tries),
+          reason: 'the cloud took both: no more tries',
+        );
+        final ids = {for (final m in talks()) m['answer_id']: m['text']};
+        expect(ids.values, ['one', 'two'], reason: 'one id each, in order');
         expect(
           s.state.answers.where((a) => a.status == AdminAnswerStatus.sent),
           isEmpty,

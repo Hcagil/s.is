@@ -52,14 +52,17 @@ void main() {
   final rig = QRig();
   setUp(rig.setUp);
 
-  rig.scene('BAR 1: one row, at most 5 buttons visible', (tester) async {
+  rig.scene('[Q-M-00515] BAR 1: one row, at most 5 buttons visible', (
+    tester,
+  ) async {
     rig.load([rig.q('Q-9', at: 1)]);
     await rig.open(tester, size: const Size(412, 800));
     // All first five buttons should be visible
     for (var i = 0; i <= 4; i++) {
       final key = ValueKey('admin-bar-$i');
       expect(tester.getCenter(find.byKey(key)).dx, inInclusiveRange(0, 412));
-      expect(tester.getSize(find.byKey(key)).width, closeTo(412 / 5, 1));
+      // the floating bar keeps room at both sides
+      expect(tester.getSize(find.byKey(key)).width, closeTo(78, 1));
       expect(
         tester.getCenter(find.byKey(key)).dy,
         tester.getCenter(find.byKey(const ValueKey('admin-bar-0'))).dy,
@@ -70,7 +73,9 @@ void main() {
     expect(tester.any(sixth), isFalse);
   });
 
-  rig.scene('BAR 2: swipe slides smoothly to the next buttons', (tester) async {
+  rig.scene('[Q-M-00515] BAR 2: swipe slides smoothly to the next buttons', (
+    tester,
+  ) async {
     rig.load([rig.q('Q-9', at: 1)]);
     await rig.open(tester, size: const Size(412, 800));
     final before = tester
@@ -78,15 +83,15 @@ void main() {
         .dx;
     await tester.drag(
       find.byKey(const ValueKey('admin-bottom-bar')),
-      const Offset(-100, 0),
+      const Offset(-60, 0),
     );
     await tester.pumpAndSettle();
     final after = tester
         .getCenter(find.byKey(const ValueKey('admin-bar-0')))
         .dx;
     expect(after, lessThan(before));
-    expect(after, greaterThan(before - 140));
-    expect(after, lessThan(before - 60));
+    expect(after, greaterThan(before - 90));
+    expect(after, lessThan(before - 30));
 
     await tester.drag(
       find.byKey(const ValueKey('admin-bottom-bar')),

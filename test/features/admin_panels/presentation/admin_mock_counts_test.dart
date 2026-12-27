@@ -5,6 +5,10 @@ import '../../../support/shown_ids.dart' as ids;
 import '../../../support/mock_list_host.dart';
 
 Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
+  if (f == toCheck || f == approvedChip) {
+    await t.ensureVisible(f);
+    await t.pump();
+  }
   await t.tap(f);
   await h.go(t);
 }
@@ -110,6 +114,7 @@ void main() {
       ]);
       await again.openPanels(t);
       await again.openTab(t, 'Mock');
+      await press(t, again, toCheck);
       agree([], red: 0);
       await press(t, again, approvedChip);
       expect(mockRow('f1'), findsOneWidget);
@@ -129,6 +134,7 @@ void main() {
     final again = MockListHost(store: h.store, root: h.root);
     await again.openPanels(t);
     await again.openTab(t, 'Mock');
+    await press(t, again, toCheck);
     expect(mockRow('f1'), findsNothing);
     await press(t, again, approvedChip);
     expect(mockRow('f1'), findsOneWidget);

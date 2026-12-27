@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/new_theme.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
@@ -20,11 +21,14 @@ typedef VideoGridResult = ({VideoPick pick, bool phonePicker});
 Future<VideoGridResult?> showVideoGrid(
   BuildContext context, {
   VideoGallery? gallery,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<VideoGridResult>(
-    builder: (_) => VideoGridPage(gallery: gallery),
-  ),
-);
+}) {
+  final keep = sisKeepLook(context);
+  return Navigator.of(context).push(
+    MaterialPageRoute<VideoGridResult>(
+      builder: (_) => keep(VideoGridPage(gallery: gallery)),
+    ),
+  );
+}
 
 /// The phone's videos in a grid with their lengths: tick several, then
 /// "Send (N)". Asks for video access itself and handles limited and denied

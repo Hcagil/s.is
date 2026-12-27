@@ -818,3 +818,24 @@ font is never fetched at run time.
 **Decision.** More than 100 px above the newest message nothing is added below; deletions, edits and other changes of shown rows apply, and the person's own message goes to the newest. Back at the newest, what arrived is read in without a hole. Until then the open chat counts those messages as unread everywhere and nothing marks them read; leaving the chat keeps them unread, opening it again marks them read.
 
 **Consequence.** With more than a page missed, coming back while at the newest shows the newest page and loads older rows on scrolling up.
+## 2026-12-26 — A panel for another person has its own server objects
+
+**Context.** A panel for another person (two pages) needs a server part.
+
+**Decision.** It gets its own rights list (person + right) and its own tables beside the owner's. Each person has one bridge account tied to that person only. The cloud is only a gate: payloads are sealed end to end, a file is deleted on receipt, else after 7 days. An hourly job clears what has run out: waiting items and files after 7 days, rate-limit call rows after 24 hours, push notes after 1 hour (a note is not sent after 2 minutes), and it leaves a row another call holds for the next run. Size caps per person and one shared cap for all people's files. Files that wait for deletion don't count for the limits until the sweeper has removed them; files go on a key change, on removal, and when they are above the cap.
+
+**Consequences.**
+- The existing tables stay unchanged (the invite list and the sign-in accounts only get a trigger, file storage and the live channel only get access rules). Four existing functions learn the new accounts and buckets: `has_app_access`, `is_bot`, `admin_cmd_list` and `sweeper_claim`.
+- Some logic exists twice, so a fix may be needed in both.
+- Turning a person on is a database step.
+
+**Rejected.** Reusing the owner's tables, functions and bucket, because they assume exactly one owner, a new phone key there deletes all waiting rows, and whoever is let in can read and delete every file.
+## 2026-12-27 — A send from the admin view waits on the phone and goes by itself
+
+**Decision.** A message, answer or file that gets no answer, no route, a time-out, a 5xx, 408, 429 or rate limit waits from the first try, on the direct road and the cloud road alike. A message or answer keeps its `answer_id`; a file keeps its file id, and one the computer already names is not sent again. A refusal (bad request, a sign-in that cannot be renewed, a missing conversation) is not retried: the text stays in its box, or its line says "not sent". Retries: after 2, 5, 10 and 30 s, then doubling to 5 min, inside the app's own share of the hourly send limit; a retry after the direct road gave no answer takes the cloud road. The waiting text rests encrypted in the phone's secure storage next to the drafts and goes with them on wipe, new link and sign-out; a file waits as the app's private copy. After 29 days it ends as "not sent" instead of going.
+
+**Why.** A lost connection must not lose what was written, and the computer applies one `answer_id` once, so sending again is safe: if the first road took it and only the answer was lost, the second try makes no second message, and the computer's row with that id (`aid`) ends the wait on the phone.
+
+**Consequences.**
+- A computer that does not send `aid` can show a message twice until its result arrives.
+- A waiting item has no remove action; a new answer to the same question or task replaces the older one.

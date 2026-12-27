@@ -163,6 +163,9 @@ class AdminQuestionPage extends StatelessWidget {
                     child: TextButton.icon(
                       key: ValueKey('admin-question-talk-${question.id}'),
                       onPressed: onTalk,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                      ),
                       icon: const Icon(Icons.chat_bubble_outline_rounded),
                       label: Text(l.adminTalkAbout),
                     ),

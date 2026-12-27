@@ -264,6 +264,7 @@ class AdminConversationView extends ConsumerWidget {
                   ),
                   child: SingleChildScrollView(
                     key: const ValueKey('admin-talk-title'),
+                    padding: const EdgeInsets.only(top: 8),
                     // The whole name, the number under it.
                     child: AdminCutName(
                       title,

@@ -67,14 +67,20 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
   bool _tooOld(AdminAnswer a) =>
       ref.read(adminClockProvider)().difference(a.sentAt) > adminOutKeep;
 
+  static final _flush = TextButton.styleFrom(
+    padding: EdgeInsets.zero,
+    minimumSize: const Size(48, 40),
+  );
+
   Widget _retryButtons(AppLocalizations l) {
     final answer = widget.answer;
     return Wrap(
       alignment: widget.underBubble ? WrapAlignment.end : WrapAlignment.start,
-      spacing: 8,
+      spacing: 24,
       children: [
         TextButton(
           key: const ValueKey('admin-answer-retry'),
+          style: _flush,
           onPressed: _busy ? null : () => _retry(false),
           child: Text(l.adminAnswerRetry),
         ),
@@ -83,6 +89,7 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
             answer.conv != null)
           TextButton(
             key: const ValueKey('admin-answer-new-conv'),
+            style: _flush,
             onPressed: _busy ? null : () => _retry(true),
             child: Text(l.adminAnswerNewConversation),
           ),

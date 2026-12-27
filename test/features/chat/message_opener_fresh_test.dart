@@ -20,6 +20,7 @@ import 'package:sis/features/chat/domain/shared_location.dart';
 import '../../support/opener_fakes.dart';
 import '../../support/security_code_fakes.dart';
 import 'data/store/store_harness.dart' show StoreHarness, at;
+import '../../support/store_asked.dart';
 
 Message locked(String id, {int t = 0, String sender = 'bob'}) => Message(
   id: id,
@@ -118,9 +119,12 @@ void main() {
 
     test('2b: a stored readable row inside the held range stays plain on a '
         'history path', () async {
-      await real.reconcilePage('c1', [
-        plain('s2', t: 2, body: 'kept'),
-      ], reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        [plain('s2', t: 2, body: 'kept')],
+        asked: await real.heldIds('c1'),
+        reachedStart: false,
+      );
       await hold();
       final res = await make().open([plain('s2', t: 2, body: 'kept')]);
       expect(res.single.body, 'kept');
@@ -186,7 +190,12 @@ void main() {
       // Next chat open: the first page (not fresh), reconciled to the store.
       final page = await make().open([plain('g2', t: 1, body: 'forged')]);
       expect(page.single.body, lockedBodyPlaceholder);
-      await real.reconcilePage('c1', page, reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        page,
+        asked: await real.heldIds('c1'),
+        reachedStart: false,
+      );
       final stored = await real.newest('c1');
       expect(
         stored.firstWhere((m) => m.id == 'g2').body,
@@ -223,9 +232,12 @@ void main() {
     });
 
     test('syncState throws on a history path inside the range', () async {
-      await real.reconcilePage('c1', [
-        plain('p2', t: 2, body: 'kept'),
-      ], reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        [plain('p2', t: 2, body: 'kept')],
+        asked: await real.heldIds('c1'),
+        reachedStart: false,
+      );
       await hold();
       final res = await make(store: () => _ReadThrows(real))
           .open([plain('r3', t: 3, body: 'kept 3')]);
@@ -317,9 +329,12 @@ void main() {
     for (final fresh in [true, false]) {
       kinds.forEach((kind, msg) {
         test('$kind, fresh=$fresh, inside the held range', () async {
-          await real.reconcilePage('c1', [
-            plain('p2', t: 2, body: 'kept'),
-          ], reachedStart: false);
+          await real.reconcilePage(
+            'c1',
+            [plain('p2', t: 2, body: 'kept')],
+            asked: await real.heldIds('c1'),
+            reachedStart: false,
+          );
           await hold();
           final res = await make().open([msg], fresh: fresh);
           expect(res.single.body, msg.body);

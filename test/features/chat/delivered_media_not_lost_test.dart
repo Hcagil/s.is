@@ -195,6 +195,7 @@ void main() {
       },
       wrapDrafts: drafts,
     );
+    await listShown(t);
     net.up = false;
     await open(t);
     await wait(t, 3);

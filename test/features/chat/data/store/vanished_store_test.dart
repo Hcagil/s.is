@@ -9,6 +9,7 @@ import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/vanished_store.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 Future<int> _inbox(DriftMessageStore s, String id) =>
     s.run<int>(-1, (db) async {
@@ -147,16 +148,23 @@ void main() {
     });
 
     test('reconcilePage', () async {
-      await s.reconcilePage('c1', [
-        msg('m1', body: 'zebrafish', t: 1),
-        msg('keep', t: 50),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [msg('m1', body: 'zebrafish', t: 1), msg('keep', t: 50)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       await expectNothing(s);
       expect(ids(await s.newest('c1')), ['keep']);
     });
 
     test('extendOlder', () async {
-      await s.reconcilePage('c1', [msg('keep', t: 50)], reachedStart: false);
+      await s.reconcilePage(
+        'c1',
+        [msg('keep', t: 50)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
       await s.extendOlder('c1', [
         msg('m1', body: 'zebrafish', t: 1),
         msg('m0', t: 2),

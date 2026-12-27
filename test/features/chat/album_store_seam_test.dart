@@ -196,6 +196,11 @@ void main() {
       () => (c.read(messagesProvider).value?.length ?? 0) == 5,
       reason: 'stored rows before the server answers',
     );
+    // The request waits for the stored ids, so it goes out after the rows show.
+    await eventually(
+      () => chat.calls.any((x) => x.startsWith('messages:c1')),
+      reason: 'the first page is asked, its answer still held',
+    );
     expect(chat.calls.where((x) => x.startsWith('messages:c1')), isNotEmpty);
 
     final entries = buildTimeline(

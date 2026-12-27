@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/failure.dart';
@@ -42,7 +45,7 @@ final class SupabaseEncryptedMessageRepository
           })
           .select(_columns)
           .single();
-      return Ok(_toMessage(row));
+      return Ok(_toMessage(row, sent: ciphertext));
     } on PostgrestException catch (e) {
       if (e.code == '23505') {
         // This id is already stored: an earlier attempt reached the server but its answer was lost. Accept it as ours only when the ciphertext is identical, never on trust.
@@ -60,7 +63,7 @@ final class SupabaseEncryptedMessageRepository
               row['ciphertext'] == ciphertext &&
               (replyTo == null || row['reply_to'] == replyTo);
           if (!ours) return const Err(DeniedFailure());
-          return Ok(_toMessage(row));
+          return Ok(_toMessage(row, sent: ciphertext));
         } catch (e2) {
           return Err(_asFailure(e2));
         }
@@ -82,7 +85,7 @@ final class SupabaseEncryptedMessageRepository
         'edit_message_encrypted',
         params: {'p_id': id, 'p_ciphertext': ciphertext, 'p_olm_type': olmType},
       );
-      return Ok(_toMessage(row as Map<String, dynamic>));
+      return Ok(_toMessage(row as Map<String, dynamic>, sent: ciphertext));
     } catch (e) {
       return Err(_asFailure(e));
     }
@@ -95,7 +98,8 @@ final class SupabaseEncryptedMessageRepository
     return readableFailure(e);
   }
 
-  Message _toMessage(Map<String, dynamic> row) {
+  // [sent] = the ciphertext this phone just stored; its hash is what the backup compares.
+  Message _toMessage(Map<String, dynamic> row, {required String sent}) {
     // Exactly one of the two set is a forged row: show it locked, never plain.
     final half = (row['ciphertext'] == null) != (row['olm_type'] == null);
     return Message(
@@ -109,6 +113,7 @@ final class SupabaseEncryptedMessageRepository
       editedAt: row['edited_at'] == null
           ? null
           : DateTime.parse(row['edited_at'] as String).toLocal(),
+      sentHash: sha256.convert(utf8.encode(sent)).toString(),
     );
   }
 }

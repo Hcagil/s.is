@@ -43,6 +43,16 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// re-read that began before one cannot undo it (see _verify).
   int _ownEdits = 0;
 
+  /// One per server read of the newest page now in flight: the rows this phone
+  /// stored since it was asked, by id (see [_sinceAsked]).
+  final _landed = <Map<String, Message>>[];
+
+  /// Ids the member deleted for themselves: no answer may show them again (a refused delete takes the id out).
+  final _hidden =
+      <String, String?>{}; // message id -> the member who deleted it
+
+  bool _isHidden(String id) => _hidden.containsKey(id) && _hidden[id] == _me;
+
   /// True while [jumpToAround] has replaced the shown list with an old
   /// window; false once live (including before any jump at all).
   bool get isJumped => _jumped;
@@ -224,9 +234,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     ref.onDispose(() {
       if (joinAnswer == null) cancelJoin(conversationId);
     });
-    // The server read starts now; the stored newest page shows meanwhile (only
-    // when this chat shows nothing yet), so a cold open is not blank.
-    final reading = repo.messages(conversationId);
+    // The stored newest page shows first (only when this chat shows nothing
+    // yet), so a cold open is not blank; the server read follows it.
     var stored = const <Message>[];
     final store = shownBefore.isEmpty ? _storeOf(ref) : null;
     if (store != null) {
@@ -270,7 +279,16 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       }
     }
     // The read alone decides the first paint: a join still out (a cold start, up to its 15 s timeout) must not hold the newest rows back. It is handled after the paint, below.
-    final read = await reading;
+    final askStore = _storeOf(ref);
+    // Read after the stored page is up (it never waits for this) and before the request goes out: only these rows may be dropped by its answer. A busy read retries inside the store first; one that fails for good answers empty, so nothing is dropped.
+    final asked = askStore == null
+        ? const <String>{}
+        : await askStore.messageIds(conversationId);
+    if (!alive) return const [];
+    final landed = <String, Message>{};
+    _landed.add(landed);
+    ref.onDispose(() => _landed.remove(landed));
+    final read = await repo.messages(conversationId);
     final joined = joinAnswer;
     if (!alive) return const []; // replaced or closed mid-open: drop it all
     // A catch-up that cannot reach the server (resume while offline) keeps
@@ -336,7 +354,28 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
 
     // The read answered Ok here (a failure returned or threw above).
-    final value = (read as Ok<List<Message>>).value;
+    final answered = (read as Ok<List<Message>>).value;
+    final later = <Message>[];
+    if (askStore != null) {
+      final answeredIds = {for (final m in answered) m.id};
+      bool isLater(String id) =>
+          !asked.contains(id) &&
+          !answeredIds.contains(id) &&
+          !landed.containsKey(id);
+      // A row stored since the question (change feed, notification) must show with the answer. The newest page only, so the cost does not grow with the chat.
+      final newest = await askStore.older(
+        conversationId,
+        DateTime.utc(9999),
+        limit: messagePageSize,
+      );
+      later.addAll(newest.where((m) => isLater(m.id)));
+      if (!alive) return const [];
+    }
+    _landed.remove(landed);
+    final value = _sinceAsked(conversationId, [
+      ...later,
+      ...landed.values,
+    ], answered);
     loaded = true;
     final known = {
       for (final m in shownBefore)
@@ -348,7 +387,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             ? m.withPreview(known[m.id])
             : m,
     ];
-    _noOlder = value.length < messagePageSize;
+    _noOlder = answered.length < messagePageSize;
     // Older rows already loaded stay (a scroll position deep in history
     // must not be cut off by a catch-up) -- but only when the new page
     // overlaps them, so the history never has a gap.
@@ -382,7 +421,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // vanishes while open stays long enough to animate away.
     final shown = [
       for (final m in merged)
-        if (m.deletion != MessageDeletion.vanished) m,
+        if (m.deletion != MessageDeletion.vanished && !_isHidden(m.id)) m,
     ];
     // The server page is the truth: written to the phone in one transaction,
     // stored rows it no longer returns are dropped. Rows that landed live
@@ -390,12 +429,17 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final pageStore = _storeOf(ref);
     if (pageStore != null) {
       storeWrite(
-        pageStore.reconcilePage(conversationId, [
-          for (final m in shown)
-            if (value.isNotEmpty &&
-                !m.createdAt.isBefore(value.first.createdAt))
-              m,
-        ], reachedStart: value.length < messagePageSize),
+        pageStore.reconcilePage(
+          conversationId,
+          [
+            for (final m in shown)
+              if (value.isNotEmpty &&
+                  !m.createdAt.isBefore(value.first.createdAt))
+                m,
+          ],
+          asked: asked,
+          reachedStart: answered.length < messagePageSize,
+        ),
       );
     }
     final pending = ref.read(sendQueueProvider)[conversationId] ?? const [];
@@ -437,6 +481,14 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// legacy `vanished` row leaves the store; a pending send is skipped by it.
   void _persist(Iterable<Message> list) {
     if (!ref.mounted) return; // chat closed while a write was in flight
+    for (final landed in _landed) {
+      for (final m in list) {
+        final had = landed[m.id];
+        if (!m.isPending && (had == null || !had.isDeleted || m.isDeleted)) {
+          landed[m.id] = m;
+        }
+      }
+    }
     final store = _storeOf(ref);
     if (store == null) return;
     final keep = <Message>[];
@@ -637,7 +689,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
     final older = [
       for (final m in fresh)
-        if (m.deletion != MessageDeletion.vanished) m,
+        if (m.deletion != MessageDeletion.vanished && !_isHidden(m.id)) m,
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     if (older.isEmpty) return;
     state = AsyncData([...older, ...now]);
@@ -728,7 +780,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final live = fresh.length < messagePageSize;
     final newer = [
       for (final m in fresh)
-        if (m.deletion != MessageDeletion.vanished) m,
+        if (m.deletion != MessageDeletion.vanished && !_isHidden(m.id)) m,
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     if (live) {
       _jumped = false;
@@ -753,19 +805,25 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     bool Function() alive,
   ) async {
     if (!alive() || !ref.mounted) return;
+    final landed = <String, Message>{};
+    _landed.add(landed);
     final result = await ref
         .read(chatRepositoryProvider)
         .messages(conversationId);
+    _landed.remove(landed);
     // A delete or hide made meanwhile is not on the server yet: this read
     // would put the row back.
     if (!alive() || !ref.mounted || _jumped || edits != _ownEdits) return;
     if (ref.read(openConversationProvider) != conversationId) return;
     final current = state.value;
     if (result is! Ok<List<Message>> || current == null) return;
-    _persist(result.value);
+    final answer = _sinceAsked(conversationId, landed.values, result.value);
+    _persist(answer);
     var next = current;
-    for (final m in result.value) {
-      if (m.deletion == MessageDeletion.vanished) continue;
+    for (final m in answer) {
+      if (m.deletion == MessageDeletion.vanished || _isHidden(m.id)) {
+        continue;
+      }
       final i = next.indexWhere((x) => x.id == m.id);
       if (i < 0) {
         next = [...next, m];
@@ -781,6 +839,30 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     state = AsyncData(
       [...next]..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
     );
+  }
+
+  /// [answer], a server read of the newest messages of [conversationId],
+  /// brought up to what this phone stored since it was asked ([landed]): a new
+  /// row is added, and a later delete or edit wins over the answer's row. So an
+  /// older answer drops and rolls back nothing it could not know.
+  static List<Message> _sinceAsked(
+    String conversationId,
+    Iterable<Message> landed,
+    List<Message> answer,
+  ) {
+    if (landed.isEmpty) return answer;
+    final rows = {for (final m in answer) m.id: m};
+    for (final m in landed) {
+      if (m.conversationId != conversationId) continue;
+      final row = rows[m.id];
+      if (row != null
+          ? m.deletion == MessageDeletion.vanished || _newer(m, row)
+          : answer.isEmpty || !m.createdAt.isBefore(answer.first.createdAt)) {
+        rows[m.id] = m;
+      }
+    }
+    return rows.values.toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
   }
 
   /// Whether [read] is a later state of [shown] than what is on screen: a
@@ -912,6 +994,11 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// list at once and comes back when the server refuses.
   Future<Result<void>> hideForMe(Message message) async {
     _ownEdits++;
+    _hidden[message.id] = _me;
+    // A read in flight must not put it back from what was stored since it was asked.
+    for (final landed in _landed) {
+      landed.remove(message.id);
+    }
     final current = state.value;
     if (current != null) {
       state = AsyncData([
@@ -926,6 +1013,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       ref.read(messageOpenerProvider).forget(message.id);
       if (store != null) storeWrite(store.remove(message.id));
     }
+    if (result is Err) _hidden.remove(message.id);
     if (result is Err && ref.mounted) {
       final now = state.value;
       if (now != null && !now.any((m) => m.id == message.id)) {
@@ -1394,7 +1482,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             olmType: value.olmType,
             forwarded: true,
           );
-          if (sent case Err(:final failure)) return Err(failure);
+          switch (sent) {
+            case Err(:final failure):
+              return Err(failure);
+            case Ok(:final value):
+              // The sender cannot open its own locked row: keep the text now.
+              _persist([value.withPlain(message.body, null)]);
+          }
       }
     }
     return const Ok(null);
@@ -1455,7 +1549,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       _loadingNewer = false;
       ref.read(olderLoadingProvider.notifier).set(false);
       _noOlder = false;
-      state = AsyncData(value);
+      state = AsyncData([
+        for (final m in value)
+          if (!_isHidden(m.id)) m,
+      ]);
     }
     return switch (result) {
       Ok() => const Ok(null),
@@ -1472,7 +1569,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final live = _liveBeforeJump;
     _liveBeforeJump = null;
     if (live != null) {
-      state = AsyncData(live);
+      state = AsyncData([
+        for (final m in live)
+          if (!_isHidden(m.id)) m,
+      ]);
     } else {
       _fromJump = true;
     }

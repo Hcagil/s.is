@@ -541,6 +541,7 @@ Nothing contacts the site before that tap.
 
 **Consequences.**
 - A user who loses every phone, cannot reach the Google Drive half and kept no spare key loses their encrypted history. A hijacked Google account can open that user's backup; the owner accepted this for zero-action restore. A user who signs in only with Apple and moves to Android needs one QR scan.
+- Before the backup can be removed or switched off from the app, the phone must remember "switched off": once a switched-off version is erased on the server, the phone would otherwise start a new one by itself.
 - Every phone change shows contacts a "security code changed" notice, and a screen compares the codes by QR.
 - Once Private Chats ships, the owner raises the minimum supported build by hand, so older builds must update. This replaces the earlier rule that the minimum is never raised, for this release only. Nothing raises it automatically.
 - Before the first encrypted TestFlight build, the iPhone export answer (`ITSAppUsesNonExemptEncryption`) is re-answered. Before any release beyond friend testers, a Turkish lawyer checks law 5809 Art. 39 and OTT authorisation.

@@ -33,11 +33,13 @@ class OnlineMembers extends Notifier<Set<String>> {
   /// `ref.mounted` cannot tell a join that landed after the setting flipped;
   /// the generation can.
   int _generation = 0;
+  bool _joinFailed = false;
 
   @override
   Set<String> build() {
     // Rejoin as the new account after a switch.
     ref.watch(currentUserIdProvider);
+    _joinFailed = false;
     final generation = ++_generation;
     final share = ref.watch(
       ownProfileProvider.select((p) => p.value?.sharePresence),
@@ -63,7 +65,14 @@ class OnlineMembers extends Notifier<Set<String>> {
         if (ref.mounted) state = online;
       }, onError: (Object _) {});
       ref.onDispose(sub.cancel);
+    } else {
+      _joinFailed = true;
     }
+  }
+
+  /// Joins again if the last join failed; a joined channel is left alone.
+  void retryIfFailed() {
+    if (_joinFailed) ref.invalidateSelf();
   }
 }
 

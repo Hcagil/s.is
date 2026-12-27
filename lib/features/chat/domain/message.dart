@@ -117,6 +117,7 @@ final class Message {
     this.ciphertext,
     this.olmType,
     this.sealed,
+    this.sentHash,
   });
 
   final String id;
@@ -133,6 +134,9 @@ final class Message {
 
   /// Hash of the ciphertext this stored plaintext was opened from (null for plain rows and for the sender's own copy); it lets a later copy of the same row be skipped and a changed one (an edit) be opened again.
   final String? sealed;
+
+  /// Hash of the ciphertext this phone sent with this very text: set only on the answer to its own send or edit, never on a row read back.
+  final String? sentHash;
 
   /// Storage key of an attached image, or null for a text-only message.
   final String? attachmentPath;
@@ -296,6 +300,7 @@ final class Message {
     file: file,
     sending: sending,
     sealed: sealed,
+    sentHash: sentHash,
   );
 
   /// A copy carrying [bytes] as its [attachmentPreview] (a first read leaves
@@ -327,6 +332,7 @@ final class Message {
     file: file,
     sending: sending,
     sealed: sealed,
+    sentHash: sentHash,
   );
 
   /// A copy carrying [text] as its body and [card] as its link card, with no ciphertext: the sender's own readable copy of a locked text (whose stored row only holds the placeholder), or a received one opened on this phone ([sealed] = hash of the ciphertext it came from), or the locked placeholder when it could not be opened.
@@ -358,6 +364,7 @@ final class Message {
         file: file,
         sending: sending,
         sealed: sealed,
+        sentHash: sentHash,
       );
 
   /// A copy of this message carrying [group] as its [photoGroup] (null takes it out of any album).
@@ -388,6 +395,7 @@ final class Message {
     file: file,
     sending: sending,
     sealed: sealed,
+    sentHash: sentHash,
   );
 
   /// Whether [userId] wrote this message; decides which side it is drawn on.
@@ -420,6 +428,7 @@ final class Message {
     contact: contact,
     location: location,
     file: file,
+    sentHash: sentHash,
   );
 }
 

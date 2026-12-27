@@ -239,10 +239,12 @@ final class DriftMessageStore
   }) => _run(fallback, body, write: write);
 
   /// Runs [body] on the open database; any failure returns [fallback], except a [write] that fails after its retries (or cannot open the store), which throws [StoreWriteException] (no message: the SQL error can hold row data). A closed, erased or owner-less store still returns [fallback] for a write: that is on purpose.
+  /// [retry] false = one try only, for a read that fixes what was here before a server question: a later try also sees what was saved since, and the answer would remove it. A failed one answers [fallback], so nothing is removed this time.
   Future<T> _run<T>(
     T fallback,
     Future<T> Function(StoreDatabase db) body, {
     bool write = false,
+    bool retry = true,
   }) async {
     if (_closed || ownerId.isEmpty) return fallback;
     var record = _BeginRecord();
@@ -267,7 +269,8 @@ final class DriftMessageStore
             zoneValues: {_beginKey: record},
           );
         } catch (e) {
-          if (n >= 9 ||
+          if (!retry ||
+              n >= 9 ||
               !(e is DriftRemoteException ||
                   e is DriftWrappedException ||
                   e is SqliteException)) {
@@ -373,9 +376,29 @@ final class DriftMessageStore
   @override
   Future<void> upsertAll(List<Message> messages) => _write((db) async {
     final stored = await _writable(db, messages);
-    await db.batch((b) {
+    Future<void> rows() => db.batch((b) {
       for (final c in stored) {
         b.insert(db.messages, c, onConflict: _upsertClause(c));
+      }
+    });
+    final written = {for (final c in stored) c.id.value};
+    final hashes = [
+      for (final m in messages)
+        if (m.sentHash != null &&
+            !isLockedPlaceholder(m.body) &&
+            written.contains(m.id))
+          BackupSentCompanion.insert(
+            messageId: m.id,
+            cipherHash: m.sentHash!,
+            contentHash: backupContentHash(m),
+          ),
+    ];
+    if (hashes.isEmpty) return rows();
+    // The text and both hashes are written in one transaction.
+    await db.transaction(() async {
+      await rows();
+      for (final h in hashes) {
+        await db.into(db.backupSent).insertOnConflictUpdate(h);
       }
     });
   });
@@ -398,14 +421,15 @@ final class DriftMessageStore
     final out = <MessagesCompanion>[];
     for (final m in messages) {
       if (m.isPending) continue;
-      final tomb =
+      final tombs =
           await (db.select(db.meta)..where(
-                (t) => t.key.equals(
+                (t) => t.key.isIn([
                   '${vanishedMetaPrefix(m.conversationId)}${m.id}',
-                ),
+                  '$hiddenMetaPrefix${m.id}',
+                ]),
               ))
-              .getSingleOrNull();
-      if (tomb != null) continue; // a vanished id is final on this phone
+              .get();
+      if (tombs.isNotEmpty) continue; // vanished or removed: final here
       if (m.deletion == null && isLockedPlaceholder(m.body)) {
         final old = await (db.select(
           db.messages,
@@ -510,6 +534,7 @@ final class DriftMessageStore
   Future<void> reconcilePage(
     String conversationId,
     List<Message> page, {
+    required Set<String> asked,
     required bool reachedStart,
   }) => _write(
     (db) => db.transaction(() async {
@@ -536,24 +561,33 @@ final class DriftMessageStore
       final pageNewest = page.isEmpty
           ? null
           : page.last.createdAt.microsecondsSinceEpoch;
-      // Stored rows the server no longer returns for the range this page covers (never newer than its pageNewest row); a held chat keeps its placeholders.
-      await (db.delete(db.messages)..where((t) {
-            final stale =
-                t.conversationId.equals(conversationId) &
-                t.id.isNotIn(ids) &
-                (held
-                    ? t.body.equals(lockedBodyPlaceholder).not()
-                    : const Constant(true));
-            // An empty page covers no range: it deletes all only as the server's "chat is empty" (reachedStart).
-            if (pageNewest == null) {
-              return reachedStart ? stale : const Constant(false);
-            }
-            final upTo = stale & t.createdAt.isSmallerOrEqualValue(pageNewest);
-            return reachedStart
-                ? upTo
-                : upTo & t.createdAt.isBiggerOrEqualValue(oldest!);
-          }))
-          .go();
+      // Stored rows the server no longer returns for the range this page covers (never newer than its pageNewest row); a held chat keeps its placeholders. Only rows stored when the page was asked for (asked) are deleted.
+      Expression<bool> gone($MessagesTable t) {
+        final stale =
+            t.conversationId.equals(conversationId) &
+            t.id.isNotIn(ids) &
+            (held
+                ? t.body.equals(lockedBodyPlaceholder).not()
+                : const Constant(true));
+        // An empty page covers no range: it deletes all only as the server's "chat is empty" (reachedStart).
+        if (pageNewest == null) {
+          return reachedStart ? stale : const Constant(false);
+        }
+        final upTo = stale & t.createdAt.isSmallerOrEqualValue(pageNewest);
+        // A row at the same instant may be only cut off by the page, so keep it.
+        return reachedStart
+            ? upTo
+            : upTo & t.createdAt.isBiggerThanValue(oldest!);
+      }
+
+      final staleRows = await (db.select(db.messages)..where(gone)).get();
+      final toDelete = [
+        for (final row in staleRows)
+          if (asked.contains(row.id)) row.id,
+      ];
+      if (toDelete.isNotEmpty) {
+        await (db.delete(db.messages)..where((t) => t.id.isIn(toDelete))).go();
+      }
       for (final m in page) {
         // one upsert per row, same as upsertAll
         final writable = await _writable(db, [m]);
@@ -680,6 +714,12 @@ final class DriftMessageStore
       await (db.delete(
         db.pushInbox,
       )..where((t) => t.messageId.equals(messageId))).go();
+      // Nor from a page asked before the removal: the id is never written again.
+      await db
+          .into(db.meta)
+          .insertOnConflictUpdate(
+            MetaCompanion.insert(key: '$hiddenMetaPrefix$messageId', value: ''),
+          );
     }),
   );
 
@@ -845,6 +885,15 @@ final class DriftMessageStore
   });
 
   @override
+  Future<Set<String>> messageIds(String conversationId) =>
+      _run<Set<String>>(const {}, (db) async {
+        final q = db.selectOnly(db.messages)
+          ..addColumns([db.messages.id])
+          ..where(db.messages.conversationId.equals(conversationId));
+        return {for (final r in await q.get()) r.read(db.messages.id)!};
+      }, retry: false);
+
+  @override
   Future<Set<String>> conversationIds() => _run<Set<String>>(const {}, (
     db,
   ) async {
@@ -858,7 +907,7 @@ final class DriftMessageStore
         )
         .get();
     return {for (final r in rows) r.read<String>('id')};
-  });
+  }, retry: false);
 
   @override
   Future<void> saveCursor(ChangeCursor c) => _write((db) async {
@@ -902,6 +951,9 @@ String heldMetaKey(String conversationId) => 'held:$conversationId';
 
 /// The meta key prefix of the vanished-message tombstones of a chat (key = prefix + message id).
 String vanishedMetaPrefix(String conversationId) => 'vanished:$conversationId:';
+
+/// The meta key prefix of ids removed from this phone (delete for me).
+const hiddenMetaPrefix = 'hidden:';
 
 bool _unusable(Object e) {
   if (e is _OtherOwner) return true;

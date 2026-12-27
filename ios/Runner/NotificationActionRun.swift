@@ -44,3 +44,13 @@ enum NotificationActionRun {
     work { _ in finishOnce() }
   }
 }
+
+/// What to do once notification-action answered: which delivered notifications to take away (only those
+/// that were there at the tap) and which line to post, if any.
+enum NotificationActionResult {
+  static func after(ok: Bool, reply: String?, idsAtTap: [String], turkish: Bool) -> (remove: [String], post: String?) {
+    if ok { return (idsAtTap, nil) }
+    if let reply = reply { return ([], (turkish ? "Gönderilemedi: " : "Not sent: ") + reply) }
+    return ([], turkish ? "Okundu olarak işaretlenemedi" : "Not marked as read")
+  }
+}

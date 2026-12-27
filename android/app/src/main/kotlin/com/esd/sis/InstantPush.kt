@@ -40,6 +40,9 @@ object InstantPush {
     // One draw or picture update of the stored inbox at a time: the late picture (another thread) must not interleave with a newer push's read-modify-write.
     private val drawLock = Any()
 
+    /** Runs [block] with no draw in between: for a read-modify-write of the inbox and its notification. */
+    fun <T> exclusive(block: () -> T): T = synchronized(drawLock) { block() }
+
     // Real text of peeked encrypted lines by message id: memory only, never the inbox or SharedPreferences; a restarted process shows those lines locked. Guarded by drawLock.
     private val peekedTexts = object : LinkedHashMap<String, String>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 50

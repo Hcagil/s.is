@@ -75,6 +75,10 @@ class HeldListChat extends ChatFake {
   }
 }
 
+/// What [phoneTest] closes when a test ends.
+final apps = <App>[];
+final phones = <Phone>[];
+
 /// One run of the app. [queue] outlives it, as the on-phone store does.
 class App {
   App(this.queue, Phone alice, ClaimedKeys bobKeys) {
@@ -100,6 +104,8 @@ class App {
         encryptedMessageRepositoryProvider.overrideWithValue(enc),
       ],
     );
+    apps.add(this);
+    phones.add(alice);
     c.listen(sessionControllerProvider, (_, _) {});
     c.listen(currentUserIdProvider, (_, _) {});
     c.listen(sendQueueProvider, (_, _) {});
@@ -171,6 +177,31 @@ Future<void> setFull(WidgetTester t, Phone p, bool on) async {
   await work;
 }
 
+/// A test that closes its app and store while pumps still run, also after a
+/// failed check: the store's own teardown waits for open store calls, and
+/// they are answered only by a pump, so it would hang instead of failing.
+void phoneTest(String name, Future<void> Function(WidgetTester t) body) =>
+    testWidgets(name, (t) async {
+      try {
+        await body(t);
+      } finally {
+        for (final a in apps) {
+          a.c.dispose();
+        }
+        var open = phones.length;
+        for (final p in phones) {
+          unawaited(p.store.close().whenComplete(() => open--));
+        }
+        apps.clear();
+        phones.clear();
+        for (var i = 0; i < 3000 && open > 0; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+          await hop(t);
+        }
+        expect(open, 0, reason: 'cleanup: a store call never ended');
+      }
+    });
+
 void main() {
   Future<void> wait(WidgetTester t, int seconds) async {
     for (var i = 0; i < seconds; i++) {
@@ -179,7 +210,21 @@ void main() {
     }
   }
 
-  testWidgets(
+  /// Waits for the thing itself, at most [limit] seconds of the test's clock.
+  Future<int> until(
+    WidgetTester t,
+    bool Function() done, {
+    int limit = 400,
+  }) async {
+    var s = 0;
+    while (s < limit && !done()) {
+      await wait(t, 1);
+      s++;
+    }
+    return s;
+  }
+
+  phoneTest(
     'X3: a phone that cannot save uses up no key, and the text goes once when saving works again',
     (t) async {
       late Phone alice;
@@ -207,6 +252,7 @@ void main() {
         reason: 'setup: the app tried to lock the text',
       );
       await setFull(t, alice, false);
+      await until(t, () => a.enc.sends.isNotEmpty && a.queued('c1').isEmpty);
       await wait(t, 75);
       expect(a.enc.sends, hasLength(1), reason: 'sent once');
       expect(a.queued('c1'), isEmpty);
@@ -216,37 +262,42 @@ void main() {
     },
   );
 
-  testWidgets(
-    'X3: the search limit keeps texts waiting that left from memory',
-    (t) async {
-      late Phone alice;
-      late Phone other;
-      await t.runAsync(() async {
-        alice = await Phone.make('u1');
-        other = await Phone.make('u2');
-      });
-      final line = MemorySendQueueStore()..saveError = Exception('disk full');
-      final a = App(line, alice, other.keys());
-      await hop(t);
-      a.dir.limitFrom = 1;
-      a.q.enqueue('c1', body: 'one');
-      await hop(t);
-      a.q.enqueue('c1', body: 'two');
-      await wait(t, 120);
-      expect(a.dir.claims, isNotEmpty, reason: 'setup: the limit was answered');
-      expect(a.queued('c1'), hasLength(2), reason: 'both still wait');
-      expect(a.enc.sends, isEmpty);
-      expect(a.chat.sent, isEmpty);
-      a.dir.limitFrom = 1000;
-      await wait(t, 130);
-      expect(a.enc.sends, hasLength(2), reason: 'both go after the limit');
-      expect(a.queued('c1'), isEmpty);
-      a.c.dispose();
-      await t.pump(const Duration(minutes: 2));
-    },
-  );
+  phoneTest('X3: the search limit keeps texts waiting that left from memory', (
+    t,
+  ) async {
+    late Phone alice;
+    late Phone other;
+    await t.runAsync(() async {
+      alice = await Phone.make('u1');
+      other = await Phone.make('u2');
+    });
+    final line = MemorySendQueueStore()..saveError = Exception('disk full');
+    final a = App(line, alice, other.keys());
+    await hop(t);
+    a.dir.limitFrom = 1;
+    a.q.enqueue('c1', body: 'one');
+    await hop(t);
+    a.q.enqueue('c1', body: 'two');
+    await until(t, () => a.dir.claims.isNotEmpty);
+    await wait(t, 120);
+    expect(a.dir.claims, isNotEmpty, reason: 'setup: the limit was answered');
+    expect(a.queued('c1'), hasLength(2), reason: 'both still wait');
+    expect(a.enc.sends, isEmpty);
+    expect(a.chat.sent, isEmpty);
+    a.dir.limitFrom = 1000;
+    final took = await until(
+      t,
+      () => a.enc.sends.length >= 2 && a.queued('c1').isEmpty,
+    );
+    debugPrint('both sent $took s after the limit');
+    await wait(t, 75);
+    expect(a.enc.sends, hasLength(2), reason: 'both go after the limit, once');
+    expect(a.queued('c1'), isEmpty);
+    a.c.dispose();
+    await t.pump(const Duration(minutes: 2));
+  });
 
-  testWidgets(
+  phoneTest(
     'X3: after the search limit the next question comes a minute later, not every few seconds, and the text goes once',
     (t) async {
       // 1.
@@ -271,6 +322,11 @@ void main() {
       for (var s = 1; s <= 200; s++) {
         final before = a.dir.claims.length;
         await wait(t, 1);
+        // More real time per counted second: the work behind a question is real,
+        // and lag here would be counted as fake seconds.
+        for (var i = 0; i < 4; i++) {
+          await hop(t);
+        }
         if (a.dir.claims.length > before) asked.add(s);
       }
 
@@ -301,7 +357,11 @@ void main() {
 
       // 8.
       a.dir.limitFrom = 1000;
-      await wait(t, 90);
+      final took = await until(
+        t,
+        () => a.enc.sends.isNotEmpty && a.queued('c1').isEmpty,
+      );
+      debugPrint('sent $took s after the limit');
       expect(a.enc.sends, hasLength(1));
       expect(a.queued('c1'), isEmpty);
       await wait(t, 200);

@@ -74,10 +74,16 @@ class MemoryMessageStore implements MessageStore {
   }
 
   @override
+  Future<Set<String>> messageIds(String conversationId) async => {
+    for (final m in _of(conversationId)) m.id,
+  };
+
+  @override
   Future<void> reconcilePage(
     String conversationId,
     List<Message> page, {
     required bool reachedStart,
+    required Set<String> asked,
   }) => upsertAll(page);
   @override
   Future<void> extendOlder(

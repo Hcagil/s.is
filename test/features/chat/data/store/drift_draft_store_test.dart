@@ -3,6 +3,7 @@ import 'package:sis/features/chat/data/store/drift_draft_store.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 late StoreHarness h;
 late String key;
@@ -43,9 +44,12 @@ void main() {
     'text and reply come back when the app was killed (never closed)',
     () async {
       final s1 = open();
-      await s1.reconcilePage('c1', [
-        msg('m1', body: 'question'),
-      ], reachedStart: true);
+      await s1.reconcilePage(
+        'c1',
+        [msg('m1', body: 'question')],
+        asked: await s1.heldIds('c1'),
+        reachedStart: true,
+      );
       await put(s1, 'owner-1', reply: 'm1');
       final d = await DriftDraftStore(open()).load('owner-1', 'c1');
       expect(d?.text, 'half typed');
@@ -56,9 +60,12 @@ void main() {
 
   test('upgrade from version 5 keeps the rows and can keep drafts', () async {
     final s1 = open();
-    await s1.reconcilePage('c1', [
-      msg('m1', body: 'question'),
-    ], reachedStart: true);
+    await s1.reconcilePage(
+      'c1',
+      [msg('m1', body: 'question')],
+      asked: await s1.heldIds('c1'),
+      reachedStart: true,
+    );
     await s1.run<void>(null, (db) async {
       await db.customStatement('DROP TABLE drafts');
       await db.customStatement('PRAGMA user_version = 5');
@@ -69,7 +76,7 @@ void main() {
       final row = await db.customSelect('PRAGMA user_version').getSingle();
       return row.read<int>('user_version');
     });
-    expect(v, 6);
+    expect(v, 7);
     await put(s2, 'owner-1', reply: 'm1');
     final d = await DriftDraftStore(s2).load('owner-1', 'c1');
     expect(d?.text, 'half typed');

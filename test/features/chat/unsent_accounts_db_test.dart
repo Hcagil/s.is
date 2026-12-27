@@ -416,7 +416,7 @@ void main() {
         final row = await db.customSelect('PRAGMA user_version').getSingle();
         return row.read<int>('user_version');
       }),
-      6,
+      7,
     );
 
     // Verify draft and send queue contents are preserved

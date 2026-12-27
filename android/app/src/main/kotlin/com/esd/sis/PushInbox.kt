@@ -104,6 +104,21 @@ object PushInbox {
         return result.toString()
     }
 
+    /** What tells two lines apart: a replaced reaction keeps its "m" with a new "a", and old pushes have no "m". */
+    fun lineKey(line: JSONObject): String = line.optString("m") + "|" + line.optLong("a")
+
+    /** [raw] without the lines [seen] (by [lineKey]) of chat [conversationId], as JSON text; the chat goes when no line is left, and "n" counts what stays. */
+    fun removeLines(raw: String?, conversationId: String, seen: Set<String>): String {
+        val chats = parse(raw)
+        val chat = find(chats, conversationId) ?: return chats.toString()
+        val lines = chat.getJSONArray("l")
+        val left = (0 until lines.length()).map { lines.getJSONObject(it) }.filter { lineKey(it) !in seen }
+        if (left.isEmpty()) return remove(raw, conversationId)
+        val count = left.count { !it.optString("m").startsWith("r:") }
+        chat.put("l", JSONArray(left)).put("n", count).put("p", minOf(chat.optInt("p", 0), count))
+        return chats.toString()
+    }
+
     /** [raw] with the picture file name [file] stored on the line of [messageId] in chat [conversationId] (key "i"), as JSON text; null when that line is not there (the member already read the chat), so a late picture never brings a cleared chat back. */
     fun setImage(raw: String?, conversationId: String, messageId: String, file: String): String? {
         val chats = parse(raw)

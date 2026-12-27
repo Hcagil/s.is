@@ -35,34 +35,56 @@ enum FrameGrab {
   bottomRight,
 }
 
-/// The part of [frame] under [p] (same pixel space), within [slop].
+/// The part of [frame] under [p] (same pixel space). A finger catches from
+/// [slop] outside; inside, a small frame keeps its middle third for moving.
 FrameGrab grabAt(Offset p, Rect frame, {double slop = 24}) {
-  final corners = [
-    Offset(frame.left, frame.top),
-    Offset(frame.right, frame.top),
-    Offset(frame.left, frame.bottom),
-    Offset(frame.right, frame.bottom),
-  ];
-  const cornerGrabs = [
-    FrameGrab.topLeft,
-    FrameGrab.topRight,
-    FrameGrab.bottomLeft,
-    FrameGrab.bottomRight,
-  ];
-  for (var i = 0; i < 4; i++) {
-    if ((p.dx - corners[i].dx).abs() <= slop &&
-        (p.dy - corners[i].dy).abs() <= slop) {
-      return cornerGrabs[i];
-    }
-  }
+  bool near(double inward, double inner) => inward >= -slop && inward <= inner;
+  final innerX = math.min(slop, frame.width / 3);
+  final innerY = math.min(slop, frame.height / 3);
+  final left = near(p.dx - frame.left, innerX);
+  final right = near(frame.right - p.dx, innerX);
+  final top = near(p.dy - frame.top, innerY);
+  final bottom = near(frame.bottom - p.dy, innerY);
+  if (top && left) return FrameGrab.topLeft;
+  if (top && right) return FrameGrab.topRight;
+  if (bottom && left) return FrameGrab.bottomLeft;
+  if (bottom && right) return FrameGrab.bottomRight;
   final inY = p.dy >= frame.top - slop && p.dy <= frame.bottom + slop;
   final inX = p.dx >= frame.left - slop && p.dx <= frame.right + slop;
-  if (inY && (p.dx - frame.left).abs() <= slop) return FrameGrab.left;
-  if (inY && (p.dx - frame.right).abs() <= slop) return FrameGrab.right;
-  if (inX && (p.dy - frame.top).abs() <= slop) return FrameGrab.top;
-  if (inX && (p.dy - frame.bottom).abs() <= slop) return FrameGrab.bottom;
+  if (inY && left) return FrameGrab.left;
+  if (inY && right) return FrameGrab.right;
+  if (inX && top) return FrameGrab.top;
+  if (inX && bottom) return FrameGrab.bottom;
   if (frame.contains(p)) return FrameGrab.move;
   return FrameGrab.none;
+}
+
+/// The finger areas at the left and right of [frame] that the phone's back swipe
+/// must leave alone: per side the two corners, then the middle of the side with
+/// what is left of [budget] (Android honours at most 200 dp of height per side).
+List<Rect> backSwipeAreas(Rect frame, {double slop = 24, double budget = 200}) {
+  final innerX = math.min(slop, frame.width / 3);
+  final innerY = math.min(slop, frame.height / 3);
+  final middle = math.min(
+    budget - 2 * (slop + innerY),
+    frame.height - 2 * innerY,
+  );
+  return [
+    for (final (x0, x1) in [
+      (frame.left - slop, frame.left + innerX),
+      (frame.right - innerX, frame.right + slop),
+    ]) ...[
+      Rect.fromLTRB(x0, frame.top - slop, x1, frame.top + innerY),
+      Rect.fromLTRB(x0, frame.bottom - innerY, x1, frame.bottom + slop),
+      if (middle > 0)
+        Rect.fromLTRB(
+          x0,
+          frame.center.dy - middle / 2,
+          x1,
+          frame.center.dy + middle / 2,
+        ),
+    ],
+  ];
 }
 
 /// [frame] (fractions) after dragging [grab] by [delta] pixels on a photo

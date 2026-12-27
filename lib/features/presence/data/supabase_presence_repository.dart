@@ -38,13 +38,22 @@ final class SupabasePresenceRepository implements PresenceRepository {
       controller.add({for (final s in channel.presenceState()) s.key});
     });
     controller.onCancel = () => _leave(channel);
+    Future<void> announce() async {
+      await channel.track({
+        'online_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+
     try {
-      await joinChannel(channel);
-      if (share) {
-        await channel.track({
-          'online_at': DateTime.now().toUtc().toIso8601String(),
-        });
-      }
+      // A re-join (dropped connection, back from the background) starts with no
+      // presence: announce again.
+      await joinChannel(
+        channel,
+        onRejoin: share
+            ? () => unawaited(announce().catchError((Object _) {}))
+            : null,
+      );
+      if (share) await announce();
     } catch (e) {
       leaveChannel(_client, channel, controller);
       return Err(_asFailure(e));

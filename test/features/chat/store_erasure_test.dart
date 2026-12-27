@@ -36,6 +36,7 @@ import '../../support/fakes.dart';
 import '../../support/store_spy.dart';
 import '../../support/video_fakes.dart';
 import 'data/store/store_harness.dart';
+import '../../support/store_asked.dart';
 
 const _ann = Member(userId: 'ann', displayName: 'Ann');
 
@@ -110,7 +111,12 @@ void main() {
   Future<void> everyCall(MessageStore s) async {
     final m = msg('x1', t: 1);
     await s.upsertAll([m]);
-    await s.reconcilePage('c1', [m], reachedStart: false);
+    await s.reconcilePage(
+      'c1',
+      [m],
+      asked: await s.heldIds('c1'),
+      reachedStart: false,
+    );
     await s.newest('c1');
     await s.older('c1', at(5));
     await s.around('c1', 'x1');
@@ -319,7 +325,12 @@ void main() {
       final s = realStore('ann');
       expect(await s.conversationIds(), isEmpty, reason: 'fresh store');
       await s.upsertAll([msg('m1', conv: 'c1', t: 1)]);
-      await s.reconcilePage('c2', const [], reachedStart: true);
+      await s.reconcilePage(
+        'c2',
+        const [],
+        asked: await s.heldIds('c2'),
+        reachedStart: true,
+      );
       await DriftChatListSnapshotStore(s)
           .save('ann', const [Conversation(id: 'c3')]);
       expect(await s.conversationIds(), {'c1', 'c2', 'c3'});

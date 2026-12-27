@@ -545,6 +545,9 @@ signs a short-lived action token into the push and `notification-action`
   device is refused), repeats the `messages_send` checks (app access,
   membership, not the system chat) and marks the chat read through the
   existing `mark_read`.
+- A failed tap posts the notification again with the same token and expiry;
+  nothing renews them. On iPhone the failure note copies the push data, the
+  token included.
 - A reply carries a client-generated message id: the same id again is a
   success without a second message; a different body under a used id is 409.
 - Rate limit: 20 actions per member per rolling minute (`P0429`, HTTP 429),

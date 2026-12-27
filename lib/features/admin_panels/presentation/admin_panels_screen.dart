@@ -13,6 +13,7 @@ import '../application/admin_panels_state.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_mock_undo.dart';
 import '../domain/admin_marks.dart';
+import '../domain/admin_mock_groups.dart';
 import 'admin_bottom_bar.dart';
 import 'admin_cards_view.dart';
 import 'admin_conn_sheet.dart';
@@ -280,7 +281,15 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
               children: [
                 // The bottom bar below takes the phone's bottom edge itself.
                 // A chat lays it over its messages itself (nothing moves).
-                if (_index != 1) AdminUndoBar(safeBottom: full),
+                if (_index != 1)
+                  AdminUndoBar(
+                    safeBottom: full,
+                    // An approved mock's row: in the All and Approved lists.
+                    rowOnScreen:
+                        _index == 5 &&
+                        (_kept.mockFilter == null ||
+                            _kept.mockFilter == AdminMockState.approved),
+                  ),
                 if (!full)
                   AdminBottomBar(
                     order: adminBarOrder(panels.seen),

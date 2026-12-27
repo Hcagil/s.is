@@ -17,6 +17,7 @@ import '../application/admin_panels_controller.dart';
 import '../application/admin_panels_state.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_mock_approval.dart';
+import '../domain/admin_answer.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_plain_title.dart';
@@ -268,6 +269,16 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         await files.markApproved(id, approvalId: answerId);
         if (mounted && !_closing) await _close();
         undo.approved(id);
+      } else if (ref
+          .read(adminPanelsProvider)
+          .answers
+          .any(
+            (a) =>
+                a.message['answer_id'] == answerId &&
+                a.status == AdminAnswerStatus.notSent,
+          )) {
+        // Refused: the mock closes, its row says "Not sent" with Resend.
+        if (mounted && !_closing) await _close();
       } else {
         _approving = false;
         _showNotice('approveFailed');

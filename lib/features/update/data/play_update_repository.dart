@@ -67,11 +67,11 @@ final class PlayUpdateRepository
     }
   }
 
-  // A timeout cannot cancel the native start: Play is told until when it may
-  // still open, and Dart waits longer than that, so only one page opens.
-  static const _startBy = Duration(milliseconds: 200);
-  // With Play's 700 ms question the whole tap stays within 1 second.
-  static const _answerBy = Duration(milliseconds: 300);
+  // A timeout cannot cancel the native start, so Play is told until when it may
+  // still open. shortcut: a start begun in time but answering after _answerBy
+  // still gets the web page too; closing that means the web fallback in native.
+  static const _startBy = Duration(milliseconds: 500);
+  static const _answerBy = Duration(milliseconds: 900);
 
   // Play is named natively so no other app can take a market:// link; without Play, the web page.
   @override

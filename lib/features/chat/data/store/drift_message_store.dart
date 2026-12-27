@@ -10,6 +10,7 @@ import 'package:sqlite3/sqlite3.dart' show Database, SqlError, SqliteException;
 
 import '../../../../core/startup_marks.dart';
 import '../../domain/encrypted_message_repository.dart';
+import '../../domain/busy_aware_store.dart';
 import '../../domain/message.dart';
 import '../../domain/message_store.dart';
 import '../../domain/push_inbox_store.dart';
@@ -20,7 +21,7 @@ import 'store_location.dart' show deleteOrphanStores;
 
 /// The on-phone message store, one encrypted SQLite file; every method best-effort, never throws.
 final class DriftMessageStore
-    implements MessageStore, PushInboxStore, VanishedStore {
+    implements MessageStore, BusyAwareStore, PushInboxStore, VanishedStore {
   DriftMessageStore({
     required this.ownerId,
     required this._file,
@@ -245,6 +246,7 @@ final class DriftMessageStore
     Future<T> Function(StoreDatabase db) body, {
     bool write = false,
     bool retry = true,
+    void Function(Object error)? onFail,
   }) async {
     if (_closed || ownerId.isEmpty) return fallback;
     var record = _BeginRecord();
@@ -284,6 +286,7 @@ final class DriftMessageStore
         }
       }
     } catch (e, st) {
+      onFail?.call(e);
       // An erase that won against this write is on purpose, not a failure.
       if (write && e is! _ErasedWhileOpening) {
         Error.throwWithStackTrace(StoreWriteException(record.first ?? e), st);
@@ -299,17 +302,37 @@ final class DriftMessageStore
   Future<void> _write(Future<void> Function(StoreDatabase db) body) =>
       _run<void>(null, body, write: true);
 
+  Future<List<Message>> _newestRows(
+    StoreDatabase db,
+    String conversationId,
+    int limit,
+  ) async {
+    final rows =
+        await (db.select(db.messages)
+              ..where((t) => t.conversationId.equals(conversationId))
+              ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
+              ..limit(limit))
+            .get();
+    return [for (final r in rows.reversed) messageFromRow(r)];
+  }
+
   @override
   Future<List<Message>> newest(String conversationId, {int limit = 50}) =>
-      _run(const [], (db) async {
-        final rows =
-            await (db.select(db.messages)
-                  ..where((t) => t.conversationId.equals(conversationId))
-                  ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
-                  ..limit(limit))
-                .get();
-        return [for (final r in rows.reversed) messageFromRow(r)];
-      });
+      _run(const [], (db) => _newestRows(db, conversationId, limit));
+
+  @override
+  Future<List<Message>?> newestUnlessBusy(
+    String conversationId, {
+    int limit = 50,
+  }) async {
+    var busy = false;
+    final rows = await _run<List<Message>>(
+      const [],
+      (db) => _newestRows(db, conversationId, limit),
+      onFail: (e) => busy = _busy(e),
+    );
+    return busy ? null : rows;
+  }
 
   @override
   Future<List<Message>> older(
@@ -963,6 +986,15 @@ bool _unusable(Object e) {
   return e is SqliteException &&
       (e.resultCode == SqlError.SQLITE_NOTADB ||
           e.resultCode == SqlError.SQLITE_CORRUPT);
+}
+
+/// SQLITE_BUSY (5) or SQLITE_LOCKED (6): another holds the file for now; it passes.
+bool _busy(Object e) {
+  if (e is DriftRemoteException) return _busy(e.remoteCause);
+  if (e is DriftWrappedException && e.cause != null) return _busy(e.cause!);
+  return e is SqliteException &&
+      (e.resultCode == SqlError.SQLITE_BUSY ||
+          e.resultCode == SqlError.SQLITE_LOCKED);
 }
 
 /// Reads the notification-saved rows, oldest first. Shared by [DriftMessageStore.pushInbox] and the chat list snapshot's combined read.

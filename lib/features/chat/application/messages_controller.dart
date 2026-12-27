@@ -369,8 +369,17 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // yet), so a cold open is not blank; the server read follows it.
     var stored = const <Message>[];
     final store = shownBefore.isEmpty ? _storeOf(ref) : null;
+    final asker = store is BusyAwareStore ? store as BusyAwareStore : null;
+    var busy = false;
     if (store != null) {
-      stored = await store.newest(conversationId, limit: messagePageSize);
+      final first = asker == null
+          ? await store.newest(conversationId, limit: messagePageSize)
+          : await asker.newestUnlessBusy(
+              conversationId,
+              limit: messagePageSize,
+            );
+      busy = first == null;
+      stored = first ?? const <Message>[];
       // Text the notification saved while the app was closed (push_inbox) follows the stored rows, so the first frame already shows it.
       final inbox = _pushInboxOf(ref);
       if (inbox != null) {
@@ -434,6 +443,26 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       _ => null,
     };
     if (failed != null) {
+      // A busy store has not said what it holds: ask again, with growing pauses, before the chat is called empty.
+      var pause = const Duration(milliseconds: 250);
+      while (busy && failed is! DeniedFailure) {
+        await Future<void>.delayed(pause);
+        if (!alive) return const [];
+        final rows = await asker!.newestUnlessBusy(
+          conversationId,
+          limit: messagePageSize,
+        );
+        if (!alive) return const [];
+        if (rows != null) {
+          busy = false;
+          final ids = {for (final m in rows) m.id};
+          stored = [...rows, ...stored.where((m) => !ids.contains(m.id))];
+        }
+        pause *= 2;
+        if (pause > const Duration(seconds: 2)) {
+          pause = const Duration(seconds: 2);
+        }
+      }
       // Offline: what is stored and what waits to be sent count as something
       // to show.
       final shown = shownBefore.isNotEmpty ? shownBefore : stored;

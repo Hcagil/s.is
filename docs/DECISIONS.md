@@ -808,7 +808,7 @@ font is never fetched at run time.
 
 **Context.** A panel for another person (two pages) needs a server part.
 
-**Decision.** It gets its own rights list (person + right) and its own tables beside the owner's. Each person has one bridge account tied to that person only. The cloud is only a gate: payloads are sealed end to end, a file is deleted on receipt, else after 7 days. Size caps per person and one shared cap for all people's files. Files that wait for deletion don't count for the limits until the sweeper has removed them; files go on a key change, on removal, and when they are above the cap.
+**Decision.** It gets its own rights list (person + right) and its own tables beside the owner's. Each person has one bridge account tied to that person only. The cloud is only a gate: payloads are sealed end to end, a file is deleted on receipt, else after 7 days. An hourly job clears what has run out: waiting items and files after 7 days, rate-limit call rows after 24 hours, push notes after 1 hour (a note is not sent after 10 minutes), and it leaves a row another call holds for the next run. Size caps per person and one shared cap for all people's files. Files that wait for deletion don't count for the limits until the sweeper has removed them; files go on a key change, on removal, and when they are above the cap.
 
 **Consequences.**
 - The owner's objects stay unchanged.

@@ -1,5 +1,5 @@
 begin;
-select plan(4);
+select plan(5);
 
 -- Setup user
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
@@ -29,8 +29,22 @@ values
 ('panel-pictures','00000000-0000-0000-0000-000000000d21/at','00000000-0000-0000-0000-000000000d21','{"size":3}',now()-interval '7 days'),
 ('panel-pictures','00000000-0000-0000-0000-000000000d21/after','00000000-0000-0000-0000-000000000d21','{"size":3}',now()-interval '7 days'-interval '1 second');
 
+-- Insert test rows for panel_notes bounds
+insert into app_private.panel_notes(person_uid,created_at)
+values
+('00000000-0000-0000-0000-000000000d21', now()-interval '1 hour'+interval '1 second'),
+('00000000-0000-0000-0000-000000000d21', now()-interval '1 hour'),
+('00000000-0000-0000-0000-000000000d21', now()-interval '1 hour'-interval '1 second');
+
 -- Run cleanup
 select app_private.cleanup_panel();
+
+-- Verify panel_notes cleanup
+select is(
+  (select count(*)::int from app_private.panel_notes where person_uid='00000000-0000-0000-0000-000000000d21'),
+  2,
+  'panel_notes: rows older than 1 hour are removed, one second before and exactly at the limit stay'
+);
 
 -- A) Verify remaining panel_items
 select is(

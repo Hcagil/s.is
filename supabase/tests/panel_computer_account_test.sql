@@ -20,6 +20,10 @@ select as_x('d33'); select public.activate_session(); reset role;
 -- activate_session is assumed to exist in the test environment
 
 -- PART 1: backup functions
+-- A panel computer account is refused by two locks (is_bot and has_app_access).
+-- This tests the result: it goes red only when both are gone. is_bot alone is
+-- covered by panel_computer_group_cleanup_test.sql.
+
 -- Count backup functions
 select cmp_ok((select count(*)::int from pg_proc p
                where p.pronamespace='public'::regnamespace

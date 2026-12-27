@@ -43,40 +43,31 @@ class AdminPcBox extends StatelessWidget {
       key: const ValueKey('admin-pc-box'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(padding: const EdgeInsets.fromLTRB(0, 16, 0, 4), child: header),
         Card(
-          margin: const EdgeInsets.only(top: 12),
+          margin: EdgeInsets.zero,
           semanticContainer: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                child: header,
-              ),
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (p == null)
-                      Text(
-                        l.adminPcNotYet,
-                        key: const ValueKey('admin-pc-notyet'),
-                        style: text.bodySmall,
-                      )
-                    else if (p.isStale(nowSec))
-                      Text(
-                        l.adminDashboardStale,
-                        key: const ValueKey('admin-pc-stale'),
-                        style: text.bodySmall,
-                      )
-                    else
-                      ..._parts(context, p),
-                  ],
-                ),
-              ),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (p == null)
+                  Text(
+                    l.adminPcNotYet,
+                    key: const ValueKey('admin-pc-notyet'),
+                    style: text.bodySmall,
+                  )
+                else if (p.isStale(nowSec))
+                  Text(
+                    l.adminDashboardStale,
+                    key: const ValueKey('admin-pc-stale'),
+                    style: text.bodySmall,
+                  )
+                else
+                  ..._parts(context, p),
+              ],
+            ),
           ),
         ),
       ],

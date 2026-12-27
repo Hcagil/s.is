@@ -12,7 +12,6 @@ import '../application/admin_panels_controller.dart';
 import '../domain/admin_dashboard.dart';
 import 'admin_pc_box.dart';
 import 'admin_talk_time.dart';
-import 'admin_tasks_left.dart';
 import 'admin_work_colors.dart';
 import 'admin_work_row.dart';
 
@@ -104,7 +103,19 @@ class AdminDashboardView extends ConsumerWidget {
             ],
           ),
         if (d.working.isNotEmpty) ...[
-          adminTaskCard(l.adminDashWorking, '', [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              0,
+              d.ecoOn != null || d.focusMode != null ? 16 : 0,
+              0,
+              4,
+            ),
+            child: Text(
+              l.adminDashWorking,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          _rows([
             for (var i = 0; i < d.working.length; i++)
               AdminWorkRow(
                 key: ValueKey('admin-dash-work-$i'),
@@ -115,7 +126,14 @@ class AdminDashboardView extends ConsumerWidget {
           ]),
         ],
         if (d.usage.any((u) => _usageKinds.contains(u.kind))) ...[
-          adminTaskCard(l.adminDashUsage, '', [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            child: Text(
+              l.adminDashUsage,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          _rows([
             for (final u in d.usage.where((u) => _usageKinds.contains(u.kind)))
               Semantics(
                 label: _usageA11y(l, u),
@@ -132,7 +150,14 @@ class AdminDashboardView extends ConsumerWidget {
           ]),
         ],
         if (d.sessions.isNotEmpty) ...[
-          adminTaskCard(l.adminDashContext, '', [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            child: Text(
+              l.adminDashContext,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          _rows([
             for (final session in d.sessions)
               SisSettingsRow(
                 key: ValueKey('admin-dash-ctx-${session.name}'),
@@ -154,6 +179,14 @@ class AdminDashboardView extends ConsumerWidget {
     );
   }
 }
+
+/// One group's rows, in the card under its heading.
+Widget _rows(List<Widget> rows) => Card(
+  margin: EdgeInsets.zero,
+  clipBehavior: Clip.antiAlias,
+  semanticContainer: false,
+  child: Column(children: rows),
+);
 
 const _usageKinds = {'five_hour', 'seven_day', 'spend_limit'};
 

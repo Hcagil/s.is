@@ -47,6 +47,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// stored since it was asked, by id (see [_sinceAsked]).
   final _landed = <Map<String, Message>>[];
 
+  /// Ids the member deleted for themselves: no answer may show them again (a refused delete takes the id out).
+  final _hidden = <String>{};
+
   /// True while [jumpToAround] has replaced the shown list with an old
   /// window; false once live (including before any jump at all).
   bool get isJumped => _jumped;
@@ -415,7 +418,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // vanishes while open stays long enough to animate away.
     final shown = [
       for (final m in merged)
-        if (m.deletion != MessageDeletion.vanished) m,
+        if (m.deletion != MessageDeletion.vanished && !_hidden.contains(m.id))
+          m,
     ];
     // The server page is the truth: written to the phone in one transaction,
     // stored rows it no longer returns are dropped. Rows that landed live
@@ -683,7 +687,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
     final older = [
       for (final m in fresh)
-        if (m.deletion != MessageDeletion.vanished) m,
+        if (m.deletion != MessageDeletion.vanished && !_hidden.contains(m.id))
+          m,
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     if (older.isEmpty) return;
     state = AsyncData([...older, ...now]);
@@ -774,7 +779,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final live = fresh.length < messagePageSize;
     final newer = [
       for (final m in fresh)
-        if (m.deletion != MessageDeletion.vanished) m,
+        if (m.deletion != MessageDeletion.vanished && !_hidden.contains(m.id))
+          m,
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     if (live) {
       _jumped = false;
@@ -815,7 +821,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     _persist(answer);
     var next = current;
     for (final m in answer) {
-      if (m.deletion == MessageDeletion.vanished) continue;
+      if (m.deletion == MessageDeletion.vanished || _hidden.contains(m.id)) {
+        continue;
+      }
       final i = next.indexWhere((x) => x.id == m.id);
       if (i < 0) {
         next = [...next, m];
@@ -986,6 +994,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// list at once and comes back when the server refuses.
   Future<Result<void>> hideForMe(Message message) async {
     _ownEdits++;
+    _hidden.add(message.id);
     // A read in flight must not put it back from what was stored since it was asked.
     for (final landed in _landed) {
       landed.remove(message.id);
@@ -1004,6 +1013,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       ref.read(messageOpenerProvider).forget(message.id);
       if (store != null) storeWrite(store.remove(message.id));
     }
+    if (result is Err) _hidden.remove(message.id);
     if (result is Err && ref.mounted) {
       final now = state.value;
       if (now != null && !now.any((m) => m.id == message.id)) {
@@ -1539,7 +1549,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       _loadingNewer = false;
       ref.read(olderLoadingProvider.notifier).set(false);
       _noOlder = false;
-      state = AsyncData(value);
+      state = AsyncData([
+        for (final m in value)
+          if (!_hidden.contains(m.id)) m,
+      ]);
     }
     return switch (result) {
       Ok() => const Ok(null),
@@ -1556,7 +1569,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final live = _liveBeforeJump;
     _liveBeforeJump = null;
     if (live != null) {
-      state = AsyncData(live);
+      state = AsyncData([
+        for (final m in live)
+          if (!_hidden.contains(m.id)) m,
+      ]);
     } else {
       _fromJump = true;
     }

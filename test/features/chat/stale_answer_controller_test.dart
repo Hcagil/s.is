@@ -30,6 +30,10 @@ void openChat(App a, String conv) {
 
 Future<App> holdReopen(App a) async {
   final n = a.chat.calls.where((x) => x == 'messages:c1').length;
+  await until(
+    'the first page is stored',
+    () async => (await stored(a, 'old1')).isNotEmpty,
+  );
   a.c.dispose();
   a.chat.gate = Completer<void>();
   final b = App(a.store, a.chat);

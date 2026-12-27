@@ -3674,11 +3674,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminMarksSend(String name) {
-    return 'Send: $name';
+    return 'Send marks: $name';
   }
 
   @override
-  String get adminPreviewError => 'This preview could not be opened.';
+  String adminMarksSent(String name) {
+    return 'Marks sent: $name';
+  }
+
+  @override
+  String adminMarksSending(String name) {
+    return 'Sending marks: $name';
+  }
+
+  @override
+  String adminMarksNotSent(String name) {
+    return 'Marks not sent: $name';
+  }
+
+  @override
+  String get adminPreviewStopped =>
+      'The preview stopped working. Open it again.';
+
+  @override
+  String get adminReasonTooOld =>
+      'It waited more than 29 days. Tap Resend to send it now.';
+
+  @override
+  String get adminReasonBadConv =>
+      'Your computer doesn\'t know this conversation.';
+
+  @override
+  String get adminPreviewError =>
+      'This preview could not be opened. Close it and open it again.';
 
   @override
   String get adminMockTab => 'Mocks';

@@ -60,17 +60,25 @@ String adminDesignMarksText(String name, String marks) {
       if (marks[i] == 'w') i + 1,
   ];
   final right = 'r'.allMatches(marks).length;
-  final line = '$name: $right right, ${wrong.length} wrong';
-  return wrong.isEmpty ? line : '$line: ${wrong.join(', ')}';
+  if (wrong.isEmpty) return '$name: $right right, none wrong';
+  final word = wrong.length == 1 ? 'screen' : 'screens';
+  return '$name: $right right, ${wrong.length} wrong ($word ${wrong.join(', ')})';
 }
 
-/// The store key of one subject's marks, per mock version.
+/// The start of every store key of one mock's marks.
+String adminDesignMarksPrefix(int mock, {bool sent = false}) =>
+    '${sent ? 'marks-sent' : 'marks'}:$mock:';
+
+/// The store key of one subject's marks, per mock version. A file without a
+/// version has its own key ([entryId]), shared with no other.
 String adminDesignMarksKey(
   int mock,
   int? version,
   int subject, {
+  required String entryId,
   bool sent = false,
-}) => '${sent ? 'marks-sent' : 'marks'}:$mock:${version ?? 0}:$subject';
+}) =>
+    '${adminDesignMarksPrefix(mock, sent: sent)}${version ?? 'id-$entryId'}:$subject';
 
 /// What is added after `#` to the page's address so it shows the marks again.
 String adminDesignMarksFragment(Map<int, String> marks) {

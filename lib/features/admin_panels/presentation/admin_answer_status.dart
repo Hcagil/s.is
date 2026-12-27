@@ -5,6 +5,7 @@ import '../../../app/notice.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_answer.dart';
+import '../domain/admin_out_record.dart';
 
 class AdminAnswerStatusLine extends ConsumerStatefulWidget {
   const AdminAnswerStatusLine({
@@ -13,7 +14,11 @@ class AdminAnswerStatusLine extends ConsumerStatefulWidget {
     this.underBubble = false,
     this.bare = false,
     this.padding,
+    this.marksName,
   });
+
+  /// A design subject: the line says its marks are sending or not sent.
+  final String? marksName;
 
   /// Under the message's own bubble (right side): the bubble already shows the text.
   final bool underBubble;
@@ -55,10 +60,12 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
     AdminAnswerCode.notOpen => l.adminReasonNotOpen,
     AdminAnswerCode.deskOnly => l.adminReasonDeskOnly,
     AdminAnswerCode.unknownItem => l.adminReasonUnknownItem,
-    AdminAnswerCode.badConv ||
-    AdminAnswerCode.badRequest ||
-    null => l.adminReasonGeneric,
+    AdminAnswerCode.badConv => l.adminReasonBadConv,
+    AdminAnswerCode.badRequest || null => l.adminReasonGeneric,
   };
+
+  bool _tooOld(AdminAnswer a) =>
+      ref.read(adminClockProvider)().difference(a.sentAt) > adminOutKeep;
 
   Widget _retryButtons(AppLocalizations l) {
     final answer = widget.answer;
@@ -101,7 +108,12 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
       AdminAnswerStatus.sending => [
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text(l.adminAnswerSending, style: mutedStyle),
+          child: Text(
+            widget.marksName == null
+                ? l.adminAnswerSending
+                : l.adminMarksSending(widget.marksName!),
+            style: mutedStyle,
+          ),
         ),
       ],
       AdminAnswerStatus.notSentYet => [
@@ -109,10 +121,17 @@ class _AdminAnswerStatusLineState extends ConsumerState<AdminAnswerStatusLine> {
         _retryButtons(l),
       ],
       AdminAnswerStatus.notSent => [
-        Text(l.adminAnswerNotSent, style: mutedStyle),
+        Text(
+          widget.marksName == null
+              ? l.adminAnswerNotSent
+              : l.adminMarksNotSent(widget.marksName!),
+          style: mutedStyle,
+        ),
         Text(switch (answer.refusal) {
           AdminRefusal.server => l.failServer,
           AdminRefusal.denied => l.failDenied,
+          // Kept past its time: the phone gave up, not the computer.
+          null when answer.upSeq == 0 && _tooOld(answer) => l.adminReasonTooOld,
           null => _reason(l, answer.code),
         }, style: mutedStyle),
         _retryButtons(l),

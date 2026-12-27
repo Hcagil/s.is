@@ -292,10 +292,21 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
     if (handle is PreviewMarksHandle && handle.viewerCrashed) {
       showSisNotice(
         context,
-        AppLocalizations.of(context).adminPreviewError,
+        AppLocalizations.of(context).adminPreviewStopped,
         isError: true,
       );
     }
+    await _close();
+  }
+
+  /// The mock's file entry is gone: close with the usual notice.
+  Future<void> _gone() async {
+    if (!mounted || _closing) return;
+    showSisNotice(
+      context,
+      AppLocalizations.of(context).adminPreviewError,
+      isError: true,
+    );
     await _close();
   }
 
@@ -474,6 +485,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
               key: ValueKey(handle.entryUri),
               handle: handle,
               entryId: _entryId,
+              onGone: () => unawaited(_gone()),
             )
           : ref.read(previewViewProvider)(handle.entryUri);
     }

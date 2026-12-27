@@ -3621,11 +3621,36 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String adminMarksSend(String name) {
-    return 'Gönder: $name';
+    return 'İşaretleri gönder: $name';
   }
 
   @override
-  String get adminPreviewError => 'Bu önizleme açılamadı.';
+  String adminMarksSent(String name) {
+    return 'İşaretler gönderildi: $name';
+  }
+
+  @override
+  String adminMarksSending(String name) {
+    return 'İşaretler gönderiliyor: $name';
+  }
+
+  @override
+  String adminMarksNotSent(String name) {
+    return 'İşaretler gönderilemedi: $name';
+  }
+
+  @override
+  String get adminPreviewStopped => 'Önizleme çalışmayı durdurdu. Tekrar açın.';
+
+  @override
+  String get adminReasonTooOld =>
+      '29 günden fazla bekledi. Şimdi göndermek için yeniden gönderin.';
+
+  @override
+  String get adminReasonBadConv => 'Bilgisayarınız bu konuşmayı tanımıyor.';
+
+  @override
+  String get adminPreviewError => 'Bu önizleme açılamadı. Kapatıp tekrar açın.';
 
   @override
   String get adminMockTab => 'Mock\'lar';

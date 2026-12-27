@@ -201,6 +201,9 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   /// Counts owner wipes; the Talk composer skips a file the picker returns after a wipe.
   int _wipeCount = 0;
   int get wipeCount => _wipeCount;
+
+  /// Counts clears of the saved data (new link, wipe): nothing old is written after.
+  int get clearCount => _clears;
   int get lockCount => _lockCount;
 
   /// The panels screen closes what lies above it.

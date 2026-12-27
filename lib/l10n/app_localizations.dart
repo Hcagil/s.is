@@ -6287,13 +6287,49 @@ abstract class AppLocalizations {
   /// Design preview: sends the marks of one finished subject (copy-lead pending)
   ///
   /// In en, this message translates to:
-  /// **'Send: {name}'**
+  /// **'Send marks: {name}'**
   String adminMarksSend(String name);
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'Marks sent: {name}'**
+  String adminMarksSent(String name);
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'Sending marks: {name}'**
+  String adminMarksSending(String name);
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'Marks not sent: {name}'**
+  String adminMarksNotSent(String name);
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'The preview stopped working. Open it again.'**
+  String get adminPreviewStopped;
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'It waited more than 29 days. Tap Resend to send it now.'**
+  String get adminReasonTooOld;
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer doesn\'t know this conversation.'**
+  String get adminReasonBadConv;
 
   /// Preview viewer: the preview is broken or too big (copy-lead final)
   ///
   /// In en, this message translates to:
-  /// **'This preview could not be opened.'**
+  /// **'This preview could not be opened. Close it and open it again.'**
   String get adminPreviewError;
 
   /// Admin Panels bottom bar: the tab that lists live mocks (copy-lead final)

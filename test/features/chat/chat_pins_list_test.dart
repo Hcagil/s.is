@@ -334,7 +334,9 @@ void main() {
   testWidgets('archiving a pinned chat frees its pin slot', (
     WidgetTester t,
   ) async {
-    t.view.physicalSize = const Size(1080, 2400);
+    // Tall: a row from yesterday (just after midnight) is higher, and the last
+    // one must not slide under the floating buttons.
+    t.view.physicalSize = const Size(1080, 3000);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
     final pins = ChatPinFake(pinned: {'p1', 'p2', 'p3', 'p4', 'p5'});

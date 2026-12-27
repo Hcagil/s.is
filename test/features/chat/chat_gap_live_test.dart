@@ -8,6 +8,22 @@ import 'package:sis/core/failure.dart';
 import 'chat_gap_changes_test.dart' hide main;
 import 'stale_page_controller_test.dart' hide main;
 
+List<String> holes = [];
+
+void watch(App a) {
+  a.c.listen(messagesProvider, (_, next) {
+    final s = [for (final m in next.value ?? const <Message>[]) m.id];
+    if (s.isEmpty) return;
+    final first = int.parse(s.first.substring(1));
+    for (var k = 0; k < s.length; k++) {
+      if (s[k] != 'n${first + k}') {
+        holes.add('after ${s[k == 0 ? 0 : k - 1]} comes ${s[k]}');
+        return;
+      }
+    }
+  });
+}
+
 Future<void> scrollToTheStart(App a) async {
   while (a.shown().first.id != 'n0') {
     final before = a.shown().length;
@@ -18,9 +34,11 @@ Future<void> scrollToTheStart(App a) async {
 
 void main() {
   const timeout = Timeout(Duration(minutes: 5));
+  setUp(() => holes = []);
 
   test('a live one arrives, then the next page fails', () async {
     final a = await openWith([for (var i = 0; i < 60; i++) msg(i)]);
+    watch(a);
     miss(a);
     final held = a.chat.holdAround();
     final n = a.c.read(messagesProvider.notifier);
@@ -45,10 +63,16 @@ void main() {
     expect(now, ids(first, 191), reason: 'hole after the answer');
     await scrollToTheStart(a);
     expect(shownIds(a), ids(0, 191), reason: 'hole after scrolling up');
+    expect(
+      holes,
+      isEmpty,
+      reason: 'a list with a hole was shown at some moment',
+    );
   }, timeout: timeout);
 
   test('a live one arrives, then the chat is switched', () async {
     final a = await openWith([for (var i = 0; i < 60; i++) msg(i)]);
+    watch(a);
     miss(a);
     final held = a.chat.holdAround();
     final n = a.c.read(messagesProvider.notifier);
@@ -87,10 +111,16 @@ void main() {
     expect(now, ids(first, 191), reason: 'hole after the answer');
     await scrollToTheStart(a);
     expect(shownIds(a), ids(0, 191), reason: 'hole after scrolling up');
+    expect(
+      holes,
+      isEmpty,
+      reason: 'a list with a hole was shown at some moment',
+    );
   }, timeout: timeout);
 
   test('a live one arrives, then the app comes back', () async {
     final a = await openWith([for (var i = 0; i < 60; i++) msg(i)]);
+    watch(a);
     miss(a);
     final held = a.chat.holdAround();
     final n = a.c.read(messagesProvider.notifier);
@@ -115,5 +145,10 @@ void main() {
     expect(now, ids(first, 191), reason: 'hole after the answer');
     await scrollToTheStart(a);
     expect(shownIds(a), ids(0, 191), reason: 'hole after scrolling up');
+    expect(
+      holes,
+      isEmpty,
+      reason: 'a list with a hole was shown at some moment',
+    );
   }, timeout: timeout);
 }

@@ -418,14 +418,15 @@ final class DriftMessageStore
     final out = <MessagesCompanion>[];
     for (final m in messages) {
       if (m.isPending) continue;
-      final tomb =
+      final tombs =
           await (db.select(db.meta)..where(
-                (t) => t.key.equals(
+                (t) => t.key.isIn([
                   '${vanishedMetaPrefix(m.conversationId)}${m.id}',
-                ),
+                  '$hiddenMetaPrefix${m.id}',
+                ]),
               ))
-              .getSingleOrNull();
-      if (tomb != null) continue; // a vanished id is final on this phone
+              .get();
+      if (tombs.isNotEmpty) continue; // vanished or removed: final here
       if (m.deletion == null && isLockedPlaceholder(m.body)) {
         final old = await (db.select(
           db.messages,
@@ -710,6 +711,12 @@ final class DriftMessageStore
       await (db.delete(
         db.pushInbox,
       )..where((t) => t.messageId.equals(messageId))).go();
+      // Nor from a page asked before the removal: the id is never written again.
+      await db
+          .into(db.meta)
+          .insertOnConflictUpdate(
+            MetaCompanion.insert(key: '$hiddenMetaPrefix$messageId', value: ''),
+          );
     }),
   );
 
@@ -941,6 +948,9 @@ String heldMetaKey(String conversationId) => 'held:$conversationId';
 
 /// The meta key prefix of the vanished-message tombstones of a chat (key = prefix + message id).
 String vanishedMetaPrefix(String conversationId) => 'vanished:$conversationId:';
+
+/// The meta key prefix of ids removed from this phone (delete for me).
+const hiddenMetaPrefix = 'hidden:';
 
 bool _unusable(Object e) {
   if (e is _OtherOwner) return true;

@@ -401,7 +401,7 @@ void main() {
     });
 
     const notSent =
-        "It's off on this phone, and SIS turns it off for others once you're connected.";
+        "It's off on this phone, and SIS keeps trying to turn it off for others too.";
 
     testWidgets('a refused change keeps the stored value and says why', (
       t,

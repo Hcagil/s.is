@@ -137,6 +137,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (_stateFor != conversationId) {
       final left = _stateFor;
       if (left != null && !wasJumped) _remember(left, _unbroken(state.value));
+      _gapAfter = null; // it belonged to the chat left
       _stateFor = conversationId;
       _catchUpRetries = 0; // a new chat open starts its own count
       // Launder the carried value, as ConversationListController.build does:

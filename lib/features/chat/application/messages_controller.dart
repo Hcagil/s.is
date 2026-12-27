@@ -101,6 +101,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
 
   void _hold(Message message) {
     _held[message.id] = message;
+    // No read is out (the last one failed): ask again, so the row is not left above a hole.
+    if (_landed.isEmpty) verifyNewest(force: true);
     if (_holdOver) {
       _release();
     } else {

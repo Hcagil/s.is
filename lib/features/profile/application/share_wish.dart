@@ -42,6 +42,26 @@ class RefusedOff extends Notifier<Set<ShareKind>> {
   }
 }
 
+/// Switches off on this phone that the server has not confirmed yet.
+final unconfirmedOffProvider = NotifierProvider<UnconfirmedOff, Set<ShareKind>>(
+  UnconfirmedOff.new,
+);
+
+class UnconfirmedOff extends Notifier<Set<ShareKind>> {
+  @override
+  Set<ShareKind> build() {
+    // Never for another account.
+    ref.watch(currentUserIdProvider);
+    return const {};
+  }
+
+  void set(Set<ShareKind> kinds) {
+    if (kinds.length != state.length || !state.containsAll(kinds)) {
+      state = {...kinds};
+    }
+  }
+}
+
 final class ShareWish {
   ShareWish(this._store);
   final ShareWishStore? _store;

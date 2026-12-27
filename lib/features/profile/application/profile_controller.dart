@@ -95,6 +95,8 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
         if (row.shares(kind) && !_refused.contains(kind)) kind,
     };
     await wish.keepOnly(row.userId, {..._sending, ...still});
+    if (!ref.mounted) return null;
+    ref.read(unconfirmedOffProvider.notifier).set({..._sending, ...still});
     // Off at the server now: a refusal not told yet is over.
     ref.read(refusedOffProvider.notifier).remove({
       for (final kind in ShareKind.values)
@@ -249,11 +251,16 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     final current = state.value;
     if (current != null && off.isNotEmpty) {
       _sending.addAll(off);
+      ref.read(unconfirmedOffProvider.notifier).set({..._sending});
       // Counts at once, and is kept on the phone before the request goes out.
       state = AsyncData(current.hiding(off));
       await wish.add(current.userId, off);
     }
-    if (current != null && on.isNotEmpty) await wish.drop(current.userId, on);
+    if (current != null && on.isNotEmpty) {
+      final unconfirmed = ref.read(unconfirmedOffProvider.notifier);
+      unconfirmed.set(ref.read(unconfirmedOffProvider).difference(on));
+      await wish.drop(current.userId, on);
+    }
     final gen = wish.generation;
     final result = await repo.save(
       displayName: displayName,

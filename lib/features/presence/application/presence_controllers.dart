@@ -187,13 +187,20 @@ final lastSeenProvider = FutureProvider.autoDispose.family<DateTime?, String>((
   userId,
 ) async {
   ref.watch(onlineMembersProvider.select((online) => online.contains(userId)));
-  ref.watch(ownProfileProvider.select((p) => p.value?.shareLastSeen));
-  return switch (await ref
-      .read(presenceRepositoryProvider)
-      .lastSeenOf(userId)) {
-    Ok(:final value) => value,
+  // Hidden by my own wish: nothing from the tap on. The server is asked only
+  // once it has confirmed the switch, off as well as on.
+  final share = ref.watch(
+    ownProfileProvider.select((p) => p.value?.shareLastSeen),
+  );
+  final unconfirmed = ref.watch(
+    unconfirmedOffProvider.select((s) => s.contains(ShareKind.lastSeen)),
+  );
+  if (share == false && unconfirmed) return null;
+  final answer = await ref.read(presenceRepositoryProvider).lastSeenOf(userId);
+  return switch (answer) {
+    Ok(:final value) when share != false => value,
     // A missing "last seen" is not worth an error on screen.
-    Err() => null,
+    _ => null,
   };
 });
 

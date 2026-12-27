@@ -152,6 +152,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
             ],
           );
     return SisUnderDock(
+      fill: SisBrand.of(context).surface,
       dock: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

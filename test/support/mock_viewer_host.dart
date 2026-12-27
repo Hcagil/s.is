@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/theme.dart';
 import 'package:sis/core/failure.dart';
@@ -133,7 +134,7 @@ class SlowSendRepo extends FakeAdminRepository {
 }
 
 class ViewerHost {
-  ViewerHost() {
+  ViewerHost({List<Override> extra = const []}) {
     container = ProviderContainer(
       overrides: [
         adminPanelsRepositoryProvider.overrideWithValue(repo),
@@ -151,7 +152,8 @@ class ViewerHost {
         }),
         previewViewProvider.overrideWithValue((uri) => Text('view $uri')),
         mockUpdaterProvider.overrideWithValue(updater),
-        adminDraftStoreProvider.overrideWithValue(SpyAdminDraftStore()),
+        adminDraftStoreProvider.overrideWithValue(drafts),
+        ...extra,
       ],
     );
     container.listen(adminPanelsProvider, (_, _) {});
@@ -165,6 +167,7 @@ class ViewerHost {
     };
   }
 
+  final drafts = SpyAdminDraftStore();
   final repo = SlowSendRepo();
   final transfer = FakeAdminFileTransfer();
   final devices = DeviceFilesFake();

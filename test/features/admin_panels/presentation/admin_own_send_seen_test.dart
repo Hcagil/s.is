@@ -39,6 +39,7 @@ AdminItem line(
   int seq, {
   String from = 'manager',
   String? text,
+  Object? aid,
 }) => AdminItem(
   id: 'm:$id',
   kind: 'talk',
@@ -50,6 +51,8 @@ AdminItem line(
     'from': from,
     'text': text ?? 'line $id',
     'conv': 'c1',
+    // the phone's own id, sent back with the owner's row
+    'aid': ?aid,
   },
 );
 
@@ -133,10 +136,12 @@ final Map<String, Future<String> Function(WidgetTester, MockListHost)> sends = {
           seq,
           from: 'owner',
           text: 'my own words',
+          aid: h.texts.last['answer_id'],
         ),
       ],
     );
-    return 'admin-msg-own1';
+    // The line from the tap on stays the same line: it keeps the phone's id.
+    return 'admin-msg-${h.texts.last['answer_id']}';
   },
   'a photo': (t, h) async {
     await h.clip(t, 'attach-photo');

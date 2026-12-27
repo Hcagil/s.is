@@ -23,8 +23,30 @@ class _AdminLook extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = adminTextTheme(
+    final base = adminTextTheme(
       sisNewTheme(MediaQuery.platformBrightnessOf(context)),
+    );
+    // A button that cannot be tapped is a plain outline, not a pale copper one.
+    final filled = base.filledButtonTheme.style;
+    final line = base.colorScheme.outlineVariant;
+    final theme = base.copyWith(
+      filledButtonTheme: FilledButtonThemeData(
+        style: filled?.copyWith(
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.disabled)
+                ? base.colorScheme.onSurfaceVariant
+                : filled.foregroundColor?.resolve(s),
+          ),
+          backgroundBuilder: (c, s, child) => s.contains(WidgetState.disabled)
+              ? DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: StadiumBorder(side: BorderSide(color: line)),
+                  ),
+                  child: child,
+                )
+              : filled.backgroundBuilder!(c, s, child),
+        ),
+      ),
     );
     // A sheet or a dialog has its own surface: no page colour, no glow.
     if (ModalRoute.of(context) is! PageRoute) {

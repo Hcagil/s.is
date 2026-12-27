@@ -3249,10 +3249,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get adminDashTasksTestersLine => 'Test kullanıcıları telefonda dener';
 
   @override
-  String get adminDashTasksDesigner => 'Tasarımcı';
+  String get adminDashTasksDesigner => 'İnsan tasarımcı';
 
   @override
-  String get adminDashTasksDesignerLine => 'Çizim ya da cevap bekleniyor';
+  String get adminDashTasksDesignerLine =>
+      'İnsan tasarımcının çizimini veya cevabını bekliyor';
 
   @override
   String get adminDashTasksWorking => 'Üzerinde çalışılıyor';

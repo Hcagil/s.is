@@ -3303,10 +3303,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksTestersLine => 'Testers try it on their phones';
 
   @override
-  String get adminDashTasksDesigner => 'Designer';
+  String get adminDashTasksDesigner => 'Human designer';
 
   @override
-  String get adminDashTasksDesignerLine => 'Waits for a drawing or an answer';
+  String get adminDashTasksDesignerLine =>
+      'Waits for the human designer\'s drawing or answer';
 
   @override
   String get adminDashTasksWorking => 'In progress';

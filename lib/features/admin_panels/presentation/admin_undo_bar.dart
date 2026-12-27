@@ -17,16 +17,9 @@ import '../domain/admin_mock_approval.dart';
 
 /// The admin notice bar: shows the last mock action with an undo, retry, or nothing.
 class AdminUndoBar extends ConsumerStatefulWidget {
-  const AdminUndoBar({
-    super.key,
-    this.safeBottom = true,
-    this.rowOnScreen = false,
-  });
+  const AdminUndoBar({super.key, this.safeBottom = true});
 
   final bool safeBottom;
-
-  /// The mock's row is on the screen here: it says "Not sent" itself.
-  final bool rowOnScreen;
 
   @override
   ConsumerState<AdminUndoBar> createState() => _AdminUndoBarState();
@@ -54,10 +47,10 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
     final dash = ref.watch(
       adminPanelsProvider.select((s) => s.snapshot.dashboard),
     );
-    final lineRefused = ref.watch(
+    final refused = ref.watch(
       adminPanelsProvider.select((s) {
         final e = entry;
-        if (e?.mock == null) {
+        if (n?.kind != AdminMockNoticeKind.takenBack || e?.mock == null) {
           return false;
         }
         final last = s.answers
@@ -78,7 +71,7 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
       _shown = null;
       return const SizedBox.shrink();
     }
-    if (lineRefused && n.kind == AdminMockNoticeKind.takenBack) {
+    if (refused) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _undo.takeBackRefused(n);
       });
@@ -97,14 +90,6 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
           if (mounted) _undo.dismiss(n);
         });
       }
-      return const SizedBox.shrink();
-    }
-    if (widget.rowOnScreen &&
-        lineRefused &&
-        n.kind == AdminMockNoticeKind.failed) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _undo.dismiss(n);
-      });
       return const SizedBox.shrink();
     }
     if (!identical(_shown, n)) {

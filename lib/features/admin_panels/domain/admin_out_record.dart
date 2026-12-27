@@ -13,13 +13,16 @@ const adminOutMax = 50;
 
 /// One send kept on the phone until it is confirmed.
 final class AdminOutRecord {
-  const AdminOutRecord(this.sent, {this.code});
+  const AdminOutRecord(this.sent, {this.code, this.refusal});
 
   /// upSeq 0 = the server has not taken it: it waits.
   final AdminSentMark sent;
 
   /// Why the computer refused it, else null.
   final String? code;
+
+  /// [AdminRefusal] by name when the server refused it, else null.
+  final String? refusal;
 
   String get answerId => sent.message['answer_id'] as String? ?? '';
 
@@ -29,6 +32,7 @@ final class AdminOutRecord {
     't': sent.at,
     'm': sent.message,
     'c': ?code,
+    'r': ?refusal,
   });
 
   /// Null when [raw] is not a stored record; never throws.
@@ -43,12 +47,12 @@ final class AdminOutRecord {
         return null;
       }
       final code = parsed['c'];
-      return AdminOutRecord((
-        epoch: e,
-        upSeq: u,
-        at: t,
-        message: Map<String, Object?>.from(m),
-      ), code: code is String ? code : null);
+      final refusal = parsed['r'];
+      return AdminOutRecord(
+        (epoch: e, upSeq: u, at: t, message: Map<String, Object?>.from(m)),
+        code: code is String ? code : null,
+        refusal: refusal is String ? refusal : null,
+      );
     } catch (_) {
       return null;
     }

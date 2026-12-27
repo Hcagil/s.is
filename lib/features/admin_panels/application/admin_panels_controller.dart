@@ -1059,6 +1059,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           code: refused == null
               ? null
               : codes[refused] ?? AdminAnswerCode.badRequest,
+          refusal: AdminRefusal.values.asNameMap()[r.refusal],
         ),
       );
     }
@@ -1557,7 +1558,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     unawaited(
       drafts.updateOut(
         '${message['answer_id']}',
-        (r) => AdminOutRecord(r.sent, code: AdminAnswerCode.badRequest.name),
+        (r) => AdminOutRecord(
+          r.sent,
+          code: AdminAnswerCode.badRequest.name,
+          refusal: refusal?.name,
+        ),
       ),
     );
     if (message['kind'] == 'question') unawaited(drafts.unmarkSent('$id'));

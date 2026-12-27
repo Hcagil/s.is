@@ -5633,13 +5633,13 @@ abstract class AppLocalizations {
   /// Admin tasks, All tasks: group title
   ///
   /// In en, this message translates to:
-  /// **'Designer'**
+  /// **'Human designer'**
   String get adminDashTasksDesigner;
 
   /// Admin tasks, All tasks: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Waits for a drawing or an answer'**
+  /// **'Waits for the human designer\'s drawing or answer'**
   String get adminDashTasksDesignerLine;
 
   /// Admin tasks, All tasks: group title

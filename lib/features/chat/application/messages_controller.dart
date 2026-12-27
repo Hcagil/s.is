@@ -535,7 +535,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // Scrolled up while this read was out: the list stays as it stands, release() reads the rest in.
     if (_reading && shownBefore.isNotEmpty) {
       loaded = true;
-      return state.value ?? shownBefore;
+      // What changed on a shown row while the read was out shows at once.
+      final changed = {for (final m in buffered) m.id: m};
+      return [
+        for (final m in state.value ?? shownBefore)
+          changed[m.id] == null ? m : _keepText(m, changed[m.id]!),
+      ];
     }
     final value = _sinceAsked(conversationId, [
       ...later,
@@ -1312,13 +1317,6 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   }
 
   void _append(Message message) {
-    // A jumped window has no live end: a live row is read when paging down
-    // (loadNewer); appending it here would leave a gap.
-    if (_jumped) return;
-    if (_reading) {
-      if (!message.isFrom(_me ?? '')) return; // saved already
-      release();
-    }
     final current = state.value;
     if (current == null) return;
     final i = current.indexWhere((m) => m.id == message.id);
@@ -1331,6 +1329,14 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       final p = message.attachmentPath != null && message.isFrom(_me ?? '')
           ? current.indexWhere((m) => m.isPendingOf(message))
           : -1;
+      // Only a truly new row is gated: a shown one (or my own pending photo) is replaced where it stands, also while the list stands still. A jumped window has no live end: appending there would leave a gap.
+      if (p < 0) {
+        if (_jumped) return;
+        if (_reading) {
+          if (!message.isFrom(_me ?? '')) return; // saved already
+          release();
+        }
+      }
       if (p < 0 && !message.isPending) {
         // While missed pages are out, another person's live row would stand right after the old rows; it is saved already and lands with the pages.
         final after = _gapAfter;

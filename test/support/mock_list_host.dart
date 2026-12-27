@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/admin_panels/application/admin_files_controller.dart';
 import 'package:sis/features/admin_panels/application/admin_panels_controller.dart';
+import 'package:sis/features/admin_panels/domain/admin_answer.dart';
 import 'package:sis/features/admin_panels/domain/admin_item.dart';
 import 'package:sis/features/admin_panels/domain/preview_viewer.dart';
 import 'package:sis/features/admin_panels/presentation/admin_preview_page.dart';
@@ -101,11 +102,20 @@ class MockListHost extends TalkPickerHost {
 
   Future<void> computer(
     WidgetTester t,
-    List<AdminItem> Function(int seq) build,
-  ) async {
+    List<AdminItem> Function(int seq) build, {
+    List<AdminAnswerResult> results = const [],
+  }) async {
     _row++;
     repo.fetchQueue = [
-      [deltaRow(_row, _row, cursor: 5 + _row, items: build(_row))],
+      [
+        deltaRow(
+          _row,
+          _row,
+          cursor: 5 + _row,
+          items: build(_row),
+          results: results,
+        ),
+      ],
     ];
     await t.runAsync(
       () => container.read(adminPanelsProvider.notifier).refresh(),

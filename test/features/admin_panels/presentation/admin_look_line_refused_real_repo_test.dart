@@ -48,6 +48,21 @@ void main() {
   setUp(() => RustLib.initMock(api: LinkRustApi()));
   tearDown(RustLib.dispose);
 
+  testWidgets('look 14: sending fails: Not sent, the reason, Resend', (
+    WidgetTester t,
+  ) async {
+    final s = await openChat(t);
+    s.rig.cloudHttp.refusing['admin_view_send'] = (400, 'P0001');
+    await s.h.send(t, words);
+    await notSentLine(t, s);
+    expect(
+      find.text('Something went wrong on our side. Try again.'),
+      findsOneWidget,
+      reason: 'the reason is named',
+    );
+    await s.h.close(t);
+  });
+
   testWidgets(
     'look 16, 21: a chat line refused by the server: Not sent, the reason, Resend; Resend once sends it once',
     (WidgetTester t) async {

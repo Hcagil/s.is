@@ -1363,6 +1363,12 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
             (failure.retryable ||
                 failure.reason == 'rate' ||
                 (flush && failure.reason == 'door')) &&
+            // A server error from the cloud on the tap of Approve or Take
+            // back says "Not sent" there: the Mocks page shows no waiting one.
+            (flush ||
+                failure.busy != ServerBusy.fault ||
+                state.link?.rail == AdminRail.direct ||
+                _mockOf(message) == null) &&
             ref.mounted &&
             _wipeCount == wipedAt) {
           await stored;

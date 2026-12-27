@@ -55,6 +55,13 @@ class AdminMockUndo extends Notifier<AdminMockNotice?> {
     state = null;
   }
 
+  /// The computer refused the take-back while [notice] was still standing.
+  void takeBackRefused(AdminMockNotice notice) {
+    if (ref.mounted && identical(state, notice)) {
+      state = AdminMockNotice(AdminMockNoticeKind.failed, notice.entryId);
+    }
+  }
+
   /// Sends the take-back text for an approved mock to its chat, then marks the entry as taken back.
   Future<void> takeBack(String entryId) async {
     final entry = ref

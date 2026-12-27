@@ -13,7 +13,7 @@ List<String> holes = [];
 void watch(App a) {
   a.c.listen(messagesProvider, (_, next) {
     final s = [for (final m in next.value ?? const <Message>[]) m.id];
-    if (s.isEmpty) return;
+    if (s.isEmpty || !s.first.startsWith('n')) return;
     final first = int.parse(s.first.substring(1));
     for (var k = 0; k < s.length; k++) {
       if (s[k] != 'n${first + k}') {

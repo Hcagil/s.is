@@ -219,7 +219,6 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
   final Map<String, int> _histBase = {};
   final Map<String, Timer> _histTimers = {};
   final Map<String, Completer<void>> _talkWaiters = {};
-  final _onAnswer = <String, void Function(bool taken)>{};
   Timer? _talkOpenTimer;
 
   /// When the last up message went out (the server allows 60 sends per hour); a new send restarts the fast-poll window.
@@ -446,7 +445,6 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   void _dropAll() {
     _lockCount++;
-    _onAnswer.clear();
     _round++;
     _busy = false;
     _asking = false;
@@ -946,28 +944,6 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
           !w.isCompleted) {
         w.complete();
       }
-    }
-    _tellAnswered();
-  }
-
-  /// Calls [then] once the computer has answered [answerId]. True = it took it.
-  /// Called at once when nothing is waited for. No answer, no call.
-  void onAnswered(String answerId, void Function(bool taken) then) {
-    _onAnswer[answerId] = then;
-    _tellAnswered();
-  }
-
-  void _tellAnswered() {
-    for (final id in [..._onAnswer.keys]) {
-      final a = state.answers
-          .where((x) => x.message['answer_id'] == id)
-          .lastOrNull;
-      if (a?.status == AdminAnswerStatus.sending ||
-          a?.status == AdminAnswerStatus.notSentYet) {
-        continue;
-      }
-      final then = _onAnswer.remove(id);
-      then?.call(a == null || a.status == AdminAnswerStatus.sent);
     }
   }
 

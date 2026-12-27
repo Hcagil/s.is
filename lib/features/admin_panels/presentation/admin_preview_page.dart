@@ -267,9 +267,7 @@ class _AdminPreviewPageState extends ConsumerState<AdminPreviewPage>
         // _approving stays true: one approval, one close.
         await files.markApproved(id, approvalId: answerId);
         if (mounted && !_closing) await _close();
-        panels.onAnswered(answerId, (taken) {
-          if (taken) undo.approved(id);
-        });
+        undo.approved(id);
       } else {
         _approving = false;
         _showNotice('approveFailed');

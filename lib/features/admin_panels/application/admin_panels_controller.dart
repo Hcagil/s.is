@@ -771,6 +771,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
       _retryAfter.clear();
       _delay.clear();
     }
+    final first = !state.hasSnapshot && has;
     state = state.copyWith(
       snapshot: snap,
       hasSnapshot: has,
@@ -797,6 +798,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
     await _ensureSeen();
     if (!ref.mounted || _lockCount != lockedAt) return;
+    // The first snapshot after a start: what was stored comes back now.
+    if (first && state.gate == AdminGate.ready) unawaited(_restoreSent());
     if (_early.isNotEmpty) _keepEarly();
     _settleByRows();
     unawaited(_flushWaiting());

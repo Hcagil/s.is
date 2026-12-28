@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'new_theme.dart';
 import 'theme.dart';
 
 /// A floating pill under the header: the one way SIS reports a result of
@@ -85,6 +86,7 @@ void showSisNotice(
   message,
   isError: isError,
   noticeKey: noticeKey,
+  keep: sisKeepLook(context),
 );
 
 /// [showSisNotice] for a caller whose widget may be gone by the time it speaks.
@@ -93,6 +95,7 @@ void showSisNoticeOn(
   String message, {
   bool isError = false,
   Key? noticeKey,
+  Widget Function(Widget)? keep,
 }) {
   late final OverlayEntry entry;
   entry = OverlayEntry(
@@ -101,7 +104,9 @@ void showSisNoticeOn(
       left: 24,
       right: 24,
       child: Center(
-        child: SisNotice(key: noticeKey, message: message, isError: isError),
+        child: (keep ?? (child) => child)(
+          SisNotice(key: noticeKey, message: message, isError: isError),
+        ),
       ),
     ),
   );

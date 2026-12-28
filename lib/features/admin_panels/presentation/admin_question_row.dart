@@ -14,6 +14,7 @@ class AdminQuestionRow extends StatelessWidget {
     required this.onTap,
     this.answerText,
     this.onOpenConv,
+    this.refused = false,
   });
 
   final AdminQuestion question;
@@ -21,6 +22,9 @@ class AdminQuestionRow extends StatelessWidget {
   final VoidCallback onTap;
   final String? answerText;
   final VoidCallback? onOpenConv;
+
+  /// The computer refused the answer: the line below the row says so.
+  final bool refused;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +59,7 @@ class AdminQuestionRow extends StatelessWidget {
                       spacing: 12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        if (answer != null && !waiting)
+                        if (answer != null && !waiting && !refused)
                           Text(
                             l.adminQuestionsNotSentYet,
                             key: ValueKey(

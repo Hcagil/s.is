@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../appearance/domain/contrast.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_mock_undo.dart';
 import '../application/admin_panels_controller.dart';
+import '../domain/admin_answer.dart';
 import '../domain/admin_marks.dart';
+import '../domain/admin_mock_approval.dart';
 
 /// The admin notice bar: shows the last mock action with an undo, retry, or nothing.
 class AdminUndoBar extends ConsumerStatefulWidget {
@@ -44,11 +47,34 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
     final dash = ref.watch(
       adminPanelsProvider.select((s) => s.snapshot.dashboard),
     );
+    final refused = ref.watch(
+      adminPanelsProvider.select((s) {
+        final e = entry;
+        if (n?.kind != AdminMockNoticeKind.takenBack || e?.mock == null) {
+          return false;
+        }
+        final last = s.answers
+            .where(
+              (a) =>
+                  a.kind == 'talk' &&
+                  a.conv == e!.conv &&
+                  a.message['text'] ==
+                      adminMockTakeBackText(e.mock!, e.version),
+            )
+            .lastOrNull;
+        return last?.status == AdminAnswerStatus.notSent;
+      }),
+    );
     final current = ModalRoute.of(context)?.isCurrent ?? true;
     if (n == null) {
       _timer?.cancel();
       _shown = null;
       return const SizedBox.shrink();
+    }
+    if (refused) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _undo.takeBackRefused(n);
+      });
     }
     // The rule of takeBack(): a button that can do nothing is not shown.
     final shipping = dash?.mockShipping ?? const <int, int>{};
@@ -175,13 +201,15 @@ class _AdminUndoBarState extends ConsumerState<AdminUndoBar> {
                 padding: const EdgeInsets.only(left: 16, right: 4),
                 decoration: BoxDecoration(
                   color: t.surfaceHigh,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(SisSizes.radiusInput),
                   border: Border.all(color: t.line),
-                  boxShadow: const [
+                  boxShadow: [
                     BoxShadow(
-                      color: Color(0x8C000000),
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? SisPalette.dark.cardShadow
+                          : SisPalette.light.cardShadow,
                       blurRadius: 30,
-                      offset: Offset(0, 10),
+                      offset: const Offset(0, 10),
                     ),
                   ],
                 ),

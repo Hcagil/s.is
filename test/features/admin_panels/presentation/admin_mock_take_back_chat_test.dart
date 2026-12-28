@@ -36,7 +36,15 @@ void main() {
   void barOverMessages(WidgetTester t) {
     final bar = t.getRect(undoBar);
     expect(bar.bottom, lessThanOrEqualTo(c.p.boxTop(t) + 0.5));
-    final list = t.getRect(find.byType(Scrollable).hitTestable().first);
+    // the message list scrolls upwards (the chat title is a scrollable too)
+    final list = t.getRect(
+      find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.up,
+          )
+          .hitTestable()
+          .first,
+    );
     expect(bar.overlaps(list), isTrue, reason: 'it lies over the messages');
     for (final key in [
       'admin-talk-input',

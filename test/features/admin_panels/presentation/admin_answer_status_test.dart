@@ -136,7 +136,8 @@ void main() {
           AdminAnswerCode.unknownItem => l.adminReasonUnknownItem,
           AdminAnswerCode.convMissing => l.adminReasonConvMissing,
           AdminAnswerCode.notOpen => l.adminReasonNotOpen,
-          AdminAnswerCode.badConv ||
+          AdminAnswerCode.badConv =>
+            'Your computer doesn\'t know this conversation.',
           AdminAnswerCode.badRequest => l.adminReasonGeneric,
         };
         expect(find.text(expected), findsOneWidget);

@@ -114,11 +114,14 @@ void main() {
     final h = TakeBackHost();
     h.repo.sendResult = const Err(NetworkFailure('x'));
     await h.start(t);
+    // Point 25 of the approved list (Mock-M-00015): the mock closes, he
+    // opens it again to try once more; before: it stayed open.
     await h.approve(t, 'f1');
+    await h.go(t, 40);
     expect(undoBar, findsNothing);
-    expect(k('admin-preview-approve'), findsOneWidget);
+    expect(k('admin-preview-approve'), findsNothing);
     h.repo.sendResult = null;
-    await h.tap(t, 'admin-preview-approve');
+    await h.approve(t, 'f1');
     await h.go(t, 40);
     expect(undoBar, findsOneWidget);
     await h.close(t);

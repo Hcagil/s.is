@@ -194,16 +194,17 @@ void main() {
       await h.close(t);
     });
 
-    testWidgets('point 7: Approve fails: the mock stays open, no bar', (
-      t,
-    ) async {
+    // Point 25 of the approved list (Mock-M-00015); before: it stayed open.
+    testWidgets('look 25: Approve fails: the mock closes, no bar', (t) async {
       final h = TakeBackHost();
       await h.start(t);
       h.repo.sendResult = const Err(NetworkFailure('x'));
       await h.openMock(t, 'f1');
       await h.tap(t, 'admin-preview-approve');
-      expect(k('admin-preview-notice'), findsOneWidget);
-      expect(k('admin-preview-approve'), findsOneWidget);
+      await h.go(t, 40);
+      expect(k('admin-preview-approve'), findsNothing);
+      expect(mockRow('f1'), findsOneWidget);
+      expect(find.text('Not sent'), findsOneWidget);
       expect(undoBar, findsNothing);
       await h.close(t);
     });

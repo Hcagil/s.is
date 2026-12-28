@@ -108,9 +108,23 @@ void main() {
       final slow = await lockWhileSending(tester);
       slow.gate.complete();
       await tester.pump(const Duration(seconds: 1));
-      expect(rig.spy.saved, {
-        'talk:c2': 'other words',
-      }, reason: 'draft of c1 removed, c2 stays');
+      // The sent text itself is kept as "out:" until the computer confirms it
+      // (Q-M-00695); before, nothing of it was kept.
+      expect(
+        {
+          for (final e in rig.spy.saved.entries)
+            if (e.key.startsWith('talk:')) e.key: e.value,
+        },
+        {'talk:c2': 'other words'},
+        reason: 'draft of c1 removed, c2 stays',
+      );
+      final kept = rig.spy.saved.entries.where((e) => e.key.startsWith('out:'));
+      expect(
+        kept,
+        hasLength(1),
+        reason: 'the unconfirmed message is kept once',
+      );
+      expect(kept.single.value, contains('to send'));
       await unlockAndOpen(tester, 'c1');
       expect(boxText(tester), '', reason: 'draft cleared from memory');
       expect(talkTexts(), ['to send'], reason: 'message sent');

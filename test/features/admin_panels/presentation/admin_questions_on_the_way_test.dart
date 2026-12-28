@@ -588,7 +588,9 @@ void main() {
   }
 
   rig.scene(
-    'killed before the computer took the message: not lost and not sent twice',
+    // Before: ready to send again after 3 minutes. Now (Q-M-00695, m-2735)
+    // it goes by itself after the unlock, with the same id.
+    'killed before the computer took the message: it goes by itself, with the same id',
     (tester) async {
       final held = _HeldRepo();
       rig.repo = held;
@@ -608,9 +610,22 @@ void main() {
         1,
         reason: 'the answer is not lost',
       );
-      await rig.advance(tester, const Duration(minutes: 3, seconds: 5));
-      await rig.deliver(tester, const []);
-      await readyAgain(tester, option);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      final tries = messages();
+      expect(tries, hasLength(2), reason: 'it went once more by itself');
+      expect(
+        {for (final m in tries) m['answer_id']},
+        hasLength(1),
+        reason: 'the same id: the computer applies it once',
+      );
+      expect(sending(tester), findsOneWidget);
+      final a = rig.container.read(adminPanelsProvider).answers.last;
+      await rig.deliver(tester, [okResult(a.epoch, a.upSeq)]);
+      await rig.advance(tester, const Duration(minutes: 5));
+      expect(sending(tester), findsNothing, reason: 'confirmed');
+      expect(saved('Q-1'), findsNothing, reason: 'nothing left to send');
+      expect(messages(), hasLength(2), reason: 'not sent again');
     },
   );
 }

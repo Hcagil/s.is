@@ -248,21 +248,36 @@ void main() {
     final host = _Host();
     await mountAndOpen(tester, host, mark: false);
     expect(host.opened, isEmpty);
-    expect(find.text('This preview could not be opened.'), findsOneWidget);
+    expect(
+      find.text(
+        'This preview could not be opened. Close it and open it again.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an unknown entry id is not opened', (tester) async {
     final host = _Host();
     await mountAndOpen(tester, host, id: 'nope');
     expect(host.opened, isEmpty);
-    expect(find.text('This preview could not be opened.'), findsOneWidget);
+    expect(
+      find.text(
+        'This preview could not be opened. Close it and open it again.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('outside unlocked panels it is not opened', (tester) async {
     final host = _Host();
     await mountAndOpen(tester, host, gate: false);
     expect(host.opened, isEmpty);
-    expect(find.text('This preview could not be opened.'), findsOneWidget);
+    expect(
+      find.text(
+        'This preview could not be opened. Close it and open it again.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a refused bundle shows the error', (tester) async {
@@ -270,7 +285,12 @@ void main() {
     host.openWith = (_) async =>
         throw const PreviewRefused(PreviewRefusal.badZip);
     await mountAndOpen(tester, host);
-    expect(find.text('This preview could not be opened.'), findsOneWidget);
+    expect(
+      find.text(
+        'This preview could not be opened. Close it and open it again.',
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('view http'), findsNothing);
   });
 

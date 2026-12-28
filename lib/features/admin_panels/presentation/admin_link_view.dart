@@ -54,7 +54,7 @@ class _AdminLinkViewState extends ConsumerState<AdminLinkView> {
       child: Center(
         child: Column(
           children: [
-            Text(l.adminLinkTitle, style: text.titleLarge),
+            Text(l.adminLinkTitle, style: text.titleMedium),
             const SizedBox(height: 24),
             if (code != null) ...[
               if (_codeChanged || phase == AdminLinkPhase.changed)

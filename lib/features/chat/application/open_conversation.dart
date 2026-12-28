@@ -22,17 +22,21 @@ class OpenConversation extends Notifier<String?> {
   void close() => state = null;
 }
 
-/// The chat whose reader stands above the newest message, or null. The one truth for "what arrives there is not seen": the list counts it and nothing marks it read until the reader is at the newest or opens the chat again.
-final readingUpProvider = NotifierProvider<ReadingUp, String?>(ReadingUp.new);
+/// The chats whose reader stands above the newest message. The one truth for "what arrives there is not seen": the list counts it and nothing marks it read until the reader is at the newest or opens the chat again.
+final readingUpProvider = NotifierProvider<ReadingUp, Set<String>>(
+  ReadingUp.new,
+);
 
-class ReadingUp extends Notifier<String?> {
+class ReadingUp extends Notifier<Set<String>> {
   @override
-  String? build() {
+  Set<String> build() {
     ref.watch(currentUserIdProvider);
-    return null;
+    return const {};
   }
 
-  void set(String? conversationId) => state = conversationId;
+  void add(String id) => state = {...state, id};
+
+  void remove(String id) => state = {...state}..remove(id);
 }
 
 /// Whether the app is on screen. False from AppLifecycleListener.onHide to
@@ -73,7 +77,7 @@ final resumeCatchUpProvider = Provider<void Function()>((ref) {
     unawaited(ref.read(pushSourceProvider).clearConversation(open));
     ref.invalidate(readMarksProvider);
     // A reader further up has not seen what came: not marked, only re-read.
-    if (ref.read(readingUpProvider) == open) {
+    if (ref.read(readingUpProvider).contains(open)) {
       unawaited(list.catchUp());
       return;
     }

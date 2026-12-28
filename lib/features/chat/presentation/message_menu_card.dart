@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../app/grey_option.dart';
+import '../../../app/new_theme.dart';
 import '../../../l10n/app_localizations.dart';
 
 /// One row of a [showMenuCard] card. [value] is what the card returns when
@@ -91,65 +92,78 @@ Future<T?> showFloatingCard<T>(
   double anchorRadius = 14,
   bool keepFocus = false,
   bool centered = false,
-}) => showGeneralDialog<T>(
-  requestFocus: !keepFocus,
-  context: context,
-  barrierLabel: AppLocalizations.of(context).menuClose,
-  barrierColor: Colors.transparent,
-  transitionDuration: const Duration(milliseconds: 120),
-  transitionBuilder: (_, animation, _, child) => FadeTransition(
-    opacity: animation,
-    child: ScaleTransition(
-      scale: Tween<double>(begin: 0.94, end: 1).animate(animation),
-      child: child,
-    ),
-  ),
-  pageBuilder: (dialog, _, _) => Stack(
-    children: [
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => Navigator.of(dialog).pop(),
-        child: SizedBox.expand(
-          child: CustomPaint(
-            painter: _DimPainter(highlightAnchor ? anchor : null, anchorRadius),
-          ),
-        ),
+}) {
+  final keep = sisKeepLook(context);
+  return showGeneralDialog<T>(
+    requestFocus: !keepFocus,
+    context: context,
+    barrierLabel: AppLocalizations.of(context).menuClose,
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 120),
+    transitionBuilder: (_, animation, _, child) => FadeTransition(
+      opacity: animation,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.94, end: 1).animate(animation),
+        child: child,
       ),
-      CustomSingleChildLayout(
-        delegate: _CardLayout(
-          anchor,
-          alignEnd,
-          // The keyboard counts as unusable room too, so a card with a text
-          // field stays above it.
-          MediaQuery.viewPaddingOf(dialog).copyWith(
-            bottom: math.max(
-              MediaQuery.viewPaddingOf(dialog).bottom,
-              MediaQuery.viewInsetsOf(dialog).bottom,
-            ),
-          ),
-          below,
-          centered,
-        ),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {},
-          child: Material(
-            elevation: 8,
-            borderRadius: BorderRadius.circular(16),
-            color: Theme.of(dialog).colorScheme.surfaceContainerHigh,
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 200, maxWidth: 260),
-              child: IntrinsicWidth(
-                child: KeyedSubtree(key: cardKey, child: child),
+    ),
+    pageBuilder: (_, _, _) => keep(
+      Builder(
+        builder: (dialog) => Stack(
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(dialog).pop(),
+              child: SizedBox.expand(
+                child: CustomPaint(
+                  painter: _DimPainter(
+                    highlightAnchor ? anchor : null,
+                    anchorRadius,
+                  ),
+                ),
               ),
             ),
-          ),
+            CustomSingleChildLayout(
+              delegate: _CardLayout(
+                anchor,
+                alignEnd,
+                // The keyboard counts as unusable room too, so a card with a text
+                // field stays above it.
+                MediaQuery.viewPaddingOf(dialog).copyWith(
+                  bottom: math.max(
+                    MediaQuery.viewPaddingOf(dialog).bottom,
+                    MediaQuery.viewInsetsOf(dialog).bottom,
+                  ),
+                ),
+                below,
+                centered,
+              ),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {},
+                child: Material(
+                  elevation: 8,
+                  borderRadius: BorderRadius.circular(16),
+                  color: Theme.of(dialog).colorScheme.surfaceContainerHigh,
+                  clipBehavior: Clip.antiAlias,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 200,
+                      maxWidth: 260,
+                    ),
+                    child: IntrinsicWidth(
+                      child: KeyedSubtree(key: cardKey, child: child),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-    ],
-  ),
-);
+    ),
+  );
+}
 
 /// Puts the card above the anchor (below it when the top is too tight, or
 /// always when [below]) and keeps it inside the safe area either way.

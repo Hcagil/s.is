@@ -62,6 +62,14 @@ List<AdminItem> data({int words = 1}) {
                 'about': 'what it is about',
                 'waits': '',
               },
+              for (var i = 0; i < 5; i++)
+                {
+                  'state': 'pending',
+                  'goal': 'a later task number $i',
+                  'name': 'a later task number $i',
+                  'about': 'what it is about',
+                  'waits': '',
+                },
             ],
           },
         ],

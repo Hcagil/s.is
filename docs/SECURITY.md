@@ -357,7 +357,13 @@ opens only these topics: `presence:members`, `typing:<conversation id>`,
 `reads:<conversation id>`, `delivered:<conversation id>` (members; reads also
 need the sharing switch), `chats:<own user id>` (that user), and `admin_view`
 (owner only: the policy `admin_view_receive` needs `has_app_access()` and
-`is_owner()`; the payload is the new row id only, never the body). Any other
+`is_owner()`; the payload is the new row id only, never the body), and
+`panel:<person id>` (only that person, while the account holds the panel right
+with app access; the payload is the new row id only). The panel for another
+person has two private buckets: the person's bridge account uploads to
+`panel-files`, the person to `panel-pictures`; only the two of them may read and
+delete, and only in the folder named after the person's id; nothing is
+overwritten; no other app account, the owner's included, has access. Any other
 private topic is refused. `presence:members` needs only app access, not
 conversation membership. Clients may send only on `presence:members` and
 `typing:<conversation id>`, and only with their own sharing switch on; every

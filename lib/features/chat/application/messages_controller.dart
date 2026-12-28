@@ -48,9 +48,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   void holdStill() {
     // Also while a rebuild is out: it then leaves the list as it stands.
     if (state.value?.isEmpty ?? true) return;
-    ref
-        .read(readingUpProvider.notifier)
-        .set(ref.read(openConversationProvider));
+    final open = ref.read(openConversationProvider);
+    if (open != null) ref.read(readingUpProvider.notifier).add(open);
     if (_jumped) return;
     _reading = true;
     _holdTimer?.cancel();
@@ -62,12 +61,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   void release() {
     if (_jumped) return; // a window is not the newest yet
     // At the newest: what arrived meanwhile is read now.
-    final up = ref.read(readingUpProvider);
-    if (up != null &&
-        up == ref.read(openConversationProvider) &&
+    final open = ref.read(openConversationProvider);
+    if (open != null &&
+        ref.read(readingUpProvider).contains(open) &&
         ref.read(appVisibleProvider)) {
-      ref.read(readingUpProvider.notifier).set(null);
-      ref.read(conversationListProvider.notifier).markRead(up);
+      ref.read(readingUpProvider.notifier).remove(open);
+      ref.read(conversationListProvider.notifier).markRead(open);
     }
     if (!_reading) return;
     _reading = false;
@@ -237,6 +236,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     _retryOwed = false;
     final conversationId = ref.watch(openConversationProvider);
     if (_stateFor != conversationId) {
+      // Back in a chat he was reading further up in: its list stands still.
+      _reading = ref.read(readingUpProvider).contains(conversationId);
       final left = _stateFor;
       if (left != null && !wasJumped) _remember(left, _unbroken(state.value));
       _endGap(); // it belonged to the chat left
@@ -325,7 +326,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       // Only while the app is visible: one that lands while it is hidden is
       // marked by the resume catch-up, when the member actually returns.
       if (!message.isFrom(_me ?? '') &&
-          ref.read(readingUpProvider) != conversationId &&
+          !ref.read(readingUpProvider).contains(conversationId) &&
           ref.read(appVisibleProvider)) {
         ref.read(conversationListProvider.notifier).markRead(conversationId);
       }
@@ -598,9 +599,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     _noOlder = answered.length < messagePageSize;
     // Older rows already loaded stay (a scroll position deep in history
     // must not be cut off by a catch-up) -- but only when the new page
-    // overlaps them, so the history never has a gap.
+    // reaches back to them, so the history never has a gap: the oldest row the
+    // server answered was shown before the read began. A waiting message of
+    // one's own, or a row that landed during the read, proves nothing.
     final inPage = {for (final m in value) m.id};
-    if (value.isNotEmpty && shownBefore.any((m) => inPage.contains(m.id))) {
+    if (answered.isNotEmpty &&
+        shownBefore.any((m) => !m.isPending && m.id == answered.first.id)) {
       merged.addAll([
         for (final m in shownBefore)
           if (!m.isPending &&

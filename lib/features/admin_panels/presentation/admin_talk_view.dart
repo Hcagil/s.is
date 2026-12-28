@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/floating_bar.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
 import '../../../app/settings_row.dart';
@@ -29,7 +30,10 @@ class AdminTalkView extends ConsumerStatefulWidget {
   /// What stays open while another panel is shown; null = nothing is kept.
   final AdminKeptPages? kept;
 
-  const AdminTalkView({super.key, this.kept});
+  /// A conversation opened or closed: the screen reads [kept] again.
+  final VoidCallback? onConversation;
+
+  const AdminTalkView({super.key, this.kept, this.onConversation});
 
   @override
   ConsumerState<AdminTalkView> createState() => _AdminTalkViewState();
@@ -46,10 +50,19 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
   }
 
   bool _showDone = false;
+  late bool _told = _open != null;
+
+  /// The screen is told in the same frame, so the list keeps its room.
+  void _show(String? id) {
+    setState(() => _open = id);
+    _told = id != null;
+    widget.onConversation?.call();
+  }
 
   @override
   void initState() {
     super.initState();
+    _told; // read before a gone conversation is dropped
     final s = ref.read(adminPanelsProvider);
     // It may be gone since it was kept.
     if (s.hasSnapshot && !s.snapshot.conversations.any((c) => c.id == _open)) {
@@ -79,6 +92,13 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
       });
     }
 
+    if (_told != (_open != null)) {
+      _told = _open != null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onConversation?.call();
+      });
+    }
+
     if (_open != null) {
       final c = convs.where((c) => c.id == _open).firstOrNull;
       if (c != null) {
@@ -95,7 +115,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) setState(() => _open = null);
+          if (!didPop) _show(null);
         },
         child: AdminConversationView(
           key: ValueKey('admin-conv-$_open'),
@@ -103,44 +123,46 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
           topic: c?.topic ?? '',
           place: _kept.place,
           onPlace: (p) => _kept.place = p,
-          onBack: () => setState(() => _open = null),
+          onBack: () => _show(null),
         ),
       );
     }
 
     final last = lastTimeByConv(s.snapshot.messages);
-    return Column(
-      children: [
-        Expanded(
-          child: convs.isEmpty
-              ? Center(child: Text(l.adminTalkEmpty))
-              : ListView(
-                  key: const PageStorageKey('admin-talk-list'),
-                  children: [
-                    for (final c in s.talkOrder) _tile(c, s, last),
-                    if (s.doneList.isNotEmpty) ...[
-                      SisSettingsRow(
-                        key: const ValueKey('admin-done-header'),
-                        icon: _showDone
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
-                        title: l.adminTalkDoneSection(s.doneList.length),
-                        showArrow: false,
-                        onTap: () => setState(() => _showDone = !_showDone),
-                      ),
-                      const FadeDivider(),
-                      if (_showDone)
-                        for (final c in s.doneList) _tile(c, s, last),
-                    ],
-                  ],
+    final list = convs.isEmpty
+        ? Center(child: Text(l.adminTalkEmpty))
+        : ListView(
+            key: const PageStorageKey('admin-talk-list'),
+            children: [
+              for (final c in s.talkOrder) _tile(c, s, last),
+              if (s.doneList.isNotEmpty) ...[
+                SisSettingsRow(
+                  key: const ValueKey('admin-done-header'),
+                  icon: _showDone
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  title: l.adminTalkDoneSection(s.doneList.length),
+                  showArrow: false,
+                  onTap: () => setState(() => _showDone = !_showDone),
                 ),
-        ),
-        // A take-back that ends after he left its chat is still told here.
-        const AdminUndoBar(safeBottom: false),
-        if (s.latestAnswer('talk') case final a?)
-          AdminAnswerStatusLine(answer: a),
-        const AdminTalkComposer(),
-      ],
+                const FadeDivider(),
+                if (_showDone)
+                  for (final c in s.doneList) _tile(c, s, last),
+              ],
+            ],
+          );
+    return SisUnderDock(
+      fill: SisBrand.of(context).surface,
+      dock: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // A take-back that ends after he left its chat is still told here.
+          const AdminUndoBar(safeBottom: false),
+          AdminUnconfirmedTalk(answers: s.unconfirmedTalk(null)),
+          const AdminTalkComposer(),
+        ],
+      ),
+      child: list,
     );
   }
 
@@ -171,7 +193,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
                 if (c.waiting > 0)
                   Badge(
                     backgroundColor: adminWorkDotColors['shell'],
-                    textColor: Colors.black,
+                    textColor: adminOnWorkBadge,
                     label: Text('${c.waiting}'),
                   ),
                 if (last[c.id] != null || c.at > 0)
@@ -204,7 +226,7 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
               unawaited(
                 ref.read(adminPanelsProvider.notifier).requestHistory(c.id),
               );
-              setState(() => _open = c.id);
+              _show(c.id);
             },
           ),
         ),

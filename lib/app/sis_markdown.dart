@@ -107,7 +107,11 @@ class SisMarkdown extends ConsumerWidget {
     this.color,
     this.selectable = false,
     this.onOtherLink,
+    this.keepBreaks = false,
   });
+
+  /// A single line break in [text] stays a line break (Talk).
+  final bool keepBreaks;
 
   final String text;
   final Color? color;
@@ -133,6 +137,7 @@ class SisMarkdown extends ConsumerWidget {
     return MarkdownBody(
       data: shieldGlobs(text),
       selectable: selectable,
+      softLineBreak: keepBreaks,
       builders: {
         'pre': _WrappingCodeBuilder(style: codeStyle, selectable: selectable),
       },

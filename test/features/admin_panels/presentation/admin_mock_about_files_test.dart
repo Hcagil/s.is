@@ -12,7 +12,9 @@ import '../../../support/fakes.dart' show photoPng, pngBytes;
 import '../../../support/mock_list_host.dart';
 
 const about = {'mock': 5, 'name': 'Tag back', 'version': 3};
-final aboutLine = find.text('About Mock-M-00005 Tag back');
+// the bubble's number (the chip's also carries the version)
+final aboutLine = find.text('\u00a0\u00b7\u00a0Mock\u2011M\u201100005');
+final aboutName = find.text('About Tag back');
 
 /// The chat opened inside mock 5 "Tag back" v3.
 Future<void> openChat(WidgetTester t, MockListHost h) async {
@@ -44,7 +46,7 @@ List<Object?> abouts(MockListHost h) => [
 ];
 
 Future<void> tapX(WidgetTester t, MockListHost h) async {
-  await t.tap(find.byTooltip('Send without Mock-M-00005'));
+  await t.tap(find.byTooltip('Send without Tag back'));
   await h.go(t);
 }
 
@@ -68,6 +70,7 @@ void main() {
     await h.clip(t, 'attach-file');
     expect(abouts(h), [about]);
     expect(aboutLine, findsOneWidget);
+    expect(aboutName, findsWidgets);
     expect(aboutChip, findsOneWidget, reason: 'the chip stays');
     await h.close(t);
   });

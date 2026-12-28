@@ -163,7 +163,6 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       },
     );
     final gate = panels.gate;
-    final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);
 
     if (gate == AdminGate.ready && _pendingConv != null) {
@@ -200,7 +199,8 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     if (gate != AdminGate.ready) _kept = AdminKeptPages();
     final full = _questionPage;
     return Scaffold(
-      backgroundColor: t.background,
+      // The page colour and the soft lights lie under every panel page.
+      backgroundColor: Colors.transparent,
       // A conversation has its own header, with one back arrow.
       appBar: full || (_index == 1 && _kept.conversation != null)
           ? null

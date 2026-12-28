@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../app/brand.dart';
 import '../../../app/new_theme.dart';
 import '../../../app/panel_look.dart';
+import '../../../app/theme.dart';
 import 'admin_text.dart';
 
 /// Admin Panels are English whatever the app language is (owner Q-M-00509).
@@ -31,7 +31,11 @@ class _AdminLook extends StatelessWidget {
     final filled = base.filledButtonTheme.style;
     final line = base.colorScheme.outlineVariant;
     final theme = base.copyWith(
-      extensions: [...base.extensions.values, const PanelSpace()],
+      extensions: [
+        ...base.extensions.values,
+        const PanelSpace(),
+        panelLights(base.extension<SisBrand>()!),
+      ],
       filledButtonTheme: FilledButtonThemeData(
         style: filled?.copyWith(
           foregroundColor: WidgetStateProperty.resolveWith(
@@ -63,10 +67,7 @@ class _AdminLook extends StatelessWidget {
           backgroundColor: Colors.transparent,
         ),
       ),
-      child: ColoredBox(
-        color: theme.scaffoldBackgroundColor,
-        child: SisGlow(child: child),
-      ),
+      child: PanelLight(color: theme.scaffoldBackgroundColor, child: child),
     );
   }
 }

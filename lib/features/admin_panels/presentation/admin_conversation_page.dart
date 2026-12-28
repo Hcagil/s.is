@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_conversation_view.dart';
 import 'admin_english.dart';
@@ -72,7 +71,7 @@ class _AdminConversationPageState extends ConsumerState<AdminConversationPage> {
         .firstOrNull
         ?.text;
     return Scaffold(
-      backgroundColor: SisBrand.of(context).background,
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: AdminConversationView(
           conv: widget.conv,

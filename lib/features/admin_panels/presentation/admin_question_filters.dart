@@ -56,6 +56,12 @@ Widget adminGroupChip(
               showCheckmark: false,
               materialTapTargetSize: MaterialTapTargetSize.padded,
               onSelected: (_) => onTap(),
+              selectedColor: Theme.of(chipContext).colorScheme.primary,
+              labelStyle: selected
+                  ? TextStyle(
+                      color: Theme.of(chipContext).colorScheme.onPrimary,
+                    )
+                  : null,
             );
           },
         ),

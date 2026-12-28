@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'brand.dart';
 import 'theme.dart';
 
 /// Even spacing: distances of the panel pages.
@@ -71,6 +72,55 @@ class PanelGroup extends StatelessWidget {
             : th.textTheme,
       ),
       child: child,
+    );
+  }
+}
+
+/// The brand with the two lights as strong as on the panel pages.
+SisBrand panelLights(SisBrand b) => b.copyWith(
+  glow: b.glow.withValues(alpha: .7),
+  glowDeep: b.glow.withValues(alpha: .4),
+);
+
+/// The page colour with the two soft lights, drawn once and kept as a picture
+/// behind [child]: scrolling over it costs no gradient painting.
+class PanelLight extends StatefulWidget {
+  const PanelLight({super.key, required this.color, required this.child});
+
+  final Color color;
+  final Widget child;
+
+  @override
+  State<PanelLight> createState() => _PanelLightState();
+}
+
+class _PanelLightState extends State<PanelLight> {
+  final _snapshot = SnapshotController(allowSnapshotting: true);
+
+  @override
+  void dispose() {
+    _snapshot.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = SisBrand.of(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        SnapshotWidget(
+          // New colours = a new picture.
+          key: ValueKey((widget.color, b.glow, b.glowDeep)),
+          controller: _snapshot,
+          autoresize: true,
+          child: ColoredBox(
+            color: widget.color,
+            child: const SisGlow(child: SizedBox.expand()),
+          ),
+        ),
+        widget.child,
+      ],
     );
   }
 }

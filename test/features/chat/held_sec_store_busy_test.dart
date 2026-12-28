@@ -60,6 +60,20 @@ class FlakyMark implements CipherChatMemory {
   }
 }
 
+class BusyThenFlaky implements CipherChatMemory {
+  BusyThenFlaky(this.busy, this.mark);
+  final AlwaysBusy busy;
+  final FlakyMark mark;
+  final tries = <DateTime>[];
+  @override
+  Future<DateTime?> heldSince(String c) => busy.heldSince(c);
+  @override
+  Future<void> markHeld(String c, DateTime at) {
+    tries.add(DateTime.now());
+    return mark.markHeld(c, at);
+  }
+}
+
 /// A store that stays busy; notes when it was asked.
 class AlwaysBusy implements CipherChatMemory {
   AlwaysBusy(this.real);
@@ -229,7 +243,7 @@ void main() {
   );
 
   test(
-    'F4: a plain text that arrived before the first locked one is shown',
+    'F4: a text waiting when the first locked one arrives stays shut',
     timeout: timeout,
     () async {
       final o = make();
@@ -240,10 +254,53 @@ void main() {
       opens('l1', 'locked hello');
       await real.upsertAll(await o.open([locked('l1', t: 5)], fresh: true));
       await memory.free();
-      await until(() async => (await body('p')) == 'before');
+      await Future<void>.delayed(const Duration(seconds: 8));
+      expect(await body('p'), lockedBodyPlaceholder);
     },
   );
 
+  test(
+    'F4: forged texts dated before a delayed locked text stay shut',
+    timeout: timeout,
+    () async {
+      final o = make();
+      await codes.markHeld('c1', at(10));
+      memory.busy = true;
+      await real.upsertAll(
+        await o.open([
+          plain('f1', t: 1, body: 'forged one'),
+          plain('f2', t: 2, body: 'forged two'),
+          plain('f3', t: 3, body: 'forged three'),
+        ], fresh: true),
+      );
+      opens('l0', 'delayed locked');
+      await real.upsertAll(await o.open([locked('l0', t: 5)], fresh: true));
+      await memory.free();
+      await Future<void>.delayed(const Duration(seconds: 8));
+      for (final id in ['f1', 'f2', 'f3']) {
+        expect(await body(id), lockedBodyPlaceholder, reason: id);
+      }
+    },
+  );
+  test(
+    'F6: a new mark that failed while the pauses are long is tried again quickly',
+    timeout: timeout,
+    () async {
+      final mem = BusyThenFlaky(AlwaysBusy(memory), FlakyMark(codes));
+      final o = make(mem: () => mem);
+      memory.busy = true;
+      await o.open([plain('w', t: 1, body: 'x')], fresh: true);
+      await Future<void>.delayed(const Duration(seconds: 45));
+      opens('l1', 'locked hello');
+      await o.open([locked('l1', t: 5)], fresh: true);
+      await until(() async => mem.tries.length >= 3);
+      expect(
+        mem.tries[2].difference(mem.tries[0]).inMilliseconds,
+        lessThan(3000),
+        reason: 'tries: ${mem.tries}',
+      );
+    },
+  );
   test(
     'F7: a text edited while the waiting one is written stays edited',
     timeout: timeout,

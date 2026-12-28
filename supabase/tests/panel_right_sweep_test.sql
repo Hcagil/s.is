@@ -268,6 +268,38 @@ select is((select r.res from res r where name = 'M4'), 'UPDATE 1', 'M4 the updat
 select ok((select waited and not early from res where name = 'M4'), 'M4 the e-mail change was still waiting after 4 s');
 select is(has_right('e11'), 0::bigint, 'M4 the e-mail change waited and ended the right itself');
 
+-- CASE F1 and F2 (any error at one person skips only that person): a trigger makes the end of one right fail.
+-- It is dropped after the rollback: this session's read locks would block the drop.
+select rx('f', 'create schema qa_sweep');
+create function fail_for(x text) returns void language sql as $f$
+  select rx('f', format($q$create or replace function qa_sweep.fail() returns trigger language plpgsql as $t$
+begin
+  if right(old.user_id::text, 3) = %L then raise exception 'qa: this right cannot end' using errcode = '22012'; end if;
+  return old;
+end $t$$q$, x)) $f$;
+select fail_for('none');
+select rx('f', 'create trigger qa_fail before delete on app_private.person_rights for each row execute function qa_sweep.fail()');
+select setup();
+select uninvite('e11');
+select uninvite('e21');
+select fail_for('e11');
+select is(sweep(), 'CALL', 'F1 an error at e11 does not fail the run');
+select is(has_right('e11'), 1::bigint, 'F1 the failing person is skipped');
+select is(st('e21'), 'right=0 keys=0 items=0 queued=2', 'F1 the other holder ended completely');
+select fail_for('none');
+select is(sweep(), 'CALL', 'F1 the next run succeeds');
+select is(st('e11'), 'right=0 keys=0 items=0 queued=2', 'F1 the next run ends the skipped person');
+select setup();
+select uninvite('e11');
+select uninvite('e21');
+select fail_for('e21');
+select is(sweep(), 'CALL', 'F2 an error at e21 does not fail the run');
+select is(has_right('e21'), 1::bigint, 'F2 the failing person is skipped');
+select is(st('e11'), 'right=0 keys=0 items=0 queued=2', 'F2 the other holder ended completely');
+select fail_for('none');
+select is(sweep(), 'CALL', 'F2 the next run succeeds');
+select is(st('e21'), 'right=0 keys=0 items=0 queued=2', 'F2 the next run ends the skipped person');
+
 -- CASE D1 (the sweep against a removal by hand in a session that already has the lock)
 select setup();
 select hold('e11');
@@ -353,3 +385,4 @@ select is(has_right('e11'), 0::bigint, 'X2 no right survives the next run');
 select wipe();
 select rx('f', $q$do $d$ begin perform cron.alter_job((select jobid from cron.job where jobname = 'panel-right-sweep'), active := true); end $d$$q$);
 select * from finish(); rollback;
+drop schema qa_sweep cascade;

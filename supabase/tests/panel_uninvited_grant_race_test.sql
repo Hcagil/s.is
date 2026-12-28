@@ -118,4 +118,15 @@ insert into res select race(null, q_email(), null, q_grant());
 select ok((select v like 'err:PNLG1 %' from res), 'G2 the grant is refused as not invited: ' || (select v from res));
 select ok((select v like '%waited=true' from res), 'G2 the grant waited for the e-mail change');
 select is(state(), 'right=0 left=0', 'G2 no right survives: ' || (select v from res));
+-- The same two orders against an invite removal
+select setup(); select ungrant(); truncate res;
+insert into res select race(null, q_grant(), null, q_remove());
+select ok((select v not like 'err:%' from res), 'G3 no error: ' || (select v from res));
+select ok((select v like '%waited=true' from res), 'G3 the invite removal waited for the grant');
+select is(state(), 'right=0 left=0', 'G3 no right survives: ' || (select v from res));
+select setup(); select ungrant(); truncate res;
+insert into res select race(null, q_remove(), null, q_grant());
+select ok((select v like 'err:PNLG1 %' from res), 'G4 the grant is refused as not invited: ' || (select v from res));
+select ok((select v like '%waited=true' from res), 'G4 the grant waited for the invite removal');
+select is(state(), 'right=0 left=0', 'G4 no right survives: ' || (select v from res));
 select wipe(); select * from finish(); rollback;

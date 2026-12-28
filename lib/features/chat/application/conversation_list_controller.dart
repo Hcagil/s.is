@@ -198,7 +198,10 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
         await Future<void>.delayed(pause);
         if (!alive) return const [];
         // Another read answered meanwhile: it is newer than the saved list.
-        if (state case AsyncData(:final value, isLoading: false)) return value;
+        if (state case AsyncData(:final value, isLoading: false)) {
+          loaded = true; // live messages apply from here on
+          return value;
+        }
         final answer = await busyStore.loadUnlessBusy(ownerId!);
         if (!alive) return const [];
         if (answer != null) {

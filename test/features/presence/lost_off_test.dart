@@ -16,7 +16,7 @@ import '../../support/fakes.dart';
 import '../../support/video_fakes.dart';
 import '../profile/settings_and_menu_test.dart' show config;
 import '../profile/switch_told_test.dart'
-    show openPrivacy, online, flip, notSent, refused;
+    show openPrivacy, online, flip, refused;
 import 'lost_switch_test.dart' hide main;
 import 'share_wish_support.dart';
 
@@ -74,9 +74,51 @@ List<String> texts(WidgetTester t) => [
     w.data ?? w.textSpan?.toPlainText() ?? '',
 ];
 
+/// The notice that this phone could not keep the off.
+final notKept = find.byKey(const ValueKey('shareOffNotKept'));
+
+/// Ten minutes on the privacy page: the switch stays off, no such notice.
+Future<void> quiet(WidgetTester t) async {
+  for (var i = 0; i < 120; i++) {
+    await t.pump(const Duration(seconds: 5));
+    expect(online(t), isFalse, reason: 'the switch went on again');
+    expect(notKept, findsNothing, reason: 'told without a reason');
+  }
+}
+
 void main() {
+  testWidgets('screen: the off is kept on the phone: no such notice', (
+    t,
+  ) async {
+    final server = Server();
+    await pumpSis(t, server, Store());
+    await openPrivacy(t);
+    server.refuse = const Err(offline);
+    server.down = true;
+    await flip(t);
+    expect(notKept, findsNothing, reason: 'it was kept');
+    await quiet(t);
+    await endSis(t);
+  });
+
   testWidgets(
-    'waiting off cannot be written on the phone, then a restart: still off',
+    'screen: the kept off cannot be read once after a start: still off, no notice',
+    (t) async {
+      final server = Server();
+      final store = Unreadable()
+        ..kept['u1'] = {ShareKind.presence}
+        ..broken = true;
+      await pumpSis(t, server, store);
+      store.broken = false;
+      await openPrivacy(t);
+      await quiet(t);
+      expect(server.profile.sharePresence, isFalse, reason: 'never sent');
+      await endSis(t);
+    },
+  );
+
+  testWidgets(
+    'the off cannot be written on the phone: still off while the app is open, stored and sent later',
     (t) async {
       final server = Server();
       final store = FullDisk();
@@ -87,16 +129,20 @@ void main() {
       await flush(t);
       expect(p.visible, isFalse, reason: 'fixture: hidden before the restart');
       expect(store.kept, isEmpty, reason: 'fixture: nothing was written');
-      await close(t, p);
+      void off() => expect(p.visible, isFalse, reason: 'shown as online');
+      await watch(t, const Duration(minutes: 2), off);
+
+      store.full = false;
+      await watch(t, const Duration(minutes: 10), off);
+      expect(store.kept['u1'], {
+        ShareKind.presence,
+      }, reason: 'there is room again, but the off was never stored');
 
       server.refuse = null;
       server.down = false;
-      final q = await open(t, server, store);
-      await watch(t, const Duration(minutes: 2), () {
-        expect(q.visible, isFalse, reason: 'shown as online after a restart');
-      });
-      expect(server.profile.sharePresence, isFalse);
-      await close(t, q);
+      await watch(t, const Duration(minutes: 10), off);
+      expect(server.profile.sharePresence, isFalse, reason: 'never sent');
+      await close(t, p);
     },
   );
 
@@ -174,7 +220,7 @@ void main() {
   );
 
   testWidgets(
-    'screen: the off cannot be written, after a restart the person sees off or is told',
+    'screen: the off cannot be written: he is told at once and only once, the switch stays off',
     (t) async {
       final server = Server();
       final store = FullDisk();
@@ -184,22 +230,16 @@ void main() {
       server.down = true;
       await flip(t);
       expect(online(t), isFalse, reason: 'fixture');
-      expect(
-        find.text(notSent),
-        findsOneWidget,
-        reason: 'fixture: ${texts(t)}',
-      );
-      await endSis(t);
+      expect(notKept, findsOneWidget, reason: 'not told: ${texts(t)}');
+      await t.pumpAndSettle(const Duration(seconds: 6));
+      expect(notKept, findsNothing, reason: 'fixture: the notice is gone');
+
+      store.full = false;
+      await quiet(t);
       server.refuse = null;
       server.down = false;
-      await pumpSis(t, server, store);
-      await openPrivacy(t);
-      final condition = !online(t) || find.text(refused).evaluate().isNotEmpty;
-      expect(
-        condition,
-        isTrue,
-        reason: 'on again and nothing said: ${texts(t)}',
-      );
+      await quiet(t);
+      expect(server.profile.sharePresence, isFalse, reason: 'never sent');
       await endSis(t);
     },
   );

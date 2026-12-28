@@ -189,6 +189,10 @@ void main() {
       'server labels some rows with another chat',
       {for (var i = 5; i < 150; i += 10) i},
     ),
+    (
+      'a stretch of 120 rows of another chat, longer than a page',
+      {for (var i = 15; i <= 134; i++) i},
+    ),
   ]) {
     test(name, timeout: const Timeout(Duration(minutes: 2)), () async {
       lying = set;

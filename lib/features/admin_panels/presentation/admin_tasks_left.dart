@@ -60,15 +60,21 @@ class AdminTasksLeft extends StatelessWidget {
       children: [
         ...children,
         if (todo.isNotEmpty)
-          adminTaskCard(l.adminDashTodo, l.adminDashTodoLine, [
-            for (final (i, line) in todo.indexed) ...[
-              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: SisMarkdown(line),
-              ),
+          adminTaskCard(
+            l.adminDashTodo,
+            l.adminDashTodoLine,
+            [
+              for (final (i, line) in todo.indexed) ...[
+                if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: SisMarkdown(line),
+                ),
+              ],
             ],
-          ], headerKey: const ValueKey('admin-tasks-todo')),
+            headerKey: const ValueKey('admin-tasks-todo'),
+            raised: children.isEmpty,
+          ),
       ],
     );
   }

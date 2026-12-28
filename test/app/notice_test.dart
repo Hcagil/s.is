@@ -1,18 +1,20 @@
 // showSisNotice, from its contract in lib/app/notice.dart: the one way SIS
-// reports a result -- a floating pill under the header, one line, gone by
-// itself after about two seconds, told to screen readers as a live region,
+// reports a result -- a floating pill under the header, up to four lines,
+// gone by itself (a short one after about two seconds), told to screen
+// readers as a live region,
 // and different for an error than for a success. Never a SnackBar.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/notice.dart';
 
+import '../support/mock_in_chat.dart' show loadAppFont;
 import '../support/sis_ui.dart';
 
 const long =
     'This notice is far too long to ever fit on one line of a phone screen, '
-    'so it has to be cut short with an ellipsis instead of wrapping onto a '
-    'second and third line and pushing the rest of the screen around';
+    'so it wraps onto a second and a third line, and every word of it can '
+    'be read';
 
 /// A screen with a header, and a button that shows [message].
 Widget screen(String message, {bool isError = false}) => MaterialApp(
@@ -104,20 +106,32 @@ void main() {
     expect(notice, findsNothing, reason: 'nobody has to dismiss it');
   });
 
-  testWidgets('a long message stays on one line, cut with an ellipsis', (
+  testWidgets('a long message wraps, up to four lines, and is shown whole', (
     t,
   ) async {
+    await loadAppFont();
+    t.view
+      ..physicalSize = const Size(360, 780)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await show(t, 'Saved');
+    final oneLine = t.getSize(noticeSaying('Saved')).height;
+    await drainNotice(t);
     await show(t, long);
 
     final text = t.widget<Text>(
       find.descendant(of: notice, matching: find.text(long)),
     );
-    expect(text.maxLines, 1);
-    expect(text.overflow, TextOverflow.ellipsis);
+    expect(text.maxLines, 4);
     final paragraph = t.renderObject<RenderParagraph>(
       find.descendant(of: notice, matching: find.text(long)),
     );
-    expect(paragraph.didExceedMaxLines, isTrue, reason: 'it really was cut');
+    expect(paragraph.didExceedMaxLines, isFalse, reason: 'it was cut');
+    expect(
+      paragraph.size.height,
+      greaterThan(oneLine * 1.9),
+      reason: 'fixture: it needs more than one line',
+    );
     expect(t.takeException(), isNull, reason: 'no overflow stripes');
     // The whole message still reaches a screen reader.
     expect(t.getSemantics(notice).label, contains(long));

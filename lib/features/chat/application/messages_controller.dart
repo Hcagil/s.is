@@ -563,9 +563,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     _noOlder = answered.length < messagePageSize;
     // Older rows already loaded stay (a scroll position deep in history
     // must not be cut off by a catch-up) -- but only when the new page
-    // overlaps them, so the history never has a gap.
+    // reaches back to them, so the history never has a gap: the oldest row the
+    // server answered was shown before the read began. A waiting message of
+    // one's own, or a row that landed during the read, proves nothing.
     final inPage = {for (final m in value) m.id};
-    if (value.isNotEmpty && shownBefore.any((m) => inPage.contains(m.id))) {
+    if (answered.isNotEmpty &&
+        shownBefore.any((m) => !m.isPending && m.id == answered.first.id)) {
       merged.addAll([
         for (final m in shownBefore)
           if (!m.isPending &&

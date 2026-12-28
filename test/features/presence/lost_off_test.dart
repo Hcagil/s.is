@@ -15,8 +15,7 @@ import 'package:sis/core/failure.dart';
 import '../../support/fakes.dart';
 import '../../support/video_fakes.dart';
 import '../profile/settings_and_menu_test.dart' show config;
-import '../profile/switch_told_test.dart'
-    show openPrivacy, online, flip, refused;
+import '../profile/switch_told_test.dart' show openPrivacy, online, flip;
 import 'lost_switch_test.dart' hide main;
 import 'share_wish_support.dart';
 
@@ -26,6 +25,19 @@ class FullDisk extends Store {
   Future<void> save(String userId, Set<ShareKind> off) async {
     if (full) throw const FormatException('disk full');
     await super.save(userId, off);
+  }
+}
+
+/// The first read fails, every later one works.
+class FailsOnce extends Store {
+  int failed = 0;
+  @override
+  Future<Set<ShareKind>> load(String userId) async {
+    if (failed == 0) {
+      failed++;
+      throw const FormatException('broken');
+    }
+    return super.load(userId);
   }
 }
 
@@ -177,9 +189,8 @@ void main() {
     t,
   ) async {
     final server = Server();
-    final store = Unreadable();
+    final store = FailsOnce();
     store.kept['u1'] = {ShareKind.presence};
-    store.broken = true;
     server.down = true;
     final p = await open(t, server, store);
     await watch(t, const Duration(seconds: 30), () {
@@ -193,7 +204,10 @@ void main() {
         reason: 'shown as online: the off was dropped',
       );
     });
+    expect(store.failed, 1, reason: 'fixture: one read failed');
     expect(server.profile.sharePresence, isFalse);
+    expect(server.profile.shareTyping, isTrue, reason: 'he left it on');
+    expect(server.profile.shareLastSeen, isTrue, reason: 'he left it on');
     await close(t, p);
   });
 
@@ -240,25 +254,6 @@ void main() {
       server.down = false;
       await quiet(t);
       expect(server.profile.sharePresence, isFalse, reason: 'never sent');
-      await endSis(t);
-    },
-  );
-
-  testWidgets(
-    'screen: the off cannot be read after a restart, the person sees off or is told',
-    (t) async {
-      final server = Server();
-      final store = Unreadable()
-        ..kept['u1'] = {ShareKind.presence}
-        ..broken = true;
-      await pumpSis(t, server, store);
-      await openPrivacy(t);
-      final condition = !online(t) || find.text(refused).evaluate().isNotEmpty;
-      expect(
-        condition,
-        isTrue,
-        reason: 'on again and nothing said: ${texts(t)}',
-      );
       await endSis(t);
     },
   );

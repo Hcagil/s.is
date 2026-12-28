@@ -157,9 +157,12 @@ void showSisNoticeOn(
       child: _Expires(
         after: SisNotice.durationFor(message, isError: isError),
         onExpired: dismiss,
-        child: Center(
-          child: (keep ?? (child) => child)(
-            SisNotice(key: noticeKey, message: message, isError: isError),
+        // It stays for seconds now: taps go through to what is under it.
+        child: IgnorePointer(
+          child: Center(
+            child: (keep ?? (child) => child)(
+              SisNotice(key: noticeKey, message: message, isError: isError),
+            ),
           ),
         ),
       ),

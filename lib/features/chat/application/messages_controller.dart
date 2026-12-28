@@ -725,12 +725,15 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       for (final m in rows)
         if (isNotKnownSeal(m.sealed) && _rejudged.add(m.id)) m,
     ];
+    // The member these rows belong to: an answer that arrives after a switch is dropped.
+    if (!ref.mounted) return;
+    final owner = ref.read(currentUserIdProvider);
     while (marked.isNotEmpty && ref.mounted) {
       final anchor = marked.last;
       final result = await ref
           .read(chatRepositoryProvider)
           .messagesAround(conversationId, anchor);
-      if (!ref.mounted) return;
+      if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
       if (result is! Ok<List<Message>>) {
         // Offline or refused: asked again the next time they are read.
         _rejudged.removeAll([for (final m in marked) m.id]);
@@ -741,13 +744,24 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         for (final m in result.value)
           if (ids.contains(m.id) && !_isHidden(m.id)) m.id: m,
       };
-      _persist(answer.values);
+      // Only a row still shown as "not known" and not deleted is replaced: a delete or edit that came during the request stands.
+      final waiting = {
+        for (final m in state.value ?? const <Message>[])
+          if (isNotKnownSeal(m.sealed) && !m.isDeleted) m.id,
+      };
+      final usable = {
+        for (final id in answer.keys)
+          if (waiting.contains(id)) id: answer[id]!,
+      };
+      // Dropped answers are free to be asked again when read.
+      _rejudged.removeAll(answer.keys.where((id) => !usable.containsKey(id)));
+      _persist(usable.values);
       final now = state.value;
-      if (now != null && now.any((m) => answer.containsKey(m.id))) {
-        state = AsyncData([for (final m in now) answer[m.id] ?? m]);
+      if (now != null && now.any((m) => usable.containsKey(m.id))) {
+        state = AsyncData([for (final m in now) usable[m.id] ?? m]);
       }
       // Still not known (the store was busy again): asked at the next read.
-      for (final m in answer.values) {
+      for (final m in usable.values) {
         if (isNotKnownSeal(m.sealed)) _rejudged.remove(m.id);
       }
       marked.removeWhere((m) => m.id == anchor.id || answer.containsKey(m.id));

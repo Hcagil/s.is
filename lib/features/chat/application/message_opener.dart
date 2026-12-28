@@ -105,10 +105,6 @@ class StoreMessageOpener implements MessageOpener {
   bool _asking = false;
   // The member whose rows are waiting; another one (or none) drops them.
   String? _askFor;
-  // Waiting row id -> time of the first newly arrived locked text of its chat that was decrypted while it waited.
-  final Map<String, DateTime> _lockedLater = {};
-  // Chats with a locked row being opened right now.
-  final Set<String> _opening = {};
 
   @override
   Stream<Message> get reopened => _reopened.stream;
@@ -152,8 +148,6 @@ class StoreMessageOpener implements MessageOpener {
     _askPause = _firstAsk;
     _unsure.clear();
     _unmarked.clear();
-    _lockedLater.clear();
-    _opening.clear();
     _askFor = null;
     _publish();
     _done.clear();
@@ -221,13 +215,11 @@ class StoreMessageOpener implements MessageOpener {
             await _retryPending(rows[i].senderId, inBatch);
           } catch (_) {}
         }
-        _opening.add(rows[i].conversationId);
         try {
-          out[i] = await _openOne(rows[i], keys, arriving: fresh);
+          out[i] = await _openOne(rows[i], keys);
         } catch (_) {
           out[i] = rows[i].withPlain(lockedBodyPlaceholder, null);
         }
-        _opening.remove(rows[i].conversationId);
         if (rows[i].olmType == 0 && !isLockedPlaceholder(out[i].body)) {
           preKeyPeers.add(rows[i].senderId);
         }
@@ -291,6 +283,11 @@ class StoreMessageOpener implements MessageOpener {
         final at = _unmarked[m.conversationId];
         if (at == null || m.createdAt.isBefore(at)) {
           _unmarked[m.conversationId] = m.createdAt;
+          // A new unwritten mark is tried again soon, whatever pause was reached.
+          _askPause = _firstAsk;
+          _askTimer?.cancel();
+          _askTimer = null;
+          _askLater();
         }
       }
     }
@@ -378,13 +375,6 @@ class StoreMessageOpener implements MessageOpener {
     // If the server leaves a chat out of the list, deleteConversation wipes its rows and sync_state; the held mark survives, so only rows backdated before the first locked message pass, the same limit as a fresh install.
     // A plain text the server refuses after the first locked text: one that is new to the phone, sits in the range it holds, or was shut before is not trusted by its date.
     if (first == null) return m;
-    // Nothing older than a lock that came after this text: the chat was not private when it arrived.
-    final later = _lockedLater[m.id];
-    if (later != null &&
-        !first.isBefore(later) &&
-        !m.createdAt.isAfter(later)) {
-      return m;
-    }
     final shut = m.withPlain(lockedBodyPlaceholder, null);
     if (m.createdAt.isAfter(first)) return shut;
     final doubted = await _doubted(m, fresh);
@@ -431,9 +421,8 @@ class StoreMessageOpener implements MessageOpener {
   /// Opens one locked row [m]; never decrypts the same ciphertext twice (the memory of this run, then the stored copy, answer first). [keys] holds the peers' checked keys already looked up in this call.
   Future<Message> _openOne(
     Message m,
-    Map<String, Result<ClaimedKeys?>> keys, {
-    bool arriving = false,
-  }) async {
+    Map<String, Result<ClaimedKeys?>> keys,
+  ) async {
     final cipher = m.ciphertext!;
     final hash = sha256.convert(utf8.encode(cipher)).toString();
     final slot = '${m.id}:$hash';
@@ -517,8 +506,6 @@ class StoreMessageOpener implements MessageOpener {
         // Hidden while this decrypt ran: the text is dropped, never stored or shown.
         if (_forgotten.contains(m.id)) return fallback;
         final plain = m.withPlain(env.text, env.card, sealed: hash);
-        // Only a text decrypted now, as it arrives, is new: a repeated row is not decrypted again.
-        if (arriving && m.editedAt == null) _noteLocked(m);
         _pending.remove(m.id);
         _publish();
         _remember(slot, plain);
@@ -541,16 +528,6 @@ class StoreMessageOpener implements MessageOpener {
         return fallback;
       case Err():
         return fallback;
-    }
-  }
-
-  void _noteLocked(Message locked) {
-    for (final u in _unsure.values) {
-      if (u.row.conversationId != locked.conversationId) continue;
-      final at = _lockedLater[u.row.id];
-      if (at == null || locked.createdAt.isBefore(at)) {
-        _lockedLater[u.row.id] = locked.createdAt;
-      }
     }
   }
 
@@ -614,11 +591,6 @@ class StoreMessageOpener implements MessageOpener {
         final out = await _judge(m, entry.fresh, memory, asked);
         // Still not known, or dropped or replaced (reset, forget, a newer row) during the wait.
         if (out == null || stale() || !identical(_unsure[m.id]?.row, m)) {
-          continue;
-        }
-        // A locked text of this chat is being opened: its outcome may change this answer.
-        if (isLockedPlaceholder(out.body) &&
-            _opening.contains(m.conversationId)) {
           continue;
         }
         // The answer is written over the "not known" placeholder, also when no screen listens.

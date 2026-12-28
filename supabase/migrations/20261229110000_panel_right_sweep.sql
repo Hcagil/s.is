@@ -42,15 +42,18 @@ begin
 end $$;
 revoke all on function app_private.panel_uninvited() from public, anon, authenticated;
 
--- no right for an account that is not invited, also when the grant crosses an e-mail change
+-- a panel right only for an invited account with a confirmed e-mail, else an error and nothing stored; a grant and an e-mail change of one account wait for each other
 create or replace function app_private.panel_grant_check() returns trigger
 language plpgsql security definer set search_path = '' set lock_timeout = '5s' as $$
+declare v_email text; v_confirmed timestamptz;
 begin
   -- waits for an e-mail change of this account that is running, then reads the new address
-  perform 1 from auth.users u where u.id = new.user_id for share;
-  if not app_private.is_allowed(new.user_id) then
-    raise warning 'panel right not granted: the account is not invited';
-    return null;
+  select u.email, u.email_confirmed_at into v_email, v_confirmed from auth.users u where u.id = new.user_id for share;
+  if not exists (select 1 from app_private.allowlist a where a.email = lower(btrim(v_email))) then
+    raise exception 'panel right refused: only an invited person with a confirmed e-mail may get it, and this account is not invited: invite its e-mail address first' using errcode = 'PNLG1';
+  end if;
+  if v_confirmed is null then
+    raise exception 'panel right refused: only an invited person with a confirmed e-mail may get it, and this e-mail is not confirmed: wait for the first sign-in' using errcode = 'PNLG1';
   end if;
   return new;
 end $$;

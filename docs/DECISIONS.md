@@ -815,7 +815,7 @@ font is never fetched at run time.
 - The existing tables stay unchanged (the invite list and the sign-in accounts only get a trigger, file storage and the live channel only get access rules). Four existing functions learn the new accounts and buckets: `has_app_access`, `is_bot`, `admin_cmd_list` and `sweeper_claim`.
 - Some logic exists twice, so a fix may be needed in both.
 - Turning a person on is a database step.
-- A panel right ends when its holder is no longer invited. An hourly job, apart from the cleanup job, ends any right that two events at the same moment, or a lock it would not wait for, left behind. A right given to an account that is not invited is not stored.
+- A panel right ends when its holder is no longer invited. An hourly job, apart from the cleanup job, ends any right that two events at the same moment, or a lock it would not wait for, left behind. A panel right for an account that is not invited, or whose e-mail is not confirmed, is refused with an error and not stored.
 
 **Rejected.** Reusing the owner's tables, functions and bucket, because they assume exactly one owner, a new phone key there deletes all waiting rows, and whoever is let in can read and delete every file.
 ## 2026-12-27 — A send from the admin view waits on the phone and goes by itself

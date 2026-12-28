@@ -45,6 +45,8 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   // An "off" the server never got is sent again at every read that says "on",
   // until it says off or refuses.
   final _refused = <ShareKind>{};
+  // "on" being saved: the stored "off" stays until the server takes the "on".
+  final _turningOn = <ShareKind>{};
 
   @override
   Future<OwnProfile> build() async {
@@ -56,6 +58,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     _blind = false;
     _sending.clear();
     _refused.clear();
+    _turningOn.clear();
     ref.onDispose(() => _timer?.cancel());
     // Reconnected: ask again now, not at the next pause.
     final rejoin = ref
@@ -105,11 +108,21 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     }
     final still = {
       for (final kind in kept)
-        if (row.shares(kind) && !_refused.contains(kind)) kind,
+        if (row.shares(kind) &&
+            !_refused.contains(kind) &&
+            !_turningOn.contains(kind))
+          kind,
     };
-    await wish.forget(row.userId, kept.difference({..._sending, ...still}));
+    await wish.forget(
+      row.userId,
+      kept.difference({..._sending, ..._turningOn, ...still}),
+    );
     if (!ref.mounted) return null;
-    ref.read(unconfirmedOffProvider.notifier).set({..._sending, ...still});
+    ref.read(unconfirmedOffProvider.notifier).set({
+      ..._sending,
+      ...still,
+      ...kept.intersection(_turningOn),
+    });
     // Off at the server now: a refusal not told yet is over.
     ref.read(refusedOffProvider.notifier).remove({
       for (final kind in ShareKind.values)
@@ -270,6 +283,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       shareReadStatus,
     ].any((value) => value != null);
     _refused.removeAll({...off, ...on});
+    _turningOn.removeAll(off);
     // He is acting on it: an older refusal is not told any more.
     ref.read(refusedOffProvider.notifier).remove({...off, ...on});
     final wish = ref.read(shareWishProvider);
@@ -287,9 +301,9 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       if (!await wish.add(current.userId, off)) offNotKept?.call();
     }
     if (current != null && on.isNotEmpty) {
-      final unconfirmed = ref.read(unconfirmedOffProvider.notifier);
-      unconfirmed.set(ref.read(unconfirmedOffProvider).difference(on));
-      await wish.drop(current.userId, on);
+      _turningOn.addAll(on);
+      // A read asked before this tap does not count.
+      wish.generation++;
     }
     final gen = wish.generation;
     final result = await repo.save(
@@ -303,8 +317,14 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       avatarVisibility: avatarVisibility,
     );
     _sending.removeAll(off);
-    if (!ref.mounted) return result;
     final fresh = gen == wish.generation;
+    // shortcut: a second "on" tap whose first one fails keeps the off; tap again.
+    final taken = on.intersection(_turningOn);
+    _turningOn.removeAll(on);
+    if (result is Ok && current != null && taken.isNotEmpty) {
+      await wish.drop(current.userId, taken);
+    }
+    if (!ref.mounted) return result;
     // A read asked before this answer does not say what happened.
     if (switched) wish.generation++;
     switch (result) {

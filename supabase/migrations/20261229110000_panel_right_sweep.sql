@@ -1,5 +1,6 @@
 -- the hourly sweep: the invite list now decides. A procedure with a commit per person, so only one person's locks are
--- held at a time (commit forbids security definer and a set clause, hence the full names). A skipped person waits an hour.
+-- held at a time (commit forbids security definer and a set clause, hence the full names). Any error on one person skips
+-- only that person until the next run; a cancelled run or a lost connection still stops it (others does not catch those).
 create or replace procedure app_private.end_uninvited_panels()
 language plpgsql
 as $$
@@ -11,7 +12,7 @@ begin
     begin
       perform pg_catalog.set_config('lock_timeout', '5s', true);
       delete from app_private.person_rights r where r.user_id = v_id and r.right_name = 'panel' and not app_private.is_allowed(r.user_id);
-    exception when lock_not_available or deadlock_detected then
+    exception when others then
       raise warning 'panel right sweep: one person left for the next run (%)', sqlstate;
     end;
     commit;
@@ -43,13 +44,15 @@ end $$;
 revoke all on function app_private.panel_uninvited() from public, anon, authenticated;
 
 -- a panel right only for an invited account with a confirmed e-mail, else an error and nothing stored; a grant and an e-mail change of one account wait for each other
+-- the invite row is locked too, so a removal that crosses the grant either comes first (error) or waits and then ends the right
 create or replace function app_private.panel_grant_check() returns trigger
 language plpgsql security definer set search_path = '' set lock_timeout = '5s' as $$
 declare v_email text; v_confirmed timestamptz;
 begin
   -- waits for an e-mail change of this account that is running, then reads the new address
   select u.email, u.email_confirmed_at into v_email, v_confirmed from auth.users u where u.id = new.user_id for share;
-  if not exists (select 1 from app_private.allowlist a where a.email = lower(btrim(v_email))) then
+  perform 1 from app_private.allowlist a where a.email = lower(btrim(v_email)) for share;
+  if not found then
     raise exception 'panel right refused: only an invited person with a confirmed e-mail may get it, and this account is not invited: invite its e-mail address first' using errcode = 'PNLG1';
   end if;
   if v_confirmed is null then

@@ -1,0 +1,225 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sis/app/sis_app.dart';
+import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/notifications/application/push_controller.dart';
+import 'package:sis/features/presence/application/presence_controllers.dart';
+import 'package:sis/features/profile/application/profile_controller.dart';
+import 'package:sis/features/profile/application/share_wish.dart';
+import 'package:sis/features/profile/domain/share_wish.dart';
+import 'package:sis/features/auth/application/session_controller.dart';
+import 'package:sis/features/update/application/update_controller.dart';
+import 'package:sis/core/failure.dart';
+
+import '../../support/fakes.dart';
+import '../../support/video_fakes.dart';
+import '../profile/settings_and_menu_test.dart' show config;
+import '../profile/switch_told_test.dart'
+    show openPrivacy, online, flip, notSent, refused;
+import 'lost_switch_test.dart' hide main;
+import 'share_wish_support.dart';
+
+class FullDisk extends Store {
+  bool full = true;
+  @override
+  Future<void> save(String userId, Set<ShareKind> off) async {
+    if (full) throw const FormatException('disk full');
+    await super.save(userId, off);
+  }
+}
+
+class Unreadable extends Store {
+  bool broken = false;
+  @override
+  Future<Set<ShareKind>> load(String userId) async {
+    if (broken) throw const FormatException('broken');
+    return super.load(userId);
+  }
+}
+
+Future<void> pumpSis(
+  WidgetTester t,
+  Server server,
+  ShareWishStore store,
+) async {
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        ...videoOverrides(),
+        runtimeConfigProvider.overrideWithValue(config),
+        authRepositoryProvider.overrideWithValue(FakeAuth(session: true)),
+        updateRepositoryProvider.overrideWithValue(FakeUpdate()),
+        chatRepositoryProvider.overrideWithValue(FakeChat()),
+        presenceRepositoryProvider.overrideWithValue(PresenceFake()),
+        profileRepositoryProvider.overrideWithValue(server),
+        pushSourceProvider.overrideWithValue(PushSourceFake()),
+        pushRegistryProvider.overrideWithValue(PushRegistryFake()),
+        attachmentCacheProvider.overrideWithValue(AttachmentCacheFake()),
+        shareWishStoreProvider.overrideWithValue(store),
+      ],
+      child: const SisApp(),
+    ),
+  );
+  await t.pumpAndSettle();
+}
+
+Future<void> endSis(WidgetTester t) async {
+  await t.pumpWidget(const SizedBox());
+  await t.pump(const Duration(minutes: 10));
+}
+
+List<String> texts(WidgetTester t) => [
+  for (final w in t.widgetList<Text>(find.byType(Text)))
+    w.data ?? w.textSpan?.toPlainText() ?? '',
+];
+
+void main() {
+  testWidgets(
+    'waiting off cannot be written on the phone, then a restart: still off',
+    (t) async {
+      final server = Server();
+      final store = FullDisk();
+      final p = await open(t, server, store);
+      server.refuse = const Err(offline);
+      server.down = true;
+      await p.share(false);
+      await flush(t);
+      expect(p.visible, isFalse, reason: 'fixture: hidden before the restart');
+      expect(store.kept, isEmpty, reason: 'fixture: nothing was written');
+      await close(t, p);
+
+      server.refuse = null;
+      server.down = false;
+      final q = await open(t, server, store);
+      await watch(t, const Duration(minutes: 2), () {
+        expect(q.visible, isFalse, reason: 'shown as online after a restart');
+      });
+      expect(server.profile.sharePresence, isFalse);
+      await close(t, q);
+    },
+  );
+
+  testWidgets(
+    'control: the waiting off is written, then a restart: still off',
+    (t) async {
+      final server = Server();
+      final store = Store();
+      final p = await open(t, server, store);
+      server.refuse = const Err(offline);
+      server.down = true;
+      await p.share(false);
+      await flush(t);
+      expect(p.visible, isFalse, reason: 'fixture: hidden before the restart');
+      expect(store.kept['u1'], {
+        ShareKind.presence,
+      }, reason: 'fixture: off was written');
+      await close(t, p);
+
+      server.refuse = null;
+      server.down = false;
+      final q = await open(t, server, store);
+      await watch(t, const Duration(minutes: 2), () {
+        expect(q.visible, isFalse, reason: 'shown as online after a restart');
+      });
+      expect(server.profile.sharePresence, isFalse);
+      await close(t, q);
+    },
+  );
+
+  testWidgets('waiting off cannot be read once after a restart: still off', (
+    t,
+  ) async {
+    final server = Server();
+    final store = Unreadable();
+    store.kept['u1'] = {ShareKind.presence};
+    store.broken = true;
+    server.down = true;
+    final p = await open(t, server, store);
+    await watch(t, const Duration(seconds: 30), () {
+      expect(p.visible, isFalse, reason: 'fixture');
+    });
+    server.down = false;
+    await watch(t, const Duration(minutes: 2), () {
+      expect(
+        p.visible,
+        isFalse,
+        reason: 'shown as online: the off was dropped',
+      );
+    });
+    expect(server.profile.sharePresence, isFalse);
+    await close(t, p);
+  });
+
+  testWidgets(
+    'waiting off that could not be read is still on the phone at the next start',
+    (t) async {
+      final server = Server();
+      final store = Unreadable();
+      store.kept['u1'] = {ShareKind.presence};
+      store.broken = true;
+      final p = await open(t, server, store);
+      await watch(t, const Duration(minutes: 1), () {});
+      await close(t, p);
+      expect(store.kept['u1'], {
+        ShareKind.presence,
+      }, reason: 'erased from the phone');
+      store.broken = false;
+      final q = await open(t, server, store);
+      await watch(t, const Duration(minutes: 2), () {});
+      expect(q.visible, isFalse);
+      expect(server.profile.sharePresence, isFalse);
+      await close(t, q);
+    },
+  );
+
+  testWidgets(
+    'screen: the off cannot be written, after a restart the person sees off or is told',
+    (t) async {
+      final server = Server();
+      final store = FullDisk();
+      await pumpSis(t, server, store);
+      await openPrivacy(t);
+      server.refuse = const Err(offline);
+      server.down = true;
+      await flip(t);
+      expect(online(t), isFalse, reason: 'fixture');
+      expect(
+        find.text(notSent),
+        findsOneWidget,
+        reason: 'fixture: ${texts(t)}',
+      );
+      await endSis(t);
+      server.refuse = null;
+      server.down = false;
+      await pumpSis(t, server, store);
+      await openPrivacy(t);
+      final condition = !online(t) || find.text(refused).evaluate().isNotEmpty;
+      expect(
+        condition,
+        isTrue,
+        reason: 'on again and nothing said: ${texts(t)}',
+      );
+      await endSis(t);
+    },
+  );
+
+  testWidgets(
+    'screen: the off cannot be read after a restart, the person sees off or is told',
+    (t) async {
+      final server = Server();
+      final store = Unreadable()
+        ..kept['u1'] = {ShareKind.presence}
+        ..broken = true;
+      await pumpSis(t, server, store);
+      await openPrivacy(t);
+      final condition = !online(t) || find.text(refused).evaluate().isNotEmpty;
+      expect(
+        condition,
+        isTrue,
+        reason: 'on again and nothing said: ${texts(t)}',
+      );
+      await endSis(t);
+    },
+  );
+}

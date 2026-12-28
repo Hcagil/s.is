@@ -730,6 +730,8 @@ final class SupabaseChatRepository
           })
           .select(_messageColumns)
           .single();
+      final foreign = foreignAnswer(conversationId, row);
+      if (foreign != null) return Err(foreign);
       return Ok((await _open([_toMessage(row)])).first);
     } on PostgrestException catch (e) {
       if (e.code == 'LNKP1' && preview != null) {
@@ -1034,6 +1036,8 @@ final class SupabaseChatRepository
         // No row visible although the id is taken: RLS hides it, not yours.
         return known ?? const Err(DeniedFailure());
       }
+      final foreign = foreignAnswer(conversationId, row);
+      if (foreign != null) return Err(foreign);
       // The sender already has the photo: never download it back. Kept under
       // the stored path (a retried send's row names its first upload).
       await _cache.write(
@@ -1456,7 +1460,10 @@ final class SupabaseChatRepository
         'edit_message',
         params: {'message': message.id, 'body': body.trim()},
       );
-      return Ok((await _open([_toMessage(row as Map<String, dynamic>)])).first);
+      final answered = row as Map<String, dynamic>;
+      final foreign = foreignAnswer(message.conversationId, answered);
+      if (foreign != null) return Err(foreign);
+      return Ok((await _open([_toMessage(answered)])).first);
     } catch (e) {
       return Err(_asFailure(e));
     }

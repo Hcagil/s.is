@@ -35,10 +35,12 @@ final class NetworkFailure extends Failure {
     String Function(AppLocalizations s) pick, {
     bool retryable = false,
     String? reason,
+    ServerBusy? busy,
   }) => NetworkFailure(
     pick(failureStrings),
     retryable: retryable,
     reason: reason,
+    busy: busy,
   );
 
   @override

@@ -155,6 +155,11 @@ class StoreMessageOpener implements MessageOpener {
     _cache?.clear();
   }
 
+  /// A row that waited is now readable: the open chat is told, as no other read replaces its placeholder there.
+  void _tell(Message m) {
+    if (!isLockedPlaceholder(m.body) && !_reopened.isClosed) _reopened.add(m);
+  }
+
   Future<T> _serial<T>(Future<T> Function() job) => _queue.run(job);
 
   bool _locked(Message m) =>
@@ -215,10 +220,19 @@ class StoreMessageOpener implements MessageOpener {
             await _retryPending(rows[i].senderId, inBatch);
           } catch (_) {}
         }
+        final waited = _pending.containsKey(rows[i].id);
         try {
           out[i] = await _openOne(rows[i], keys);
         } catch (_) {
           out[i] = rows[i].withPlain(lockedBodyPlaceholder, null);
+        }
+        if (waited &&
+            out[i].deletion == null &&
+            !isLockedPlaceholder(out[i].body) &&
+            !_forgotten.contains(rows[i].id)) {
+          _pending.remove(rows[i].id);
+          _publish();
+          _tell(out[i]);
         }
         if (rows[i].olmType == 0 && !isLockedPlaceholder(out[i].body)) {
           preKeyPeers.add(rows[i].senderId);
@@ -312,7 +326,10 @@ class StoreMessageOpener implements MessageOpener {
       final judged = await _judge(m, arrived, memory, asked);
       if (judged != null) {
         out[i] = judged;
-        if (_unsure.remove(m.id) != null) changed = true;
+        if (_unsure.remove(m.id) != null) {
+          changed = true;
+          _tell(judged);
+        }
       } else {
         // Another member signed in during the wait: shut, and not asked again.
         out[i] = _notKnown(m, arrived, ask: me == null || _me() == me);
@@ -520,7 +537,8 @@ class StoreMessageOpener implements MessageOpener {
           if (now?.deletion != null) return now!;
         } catch (_) {}
         return plain;
-      case Err(failure: SessionPendingFailure()):
+      // A busy store waits like a missing session: asked again, not "could not be opened".
+      case Err(failure: SessionPendingFailure() || SessionStoreFailure()):
         _wait(m);
         return fallback;
       case Err(failure: UnreadableMessageFailure()):

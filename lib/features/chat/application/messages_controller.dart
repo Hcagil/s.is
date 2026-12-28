@@ -1396,14 +1396,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// open screen through Realtime.
   Future<Result<Message>> editMessage(Message message, String body) async {
     final text = body.trim();
+    // The lock decision and the answer are held against the chat that is open, never the label of the stored row (CWE-345).
+    final chat = ref.read(openConversationProvider);
+    if (chat == null) return const Err(DeniedFailure());
     // A direct chat with a verified partner edits the locked text with a fresh ciphertext; any other chat edits it plain. A locking failure edits nothing (never plain).
     final lock = await ref
         .read(textLockerProvider)
-        .lock(
-          conversationId: message.conversationId,
-          messageId: message.id,
-          text: text,
-        );
+        .lock(conversationId: chat, messageId: message.id, text: text);
     final Result<Message> result;
     switch (lock) {
       case Err(:final failure):
@@ -1427,6 +1426,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         };
     }
     if (result case Ok(:final value)) {
+      // An answer that names another chat is a failed edit: the old text stays.
+      if (value.conversationId != chat) {
+        return Err(NetworkFailure.localized((s) => s.failServer));
+      }
       _persist([value]);
       if (ref.mounted) _edited(value);
     }

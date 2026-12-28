@@ -3,6 +3,7 @@ import 'package:sis/core/failure.dart';
 import 'package:sis/features/chat/application/message_opener.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
+import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 import 'package:sis/features/crypto/data/drift_security_code_store.dart';
 import 'package:sis/features/crypto/data/olm_key_engine.dart';
@@ -12,7 +13,7 @@ import 'package:sis/features/chat/domain/message_store.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 import '../../support/opener_fakes.dart';
-import 'data/store/store_harness.dart' show StoreHarness;
+import 'data/store/store_harness.dart' show StoreHarness, at;
 import 'held_question_store_busy_test.dart' hide main;
 
 /// Only the write of the "private from now on" mark meets the busy store.
@@ -33,6 +34,31 @@ class MarkBusy implements CipherChatMemory {
       raw.close();
     }
   }
+}
+
+/// A store whose reads fail for a reason that is not "busy".
+class ReadsFail extends SlowStore {
+  ReadsFail(super.real);
+  Never _fail() => throw StateError('disk image is malformed');
+  @override
+  Future<Set<String>> messageIds(String conversationId) async => _fail();
+  @override
+  Future<List<Message>> newest(String conversationId, {int limit = 50}) async =>
+      _fail();
+  @override
+  Future<List<Message>> older(
+    String conversationId,
+    DateTime before, {
+    int limit = 50,
+  }) async => _fail();
+  @override
+  Future<List<Message>> around(
+    String conversationId,
+    String messageId, {
+    int each = 50,
+  }) async => _fail();
+  @override
+  Future<StoredSync?> syncState(String conversationId) async => _fail();
 }
 
 class _Keys implements PickleKeyStore {
@@ -90,6 +116,14 @@ void main() {
   void opens(String id, String text) =>
       engine.answer[ct(id)] = () => Ok(encodeEnvelope(id: id, text: text));
 
+  Future<void> hold() async {
+    memory.busy = false;
+    opens('l1', 'locked hello');
+    await make().open([locked('l1', t: 5)]);
+    final held = await codes.heldSince('c1');
+    expect(held!.isAtSameMomentAs(at(5)), isTrue);
+  }
+
   const timeout = Timeout(Duration(minutes: 2));
 
   group('held edges store busy', () {
@@ -124,6 +158,28 @@ void main() {
         expect(again.single.body, 'locked hello');
         await real.upsertAll(again);
         expect((await real.newest('c1')).single.body, 'locked hello');
+      },
+    );
+
+    test(
+      'private chat, a history page while reads fail: shut',
+      timeout: timeout,
+      () async {
+        await hold();
+        final r = await make(store: () => ReadsFail(real))
+            .open([plain('r1', t: 1, body: 'unproven')]);
+        expect(r.single.body, lockedBodyPlaceholder);
+      },
+    );
+
+    test(
+      'private chat, a live message while reads fail: shut',
+      timeout: timeout,
+      () async {
+        await hold();
+        final r = await make(store: () => ReadsFail(real))
+            .open([plain('r2', t: 1, body: 'unproven')], fresh: true);
+        expect(r.single.body, lockedBodyPlaceholder);
       },
     );
   });

@@ -204,7 +204,7 @@ void main() {
     });
   });
 
-  group('6 store missing or failing: date rule only', () {
+  group('6 store missing: date rule only; store failing: shut', () {
     test('store null', () async {
       memory.held['c1'] = at(5);
       final o = make(store: () => null);
@@ -224,7 +224,7 @@ void main() {
       final before = await o.open([
         plain('r1', t: 1, body: 'kept'),
       ], fresh: true);
-      expect(before.single.body, 'kept');
+      expect(before.single.body, lockedBodyPlaceholder, reason: 'reads fail');
       final after = await o.open([
         plain('r2', t: 6, body: 'late'),
       ], fresh: true);
@@ -241,7 +241,7 @@ void main() {
       await hold();
       final res = await make(store: () => _ReadThrows(real))
           .open([plain('r3', t: 3, body: 'kept 3')]);
-      expect(res.single.body, 'kept 3');
+      expect(res.single.body, lockedBodyPlaceholder);
     });
   });
 

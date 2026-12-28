@@ -7,6 +7,7 @@ import '../../../app/bubble_box.dart';
 import '../../../app/chat_header.dart';
 import '../../../app/delivery_tick.dart';
 import '../../../app/grey_option.dart';
+import '../../../app/panel_glass.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../app/floating_bar.dart';
@@ -250,97 +251,96 @@ class AdminConversationView extends ConsumerWidget {
             ? box.maxHeight
             : null;
         final head = room == null || room >= 210;
-        return Column(
+        final topParts = <Widget>[
+          if (head)
+            SisChatHeader(
+              backKey: const ValueKey('admin-talk-back'),
+              onBack: onBack,
+              // A long name with large letters scrolls here; the
+              // write box keeps its room.
+              title: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: math.max(48, box.maxHeight / 4),
+                ),
+                child: SingleChildScrollView(
+                  key: const ValueKey('admin-talk-title'),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  // The whole name, the number under it.
+                  child: AdminCutName(
+                    title,
+                    name: parts.length > 1 ? parts.first : '',
+                    below: true,
+                    style: Theme.of(context).textTheme.titleMedium,
+                    numberStyle: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ),
+              actions: [
+                const AdminConnAction(),
+                // Grey: not in Talk yet.
+                GreyOption(
+                  name: 'talk-menu',
+                  label: MaterialLocalizations.of(context).showMenuTooltip,
+                  child: IconButton(
+                    icon: const Icon(Icons.more_vert_rounded),
+                    onPressed: () {},
+                  ),
+                ),
+              ],
+            ),
+          if (head && loading)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Text(
+                l.adminTalkHistoryLoading,
+                key: const ValueKey('admin-talk-history-loading'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            )
+          else if (head && older)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Text(
+                l.adminTalkOlderMissing,
+                key: const ValueKey('admin-talk-older-missing'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            )
+          else if (head && short)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Text(
+                l.adminTalkTruncated,
+                key: const ValueKey('admin-talk-truncated'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ];
+        Widget page(BuildContext context, double top) => Column(
           children: [
-            if (head)
-              SisChatHeader(
-                backKey: const ValueKey('admin-talk-back'),
-                onBack: onBack,
-                // A long name with large letters scrolls here; the
-                // write box keeps its room.
-                title: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: math.max(48, box.maxHeight / 4),
-                  ),
-                  child: SingleChildScrollView(
-                    key: const ValueKey('admin-talk-title'),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    // The whole name, the number under it.
-                    child: AdminCutName(
-                      title,
-                      name: parts.length > 1 ? parts.first : '',
-                      below: true,
-                      style: Theme.of(context).textTheme.titleMedium,
-                      numberStyle: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ),
-                actions: [
-                  const AdminConnAction(),
-                  // Grey: not in Talk yet.
-                  GreyOption(
-                    name: 'talk-menu',
-                    label: MaterialLocalizations.of(context).showMenuTooltip,
-                    child: IconButton(
-                      icon: const Icon(Icons.more_vert_rounded),
-                      onPressed: () {},
-                    ),
-                  ),
-                ],
-              ),
-            if (head && loading)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Text(
-                  l.adminTalkHistoryLoading,
-                  key: const ValueKey('admin-talk-history-loading'),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              )
-            else if (head && older)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Text(
-                  l.adminTalkOlderMissing,
-                  key: const ValueKey('admin-talk-older-missing'),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              )
-            else if (head && short)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Text(
-                  l.adminTalkTruncated,
-                  key: const ValueKey('admin-talk-truncated'),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
+            if (!panelGlassOn) ...topParts,
             Expanded(
               child: SisUnderDock(
-                fill: SisBrand.of(context).surface,
-                dock: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AdminTalkComposer(
-                      key: ValueKey('admin-composer-$conv'),
-                      conv: conv,
-                      about: about,
-                      compact: room != null,
-                      showChip:
-                          room == null ||
-                          room >=
-                              88 + MediaQuery.textScalerOf(context).scale(24),
-                    ),
-                  ],
+                fill: panelGlassWriting
+                    ? Colors.transparent
+                    : SisBrand.of(context).surface,
+                dock: PanelGlass(
+                  writing: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AdminTalkComposer(
+                        key: ValueKey('admin-composer-$conv'),
+                        conv: conv,
+                        about: about,
+                        compact: room != null,
+                        showChip:
+                            room == null ||
+                            room >=
+                                88 + MediaQuery.textScalerOf(context).scale(24),
+                      ),
+                    ],
+                  ),
                 ),
                 child: Stack(
                   fit: StackFit.expand,
@@ -380,7 +380,8 @@ class AdminConversationView extends ConsumerWidget {
                             onPlace: onPlace,
                             sends: sends,
                             below: s.latestAnswer('talk', id: conv)?.status,
-                            padding: _listPadding,
+                            // The oldest row can be read below the glass.
+                            padding: _listPadding + EdgeInsets.only(top: top),
                             older: older.reversed.toList(),
                             newer: rows.sublist(at + 1),
                           ),
@@ -408,6 +409,20 @@ class AdminConversationView extends ConsumerWidget {
               ),
             ),
           ],
+        );
+        if (!panelGlassOn) return page(context, 0);
+        return PanelUnderHeader(
+          header: topParts.isEmpty
+              ? null
+              : PanelGlass(
+                  header: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: topParts,
+                  ),
+                ),
+          builder: page,
         );
       },
     );

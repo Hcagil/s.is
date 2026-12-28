@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/new_theme.dart';
+import '../../../app/panel_glass.dart';
 import '../../../app/panel_look.dart';
 import '../../../app/theme.dart';
 import 'admin_text.dart';
@@ -35,6 +36,11 @@ class _AdminLook extends StatelessWidget {
         ...base.extensions.values,
         const PanelSpace(),
         panelLights(base.extension<SisBrand>()!),
+        if (panelGlassOn)
+          panelBarColors(
+            base.extension<SisBrand>()!,
+            base.brightness == Brightness.dark,
+          ),
       ],
       filledButtonTheme: FilledButtonThemeData(
         style: filled?.copyWith(
@@ -67,7 +73,11 @@ class _AdminLook extends StatelessWidget {
           backgroundColor: Colors.transparent,
         ),
       ),
-      child: PanelLight(color: theme.scaffoldBackgroundColor, child: child),
+      child: PanelLight(
+        color: theme.scaffoldBackgroundColor,
+        // One backdrop for the page's glass: header, writing area, bar.
+        child: panelGlassShared ? BackdropGroup(child: child) : child,
+      ),
     );
   }
 }

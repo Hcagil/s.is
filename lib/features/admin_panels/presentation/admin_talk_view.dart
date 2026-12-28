@@ -76,9 +76,8 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
     final l = AppLocalizations.of(context);
 
     if (!s.hasSnapshot) {
-      return const Align(
-        alignment: Alignment.topCenter,
-        child: SisProgressLine(),
+      return const SafeArea(
+        child: Align(alignment: Alignment.topCenter, child: SisProgressLine()),
       );
     }
 

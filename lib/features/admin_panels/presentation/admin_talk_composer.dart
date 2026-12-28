@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/grey_option.dart';
 import '../../../app/notice.dart';
+import '../../../app/panel_glass.dart';
 import '../../../app/theme.dart';
 import '../../../app/writing_box.dart';
 import '../../../core/failure.dart';
@@ -205,7 +206,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       children: [
         if (_about case final a? when widget.showChip)
           Material(
-            color: t.surface,
+            color: panelGlassWriting ? Colors.transparent : t.surface,
             child: Align(
               alignment: Alignment.centerLeft,
               child: Padding(
@@ -273,7 +274,19 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
               ),
             ),
           ),
-        box,
+        // On glass the writing box lets it show through.
+        if (panelGlassWriting)
+          Theme(
+            data: Theme.of(context).copyWith(
+              extensions: [
+                ...Theme.of(context).extensions.values,
+                t.copyWith(surface: Colors.transparent, muted: t.text),
+              ],
+            ),
+            child: box,
+          )
+        else
+          box,
       ],
     );
   }

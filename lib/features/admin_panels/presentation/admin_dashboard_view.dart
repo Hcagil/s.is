@@ -26,9 +26,8 @@ class AdminDashboardView extends ConsumerWidget {
     final t = SisBrand.of(context);
 
     if (!s.hasSnapshot) {
-      return const Align(
-        alignment: Alignment.topCenter,
-        child: SisProgressLine(),
+      return const SafeArea(
+        child: Align(alignment: Alignment.topCenter, child: SisProgressLine()),
       );
     }
 

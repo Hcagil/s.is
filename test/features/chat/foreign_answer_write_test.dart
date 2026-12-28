@@ -386,6 +386,25 @@ void main() {
     },
   );
 
+  test('p3: an edit of a shown message carrying another chat label still goes out locked, because the open chat c1 is private', () async {
+    final app = await _app();
+    final shown = _shownM1(app.c)!;
+    final copy = Message(
+      id: shown.id,
+      conversationId: 'g1',
+      senderId: shown.senderId,
+      body: shown.body,
+      createdAt: shown.createdAt,
+    );
+    app.server.log.clear();
+    await app.c.read(messagesProvider.notifier).editMessage(copy, 'changed');
+    await _settle();
+    final w = app.server.writes.single;
+    expect(w.path.endsWith('/rpc/edit_message_encrypted'), isTrue);
+    expect(w.body['p_ciphertext'], isNotNull);
+    expect(w.body.values, isNot(contains('changed')));
+  });
+
   test('a: a locked send answered with a group is an error, stays locked, and can be asked again by its id', () async {
     final d = await _data();
     Future<Result<Message>> send() => d.enc.send(

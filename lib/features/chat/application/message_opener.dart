@@ -174,6 +174,8 @@ class StoreMessageOpener implements MessageOpener {
   Future<List<Message>> open(List<Message> rows, {bool fresh = false}) {
     final memory = _memory();
     final me = _me();
+    // Signed out or switched since the rows arrived (none yet at arrival is no switch).
+    bool other() => me != null && _me() != me;
     // Deleted while waiting: there is nothing left to ask about or to send.
     var dropped = false;
     for (final m in rows) {
@@ -186,7 +188,7 @@ class StoreMessageOpener implements MessageOpener {
     }
     return _serial<List<Message>>(() async {
       // Another member signed in before this turn came: nothing of theirs is touched.
-      if (_me() != me) return _shutAll(rows, fresh, ask: false);
+      if (other()) return _shutAll(rows, fresh, ask: false);
       // A real open restarts the backoff: the old (maybe 5-minute) timer is replaced by a 5 s one.
       _timer?.cancel();
       _timer = null;
@@ -212,7 +214,7 @@ class StoreMessageOpener implements MessageOpener {
       final inBatch = {for (final i in order) rows[i].id};
       final preKeyPeers = <String>{};
       for (final i in order) {
-        if (_me() != me) return _shutAll(rows, fresh, ask: false);
+        if (other()) return _shutAll(rows, fresh, ask: false);
         // A pre-key message may drop the peer's old sessions: rows of that peer still waiting open with them first.
         if (rows[i].olmType == 0) {
           try {
@@ -236,10 +238,10 @@ class StoreMessageOpener implements MessageOpener {
           await _retryPending(peer, inBatch);
         } catch (_) {}
       }
-      if (_me() != me) return _shutAll(rows, fresh, ask: false);
+      if (other()) return _shutAll(rows, fresh, ask: false);
       return _guardPlain(out, rows, memory, fresh, me);
     }).catchError((_) {
-      final out = _shutAll(rows, fresh, ask: _me() == me, memory: memory);
+      final out = _shutAll(rows, fresh, ask: !other(), memory: memory);
       _publish();
       _askLater();
       return out;
@@ -316,7 +318,7 @@ class StoreMessageOpener implements MessageOpener {
         if (_unsure.remove(m.id) != null) changed = true;
       } else {
         // Another member signed in during the wait: shut, and not asked again.
-        out[i] = _notKnown(m, arrived, ask: _me() == me);
+        out[i] = _notKnown(m, arrived, ask: me == null || _me() == me);
         changed = true;
       }
     }

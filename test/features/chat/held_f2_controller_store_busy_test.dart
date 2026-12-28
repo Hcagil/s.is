@@ -56,6 +56,8 @@ late _Session session;
 class _Repo extends ChatFake {
   _Repo() : super(self: 'me');
   bool off = false;
+  List<Message>? landing; // answer for the anchor [landingAnchor], not opened
+  String? landingAnchor;
   Future<List<Message>> Function(List<Message>)? opened;
   Future<Result<List<Message>>> _o(Result<List<Message>> r) async =>
       r is Ok<List<Message>> ? Ok(await opened!(r.value)) : r;
@@ -68,6 +70,8 @@ class _Repo extends ChatFake {
     Message anchor,
   ) async => off
       ? const Err(NetworkFailure('offline'))
+      : anchor.id == landingAnchor
+      ? Ok(landing!)
       : _o(await super.messagesAround(conversationId, anchor));
 }
 
@@ -264,6 +268,40 @@ void extraTests() {
       jumpHold.complete();
       await jump;
       await f;
+    },
+  );
+
+  test(
+    'a jump lands while the answer for a waiting row is on its way: the row still gets its text',
+    timeout: timeout,
+    () async {
+      await prepare(private: false);
+      final c = app();
+      await openChat(c);
+      await until(() async => chat.hasLiveListener('c1'));
+      chat.confirmSubscription();
+      await Future<void>.delayed(
+        const Duration(seconds: 3),
+      ); // let the live reload pass
+      final hold = chat.holdAround();
+      final f = c.read(messagesProvider.notifier).loadOlder();
+      await until(() async => arounds() > 0);
+      await until(() async => body(c, 'h60') != null);
+      chat.landing = [
+        for (final m in await real.newest('c1', limit: 500))
+          if (!m.createdAt.isAfter(all[70].createdAt)) m,
+      ];
+      chat.landingAnchor = 'h20';
+      await c.read(messagesProvider.notifier).jumpToAround(all[20]);
+      expect(body(c, 'h149'), isNull, reason: 'setup: the jump has landed');
+      expect(
+        body(c, 'h60'),
+        lockedBodyPlaceholder,
+        reason: 'setup: still waiting',
+      );
+      hold.complete();
+      await f;
+      await until(() async => body(c, 'h60') == 'row 60');
     },
   );
 

@@ -36,6 +36,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   Timer? _timer;
   int _asks = 0;
   bool _asking = false;
+  bool _askAgain = false;
   bool _unsure = false;
   // "off" being saved right now: a read cannot end these.
   final _sending = <ShareKind>{};
@@ -170,12 +171,21 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
 
   // Asks for the real values without clearing the screen.
   Future<void> _ask() async {
-    if (_asking) return;
+    if (_asking) {
+      _askAgain = true;
+      return;
+    }
     _asking = true;
     final gen = ref.read(shareWishProvider).generation;
     final result = await ref.read(profileRepositoryProvider).load();
     _asking = false;
     if (!ref.mounted) return;
+    // Asked again while this read was out (a later tap): read once more now,
+    // this answer may be older than that tap.
+    if (_askAgain) {
+      _askAgain = false;
+      return _ask();
+    }
     if (result case Ok(:final value)) {
       final shown = await _known(value, gen);
       if (!ref.mounted) return;

@@ -221,7 +221,7 @@ void main() {
     );
 
     testWidgets(
-      'typing the stand-in finds the staff chat although its name is known',
+      'typing the stand-in does not find the staff chat when its name is known',
       (WidgetTester t) async {
         await pumpStaffApp(t, staff: StaffRegistryFake(stored: staffNames()));
         await openForward(t);

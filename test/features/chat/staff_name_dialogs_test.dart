@@ -50,7 +50,7 @@ Future<void> openMuted(WidgetTester t) async {
 
 /// Check if the delete box shows a name that is not the fallback.
 bool boxNames(WidgetTester t, String n) =>
-    shown(t).any((x) => x.contains(n) && x != n);
+    shown(t).any((x) => x.contains(n) && x != n && !x.contains(groupTitle));
 
 /// Check if the muted list shows a name that is not the fallback.
 bool listNames(WidgetTester t, String n) => shown(t).any((x) => x.contains(n));

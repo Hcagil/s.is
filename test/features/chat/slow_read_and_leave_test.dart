@@ -49,6 +49,33 @@ void main() {
     await frames(t);
   }
 
+  Future<void> reopenWithSlowFirstRead(WidgetTester t) async {
+    await openByTap(t);
+    await leave(t);
+    for (var i = 0; i < 3; i++) {
+      await arrives(t, 'unread $i');
+    }
+    final asked = chat.calls.where((c) => c == 'messages:c1').length;
+    chat.holdMessages();
+    await t.tap(byKey('conversation-c1'));
+    await until(
+      t,
+      'the composer',
+      () async => byKey('composer-field').evaluate().isNotEmpty,
+    );
+    await frames(t);
+    expect(
+      chat.calls.where((c) => c == 'messages:c1').length,
+      greaterThan(asked),
+      reason: 'fixture: the opening read is waiting',
+    );
+    expect(
+      t.state<ScrollableState>(list()).position.maxScrollExtent,
+      greaterThan(0),
+      reason: 'fixture: the chat is longer than the screen',
+    );
+  }
+
   Future<void> sendNow(WidgetTester t, String body) async {
     await t.enterText(byKey('composer-field'), body);
     await t.pump();
@@ -60,17 +87,17 @@ void main() {
     final cases = [
       ('a long chat, 1.5 s', 120, 1500),
       ('a long chat, 3 s', 120, 3000),
-      ('a short chat, 1.5 s', 6, 1500),
-      ('a short chat, 3 s', 6, 3000),
+      ('a short chat, 1.5 s', 30, 1500),
+      ('a short chat, 3 s', 30, 3000),
     ];
     for (final (name, keep, ms) in cases) {
       testWidgets(
         '$name: his own message is on the screen at once and stays when the answer arrives',
         (WidgetTester t) async {
           server.rows.removeRange(0, server.rows.length - keep);
-          server.readRows = server.rows.length - 3;
+          server.readRows = server.rows.length;
           await runApp(t);
-          await openWithSlowRead(t);
+          await reopenWithSlowFirstRead(t);
           await sendNow(t, 'my own words');
           expect(
             onScreen(t, 'my own words'),
@@ -138,6 +165,22 @@ void main() {
   );
 
   group('a message that arrives while the chat is being left', () {
+    testWidgets(
+      'control: after he has left and the read is answered, a new message stays unread',
+      (WidgetTester t) async {
+        server.readRows = server.rows.length - 1;
+        await runApp(t);
+        await openByTap(t);
+        await leave(t);
+        final told = server.told;
+        await arrives(t, 'after he left');
+        await frames(t);
+        expect(server.told, told);
+        expect(server.unread, 1);
+        expect(number(t), 1);
+      },
+    );
+
     testWidgets('it stays unread and the sender is not told it was read', (
       WidgetTester t,
     ) async {

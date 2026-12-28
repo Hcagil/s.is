@@ -113,6 +113,22 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
+  test('the pickle key appears while the guard waits for the busy store: nothing is set aside', () async {
+    await makeStore(key: validKeyA, pickle: 'ACCOUNT-PICKLE');
+    kc.put(cryptoGroup, storeKeyName, validKeyA);
+    // no pickle key yet
+    final raw = lock();
+    var done = false;
+    final running = guard().then((_) => done = true);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    expect(done, isFalse, reason: 'setup: the guard is still waiting');
+    kc.put(cryptoGroup, pickleKeyName, validKeyA);
+    unlock(raw);
+    await running.timeout(const Duration(seconds: 60));
+    expect(file.existsSync(), isTrue);
+    final names = [for (final f in dir.listSync()) p.basename(f.path)];
+    expect(names, everyElement(isNot(matches(_orphan))));
+  }, timeout: const Timeout(Duration(minutes: 2)));
   test(
     'store busy the whole time: returns without error and changes nothing',
     () async {

@@ -125,6 +125,20 @@ void main() {
   });
 
   // 5
+  test('an erased store: throws, no new key', () async {
+    final s = await withAccount();
+    await s.clear();
+    threw(await outcome(s.holdsKeys));
+    noNewKey(await askForKey(s));
+  });
+
+  test('a store without an owner: throws, no new key', () async {
+    final s = driftStore('', dir, validKeyA);
+    open.add(s);
+    threw(await outcome(s.holdsKeys));
+    noNewKey(await askForKey(s));
+  });
+
   test('keys there: true, no new key', () async {
     final s = await withAccount();
     expect(await s.holdsKeys(), isTrue);

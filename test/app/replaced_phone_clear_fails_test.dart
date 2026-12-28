@@ -1,6 +1,6 @@
 // Emptying the waiting line fails on a replaced phone (the store is busy):
-// the phone still signs out, and nobody says the messages are gone while
-// they are still there.
+// the phone still signs out, and he is still told how many unsent messages
+// are gone: signing out deletes the whole store file.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/domain/message_store.dart';
@@ -28,7 +28,7 @@ class BusyWorld extends World {
 
 void main() {
   testWidgets(
-    'the waiting line cannot be emptied: signed out all the same, no word that it is gone',
+    'the waiting line cannot be emptied: signed out all the same, and told how many are gone',
     (WidgetTester t) async {
       final w = BusyWorld();
       await t.pumpWidget(w.app());
@@ -48,8 +48,12 @@ void main() {
       expect(w.push.forgotten, ['device-token-1']);
       expect(
         find.byKey(const ValueKey('replaced-unsent')),
-        findsNothing,
-        reason: 'says they were deleted, but they are still there',
+        findsOneWidget,
+        reason: 'not told that unsent messages are gone',
+      );
+      expect(
+        find.text('3 unsent messages were deleted from this phone.'),
+        findsOneWidget,
       );
     },
   );

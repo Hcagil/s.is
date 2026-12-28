@@ -357,6 +357,24 @@ select is(
   'cleanup first: at every stop both holders end at once, nothing fails, the invited holder stays'
 );
 
+select is(
+  coalesce(
+    (
+      select string_agg(
+        concat_ws(' | ', r.stop, r.sweep_res, r.cleanup_res, r.e11, r.e21, r.e31),
+        E'\n' order by r.stop
+      )
+      from results r
+      where r.first_op = 'sweep'
+        and row(r.sweep_res, r.cleanup_res, r.e11, r.e21, r.e31) is distinct from row('CALL'::text, 'ok'::text, 'right=0 keys=0 items=0 queued=2'::text, 'right=0 keys=0 items=0 queued=2'::text, 'right=1 keys=2 items=2 queued=0'::text)
+    ),
+    ''
+  ),
+  '',
+  'sweep first: at every stop both holders end at once, nothing fails, the invited holder stays'
+);
+select is((select count(*) from results), 26::bigint, 'both orders ran at all 13 stops');
+
 -- 2. Diag for stood cases
 select diag(
   'stood: ' ||

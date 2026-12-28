@@ -1,6 +1,7 @@
 // The answer to a send or an edit counts only if it names the chat it was made
 // in. Real repositories over a recording server: what the phone really sends.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,8 @@ import 'package:sis/features/chat/application/chat_drafts.dart';
 import 'package:sis/features/chat/application/message_opener.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
 import 'package:sis/features/chat/data/supabase_chat_repository.dart';
+import 'package:sis/features/chat/data/supabase_chat_file_repository.dart';
+import 'package:sis/features/chat/domain/file_attachment.dart';
 import 'package:sis/features/chat/data/supabase_encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
@@ -113,6 +116,14 @@ class _Server {
     final path = req.url.path;
     log.add((method: req.method, path: path, body: body));
     final one = (req.headers['Accept'] ?? '').contains('vnd.pgrst.object');
+    if (one && req.method == 'GET' && history.isEmpty) {
+      return http.Response(
+        jsonEncode({'code': 'PGRST116', 'message': 'no rows'}),
+        406,
+        request: req,
+        headers: {'content-type': 'application/json'},
+      );
+    }
     Object? answer = <Object?>[];
     if (path.contains('/storage/')) {
       answer = {'Key': 'k', 'Id': 'i'};
@@ -285,6 +296,39 @@ Message? _shownM1(ProviderContainer c) =>
         .where((m) => m.id == 'm1')
         .firstOrNull;
 
+typedef _Data = ({
+  _Server server,
+  SupabaseChatRepository chat,
+  SupabaseChatFileRepository files,
+  SupabaseEncryptedMessageRepository enc,
+});
+
+/// The real data layer alone, over the recording server.
+Future<_Data> _data() async {
+  final server = _Server();
+  final client = await server.client();
+  return (
+    server: server,
+    chat: SupabaseChatRepository(client, cache: AttachmentCacheFake()),
+    files: SupabaseChatFileRepository(client),
+    enc: SupabaseEncryptedMessageRepository(client),
+  );
+}
+
+PickedFile _file() {
+  final dir = Directory.systemTemp.createTempSync('fa-');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  final f = File('${dir.path}/note.txt')
+    ..writeAsBytesSync(List<int>.filled(200, 7));
+  return PickedFile(
+    id: 'f1',
+    path: f.path,
+    name: 'note.txt',
+    mime: 'text/plain',
+    size: 200,
+  );
+}
+
 void main() {
   test('b1: a locked edit answered with a group fails and the old text stays in its own chat', () async {
     final app = await _app();
@@ -341,4 +385,74 @@ void main() {
       expect(_shownM1(app.c)?.body, 'changed');
     },
   );
+
+  test('a: a locked send answered with a group is an error, stays locked, and can be asked again by its id', () async {
+    final d = await _data();
+    Future<Result<Message>> send() => d.enc.send(
+      id: 'm2',
+      conversationId: 'c1',
+      ciphertext: 'Y3Q=',
+      olmType: 1,
+    );
+    d.server.answerChat = 'g1';
+    expect(await send(), isA<Err<Message>>());
+    expect(d.server.writes.single.body['ciphertext'], 'Y3Q=');
+    d.server.answerChat = 'c1';
+    d.server.log.clear();
+    final again = await send();
+    expect(again, isA<Ok<Message>>());
+    expect((again as Ok<Message>).value.conversationId, 'c1');
+    expect(d.server.writes.single.body['id'], 'm2');
+    expect(d.server.writes.single.body['ciphertext'], 'Y3Q=');
+  });
+
+  final cases = <(String, Future<Result<Message>> Function(_Data d))>[
+    (
+      'plain send',
+      (d) => d.chat.send(id: 'm3', conversationId: 'g1', body: 'hi'),
+    ),
+    (
+      'plain edit',
+      (d) => d.chat.editMessage(
+        Message(
+          id: 'm4',
+          conversationId: 'g1',
+          senderId: 'u1',
+          body: 'old',
+          createdAt: DateTime.now(),
+        ),
+        'new',
+      ),
+    ),
+    (
+      'file',
+      (d) => http.runWithClient(
+        () => d.files.send('g1', _file()),
+        () => MockClient(d.server._handle),
+      ),
+    ),
+  ];
+
+  for (final (name, call) in cases) {
+    test('c: $name answered with another chat is an error', () async {
+      final d = await _data();
+      d.server.answerChat = 'g2';
+      final r = await call(d);
+      expect(d.server.writes, isNotEmpty);
+      expect(r, isA<Err<Message>>(), reason: '$r');
+    });
+
+    test('d: control, $name with an honest answer is ok', () async {
+      final d = await _data();
+      d.server.answerChat = 'g1';
+      final r = await call(d);
+      expect(
+        r,
+        isA<Ok<Message>>(),
+        reason:
+            '${d.server.log.map((e) => '${e.method} ${e.path}').toList()} $r',
+      );
+      expect((r as Ok<Message>).value.conversationId, 'g1');
+    });
+  }
 }

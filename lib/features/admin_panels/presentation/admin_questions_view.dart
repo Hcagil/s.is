@@ -402,7 +402,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
                   key: const PageStorageKey('admin-questions-list'),
                   padding: sisUnderBar(
                     context,
-                    const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    const EdgeInsets.fromLTRB(16, panelCardGap, 16, 16),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -511,7 +511,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       final dark = Theme.of(context).brightness == Brightness.dark;
       into.add(
         Container(
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: panelCardGap),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: raised ? (dark ? t.surfaceHigh : t.surface) : t.background,

@@ -42,7 +42,7 @@ import '../../chat/domain/message.dart';
 import 'admin_talk_time.dart';
 
 final _chatOverrides = adminChatOverrides();
-const _listPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
+const _listPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 8);
 
 class AdminConversationView extends ConsumerWidget {
   const AdminConversationView({

@@ -40,7 +40,7 @@ class AdminPcLine extends StatelessWidget {
       label: semantics,
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Wrap(
           spacing: 8,
           runSpacing: 2,
@@ -85,7 +85,7 @@ class AdminPcLine extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                   ],
                   Text(value, style: style, softWrap: false),
                 ],

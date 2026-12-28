@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/panel_look.dart';
+
 /// The header inside a section card (Questions, All tasks): title, a small
 /// line under it, and on the right the section's Send button, if it has one.
 class AdminQuestionGroupHeader extends StatelessWidget {
@@ -17,9 +19,9 @@ class AdminQuestionGroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 52),
+      constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        padding: panelRowPadding,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -30,7 +32,7 @@ class AdminQuestionGroupHeader extends StatelessWidget {
                 children: [
                   Text(title, style: Theme.of(context).textTheme.titleMedium),
                   if (line.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     Text(line, style: Theme.of(context).textTheme.bodySmall),
                   ],
                 ],

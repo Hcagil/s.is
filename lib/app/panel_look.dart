@@ -2,6 +2,31 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
+/// Even spacing: distances of the panel pages.
+const panelCardGap = 16.0;
+const panelRowPadding = EdgeInsets.all(16);
+const panelHeadingPadding = EdgeInsets.fromLTRB(0, 24, 0, 8);
+
+/// Present in a theme = the shared rows and bubbles are spaced evenly. Without
+/// it they look as in the main app.
+class PanelSpace extends ThemeExtension<PanelSpace> {
+  const PanelSpace();
+
+  final double rowMinHeight = 56;
+  final EdgeInsets rowPadding = panelRowPadding;
+  final EdgeInsets twoLineRowPadding = const EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 8,
+  );
+  final double bubbleGap = 4;
+
+  @override
+  PanelSpace copyWith() => this;
+
+  @override
+  PanelSpace lerp(PanelSpace? other, double t) => other ?? this;
+}
+
 /// The look of the panel pages, in one place.
 List<BoxShadow> panelShadow(BuildContext context) {
   return [

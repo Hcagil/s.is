@@ -110,9 +110,9 @@ class AdminDashboardView extends ConsumerWidget {
           Padding(
             padding: EdgeInsets.fromLTRB(
               0,
-              d.ecoOn != null || d.focusMode != null ? 16 : 0,
+              d.ecoOn != null || d.focusMode != null ? 24 : 0,
               0,
-              4,
+              8,
             ),
             child: Text(
               l.adminDashWorking,
@@ -135,7 +135,7 @@ class AdminDashboardView extends ConsumerWidget {
         ],
         if (d.usage.any((u) => _usageKinds.contains(u.kind))) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            padding: panelHeadingPadding,
             child: Text(
               l.adminDashUsage,
               style: Theme.of(context).textTheme.titleMedium,
@@ -164,7 +164,7 @@ class AdminDashboardView extends ConsumerWidget {
         ],
         if (d.sessions.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            padding: panelHeadingPadding,
             child: Text(
               l.adminDashContext,
               style: Theme.of(context).textTheme.titleMedium,

@@ -185,7 +185,7 @@ class AdminFileBubble extends ConsumerWidget {
                                   color: Colors.white,
                                   size: 18,
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
                                     AppLocalizations.of(context)
@@ -231,7 +231,7 @@ class AdminFileBubble extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               card,
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(plain, style: TextStyle(color: fg)),
             ],
           )
@@ -269,7 +269,7 @@ class AdminFileBubble extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               body,
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               SisMarkdown(
                 linked,
                 color: fg,

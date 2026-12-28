@@ -61,7 +61,7 @@ Future<void> offThenOn(WidgetTester t, Server s, String key) async {
 void main() {
   for (final (key, name, read) in names) {
     testWidgets(
-      '$name: off, then a refused on without internet; internet back: he sees the switch turn itself on',
+      '$name: off, then a refused on without internet; internet back: it stays off here and on the server',
       (WidgetTester t) async {
         final server = Server();
         final store = Store();
@@ -79,7 +79,7 @@ void main() {
     );
 
     testWidgets(
-      '$name: the same with an app restart in between, still offline at the start',
+      '$name: stays off after an app restart that starts without internet',
       (WidgetTester t) async {
         final server = Server();
         final store = Store();
@@ -103,7 +103,7 @@ void main() {
       },
     );
 
-    testWidgets('$name: the same, the app is started again with internet', (
+    testWidgets('$name: stays off after an app restart with internet', (
       WidgetTester t,
     ) async {
       final server = Server();
@@ -139,6 +139,34 @@ void main() {
         for (final (_, _, r) in names) {
           if (r != read) expect(r(server), isTrue, reason: 'he left it on');
         }
+        await endSis(t);
+      },
+    );
+
+    testWidgets(
+      '$name: a refused on, then a second on the server takes: it stays on',
+      (WidgetTester t) async {
+        final server = Server();
+        final store = Store();
+        await pumpSis(t, server, store);
+        await openPrivacy(t);
+        await offThenOn(t, server, key);
+        back(server);
+        await tapSwitch(t, key);
+        await noticeGone(t);
+        for (var i = 0; i < 120; i++) {
+          await t.pump(const Duration(seconds: 5));
+          expect(
+            on(t, key),
+            isTrue,
+            reason: 'the old off won over the second on',
+          );
+        }
+        expect(
+          read(server),
+          isTrue,
+          reason: 'the server never got the second on',
+        );
         await endSis(t);
       },
     );

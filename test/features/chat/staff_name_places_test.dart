@@ -125,7 +125,7 @@ Future<void> start(WidgetTester t, Place p, StaffRegistryFake staff) async {
 
 void main() {
   for (final p in places) {
-    testWidgets('${p.name} shows the stand-in although the name is known', (
+    testWidgets('${p.name} shows the server name of the staff chat', (
       WidgetTester t,
     ) async {
       await start(t, p, StaffRegistryFake(stored: staffNames()));
@@ -139,7 +139,7 @@ void main() {
     });
 
     testWidgets(
-      '${p.name} keeps the stand-in when the name arrives while it is open',
+      '${p.name} takes the server name when it arrives while it is open',
       (WidgetTester t) async {
         final gate = Completer<void>();
         await start(

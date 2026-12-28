@@ -32,7 +32,7 @@ void main() {
     (const Locale('tr'), staffTr, l10nTr.staffChatTitleFallback),
   ]) {
     testWidgets(
-      '[${locale.languageCode}] a message found in a staff chat shows a stand-in, not the chat name',
+      '[${locale.languageCode}] a message found in a staff chat shows the server name of the chat',
       (WidgetTester t) async {
         await pumpStaffApp(
           t,
@@ -85,7 +85,7 @@ void main() {
   );
 
   testWidgets(
-    'the round picture of the hit has the first letters of the stand-in',
+    'the round picture of the hit has the first letters of the server name',
     (WidgetTester t) async {
       expect(
         initialsOf(staffTr),

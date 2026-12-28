@@ -38,6 +38,7 @@ class BusyMemory implements CipherChatMemory {
     busy = false;
     await until(() async => _locks == 0);
   }
+
   Future<T> _gated<T>(Future<T> Function() call) async {
     if (!busy) return call();
     final raw = _lock();

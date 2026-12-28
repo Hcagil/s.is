@@ -137,6 +137,104 @@ void main() {
 
   const timeout = Timeout(Duration(minutes: 2));
 
+  void note(String id, String? value) {
+    final raw = sql.sqlite3.open(h.file.path);
+    raw.execute('PRAGMA key = "x\'$key\'";');
+    // The note is kept under "sh" in the row's extra column.
+    raw.execute('UPDATE messages SET extra = ? WHERE id = ?', [
+      value == null ? null : '{"sh":"$value"}',
+      id,
+    ]);
+    raw.close();
+  }
+
+  group('the note of a waiting row', () {
+    test('b: restart, note present: shown', timeout: timeout, () async {
+      await privateChat();
+      final o = make();
+      final row = plain('old', t: 1, body: 'older');
+      await arriveBusy(o, row);
+      await restart(o);
+      expect((await make().open([row])).single.body, 'older');
+    });
+
+    for (final value in <String?>[null, 'garbled']) {
+      test(
+        'c: private chat, note $value: shut for good',
+        timeout: timeout,
+        () async {
+          await privateChat();
+          final o = make();
+          final row = plain('old', t: 1, body: 'older');
+          await arriveBusy(o, row);
+          o.dispose();
+          note('old', value);
+          await restart(o);
+          final again = make();
+          final r = await again.open([row]);
+          expect(r.single.body, lockedBodyPlaceholder);
+          await real.upsertAll(r);
+          expect((await again.open([row])).single.body, lockedBodyPlaceholder);
+          expect(await body('old'), lockedBodyPlaceholder);
+        },
+      );
+
+      test('c: ordinary chat, note $value: shown', timeout: timeout, () async {
+        await ordinaryChat();
+        final o = make();
+        final row = plain('old', t: 1, body: 'hello');
+        await arriveBusy(o, row);
+        o.dispose();
+        note('old', value);
+        await restart(o);
+        expect((await make().open([row])).single.body, 'hello');
+      });
+    }
+
+    test(
+      'a deletion arrives before the text was stored',
+      timeout: timeout,
+      () async {
+        await ordinaryChat();
+        final o = make();
+        final seen = listen(o);
+        memory.busy = true;
+        await o.open([plain('d', t: 3, body: 'secret')], fresh: true);
+        final gone = Message(
+          id: 'd',
+          conversationId: 'c1',
+          senderId: 'bob',
+          body: '',
+          createdAt: at(3),
+          deletion: MessageDeletion.placeholder,
+        );
+        await real.upsertAll(await o.open([gone], fresh: true));
+        await memory.free();
+        await settle();
+        expect(seen.where((m) => m.body == 'secret'), isEmpty);
+        final kept = (await real.newest('c1')).firstWhere((m) => m.id == 'd');
+        expect(kept.deletion, MessageDeletion.placeholder);
+        expect(kept.body, isNot('secret'));
+      },
+    );
+
+    test(
+      'rowAndRange answers null while the store is busy',
+      timeout: timeout,
+      () async {
+        await ordinaryChat();
+        expect(await real.rowAndRange('c1', 'p2'), isNotNull);
+        final raw = lock();
+        try {
+          expect(await real.rowAndRange('c1', 'p2'), isNull);
+        } finally {
+          raw.execute('ROLLBACK');
+          raw.close();
+        }
+      },
+    );
+  });
+
   group('held arrival store busy', () {
     test(
       'a: a false old date inside the held range stays shut for good',

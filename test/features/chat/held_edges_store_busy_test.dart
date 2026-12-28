@@ -35,7 +35,6 @@ class MarkBusy implements CipherChatMemory {
   }
 }
 
-
 class _Keys implements PickleKeyStore {
   @override
   Future<List<int>> loadOrCreate() async => List<int>.filled(32, 7);
@@ -91,7 +90,6 @@ void main() {
   void opens(String id, String text) =>
       engine.answer[ct(id)] = () => Ok(encodeEnvelope(id: id, text: text));
 
-
   const timeout = Timeout(Duration(minutes: 2));
 
   group('held edges store busy', () {
@@ -128,7 +126,5 @@ void main() {
         expect((await real.newest('c1')).single.body, 'locked hello');
       },
     );
-
-
   });
 }

@@ -77,7 +77,8 @@ void main() {
     return raw;
   }
 
-  Future<void> app() async {
+  /// [line]: start the waiting-line controller too.
+  Future<void> app({bool line = true}) async {
     h = await StoreHarness.create();
     key = await h.newKey();
     store = h.open(owner: 'u1', key: key);
@@ -135,7 +136,7 @@ void main() {
     addTearDown(c.dispose);
     c.listen(sessionControllerProvider, (_, _) {});
     c.listen(currentUserIdProvider, (_, _) {});
-    c.listen(sendQueueProvider, (_, _) {});
+    if (line) c.listen(sendQueueProvider, (_, _) {});
     await c.read(sessionControllerProvider.future);
   }
 
@@ -158,7 +159,7 @@ void main() {
   }
 
   test('a second try while the saved bytes cannot be read: an error, then the SAME bytes', () async {
-    await app();
+    await app(line: false);
     await queue.save('u1', [
       QueuedRecord(id: 'm1', conversationId: 'c1', createdAt: DateTime(2026)),
     ]);

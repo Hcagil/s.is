@@ -5,7 +5,6 @@
 // key gone from both groups, the store is renamed aside (never deleted) and
 // the store key kept in both groups; otherwise, and on any error, nothing
 // changes and nothing is thrown.
-import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;

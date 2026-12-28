@@ -79,15 +79,16 @@ void main() {
     await quiet();
     a.chat.feed = List.of(a.chat.history['c1']!);
     a.chat.changeGate = Completer<void>();
+    // The first pass only takes the start point. Wait for it to end, however
+    // long the machine takes: asked while it runs, no changes are fetched.
+    await a.c.read(storeSyncProvider).run();
     final run = a.c.read(storeSyncProvider).run();
-    await quiet();
     unawaited(run.catchError((_) {}));
-    final run2 = a.c.read(storeSyncProvider).run();
-    await quiet();
+    await until('the catch-up is asked', () => a.chat.changesAsked > 0);
     final m = await send(a);
     a.chat.changeGate!.complete();
     a.chat.changeGate = null;
-    await run2;
+    await run;
     await quiet();
     await lookAgain(() async {
       expect(a.chat.changesAsked, greaterThan(0));

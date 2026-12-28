@@ -52,6 +52,7 @@ void main() {
       pickleKey: _Keys(),
     );
     memory = BusyMemory(codes, lock);
+    await codes.heldSince('c1'); // the store exists before anything locks it
 
     // second store for another account
     h2 = await StoreHarness.create();
@@ -110,10 +111,12 @@ void main() {
         final o = make();
         final seen = listen(o);
         await arriveBusy(o);
-        memory.busy = false;
-        await settle();
-        expect(seen.map((m) => m.body), contains('hello'));
-        expect((await stored()).body, 'hello');
+        await memory.free();
+        await until(
+          () async =>
+              seen.any((m) => m.body == 'hello') &&
+              (await stored()).body == 'hello',
+        );
       },
     );
 
@@ -123,8 +126,8 @@ void main() {
       () async {
         final o = make();
         await arriveBusy(o);
-        memory.busy = false;
-        await settle();
+        await memory.free();
+        await until(() async => (await stored()).body == 'hello');
         final kept = await stored();
         expect(kept.body, 'hello');
         expect((await make().open([kept])).single.body, 'hello');

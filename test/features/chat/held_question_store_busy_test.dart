@@ -31,13 +31,22 @@ class BusyMemory implements CipherChatMemory {
   final sql.Database Function() _lock;
   bool busy = false;
   int asked = 0;
+  int _locks = 0;
+
+  /// Ends the busy time and waits until no question still holds the file.
+  Future<void> free() async {
+    busy = false;
+    await until(() async => _locks == 0);
+  }
   Future<T> _gated<T>(Future<T> Function() call) async {
     if (!busy) return call();
     final raw = _lock();
+    _locks++;
     try {
       return await call();
     } finally {
       raw.execute('ROLLBACK');
+      _locks--;
       raw.close();
     }
   }
@@ -51,6 +60,15 @@ class BusyMemory implements CipherChatMemory {
   @override
   Future<void> markHeld(String conversationId, DateTime at) =>
       _gated(() => _codes.markHeld(conversationId, at));
+}
+
+/// Looks again until [done]: a slow machine may be late, never wrong.
+Future<void> until(Future<bool> Function() done) async {
+  final limit = DateTime.now().add(const Duration(seconds: 60));
+  while (!await done()) {
+    if (DateTime.now().isAfter(limit)) fail('waited 60 s');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
 }
 
 Message locked(String id, {int t = 0}) => Message(
@@ -101,6 +119,9 @@ void main() {
       pickleKey: _SmallPickleKeyStore(),
     );
     memory = BusyMemory(codes, lock);
+    // Create the store first: no phone meets a lock on a store that does not
+    // exist yet, and creating one under a lock only tests the fake.
+    await codes.heldSince('c1');
   });
 
   StoreMessageOpener make() {
@@ -150,7 +171,7 @@ void main() {
         memory.busy = true;
         final first = await make().open([plain('late', t: 6, body: 'late')]);
         await real.upsertAll(first);
-        memory.busy = false;
+        await memory.free();
         final res = await make().open([plain('late', t: 6, body: 'late')]);
         await real.upsertAll(res);
         expect(res.single.body, lockedBodyPlaceholder);
@@ -179,7 +200,7 @@ void main() {
         final res1 = await make().open([plain('old', t: 1, body: 'hello')]);
         await real.upsertAll(res1);
         expect(res1.single.body, lockedBodyPlaceholder);
-        memory.busy = false;
+        await memory.free();
         final res2 = await make().open([plain('old', t: 1, body: 'hello')]);
         await real.upsertAll(res2);
         expect(res2.single.body, 'hello');
@@ -206,7 +227,7 @@ void main() {
         ]);
         await real.upsertAll(res2);
         expect(res2[1].body, lockedBodyPlaceholder);
-        memory.busy = false;
+        await memory.free();
         final res3 = await make().open([
           locked('l1', t: 5),
           plain('late', t: 6, body: 'late'),

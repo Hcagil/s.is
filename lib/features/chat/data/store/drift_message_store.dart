@@ -351,8 +351,8 @@ final class DriftMessageStore
   Future<({Message? row, DateTime? from})?> rowAndRange(
     String conversationId,
     String id,
-  ) => runUnlessBusy<({Message? row, DateTime? from})>(
-    (row: null, from: null),
+  ) => _run<({Message? row, DateTime? from})?>(
+    null,
     (db) => db.transaction(() async {
       final row =
           await (db.select(db.messages)..where(

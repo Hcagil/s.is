@@ -382,7 +382,7 @@ class StoreMessageOpener implements MessageOpener {
     return doubted ? shut : m;
   }
 
-  /// True when a plain text [m] should be doubted for a reason other than its date: its stored copy is the locked placeholder (the guard shut it before); or it is not stored with readable text and it just arrived ([fresh]) or lies inside the range of the chat this phone already holds. Store missing or failing: false (the date rule alone decides); busy: null. A fresh install has no range, so history older than what it holds stays on the date rule.
+  /// True when a plain text [m] should be doubted for a reason other than its date: its stored copy is the locked placeholder (the guard shut it before); or it is not stored with readable text and it just arrived ([fresh]) or lies inside the range of the chat this phone already holds. Store missing: false (the date rule alone decides); store not answering (busy, closed, damaged, any fault): null. A fresh install has no range, so history older than what it holds stays on the date rule.
   Future<bool?> _doubted(Message m, bool fresh) async {
     final store = _store();
     if (store == null) return false;
@@ -414,7 +414,8 @@ class StoreMessageOpener implements MessageOpener {
       if (fresh) return true;
       return from != null && !m.createdAt.isBefore(from);
     } catch (_) {
-      return false;
+      // Could not read is not "nothing held": not known, asked again.
+      return null;
     }
   }
 

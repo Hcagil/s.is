@@ -30,7 +30,8 @@ exception when others then
 end $f$;
 create function wipe() returns void language plpgsql as $f$
 begin
-  perform rx('f', $q$delete from app_private.owners where user_id::text like '00000000-0000-0000-0000-000000000e%'$q$);
+  -- triggers off for the owner row: they would create staff conversations that stay behind for the other tests
+  perform rx('f', $q$set session_replication_role = replica; delete from app_private.owners where user_id::text like '00000000-0000-0000-0000-000000000e%'; set session_replication_role = origin$q$);
   perform rx('f', $q$delete from app_private.admin_view_bridge where user_id::text like '00000000-0000-0000-0000-000000000e%'$q$);
   perform rx('f', $q$delete from auth.users where id::text like '00000000-0000-0000-0000-000000000e%'$q$);
   perform rx('f', $q$delete from app_private.allowlist where email ~ '^e[0-9]{2}@mail[.]test$'$q$);
@@ -62,8 +63,8 @@ begin
            now()
     from unnest(array['e11','e12','e21','e22','e31','e32']) as x$q$);
 
-    perform rx('f', $q$insert into app_private.owners(user_id)
-    values (('00000000-0000-0000-0000-000000000' || 'e01')::uuid)$q$);
+    perform rx('f', $q$set session_replication_role = replica; insert into app_private.owners(user_id)
+    values (('00000000-0000-0000-0000-000000000' || 'e01')::uuid); set session_replication_role = origin$q$);
 
     perform rx('f', $q$insert into app_private.admin_view_bridge(user_id)
     values (('00000000-0000-0000-0000-000000000' || 'e02')::uuid)$q$);

@@ -13,6 +13,12 @@ const notKnownFreshSeal = '?fresh';
 /// What the store writes over [notKnownSeal] when, at the moment the row was first written, it lay outside the range of the chat the phone already held: only such a row may later be trusted by its date.
 const notKnownOutsideSeal = '?outside';
 
+/// Whether a stored placeholder still waits for its answer (it holds no text).
+bool isNotKnownSeal(String? seal) =>
+    seal == notKnownSeal ||
+    seal == notKnownFreshSeal ||
+    seal == notKnownOutsideSeal;
+
 /// A store that reads one row and the held range of its chat together, and says when that read did not run. Separate from MessageStore so existing fakes keep working.
 abstract interface class RowRangeStore {
   /// The stored row [id] (null: none) and the oldest time of the unbroken range held for the chat (null: none), read in one transaction. Null as a whole when the store stayed busy or locked. Never throws.

@@ -50,6 +50,8 @@ Future<void> guardLostPickleKey({
     }
 
     if (!hasPickles) return;
+    // The wait above can take seconds: asked once more before the store is set aside.
+    if (await pickleKey.exists()) return;
     // The store key is kept: the new store opens with the same key (the set-aside file stays readable with it until sign-out).
     await setAsideStore(file);
   } on Object {

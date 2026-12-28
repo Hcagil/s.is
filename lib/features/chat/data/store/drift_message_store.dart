@@ -464,14 +464,21 @@ final class DriftMessageStore
     });
   });
 
-  /// One ON CONFLICT clause for every write: a live row never replaces a deleted one, even when a deletion lands between a read and this write; a deletion row always wins.
+  /// One ON CONFLICT clause for every write: a live row never replaces a deleted one, even when a deletion lands between a read and this write, nor an edited one with an older state of it; a deletion row always wins.
   DoUpdate<$MessagesTable, StoredMessageRow> _upsertClause(
     MessagesCompanion c,
   ) => DoUpdate<$MessagesTable, StoredMessageRow>(
     (_) => c,
-    where: (old) => c.deleted.present && c.deleted.value != null
-        ? const Constant(true)
-        : old.deleted.isNull(),
+    where: (old) {
+      if (c.deleted.present && c.deleted.value != null) {
+        return const Constant(true);
+      }
+      final at = c.editedAt.present ? c.editedAt.value : null;
+      final sameOrOlder = at == null
+          ? old.editedAt.isNull()
+          : old.editedAt.isNull() | old.editedAt.isSmallerOrEqualValue(at);
+      return old.deleted.isNull() & sameOrOlder;
+    },
   );
 
   /// The companions to write: a row that only carries the locked placeholder is dropped when the stored row of that id already holds readable text, so a failed open or the echo of the member's own locked row never erases a plaintext.

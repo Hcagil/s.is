@@ -115,6 +115,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   bool _loadingOlder = false;
   bool _loadingNewer = false;
 
+  /// Stored "not known" rows already asked from the server again.
+  final _rejudged = <String>{};
+
   /// Set while the server has not yet answered whether rows are missing: the newest row the shown list surely reaches without a hole.
   DateTime? _gapAfter;
 
@@ -227,6 +230,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final owner = ref.watch(currentUserIdProvider);
     if (owner != _memoryOwner) {
       _memory.clear();
+      _rejudged.clear();
       _memoryOwner = owner;
       _stateFor = null;
     }
@@ -715,6 +719,41 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (keep.isNotEmpty) storeWrite(store.upsertAll(keep));
   }
 
+  /// Rows stored with a "not known" mark hold no text, and the list of waiting rows ends with the app: the server is asked for exactly these rows again, and they are judged as they come.
+  Future<void> _judgeStored(String conversationId, List<Message> rows) async {
+    final marked = [
+      for (final m in rows)
+        if (isNotKnownSeal(m.sealed) && _rejudged.add(m.id)) m,
+    ];
+    while (marked.isNotEmpty && ref.mounted) {
+      final anchor = marked.last;
+      final result = await ref
+          .read(chatRepositoryProvider)
+          .messagesAround(conversationId, anchor);
+      if (!ref.mounted) return;
+      if (result is! Ok<List<Message>>) {
+        // Offline or refused: asked again the next time they are read.
+        _rejudged.removeAll([for (final m in marked) m.id]);
+        return;
+      }
+      final ids = {for (final m in marked) m.id};
+      final answer = {
+        for (final m in result.value)
+          if (ids.contains(m.id) && !_isHidden(m.id)) m.id: m,
+      };
+      _persist(answer.values);
+      final now = state.value;
+      if (now != null && now.any((m) => answer.containsKey(m.id))) {
+        state = AsyncData([for (final m in now) answer[m.id] ?? m]);
+      }
+      // Still not known (the store was busy again): asked at the next read.
+      for (final m in answer.values) {
+        if (isNotKnownSeal(m.sealed)) _rejudged.remove(m.id);
+      }
+      marked.removeWhere((m) => m.id == anchor.id || answer.containsKey(m.id));
+    }
+  }
+
   /// An older page, from the phone, when it provably holds it: no gap between
   /// [oldest] and the page (the chat's contiguous block reaches [oldest]), and
   /// the page is full or the chat's first message is stored. Null means the
@@ -870,6 +909,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // The phone answers when it provably holds the page (no gap); else the
     // server.
     final local = await _storedOlder(conversationId, oldest);
+    if (local != null) {
+      unawaited(_judgeStored(conversationId, local.rows));
+    }
     final Result<List<Message>> result = local != null
         ? Ok(local.rows)
         : await ref
@@ -1822,6 +1864,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     _requestedAnchorId = anchor.id;
     // From the phone when it provably holds the whole window, else the server.
     final local = await _storedAround(conversationId, anchor);
+    if (local != null) {
+      unawaited(_judgeStored(conversationId, local));
+    }
     final Result<List<Message>> result = local != null
         ? Ok(local)
         : await ref

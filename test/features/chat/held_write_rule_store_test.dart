@@ -46,6 +46,23 @@ void main() {
       asked: await real.heldIds('c1'),
       reachedStart: false,
     ),
+    'extendOlder': (x) async {
+      await real.reconcilePage(
+        'c1',
+        [
+          Message(
+            id: 'z',
+            conversationId: 'c1',
+            senderId: 'bob',
+            body: 'filler',
+            createdAt: at(100),
+          ),
+        ],
+        asked: await real.heldIds('c1'),
+        reachedStart: false,
+      );
+      await real.extendOlder('c1', [x], reachedStart: false);
+    },
   };
 
   for (final w in writers.entries) {

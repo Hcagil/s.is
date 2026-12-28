@@ -56,6 +56,8 @@ class _SignedIn extends SessionController {
   @override
   Future<SessionState> build() async =>
       const Allowed(Member(userId: 'me', displayName: 'Me'));
+
+  void become(SessionState next) => state = AsyncData(next);
 }
 
 class _Keys extends KeyDirectoryController {
@@ -127,6 +129,9 @@ class _Chat extends ChatFake {
 late StoreHarness h;
 late String key;
 late DriftMessageStore store;
+
+/// The second account's own store.
+late DriftMessageStore other;
 late DriftSecurityCodeStore codes;
 late BusyMemory memory;
 late ScriptEngine engine;
@@ -170,7 +175,9 @@ ProviderContainer mount() {
       presenceRepositoryProvider.overrideWithValue(PresenceFake()),
       reactionRepositoryProvider.overrideWithValue(ReactionFake()),
       sessionControllerProvider.overrideWith(_SignedIn.new),
-      messageStoreProvider.overrideWithValue(store),
+      messageStoreProvider.overrideWith(
+        (ref) => ref.watch(currentUserIdProvider) == 'you' ? other : store,
+      ),
       cipherChatMemoryProvider.overrideWithValue(memory),
       sessionEngineProvider.overrideWithValue(engine),
       keyDirectoryControllerProvider.overrideWith(_Keys.new),
@@ -261,6 +268,9 @@ void main() {
     h = await StoreHarness.create();
     key = await h.newKey();
     startStore();
+    final second = await StoreHarness.create();
+    other = second.open(owner: 'you', key: await second.newKey());
+    addTearDown(other.close);
     engine = ScriptEngine();
     engineBusy = false;
     chat = _Chat();
@@ -462,6 +472,119 @@ void main() {
         reason: 'counted twice: $unread',
       );
     }, timeout: const Timeout(Duration(minutes: 2)));
+    test('an edit that cannot be opened yet waits, never shows the old text as edited, and the new text comes by itself', () async {
+      chat.openLive = true;
+      chat.history['c1'] = [locked('l1', t: 150)];
+      lockedText('l1', 'first text');
+      var failing = true;
+      engine.answer[ct('e1')] = () => failing
+          ? const Err(SessionStoreFailure())
+          : Ok(encodeEnvelope(id: 'l1', text: 'edited text'));
+      final c = await openController();
+      await until(() async => body(c, 'l1') == 'first text');
+      chat.holdLater = Completer<void>();
+      final wrong = <String>[];
+      c.listen(messagesProvider, (_, s) {
+        for (final m in s.value ?? const <Message>[]) {
+          if (m.id == 'l1' && m.editedAt != null && m.body == 'first text') {
+            wrong.add(m.body);
+          }
+        }
+      }, fireImmediately: true);
+      chat.deliver(
+        Message(
+          id: 'l1',
+          conversationId: 'c1',
+          senderId: 'bob',
+          body: lockedBodyPlaceholder,
+          createdAt: at(150),
+          editedAt: at(160),
+          ciphertext: ct('e1'),
+          olmType: 1,
+        ),
+      );
+      await until(
+        () async => engine.calls.any((x) => x.ciphertext == ct('e1')),
+      );
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(
+        c.read(openingMessagesProvider).map((m) => m.id),
+        contains('l1'),
+        reason: 'not in the waiting list',
+      );
+      failing = false;
+      await until(() async => body(c, 'l1') == 'edited text');
+      expect(wrong, isEmpty, reason: 'old text shown as edited');
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    for (final (road, switching) in [
+      ('read', true),
+      ('read', false),
+      ('retry', true),
+      ('retry', false),
+    ]) {
+      test(
+        '$road road, account switched $switching: the old account text stays out of the new account chat',
+        () async {
+          chat.history['c1'] = [locked('l1', t: 150)];
+          lockedText('l1', 'secret of me');
+          final gate = Completer<void>();
+          if (road == 'read') engine.during = (_) => gate.future;
+          if (road == 'retry') engineBusy = true;
+          final c = mount();
+          c.listen(messagesProvider, (_, _) {});
+          await c.read(sessionControllerProvider.future);
+          c.read(openConversationProvider.notifier).open('c1');
+          if (road == 'retry') {
+            await until(
+              () async =>
+                  c.read(openingMessagesProvider).any((m) => m.id == 'l1'),
+            );
+            chat.holdLater = Completer<void>();
+            engine.during = (_) => gate.future;
+            engineBusy = false;
+          }
+          final before = road == 'retry' ? engine.calls.length : 0;
+          await until(() async => engine.calls.length > before);
+          final seen = <String?>[];
+          if (switching) {
+            chat.history['c1'] = [];
+            chat.holdLater = null;
+            (c.read(sessionControllerProvider.notifier) as _SignedIn).become(
+              const Allowed(Member(userId: 'you', displayName: 'You')),
+            );
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+            c.read(openConversationProvider.notifier).open('c1');
+          }
+          c.listen(
+            messagesProvider,
+            (_, _) => seen.add(body(c, 'l1')),
+            fireImmediately: true,
+          );
+          final sub = c
+              .read(messageOpenerProvider)
+              .reopened
+              .listen((m) => seen.add(m.body));
+          addTearDown(sub.cancel);
+          gate.complete();
+          await Future<void>.delayed(const Duration(seconds: 6));
+          if (switching) {
+            expect(
+              seen,
+              isNot(contains('secret of me')),
+              reason: 'old account text reached the new account',
+            );
+          } else {
+            expect(
+              seen,
+              contains('secret of me'),
+              reason: 'control: the rig can see the text',
+            );
+          }
+        },
+        timeout: const Timeout(Duration(minutes: 2)),
+      );
+    }
   });
 
   group('screen', () {

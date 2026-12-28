@@ -153,19 +153,21 @@ Future<void> openConversation(
       ),
     ),
   );
-  // At once, so the screen below never shows this chat's messages. Only while
-  // this chat is still the open one: another may have been opened meanwhile.
-  if (container.read(openConversationProvider) == conversationId) {
-    if (previous == null) {
-      container.read(openConversationProvider.notifier).close();
-    } else {
-      container.read(openConversationProvider.notifier).open(previous);
-    }
+  // A chat underneath is handed back at once, so it never stands there with
+  // this chat's messages. Only while this chat is still the open one.
+  if (previous != null &&
+      container.read(openConversationProvider) == conversationId) {
+    container.read(openConversationProvider.notifier).open(previous);
   }
   // Again on leaving, so a message that landed while the screen was open is
   // read before the list below re-reads the counts. Not what waits below a
   // reader who left from further up.
   await list.markReadIfSeen(conversationId);
+  // Back to the list: closed only now, so this screen does not slide away empty.
+  if (previous == null &&
+      container.read(openConversationProvider) == conversationId) {
+    container.read(openConversationProvider.notifier).close();
+  }
   // The list is also kept live by Realtime; this re-read is the fallback when
   // that subscription could not be established.
   await container.read(conversationListProvider.notifier).reloadQuietly();

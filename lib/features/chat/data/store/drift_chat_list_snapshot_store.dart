@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../../../core/startup_marks.dart';
+import '../../domain/busy_aware_store.dart';
 import '../../domain/chat_list_snapshot_store.dart';
 import '../../domain/conversation.dart';
 import '../../domain/message.dart';
@@ -13,7 +14,10 @@ import 'store_database.dart';
 /// Stores the chat list in the [conversations] table of the same encrypted
 /// database as [DriftMessageStore].
 class DriftChatListSnapshotStore
-    implements ChatListSnapshotStore, ChatListWithPushStore {
+    implements
+        ChatListSnapshotStore,
+        ChatListWithPushStore,
+        BusyAwareSnapshotStore {
   DriftChatListSnapshotStore(this._store);
 
   final DriftMessageStore _store;
@@ -28,15 +32,22 @@ class DriftChatListSnapshotStore
   @override
   Future<({List<Conversation> list, List<Message> push})?> loadWithPush(
     String ownerId,
-  ) async {
-    if (ownerId != _store.ownerId) return null;
+  ) async => (await loadUnlessBusy(ownerId))?.saved;
+
+  @override
+  Future<({({List<Conversation> list, List<Message> push})? saved})?>
+  loadUnlessBusy(String ownerId) async {
+    if (ownerId != _store.ownerId) return (saved: null);
     // Cold start: warmOpen already read the list while Supabase started.
     final pre = await DriftMessageStore.takePreloaded(ownerId);
-    if (pre is ({List<Conversation> list, List<Message> push})) return pre;
-    return _store.run<({List<Conversation> list, List<Message> push})?>(
-      null,
-      (db) => readSnapshot(db, onCorrupt: clear),
-    );
+    if (pre is ({List<Conversation> list, List<Message> push})) {
+      return (saved: pre);
+    }
+    return _store.runUnlessBusy<
+      ({({List<Conversation> list, List<Message> push})? saved})
+    >((
+      saved: null,
+    ), (db) async => (saved: await readSnapshot(db, onCorrupt: clear)));
   }
 
   /// The saved list and the notification-saved rows, read on [db]; null when nothing is saved. Corrupt JSON calls [onCorrupt] (if given) and returns null.

@@ -324,14 +324,19 @@ final class DriftMessageStore
   Future<List<Message>?> newestUnlessBusy(
     String conversationId, {
     int limit = 50,
-  }) async {
+  }) => runUnlessBusy<List<Message>>(
+    const [],
+    (db) => _newestRows(db, conversationId, limit),
+  );
+
+  /// [run] for a read, but null when the store stayed busy or locked through its retries, so it has not said what it holds.
+  Future<T?> runUnlessBusy<T>(
+    T fallback,
+    Future<T> Function(StoreDatabase db) body,
+  ) async {
     var busy = false;
-    final rows = await _run<List<Message>>(
-      const [],
-      (db) => _newestRows(db, conversationId, limit),
-      onFail: (e) => busy = _busy(e),
-    );
-    return busy ? null : rows;
+    final value = await _run<T>(fallback, body, onFail: (e) => busy = _busy(e));
+    return busy ? null : value;
   }
 
   @override

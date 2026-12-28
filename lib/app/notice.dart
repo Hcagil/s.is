@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'new_theme.dart';
@@ -12,7 +14,12 @@ class SisNotice extends StatelessWidget {
   final String message;
   final bool isError;
 
-  static const _duration = Duration(seconds: 2);
+  /// Short ones stay 2 s, longer ones by length up to 7 s, an error at least
+  /// 4 s.
+  static Duration durationFor(String message, {required bool isError}) =>
+      Duration(
+        milliseconds: (message.length * 60).clamp(isError ? 4000 : 2000, 7000),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +36,8 @@ class SisNotice extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 8, 18, 8),
             decoration: BoxDecoration(
               color: t.surface,
-              borderRadius: BorderRadius.circular(999),
+              // One line is still a pill; more do not run into the corners.
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(color: t.line),
               boxShadow: [
                 BoxShadow(
@@ -60,7 +68,7 @@ class SisNotice extends StatelessWidget {
                 Flexible(
                   child: Text(
                     message,
-                    maxLines: 1,
+                    maxLines: 6,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
@@ -74,8 +82,65 @@ class SisNotice extends StatelessWidget {
   }
 }
 
-/// Shows [message] as a [SisNotice] under the header for ~2 s. The one way
-/// to show a notice; do not call ScaffoldMessenger/SnackBar directly.
+const _minShown = Duration(seconds: 2);
+
+/// Calls [onRead] after [_minShown] and, unless that took it away,
+/// [onExpired] after [after]; the timer goes with the widget.
+class _Expires extends StatefulWidget {
+  const _Expires({
+    required this.after,
+    required this.onExpired,
+    required this.onRead,
+    required this.child,
+  });
+
+  final Duration after;
+  final VoidCallback onExpired;
+  final bool Function() onRead;
+  final Widget child;
+
+  @override
+  State<_Expires> createState() => _ExpiresState();
+}
+
+class _ExpiresState extends State<_Expires> {
+  late Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(_minShown, () {
+      // Left for the next one: nothing more to time.
+      if (widget.onRead()) return;
+      _timer = Timer(widget.after - _minShown, widget.onExpired);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// The notice showing (first) and those waiting for its two seconds.
+final _notices = <({String message, bool isError, OverlayEntry entry})>[];
+OverlayState? _noticesOn;
+bool _noticeRead = false; // the one showing had its two seconds
+
+/// Takes the notice showing away and puts up the next one.
+void _nextNotice() {
+  _notices.removeAt(0).entry.remove();
+  _noticeRead = false;
+  if (_notices.isNotEmpty) _noticesOn!.insert(_notices.first.entry);
+}
+
+/// Shows [message] as a [SisNotice] under the header for a time that grows
+/// with its length; the one before keeps two seconds, then gives way. The one
+/// way to show a notice; do not call ScaffoldMessenger/SnackBar directly.
 void showSisNotice(
   BuildContext context,
   String message, {
@@ -97,21 +162,51 @@ void showSisNoticeOn(
   Key? noticeKey,
   Widget Function(Widget)? keep,
 }) {
-  late final OverlayEntry entry;
-  entry = OverlayEntry(
+  final entry = OverlayEntry(
     builder: (context) => Positioned(
       top: MediaQuery.paddingOf(context).top + 64,
       left: 24,
       right: 24,
-      child: Center(
-        child: (keep ?? (child) => child)(
-          SisNotice(key: noticeKey, message: message, isError: isError),
+      child: _Expires(
+        after: SisNotice.durationFor(message, isError: isError),
+        onExpired: _nextNotice,
+        onRead: () {
+          _noticeRead = true;
+          if (_notices.length == 1) return false;
+          _nextNotice();
+          return true;
+        },
+        // It stays for seconds now: taps go through to what is under it.
+        child: IgnorePointer(
+          child: Center(
+            child: (keep ?? (child) => child)(
+              SisNotice(key: noticeKey, message: message, isError: isError),
+            ),
+          ),
         ),
       ),
     ),
   );
-  overlay.insert(entry);
-  Future.delayed(SisNotice._duration, () {
-    if (entry.mounted) entry.remove();
-  });
+  // Another overlay (a new app run): what waited belongs to the old one.
+  if (!identical(_noticesOn, overlay)) {
+    if (_notices.isNotEmpty) _notices.first.entry.remove();
+    _notices.clear();
+    _noticeRead = false;
+    _noticesOn = overlay;
+  }
+  final same = _notices.indexWhere(
+    (n) => n.message == message && n.isError == isError,
+  );
+  // Said already: still waiting, or on screen and then timed from now.
+  if (same > 0) return;
+  if (same == 0 || (_noticeRead && _notices.isNotEmpty)) {
+    _notices.removeAt(0).entry.remove();
+    _noticeRead = false;
+  }
+  _notices.insert(same == 0 ? 0 : _notices.length, (
+    message: message,
+    isError: isError,
+    entry: entry,
+  ));
+  if (same == 0 || _notices.length == 1) overlay.insert(entry);
 }

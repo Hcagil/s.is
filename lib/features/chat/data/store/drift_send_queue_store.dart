@@ -162,7 +162,9 @@ final class DriftSendQueueStore
         }
       }
       await db.delete(db.sendQueueRows).go();
-    });
+      // write: an emptying that failed throws. With no account or a closed or
+      // erased store it returns silently: never proof that the line is empty.
+    }, write: true);
   }
 
   static Future<List<String>> _ownFolders() async {

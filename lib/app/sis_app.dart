@@ -325,7 +325,9 @@ class _SessionGateState extends ConsumerState<SessionGate> {
                 n = (await store.load(uid)).length;
               } catch (_) {} // no number then; the line is cleared all the same
             }
-            await store.clear();
+            try {
+              await store.clear();
+            } catch (_) {} // not emptied now: the count is still told
             if (n != null) session.noteUnsentDeleted(n);
           } catch (_) {}
           try {

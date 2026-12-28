@@ -10,6 +10,16 @@ final openConversationProvider = NotifierProvider<OpenConversation, String?>(
 );
 
 class OpenConversation extends Notifier<String?> {
+  int _last = 0;
+  int _current = 0; // the opening [state] belongs to
+  bool _gone = false; // that opening's screen has been popped
+
+  /// The chat whose screen is still there, with its opening; null otherwise.
+  ({String id, int opening})? get onScreen {
+    final id = state;
+    return id == null || _gone ? null : (id: id, opening: _current);
+  }
+
   @override
   String? build() {
     // A new account starts with nothing open.
@@ -17,9 +27,35 @@ class OpenConversation extends Notifier<String?> {
     return null;
   }
 
-  void open(String conversationId) => state = conversationId;
+  /// Returns the number of this opening.
+  int open(String conversationId) {
+    _gone = false;
+    _current = ++_last;
+    state = conversationId;
+    return _current;
+  }
 
   void close() => state = null;
+
+  /// The screen of [opening] has been popped.
+  void left(int opening) {
+    if (opening == _current) _gone = true;
+  }
+
+  /// Whether nothing was opened or closed since [opening].
+  bool isCurrent(int opening) => state != null && opening == _current;
+
+  /// Hands the screen back to the chat underneath, as its own earlier opening.
+  void handBack(({String id, int opening}) under) {
+    _gone = false;
+    _current = under.opening;
+    state = under.id;
+  }
+
+  /// Closes, but only for [opening].
+  void closeOpening(int opening) {
+    if (isCurrent(opening)) close();
+  }
 }
 
 /// The chats whose reader stands above the newest message. The one truth for "what arrives there is not seen": the list counts it and nothing marks it read until the reader is at the newest or opens the chat again.

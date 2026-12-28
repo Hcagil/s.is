@@ -79,10 +79,18 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     // op), so this must be guarded the same as any other best-effort read.
     List<Conversation>? cached;
     List<Message>? pushRows;
+    // Set while the store has not said what it holds (busy at the start).
+    BusyAwareSnapshotStore? busyStore;
     if (ownerId != null) {
       try {
         final snapshot = ref.read(chatListSnapshotStoreProvider);
-        if (snapshot is ChatListWithPushStore) {
+        if (snapshot is BusyAwareSnapshotStore) {
+          final store = snapshot as BusyAwareSnapshotStore;
+          final answer = await store.loadUnlessBusy(ownerId);
+          if (answer == null) busyStore = store;
+          cached = answer?.saved?.list;
+          pushRows = answer?.saved?.push;
+        } else if (snapshot is ChatListWithPushStore) {
           // One store call returns the list and the notification-saved rows.
           final both = await (snapshot as ChatListWithPushStore).loadWithPush(
             ownerId,
@@ -184,6 +192,33 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       // (DeniedFailure; the session controller handles a revoked member):
       // the member's own data beats an error box, and a small notice says it
       // is old.
+      // A busy store has not said what it holds: ask again, with growing pauses, before this is an error.
+      var pause = const Duration(milliseconds: 250);
+      while (busyStore != null && e is! DeniedFailure) {
+        await Future<void>.delayed(pause);
+        if (!alive) return const [];
+        // Another read answered meanwhile: it is newer than the saved list.
+        if (state case AsyncData(:final value, isLoading: false)) {
+          loaded = true; // live messages apply from here on
+          return value;
+        }
+        final answer = await busyStore.loadUnlessBusy(ownerId!);
+        if (!alive) return const [];
+        if (answer != null) {
+          busyStore = null;
+          if (answer.saved case final saved?) {
+            cached = await _withPushRows(saved.list, saved.push);
+            cached = await _withPendingLines(cached, ownerId, {
+              for (final m in saved.push) m.id,
+            });
+            if (!alive) return const [];
+          }
+        }
+        pause *= 2;
+        if (pause > const Duration(seconds: 2)) {
+          pause = const Duration(seconds: 2);
+        }
+      }
       if (cached == null || e is DeniedFailure) rethrow;
       loaded = true;
       list = cached;

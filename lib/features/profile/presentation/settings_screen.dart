@@ -39,6 +39,7 @@ Future<void> _setSharing(
   bool? lastSeen,
   bool? readStatus,
 }) async {
+  var notKept = false;
   final result = await ref
       .read(ownProfileProvider.notifier)
       .setSharing(
@@ -46,6 +47,17 @@ Future<void> _setSharing(
         typing: typing,
         lastSeen: lastSeen,
         readStatus: readStatus,
+        offNotKept: () {
+          notKept = true;
+          if (context.mounted) {
+            showSisNotice(
+              context,
+              AppLocalizations.of(context).shareOffNotKept,
+              isError: true,
+              noticeKey: const ValueKey('shareOffNotKept'),
+            );
+          }
+        },
       );
   // Turning last seen back on starts from now, not from nothing: the server
   // forgot the old time when it was turned off.
@@ -58,6 +70,8 @@ Future<void> _setSharing(
     final kept =
         (presence == false || typing == false || lastSeen == false) &&
         failure is NetworkFailure;
+    // One notice at a time.
+    if (kept && notKept) return;
     showSisNotice(
       context,
       kept

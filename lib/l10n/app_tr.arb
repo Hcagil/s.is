@@ -170,6 +170,7 @@
   "settingsShowRead": "Mesajları okuduğumu göster",
   "settingsShowReadHint": "Bu kapalıyken başkalarının mesajlarınızı ne zaman okuduğunu göremezsiniz.",
   "settingsSwitchOffNotSent": "Bu telefonda kapatıldı, SIS başkaları için de kapatmayı kendiliğinden deniyor.",
+  "shareOffNotKept": "Bu ayar telefona kaydedilemedi. Kapalı kaldığını daha sonra kontrol edin.",
   "settingsSwitchOffRefused": "\"{setting}\" kapatılamadı, başkaları görebiliyor. Tekrar deneyin.",
   "settingsAvatarVisibility": "Profil fotoğrafını kimler görsün",
   "settingsAvatarEveryone": "Herkes",

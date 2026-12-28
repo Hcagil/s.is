@@ -94,8 +94,11 @@ where user_id = u('b41') and right_name = 'panel';
 -- NOT INVITED actor b51
 delete from app_private.allowlist
 where email = 'b51@mail.test';
+-- The database refuses this grant (PNLG1), so it goes past the check with triggers off: this actor must hold a right without an invite.
+set local session_replication_role = replica;
 insert into app_private.person_rights(user_id, right_name)
 values (u('b51'),'panel');
+set local session_replication_role = origin;
 
 -- REPLACED SESSION actor b71
 insert into auth.sessions (id,user_id,created_at,updated_at)

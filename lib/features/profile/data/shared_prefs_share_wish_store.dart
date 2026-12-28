@@ -20,11 +20,14 @@ final class SharedPrefsShareWishStore implements ShareWishStore {
   @override
   Future<void> save(String userId, Set<ShareKind> off) async {
     final prefs = await SharedPreferences.getInstance();
-    if (off.isEmpty) {
-      await prefs.remove(_key);
-    } else {
-      await prefs.setStringList(_key, [userId, for (final k in off) k.name]);
-    }
+    final kept = off.isEmpty
+        ? await prefs.remove(_key)
+        : await prefs.setStringList(_key, [
+            userId,
+            for (final k in off) k.name,
+          ]);
+    // A full phone answers false: said, so it is tried again.
+    if (!kept) throw StateError('share wish not stored');
   }
 
   @override

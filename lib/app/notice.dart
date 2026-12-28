@@ -36,7 +36,7 @@ class SisNotice extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 8, 18, 8),
             decoration: BoxDecoration(
               color: t.surface,
-              // One line is still a pill; four do not run into the corners.
+              // One line is still a pill; more do not run into the corners.
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: t.line),
               boxShadow: [
@@ -68,7 +68,7 @@ class SisNotice extends StatelessWidget {
                 Flexible(
                   child: Text(
                     message,
-                    maxLines: 4,
+                    maxLines: 6,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
@@ -127,15 +127,15 @@ class _ExpiresState extends State<_Expires> {
 }
 
 /// The notice showing (first) and those waiting for its two seconds.
-final _notices = <OverlayEntry>[];
+final _notices = <({String message, bool isError, OverlayEntry entry})>[];
 OverlayState? _noticesOn;
 bool _noticeRead = false; // the one showing had its two seconds
 
 /// Takes the notice showing away and puts up the next one.
 void _nextNotice() {
-  _notices.removeAt(0).remove();
+  _notices.removeAt(0).entry.remove();
   _noticeRead = false;
-  if (_notices.isNotEmpty) _noticesOn!.insert(_notices.first);
+  if (_notices.isNotEmpty) _noticesOn!.insert(_notices.first.entry);
 }
 
 /// Shows [message] as a [SisNotice] under the header for a time that grows
@@ -189,15 +189,24 @@ void showSisNoticeOn(
   );
   // Another overlay (a new app run): what waited belongs to the old one.
   if (!identical(_noticesOn, overlay)) {
-    if (_notices.isNotEmpty) _notices.first.remove();
+    if (_notices.isNotEmpty) _notices.first.entry.remove();
     _notices.clear();
     _noticeRead = false;
     _noticesOn = overlay;
   }
-  if (_noticeRead && _notices.isNotEmpty) {
-    _notices.removeAt(0).remove();
+  final same = _notices.indexWhere(
+    (n) => n.message == message && n.isError == isError,
+  );
+  // Said already: still waiting, or on screen and then timed from now.
+  if (same > 0) return;
+  if (same == 0 || (_noticeRead && _notices.isNotEmpty)) {
+    _notices.removeAt(0).entry.remove();
     _noticeRead = false;
   }
-  _notices.add(entry);
-  if (_notices.length == 1) overlay.insert(entry);
+  _notices.insert(same == 0 ? 0 : _notices.length, (
+    message: message,
+    isError: isError,
+    entry: entry,
+  ));
+  if (same == 0 || _notices.length == 1) overlay.insert(entry);
 }

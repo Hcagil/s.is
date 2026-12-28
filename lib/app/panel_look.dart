@@ -78,7 +78,7 @@ class PanelGroup extends StatelessWidget {
 
 /// The brand with the two lights as strong as on the panel pages.
 SisBrand panelLights(SisBrand b) => b.copyWith(
-  glow: b.glow.withValues(alpha: .7),
+  glow: b.glow.withValues(alpha: .69),
   glowDeep: b.glow.withValues(alpha: .4),
 );
 

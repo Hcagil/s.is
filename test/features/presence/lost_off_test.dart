@@ -114,7 +114,7 @@ void main() {
   });
 
   testWidgets(
-    'screen: the kept off cannot be read once after a start: still off, no notice',
+    'screen: the kept off cannot be read once after a start: read again within a minute, then off, no notice',
     (t) async {
       final server = Server();
       final store = Unreadable()
@@ -123,6 +123,8 @@ void main() {
       await pumpSis(t, server, store);
       store.broken = false;
       await openPrivacy(t);
+      await t.pump(const Duration(minutes: 1));
+      await t.pumpAndSettle();
       await quiet(t);
       expect(server.profile.sharePresence, isFalse, reason: 'never sent');
       await endSis(t);

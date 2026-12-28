@@ -7,17 +7,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/notice.dart';
+import 'package:sis/app/theme.dart';
 
 import '../support/mock_in_chat.dart' show loadAppFont;
 import '../support/sis_ui.dart';
 
 const long =
-    'This notice is far too long to ever fit on one line of a phone screen, '
-    'so it wraps onto a second and a third line, and every word of it can '
-    'be read';
+    'This notice is far too long to fit on one line of a phone screen, '
+    'so it wraps onto more lines, and every word can be read';
 
 /// A screen with a header, and a button that shows [message].
 Widget screen(String message, {bool isError = false}) => MaterialApp(
+  theme: sisTheme(Brightness.light),
   home: Scaffold(
     appBar: AppBar(title: const Text('Chats')),
     body: Builder(
@@ -109,7 +110,7 @@ void main() {
   testWidgets('a long message wraps, up to four lines, and is shown whole', (
     t,
   ) async {
-    await loadAppFont();
+    await t.runAsync(loadAppFont);
     t.view
       ..physicalSize = const Size(360, 780)
       ..devicePixelRatio = 1;

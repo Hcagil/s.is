@@ -63,6 +63,8 @@ void main() {
     p.saveResult = const Err(DeniedFailure());
     p.releaseLoad();
     await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
     expect(online(t), isTrue);
     expect(find.text(refused), findsOneWidget);
     await t.pumpAndSettle(const Duration(seconds: 6));

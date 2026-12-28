@@ -164,16 +164,16 @@ class StoreMessageOpener implements MessageOpener {
   @override
   Future<List<Message>> open(List<Message> rows, {bool fresh = false}) {
     final memory = _memory();
-    if (rows.every((m) => !_locked(m) && !_half(m)) &&
-        (memory == null || !rows.any(_plainSuspect))) {
-      return Future.value(rows);
-    }
     // Deleted while waiting: there is nothing left to ask about or to send.
     var dropped = false;
     for (final m in rows) {
       if (m.deletion != null && _unsure.remove(m.id) != null) dropped = true;
     }
     if (dropped) _publish();
+    if (rows.every((m) => !_locked(m) && !_half(m)) &&
+        (memory == null || !rows.any(_plainSuspect))) {
+      return Future.value(rows);
+    }
     return _serial<List<Message>>(() async {
       // A real open restarts the backoff: the old (maybe 5-minute) timer is replaced by a 5 s one.
       _timer?.cancel();

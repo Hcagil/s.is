@@ -465,8 +465,12 @@ final class DriftMessageStore
         final old = await (db.select(
           db.messages,
         )..where((t) => t.id.equals(m.id))).getSingleOrNull();
-        // A placeholder never erases readable text (a deleted old row is refused by the upsert itself).
-        if (old != null && !isLockedPlaceholder(old.body)) continue;
+        // A placeholder never erases readable text (a deleted old row is refused by the upsert itself), and a "not known" one never replaces any stored row.
+        final notKnown =
+            m.sealed == notKnownSeal || m.sealed == notKnownFreshSeal;
+        if (old != null && (notKnown || !isLockedPlaceholder(old.body))) {
+          continue;
+        }
       }
       out.add(messageToCompanion(m));
     }

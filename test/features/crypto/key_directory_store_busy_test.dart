@@ -167,6 +167,18 @@ void main() {
   );
 
   test(
+    'store closed when the account is read: never "identity lost"',
+    timeout: const Timeout(Duration(minutes: 2)),
+    () async {
+      await store.close();
+      start(sameSession: true);
+      await gate.loadDone.future.timeout(const Duration(seconds: 40));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(state(), isNot(isA<KeysIdentityLost>()));
+      expect(dir.publishes, isEmpty);
+    },
+  );
+  test(
     'store free: ready with the same account',
     timeout: const Timeout(Duration(minutes: 2)),
     () async {

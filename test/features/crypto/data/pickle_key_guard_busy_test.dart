@@ -75,6 +75,7 @@ void main() {
   test('store busy at first, free soon after: the guard waits and then sets the store aside', () async {
     await makeStore(key: validKeyA, pickle: 'ACCOUNT-PICKLE');
     // Key gone: no pickleKeyName put
+    kc.put(cryptoGroup, storeKeyName, validKeyA);
     final raw = lock();
     var done = false;
     final running = guard().then((_) => done = true);

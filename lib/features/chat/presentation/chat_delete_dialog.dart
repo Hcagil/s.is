@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
@@ -16,16 +17,16 @@ Future<bool?> showDeleteChatsDialog(
   );
 }
 
-class _DeleteChatsDialog extends StatefulWidget {
+class _DeleteChatsDialog extends ConsumerStatefulWidget {
   const _DeleteChatsDialog({required this.chats});
 
   final List<Conversation> chats;
 
   @override
-  State<_DeleteChatsDialog> createState() => _DeleteChatsDialogState();
+  ConsumerState<_DeleteChatsDialog> createState() => _DeleteChatsDialogState();
 }
 
-class _DeleteChatsDialogState extends State<_DeleteChatsDialog> {
+class _DeleteChatsDialogState extends ConsumerState<_DeleteChatsDialog> {
   @override
   Widget build(BuildContext context) {
     final t = SisBrand.of(context);
@@ -112,7 +113,7 @@ class _DeleteChatsDialogState extends State<_DeleteChatsDialog> {
       return Row(
         children: [
           PersonAvatar(
-            label: conversationLabel(l, c),
+            label: chatName(ref, l, c),
             seed: c.other?.userId ?? c.id,
             radius: 18,
             avatarPath: c.avatarPath ?? c.other?.avatarPath,
@@ -135,7 +136,7 @@ class _DeleteChatsDialogState extends State<_DeleteChatsDialog> {
     return Row(
       children: [
         PersonAvatar(
-          label: conversationLabel(l, c),
+          label: chatName(ref, l, c),
           seed: c.id,
           radius: 18,
           avatarPath: c.avatarPath,
@@ -160,8 +161,8 @@ class _DeleteChatsDialogState extends State<_DeleteChatsDialog> {
     final text = chats.length > 1
         ? l.chatDeleteFewSure
         : chats.first.isGroup
-        ? l.chatDeleteLeaveSure(conversationLabel(l, chats.first))
-        : l.chatDeleteSure(conversationLabel(l, chats.first));
+        ? l.chatDeleteLeaveSure(chatName(ref, l, chats.first))
+        : l.chatDeleteSure(chatName(ref, l, chats.first));
 
     return Text.rich(
       _bold(text, TextStyle(fontSize: 15, color: t.text)),

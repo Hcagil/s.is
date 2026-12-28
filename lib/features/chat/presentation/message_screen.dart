@@ -132,13 +132,11 @@ Future<void> openConversation(
   // A conversation can be opened from inside another (a group member's page
   // -> Message); leaving it must hand the screen back to that one.
   final previous = ref.read(openConversationProvider);
-  // Whether he was reading further up there: handed back with the screen.
-  final wasUp = previous != null && ref.read(readingUpProvider) == previous;
+  // Opening starts at the newest again; other chats keep their reading place.
+  ref.read(readingUpProvider.notifier).remove(conversationId);
   ref.read(openConversationProvider.notifier).open(conversationId);
   // The count the chat had when it opened, taken before it is marked read (the unread line needs it).
   final unread = _unreadCountAtOpen(ref, conversationId);
-  // Opening starts at the newest again.
-  ref.read(readingUpProvider.notifier).set(null);
   // Opening is reading. Not awaited: the screen must not wait on it.
   unawaited(unread.then((_) => list.markRead(conversationId)));
   // Its notification leaves the shade.
@@ -155,25 +153,19 @@ Future<void> openConversation(
       ),
     ),
   );
-  // Again on leaving, so a message that landed while the screen was open is
-  // read before the list below re-reads the counts. Not what waits below a
-  // reader who left from further up.
-  await list.markReadIfSeen(conversationId);
-  // Only while this chat is still the open one: the member may already have
-  // opened another during the markRead above, and closing (or restoring
-  // `previous`) then would pull that chat's messages out from under it.
+  // At once, so the screen below never shows this chat's messages. Only while
+  // this chat is still the open one: another may have been opened meanwhile.
   if (container.read(openConversationProvider) == conversationId) {
     if (previous == null) {
       container.read(openConversationProvider.notifier).close();
     } else {
       container.read(openConversationProvider.notifier).open(previous);
-      // Its list stands still again: the screen under this one has not moved.
-      if (wasUp) {
-        container.read(messagesProvider); // rebuilt first: build() resets
-        container.read(messagesProvider.notifier).holdStill();
-      }
     }
   }
+  // Again on leaving, so a message that landed while the screen was open is
+  // read before the list below re-reads the counts. Not what waits below a
+  // reader who left from further up.
+  await list.markReadIfSeen(conversationId);
   // The list is also kept live by Realtime; this re-read is the fallback when
   // that subscription could not be established.
   await container.read(conversationListProvider.notifier).reloadQuietly();
@@ -295,6 +287,17 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
 
   /// Most rows paged in to find the first unread one: 200 (4 pages of 50). Past it the line goes on the oldest unread row that is loaded.
   static const _unreadLoadCap = 200;
+
+  /// Runs again when this screen is on top again: its own position then says
+  /// whether he reads further up.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybeLoadOlder();
+    });
+  }
 
   @override
   void initState() {

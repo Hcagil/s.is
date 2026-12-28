@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(14);
 
 -- helper functions (same as in panel_storage_and_end_test.sql)
 create or replace function test_as(uid uuid, sid text) returns void language plpgsql as $$
@@ -152,7 +152,12 @@ select is(state('d51'), 'right=0 keys=0 items=0 queued=2', 'd51 ended after remo
 
 -- 12: holder never invited
 insert into app_private.allowlist(email) values('spare@mail.test');
+-- The database refuses this grant (PNLG1), so it goes past the check with triggers off: d61 must hold a right without an invite.
+-- The hourly sweep of such a right is in panel_right_sweep_test.sql (it commits per person, so it cannot run inside this transaction).
+set local session_replication_role = replica;
 insert into app_private.person_rights(user_id,right_name) values(u('d61'),'panel');
+set local session_replication_role = origin;
+select is((select count(*)::int from app_private.person_rights where user_id=u('d61')), 1, 'd61 holds a right without an invite');
 delete from app_private.allowlist where email='spare@mail.test';
 select is((select count(*)::int from app_private.person_rights where user_id=u('d61')), 0, 'd61 lost right after allowlist removal');
 

@@ -82,16 +82,21 @@ class SisNotice extends StatelessWidget {
   }
 }
 
-/// Calls [onExpired] after [after]; the timer goes with the widget.
+const _minShown = Duration(seconds: 2);
+
+/// Calls [onRead] after [_minShown] and, unless that took it away,
+/// [onExpired] after [after]; the timer goes with the widget.
 class _Expires extends StatefulWidget {
   const _Expires({
     required this.after,
     required this.onExpired,
+    required this.onRead,
     required this.child,
   });
 
   final Duration after;
   final VoidCallback onExpired;
+  final bool Function() onRead;
   final Widget child;
 
   @override
@@ -99,12 +104,16 @@ class _Expires extends StatefulWidget {
 }
 
 class _ExpiresState extends State<_Expires> {
-  late final Timer _timer;
+  late Timer _timer;
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer(widget.after, widget.onExpired);
+    _timer = Timer(_minShown, () {
+      // Left for the next one: nothing more to time.
+      if (widget.onRead()) return;
+      _timer = Timer(widget.after - _minShown, widget.onExpired);
+    });
   }
 
   @override
@@ -117,11 +126,21 @@ class _ExpiresState extends State<_Expires> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Takes the notice now showing away.
-VoidCallback? _dismissNotice;
+/// The notice showing (first) and those waiting for its two seconds.
+final _notices = <OverlayEntry>[];
+OverlayState? _noticesOn;
+bool _noticeRead = false; // the one showing had its two seconds
+
+/// Takes the notice showing away and puts up the next one.
+void _nextNotice() {
+  _notices.removeAt(0).remove();
+  _noticeRead = false;
+  if (_notices.isNotEmpty) _noticesOn!.insert(_notices.first);
+}
 
 /// Shows [message] as a [SisNotice] under the header for a time that grows
-/// with its length; it replaces the one before. The one way to show a notice; do not call ScaffoldMessenger/SnackBar directly.
+/// with its length; the one before keeps two seconds, then gives way. The one
+/// way to show a notice; do not call ScaffoldMessenger/SnackBar directly.
 void showSisNotice(
   BuildContext context,
   String message, {
@@ -143,20 +162,20 @@ void showSisNoticeOn(
   Key? noticeKey,
   Widget Function(Widget)? keep,
 }) {
-  late final OverlayEntry entry;
-  void dismiss() {
-    _dismissNotice = null;
-    entry.remove();
-  }
-
-  entry = OverlayEntry(
+  final entry = OverlayEntry(
     builder: (context) => Positioned(
       top: MediaQuery.paddingOf(context).top + 64,
       left: 24,
       right: 24,
       child: _Expires(
         after: SisNotice.durationFor(message, isError: isError),
-        onExpired: dismiss,
+        onExpired: _nextNotice,
+        onRead: () {
+          _noticeRead = true;
+          if (_notices.length == 1) return false;
+          _nextNotice();
+          return true;
+        },
         // It stays for seconds now: taps go through to what is under it.
         child: IgnorePointer(
           child: Center(
@@ -168,7 +187,17 @@ void showSisNoticeOn(
       ),
     ),
   );
-  _dismissNotice?.call();
-  overlay.insert(entry);
-  _dismissNotice = dismiss;
+  // Another overlay (a new app run): what waited belongs to the old one.
+  if (!identical(_noticesOn, overlay)) {
+    if (_notices.isNotEmpty) _notices.first.remove();
+    _notices.clear();
+    _noticeRead = false;
+    _noticesOn = overlay;
+  }
+  if (_noticeRead && _notices.isNotEmpty) {
+    _notices.removeAt(0).remove();
+    _noticeRead = false;
+  }
+  _notices.add(entry);
+  if (_notices.length == 1) overlay.insert(entry);
 }

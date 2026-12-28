@@ -71,6 +71,11 @@ final class ShareWish {
 
   // A wish that cannot be read: everything private until a profile load.
   bool _unreadable = false;
+  bool _answered = false;
+
+  /// The server answered for this account: an unread wish changes nothing
+  /// any more, only what was tapped here counts.
+  void answered() => _answered = true;
 
   /// Grows with every new wish: an answer asked for before it is not fresh.
   int generation = 0;
@@ -92,6 +97,7 @@ final class ShareWish {
         _userId = userId;
         _off = loaded;
         _unreadable = broken;
+        _answered = false;
         _dropped.clear();
         _unsaved = false;
       } else if (_unreadable && !broken) {
@@ -100,7 +106,7 @@ final class ShareWish {
         _unsaved = true;
       }
     }
-    if (!_unreadable) return _off;
+    if (!_unreadable || _answered) return _off;
     return {...ShareKind.values.toSet().difference(_dropped), ..._off};
   }
 
@@ -119,10 +125,11 @@ final class ShareWish {
     return _write(userId);
   }
 
-  Future<void> keepOnly(String userId, Set<ShareKind> kinds) async {
+  /// Ends the wishes in [gone]; one read since the caller looked stays.
+  Future<void> forget(String userId, Set<ShareKind> gone) async {
     await of(userId);
     if (_off.isEmpty && !_unsaved) return;
-    _off = _off.intersection(kinds);
+    _off = _off.difference(gone);
     await _write(userId);
   }
 
@@ -130,13 +137,14 @@ final class ShareWish {
   Future<void> drop(String userId, Set<ShareKind> kinds) async {
     generation++;
     _dropped.addAll(kinds);
-    await keepOnly(userId, ShareKind.values.toSet().difference(kinds));
+    await forget(userId, kinds);
   }
 
   Future<void> clear() async {
     _userId = null;
     _off = {};
     _unreadable = false;
+    _answered = false;
     _dropped.clear();
     _unsaved = false;
     try {

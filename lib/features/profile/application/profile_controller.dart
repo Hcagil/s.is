@@ -38,7 +38,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   bool _asking = false;
   bool _askAgain = false;
   bool _unsure = false;
-  // One server answer seen while the phone's note could not be read.
+  // The first server answer with the note unread restarts the retry chain.
   bool _blind = false;
   // "off" being saved right now: a read cannot end these.
   final _sending = <ShareKind>{};
@@ -94,24 +94,20 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       return null;
     }
     // Still on at the server although he turned it off: the wish stays.
-    var kept = await wish.kept(row.userId);
-    var waiting = false;
-    if (wish.unreadable) {
-      if (_blind) {
-        // Still unreadable: all that may have been off counts as off.
-        kept = await wish.of(row.userId);
-      } else {
-        // Read once more shortly before acting on it.
-        _blind = waiting = true;
-        _asks = 0;
-        _timer?.cancel();
-      }
+    final kept = await wish.kept(row.userId);
+    wish.answered();
+    // Not read yet: asked again soon; only his own taps count meanwhile.
+    final unread = wish.unreadable;
+    if (unread && !_blind) {
+      _blind = true;
+      _asks = 0;
+      _timer?.cancel();
     }
     final still = {
       for (final kind in kept)
         if (row.shares(kind) && !_refused.contains(kind)) kind,
     };
-    await wish.keepOnly(row.userId, {..._sending, ...still});
+    await wish.forget(row.userId, kept.difference({..._sending, ...still}));
     if (!ref.mounted) return null;
     ref.read(unconfirmedOffProvider.notifier).set({..._sending, ...still});
     // Off at the server now: a refusal not told yet is over.
@@ -119,7 +115,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       for (final kind in ShareKind.values)
         if (!row.shares(kind)) kind,
     });
-    if (still.isEmpty && !waiting) {
+    if (still.isEmpty && !unread) {
       _unsure = false;
       _asks = 0;
       _timer?.cancel();

@@ -37,6 +37,9 @@ final class DriftMessageStore
   Future<StoreDatabase>? _db;
   bool _closed = false;
 
+  /// Paths of store files an erase could not delete: finished before the next open.
+  static final _owedErase = <String>{};
+
   /// Bumped by every clear() in the process; an instance whose work began before a bump lost to that erase.
   static int _erasures = 0;
   static String? _prefetchedKey;
@@ -506,6 +509,14 @@ final class DriftMessageStore
     StartupMarks.mark('store-key');
 
     Future<StoreDatabase> attempt() async {
+      // Nothing of the finished session is loaded: its erase is done first.
+      if (_owedErase.contains(file.path)) {
+        await _deleteFiles(file);
+        if (await file.exists()) {
+          throw const FileSystemException('store not erased');
+        }
+        _owedErase.remove(file.path);
+      }
       StartupMarks.mark('store-spawn');
       // A store with its own interceptor opens a fresh executor: the early open has none.
       final db =
@@ -894,6 +905,7 @@ final class DriftMessageStore
       final file = await _file();
       await _deleteFiles(file);
       await deleteOrphanStores(file);
+      if (await file.exists()) _owedErase.add(file.path);
     } catch (_) {}
     try {
       await _deleteKey();

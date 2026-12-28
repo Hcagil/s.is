@@ -15,6 +15,7 @@ import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/message_opener.dart';
+import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
@@ -77,11 +78,22 @@ class _Chat extends ChatFake {
   /// While set, every read after the first waits here.
   Completer<void>? holdLater;
 
+  /// A held read takes its rows BEFORE it waits: a slow, stale answer.
+  bool rowsBeforeHold = false;
+
+  /// Live rows go through the opener first, as the real repository does.
+  bool openLive = false;
+
   @override
   Future<Result<List<Message>>> messages(String conversationId) async {
     final n = ++reads;
-    if (n > 1 && holdLater != null) await holdLater!.future;
-    final r = await super.messages(conversationId);
+    final hold = n > 1 ? holdLater : null;
+    if (!rowsBeforeHold && hold != null) await hold.future;
+    var r = await super.messages(conversationId);
+    if (rowsBeforeHold && hold != null) {
+      if (r is Ok<List<Message>>) r = Ok(List.of(r.value));
+      await hold.future;
+    }
     // A held read may be let go as the test ends.
     if (closed) return const Err(NetworkFailure('test over'));
     if (r is! Ok<List<Message>>) return r;
@@ -93,7 +105,12 @@ class _Chat extends ChatFake {
     final r = await super.incoming(conversationId);
     if (r is! Ok<Stream<Message>>) return r;
     final out = StreamController<Message>.broadcast();
-    final live = r.value.listen(out.add, onError: out.addError);
+    final rows = openLive
+        ? r.value.asyncMap(
+            (m) async => (await c.read(messageOpenerProvider).open([m])).single,
+          )
+        : r.value;
+    final live = rows.listen(out.add, onError: out.addError);
     final later = c
         .read(messageOpenerProvider)
         .reopened
@@ -368,6 +385,83 @@ void main() {
       final second = await openController();
       await until(() async => body(second, 'p2') == 'hidden hello');
     }, timeout: const Timeout(Duration(minutes: 2)));
+    test(
+      'a slow read begun before a live edit does not bring the old text back',
+      () async {
+        chat.history['c1'] = [
+          plain('p1', t: 1, body: 'before'),
+          plain('p2', t: 10, body: 'hidden hello'),
+        ];
+        chat.rowsBeforeHold = true;
+        chat.openLive = true;
+        final hold = chat.holdLater = Completer<void>();
+        memory.busy = true;
+        final c = await openController();
+        expect(body(c, 'p2'), lockedBodyPlaceholder);
+        await until(() async => chat.reads > 1);
+        memory.busy = false;
+        chat.deliver(
+          Message(
+            id: 'p2',
+            conversationId: 'c1',
+            senderId: 'bob',
+            body: 'new text',
+            createdAt: at(10),
+            editedAt: at(11),
+          ),
+        );
+        await until(() async => body(c, 'p2') == 'new text');
+        final seen = <String?>[];
+        c.listen(messagesProvider, (_, _) => seen.add(body(c, 'p2')));
+        hold.complete();
+        await Future<void>.delayed(const Duration(seconds: 8));
+        expect(body(c, 'p2'), 'new text');
+        expect(
+          seen,
+          isNot(contains('hidden hello')),
+          reason: 'the old text showed again',
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test('a live locked row that waited reaches the chat twice and is listed and counted once', () async {
+      chat.openLive = true;
+      chat.conversationsResult = const Ok([
+        Conversation(
+          id: 'c1',
+          other: Member(userId: 'bob', displayName: 'Bob'),
+        ),
+      ]);
+      chat.holdLater = Completer<void>();
+      engineBusy = true;
+      lockedText('l1', 'locked hello');
+      final c = await openController();
+      final unread = <int>[];
+      c.listen(conversationListProvider, (_, s) {
+        for (final x in s.value ?? const <Conversation>[]) {
+          if (x.id == 'c1') unread.add(x.unread);
+        }
+      }, fireImmediately: true);
+      await c.read(conversationListProvider.future);
+      chat.deliver(locked('l1', t: 150));
+      await until(
+        () async => c.read(openingMessagesProvider).any((m) => m.id == 'l1'),
+      );
+      engineBusy = false;
+      await until(() async => body(c, 'l1') == 'locked hello');
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(
+        c.read(messagesProvider).value!.where((m) => m.id == 'l1'),
+        hasLength(1),
+      );
+      expect(body(c, 'l1'), 'locked hello');
+      expect(
+        unread.where((n) => n > 1),
+        isEmpty,
+        reason: 'counted twice: $unread',
+      );
+    }, timeout: const Timeout(Duration(minutes: 2)));
   });
 
   group('screen', () {
@@ -430,6 +524,67 @@ void main() {
           [true, false, true],
           reason: '[Opening while busy, Encrypted while busy, text once free]',
         );
+        await closeScreen(t, c);
+      },
+    );
+
+    testWidgets(
+      'T1 locked: a locked row judged by the read after the paint gets its text in the open chat, and the newest bubble stays in place',
+      (WidgetTester t) async {
+        chat.history['c1'] = [locked('p0', t: 149), locked('l1', t: 150)];
+        engineBusy = true;
+        lockedText('p0', 'before');
+        lockedText('l1', 'locked hello');
+        final hold = chat.holdLater = Completer<void>();
+        final c = await openScreen(t);
+        await hopUntil(t, () => chat.reads > 1 && shows('l1', opening));
+        final y = t.getBottomLeft(find.byKey(const ValueKey('message-l1'))).dy;
+        engineBusy = false;
+        hold.complete();
+        await hopUntil(t, () => shows('l1', 'locked hello'));
+        expect(
+          [
+            shows('l1', 'locked hello'),
+            shows('l1', encrypted),
+            shows('l1', opening),
+          ],
+          [true, false, false],
+        );
+        expect(
+          t.getBottomLeft(find.byKey(const ValueKey('message-l1'))).dy,
+          closeTo(y, 1.0),
+          reason: 'the list jumped',
+        );
+        await closeScreen(t, c);
+      },
+    );
+
+    testWidgets(
+      'a store that stays broken: the row keeps saying Opening, no crash, no fast retry loop',
+      (WidgetTester t) async {
+        chat.history['c1'] = [locked('l1', t: 150)];
+        engineBusy = true;
+        lockedText('l1', 'locked hello');
+        chat.holdLater = Completer<void>();
+        final c = await openScreen(t);
+        expect(
+          await hopUntil(
+            t,
+            () => engine.calls.isNotEmpty && shows('l1', opening),
+          ),
+          isTrue,
+        );
+        final before = engine.calls.length;
+        for (var i = 0; i < 60; i++) {
+          await hop(t, 1000);
+        }
+        final made = engine.calls.length - before;
+        // ignore: avoid_print
+        print('engine calls: $before at first, $made in the next minute');
+        expect(shows('l1', opening), isTrue);
+        expect(shows('l1', encrypted), isFalse);
+        expect(t.takeException(), isNull);
+        expect(made, lessThanOrEqualTo(20), reason: 'fast retries: $made');
         await closeScreen(t, c);
       },
     );

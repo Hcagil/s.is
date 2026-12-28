@@ -10,7 +10,6 @@ import '../../crypto/application/key_directory_controller.dart';
 import '../../crypto/domain/key_directory.dart';
 import '../../crypto/domain/security_code_store.dart';
 import '../../crypto/domain/session_engine.dart';
-import '../domain/busy_aware_store.dart';
 import '../domain/encrypted_message_repository.dart';
 import '../domain/message.dart';
 import '../domain/message_envelope.dart';
@@ -169,6 +168,12 @@ class StoreMessageOpener implements MessageOpener {
         (memory == null || !rows.any(_plainSuspect))) {
       return Future.value(rows);
     }
+    // Deleted while waiting: there is nothing left to ask about or to send.
+    var dropped = false;
+    for (final m in rows) {
+      if (m.deletion != null && _unsure.remove(m.id) != null) dropped = true;
+    }
+    if (dropped) _publish();
     return _serial<List<Message>>(() async {
       // A real open restarts the backoff: the old (maybe 5-minute) timer is replaced by a 5 s one.
       _timer?.cancel();
@@ -342,27 +347,32 @@ class StoreMessageOpener implements MessageOpener {
     final store = _store();
     if (store == null) return false;
     try {
-      final near = await store.around(m.conversationId, m.id, each: 0);
-      final stored = near.where((s) => s.id == m.id).firstOrNull;
+      final Message? stored;
+      DateTime? from;
+      if (store is RowRangeStore) {
+        // One read: a lock that begins or ends between two reads cannot pass for "nothing held".
+        final read = await (store as RowRangeStore).rowAndRange(
+          m.conversationId,
+          m.id,
+        );
+        if (read == null) return null;
+        stored = read.row;
+        from = read.from;
+      } else {
+        final near = await store.around(m.conversationId, m.id, each: 0);
+        stored = near.where((s) => s.id == m.id).firstOrNull;
+        if (stored == null && !fresh) {
+          from = (await store.syncState(m.conversationId))?.contiguousFrom;
+        }
+      }
       if (stored != null) {
         if (!isLockedPlaceholder(stored.body)) return false;
-        // shortcut: a row shut only because the store could not answer is judged by its date, unless it had just arrived; the held range is not asked again, because the page that brought it may have widened it. Closing it needs the range noted when the row is shut.
-        if (stored.sealed == notKnownSeal) return fresh;
+        // Shut only because the store could not answer: its date is trusted only when the store noted, as the row was first written, that it lay outside the range then held.
+        if (stored.sealed == notKnownOutsideSeal) return fresh;
         return true;
       }
       if (fresh) return true;
-      final from = (await store.syncState(m.conversationId))?.contiguousFrom;
-      if (from != null && !m.createdAt.isBefore(from)) return true;
-      // A busy store answers "nothing held" too: ask whether it can be read at all.
-      if (store is BusyAwareStore &&
-          await (store as BusyAwareStore).newestUnlessBusy(
-                m.conversationId,
-                limit: 1,
-              ) ==
-              null) {
-        return null;
-      }
-      return false;
+      return from != null && !m.createdAt.isBefore(from);
     } catch (_) {
       return false;
     }
@@ -537,8 +547,22 @@ class StoreMessageOpener implements MessageOpener {
           continue;
         }
         // The answer is written over the "not known" placeholder, also when no screen listens.
+        final store = _store();
         try {
-          await _store()?.upsertAll([out]);
+          if (store != null) {
+            // The row as it is now, before anything is written and again before anything is sent: it may have been deleted meanwhile.
+            if (await _deletedNow(store, m)) {
+              _unsure.remove(m.id);
+              _publish();
+              continue;
+            }
+            await store.upsertAll([out]);
+            if (await _deletedNow(store, m)) {
+              _unsure.remove(m.id);
+              _publish();
+              continue;
+            }
+          }
         } catch (_) {
           continue;
         }
@@ -553,6 +577,20 @@ class StoreMessageOpener implements MessageOpener {
       _asking = false;
       _askLater();
     }
+  }
+
+  /// Whether the stored row of [m] is deleted; throws when the store could not say, so it is asked again.
+  Future<bool> _deletedNow(MessageStore store, Message m) async {
+    if (store is RowRangeStore) {
+      final read = await (store as RowRangeStore).rowAndRange(
+        m.conversationId,
+        m.id,
+      );
+      if (read == null) throw StateError('row not read');
+      return read.row?.deletion != null;
+    }
+    final near = await store.around(m.conversationId, m.id, each: 0);
+    return near.where((s) => s.id == m.id).firstOrNull?.deletion != null;
   }
 
   /// Waits longer after each try (5 s up to 5 min), five tries, then stops until the next open.

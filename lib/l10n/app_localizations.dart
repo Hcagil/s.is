@@ -1118,6 +1118,12 @@ abstract class AppLocalizations {
   /// **'It\'s off on this phone, and SIS keeps trying to turn it off for others too.'**
   String get settingsSwitchOffNotSent;
 
+  /// Error: a privacy switch turned off could not be stored on the phone
+  ///
+  /// In en, this message translates to:
+  /// **'This setting couldn\'t be saved on this phone. Check later that it\'s still off.'**
+  String get shareOffNotKept;
+
   /// Error: the server refused to turn a privacy switch off
   ///
   /// In en, this message translates to:

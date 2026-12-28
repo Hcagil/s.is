@@ -38,6 +38,8 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   bool _asking = false;
   bool _askAgain = false;
   bool _unsure = false;
+  // One server answer seen while the phone's note could not be read.
+  bool _blind = false;
   // "off" being saved right now: a read cannot end these.
   final _sending = <ShareKind>{};
   // An "off" the server never got is sent again at every read that says "on",
@@ -51,6 +53,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     _timer?.cancel();
     _asks = 0;
     _unsure = false;
+    _blind = false;
     _sending.clear();
     _refused.clear();
     ref.onDispose(() => _timer?.cancel());
@@ -91,8 +94,21 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       return null;
     }
     // Still on at the server although he turned it off: the wish stays.
+    var kept = await wish.kept(row.userId);
+    var waiting = false;
+    if (wish.unreadable) {
+      if (_blind) {
+        // Still unreadable: all that may have been off counts as off.
+        kept = await wish.of(row.userId);
+      } else {
+        // Read once more shortly before acting on it.
+        _blind = waiting = true;
+        _asks = 0;
+        _timer?.cancel();
+      }
+    }
     final still = {
-      for (final kind in await wish.kept(row.userId))
+      for (final kind in kept)
         if (row.shares(kind) && !_refused.contains(kind)) kind,
     };
     await wish.keepOnly(row.userId, {..._sending, ...still});
@@ -103,7 +119,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       for (final kind in ShareKind.values)
         if (!row.shares(kind)) kind,
     });
-    if (still.isEmpty) {
+    if (still.isEmpty && !waiting) {
       _unsure = false;
       _asks = 0;
       _timer?.cancel();
@@ -176,6 +192,10 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       return;
     }
     _asking = true;
+    // What the phone could not store is tried again, server or not.
+    final me = ref.read(currentUserIdProvider);
+    if (me != null) await ref.read(shareWishProvider).flush(me);
+    if (!ref.mounted) return;
     final gen = ref.read(shareWishProvider).generation;
     final result = await ref.read(profileRepositoryProvider).load();
     _asking = false;
@@ -235,6 +255,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
     bool? shareLastSeen,
     bool? shareReadStatus,
     AvatarVisibility? avatarVisibility,
+    void Function()? offNotKept,
   }) async {
     final off = <ShareKind>{
       if (sharePresence == false) ShareKind.presence,
@@ -267,7 +288,7 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
       });
       // Counts at once, and is kept on the phone before the request goes out.
       state = AsyncData(current.hiding(off));
-      await wish.add(current.userId, off);
+      if (!await wish.add(current.userId, off)) offNotKept?.call();
     }
     if (current != null && on.isNotEmpty) {
       final unconfirmed = ref.read(unconfirmedOffProvider.notifier);
@@ -308,17 +329,20 @@ class OwnProfileController extends AsyncNotifier<OwnProfile> {
   }
 
   /// Turns sharing of online status, typing, last seen and/or read status
-  /// on or off.
+  /// on or off. [offNotKept] is called at once when an off could not be stored
+  /// on the phone.
   Future<Result<OwnProfile>> setSharing({
     bool? presence,
     bool? typing,
     bool? lastSeen,
     bool? readStatus,
+    void Function()? offNotKept,
   }) => _save(
     sharePresence: presence,
     shareTyping: typing,
     shareLastSeen: lastSeen,
     shareReadStatus: readStatus,
+    offNotKept: offNotKept,
   );
 
   /// Changes who may see the member's profile picture.

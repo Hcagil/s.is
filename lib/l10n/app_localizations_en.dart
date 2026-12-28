@@ -565,6 +565,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'It\'s off on this phone, and SIS keeps trying to turn it off for others too.';
 
   @override
+  String get shareOffNotKept =>
+      'This setting couldn\'t be saved on this phone. Check later that it\'s still off.';
+
+  @override
   String settingsSwitchOffRefused(String setting) {
     return '\"$setting\" couldn\'t be turned off, so others can see it. Try again.';
   }

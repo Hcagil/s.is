@@ -483,6 +483,18 @@ final class DriftMessageStore
   static QueryExecutor _wrap(QueryExecutor e, QueryInterceptor? i) =>
       (i == null ? e : e.interceptWith(i)).interceptWith(_FirstBeginError());
 
+  /// Whether an olm account is stored: true or false only when the read really
+  /// ran, otherwise it throws (busy, broken, closed, erased, no owner).
+  Future<bool> holdsKeys() async {
+    final held = await _run<bool?>(null, (db) async {
+      final account = db.select(db.meta)
+        ..where((m) => m.key.equals('olm_account'));
+      return await account.getSingleOrNull() != null;
+    }, write: true);
+    if (held == null) throw StateError('stored keys not known');
+    return held;
+  }
+
   Future<StoreDatabase> _create() async {
     final seen = _seen ??= _erasures;
     final file = await _file();

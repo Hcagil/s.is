@@ -560,6 +560,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu telefonda kapatıldı, SIS başkaları için de kapatmayı kendiliğinden deniyor.';
 
   @override
+  String get shareOffNotKept =>
+      'Bu ayar telefona kaydedilemedi. Kapalı kaldığını daha sonra kontrol edin.';
+
+  @override
   String settingsSwitchOffRefused(String setting) {
     return '\"$setting\" kapatılamadı, başkaları görebiliyor. Tekrar deneyin.';
   }

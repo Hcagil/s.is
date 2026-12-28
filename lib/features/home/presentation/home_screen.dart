@@ -141,7 +141,7 @@ Future<void> openFromNotification(
   }
   // Already on screen: opening it again would stack a second copy; the same
   // catch-up as coming back to the app instead.
-  if (ref.read(openConversationProvider) == id) {
+  if (ref.read(openConversationProvider.notifier).onScreen?.id == id) {
     ref.read(resumeCatchUpProvider)();
     return;
   }
@@ -194,7 +194,10 @@ Future<void> _dropIfUnknown(
     await ref.read(conversationListProvider.notifier).reloadQuietly();
   }
   if (_listed(ref, id) != null) return;
-  if (!context.mounted || ref.read(openConversationProvider) != id) return;
+  if (!context.mounted ||
+      ref.read(openConversationProvider.notifier).onScreen?.id != id) {
+    return;
+  }
   Navigator.of(context).pop();
 }
 

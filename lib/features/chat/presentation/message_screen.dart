@@ -131,10 +131,11 @@ Future<void> openConversation(
   final list = ref.read(conversationListProvider.notifier);
   // A conversation can be opened from inside another (a group member's page
   // -> Message); leaving it must hand the screen back to that one.
-  final previous = ref.read(openConversationProvider);
+  final chats = ref.read(openConversationProvider.notifier);
+  final under = chats.onScreen;
   // Opening starts at the newest again; other chats keep their reading place.
   ref.read(readingUpProvider.notifier).remove(conversationId);
-  ref.read(openConversationProvider.notifier).open(conversationId);
+  final opening = chats.open(conversationId);
   // The count the chat had when it opened, taken before it is marked read (the unread line needs it).
   final unread = _unreadCountAtOpen(ref, conversationId);
   // Opening is reading. Not awaited: the screen must not wait on it.
@@ -153,21 +154,16 @@ Future<void> openConversation(
       ),
     ),
   );
+  chats.left(opening);
   // A chat underneath is handed back at once, so it never stands there with
   // this chat's messages. Only while this chat is still the open one.
-  if (previous != null &&
-      container.read(openConversationProvider) == conversationId) {
-    container.read(openConversationProvider.notifier).open(previous);
-  }
+  if (under != null && chats.isCurrent(opening)) chats.handBack(under);
   // Again on leaving, so a message that landed while the screen was open is
   // read before the list below re-reads the counts. Not what waits below a
   // reader who left from further up.
   await list.markReadIfSeen(conversationId);
   // Back to the list: closed only now, so this screen does not slide away empty.
-  if (previous == null &&
-      container.read(openConversationProvider) == conversationId) {
-    container.read(openConversationProvider.notifier).close();
-  }
+  if (under == null) chats.closeOpening(opening);
   // The list is also kept live by Realtime; this re-read is the fallback when
   // that subscription could not be established.
   await container.read(conversationListProvider.notifier).reloadQuietly();

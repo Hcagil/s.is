@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'new_theme.dart';
@@ -12,7 +14,12 @@ class SisNotice extends StatelessWidget {
   final String message;
   final bool isError;
 
-  static const _duration = Duration(seconds: 2);
+  /// Short ones stay 2 s, longer ones by length up to 7 s, an error at least
+  /// 4 s.
+  static Duration durationFor(String message, {required bool isError}) =>
+      Duration(
+        milliseconds: (message.length * 60).clamp(isError ? 4000 : 2000, 7000),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +36,8 @@ class SisNotice extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 8, 18, 8),
             decoration: BoxDecoration(
               color: t.surface,
-              borderRadius: BorderRadius.circular(999),
+              // One line is still a pill; four do not run into the corners.
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(color: t.line),
               boxShadow: [
                 BoxShadow(
@@ -60,7 +68,7 @@ class SisNotice extends StatelessWidget {
                 Flexible(
                   child: Text(
                     message,
-                    maxLines: 1,
+                    maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
@@ -74,8 +82,46 @@ class SisNotice extends StatelessWidget {
   }
 }
 
-/// Shows [message] as a [SisNotice] under the header for ~2 s. The one way
-/// to show a notice; do not call ScaffoldMessenger/SnackBar directly.
+/// Calls [onExpired] after [after]; the timer goes with the widget.
+class _Expires extends StatefulWidget {
+  const _Expires({
+    required this.after,
+    required this.onExpired,
+    required this.child,
+  });
+
+  final Duration after;
+  final VoidCallback onExpired;
+  final Widget child;
+
+  @override
+  State<_Expires> createState() => _ExpiresState();
+}
+
+class _ExpiresState extends State<_Expires> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.after, widget.onExpired);
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Takes the notice now showing away.
+VoidCallback? _dismissNotice;
+
+/// Shows [message] as a [SisNotice] under the header for a time that grows
+/// with its length; it replaces the one before. The one way to show a notice; do not call ScaffoldMessenger/SnackBar directly.
 void showSisNotice(
   BuildContext context,
   String message, {
@@ -98,20 +144,28 @@ void showSisNoticeOn(
   Widget Function(Widget)? keep,
 }) {
   late final OverlayEntry entry;
+  void dismiss() {
+    _dismissNotice = null;
+    entry.remove();
+  }
+
   entry = OverlayEntry(
     builder: (context) => Positioned(
       top: MediaQuery.paddingOf(context).top + 64,
       left: 24,
       right: 24,
-      child: Center(
-        child: (keep ?? (child) => child)(
-          SisNotice(key: noticeKey, message: message, isError: isError),
+      child: _Expires(
+        after: SisNotice.durationFor(message, isError: isError),
+        onExpired: dismiss,
+        child: Center(
+          child: (keep ?? (child) => child)(
+            SisNotice(key: noticeKey, message: message, isError: isError),
+          ),
         ),
       ),
     ),
   );
+  _dismissNotice?.call();
   overlay.insert(entry);
-  Future.delayed(SisNotice._duration, () {
-    if (entry.mounted) entry.remove();
-  });
+  _dismissNotice = dismiss;
 }

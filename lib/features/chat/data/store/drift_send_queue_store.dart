@@ -162,7 +162,8 @@ final class DriftSendQueueStore
         }
       }
       await db.delete(db.sendQueueRows).go();
-    });
+      // write: an emptying that did not run throws, never looks done.
+    }, write: true);
   }
 
   static Future<List<String>> _ownFolders() async {

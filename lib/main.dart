@@ -354,9 +354,13 @@ Future<void> main() async {
     // A missing pickle key is never replaced while pickles are stored (a new key would lock them for good).
     final pickleKey = PickleKey.inGroup(
       keychainGroup,
-      hasPickles: () async =>
-          builtStore != null &&
-          await DriftOlmPickleStore(builtStore!).load() != null,
+      // Not known (no store yet, busy, broken) throws: never "no", asked again
+      // later.
+      hasPickles: () async {
+        final store = builtStore;
+        if (store == null) throw StateError('stored keys not known');
+        return store.holdsKeys();
+      },
     );
     final adminKeyStore = AdminKeyStore();
     // The direct (private tunnel) way to the computer: tried first, the cloud way stays as the fallback.

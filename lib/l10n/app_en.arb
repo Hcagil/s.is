@@ -575,6 +575,8 @@
   "@settingsShowReadHint": {"description": "Explains the read receipts switch"},
   "settingsSwitchOffNotSent": "It's off on this phone, and SIS keeps trying to turn it off for others too.",
   "@settingsSwitchOffNotSent": {"description": "Calm notice: a privacy switch is off here, not yet for others"},
+  "shareOffNotKept": "This setting couldn't be saved on this phone. Check later that it's still off.",
+  "@shareOffNotKept": {"description": "Error: a privacy switch turned off could not be stored on the phone"},
   "settingsSwitchOffRefused": "\"{setting}\" couldn't be turned off, so others can see it. Try again.",
   "@settingsSwitchOffRefused": {"description": "Error: the server refused to turn a privacy switch off", "placeholders": {"setting": {"type": "String"}}},
   "settingsAvatarVisibility": "Who can see my profile photo",

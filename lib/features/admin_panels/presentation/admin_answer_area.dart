@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app/controls.dart';
+import '../../../app/panel_look.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
@@ -73,34 +74,42 @@ class AdminAnswerOptions extends StatelessWidget {
         ] else ...[
           for (int i = 0; i < question.answers.length; i++)
             if (!adminAnswerAsksToWrite(question.answers[i]))
-              SisChoiceCard<int>(
-                ringColor: SisBrand.of(context).muted,
-                key: ValueKey('admin-question-choice-${question.id}-$i'),
-                value: i,
-                groupValue: selected,
-                onChanged: (v) {
-                  onSelected(v);
-                  onAdvance();
-                },
-                title: question.answers[i],
-                subtitle: i + 1 == question.recommended
-                    ? l.adminRecommended
-                    : null,
+              _raised(
+                context,
+                SisChoiceCard<int>(
+                  ringColor: SisBrand.of(context).muted,
+                  key: ValueKey('admin-question-choice-${question.id}-$i'),
+                  value: i,
+                  groupValue: selected,
+                  onChanged: (v) {
+                    onSelected(v);
+                    onAdvance();
+                  },
+                  title: question.answers[i],
+                  subtitle: i + 1 == question.recommended
+                      ? l.adminRecommended
+                      : null,
+                ),
               ),
-          SisChoiceCard<int>(
-            ringColor: SisBrand.of(context).muted,
-            key: ValueKey('admin-question-choice-${question.id}-other'),
-            value: question.answers.length,
-            groupValue: selected,
-            onChanged: onSelected,
-            title: l.adminOther,
-            body: savedText.isEmpty
-                ? null
-                : Text(
-                    savedText,
-                    key: ValueKey('admin-question-other-saved-${question.id}'),
-                    style: Theme.of(context).textTheme.bodyLarge,
-                  ),
+          _raised(
+            context,
+            SisChoiceCard<int>(
+              ringColor: SisBrand.of(context).muted,
+              key: ValueKey('admin-question-choice-${question.id}-other'),
+              value: question.answers.length,
+              groupValue: selected,
+              onChanged: onSelected,
+              title: l.adminOther,
+              body: savedText.isEmpty
+                  ? null
+                  : Text(
+                      savedText,
+                      key: ValueKey(
+                        'admin-question-other-saved-${question.id}',
+                      ),
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+            ),
           ),
           if (savedText.isEmpty &&
               adminShowsWriteBox(question, selected, saved))
@@ -140,6 +149,15 @@ class AdminAnswerOptions extends StatelessWidget {
     );
   }
 }
+
+/// A raised answer row, with the one soft shadow.
+Widget _raised(BuildContext context, Widget child) => DecoratedBox(
+  decoration: BoxDecoration(
+    borderRadius: BorderRadius.circular(18),
+    boxShadow: panelShadow(context),
+  ),
+  child: child,
+);
 
 class AdminAnswerSave extends StatelessWidget {
   const AdminAnswerSave({

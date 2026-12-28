@@ -24,6 +24,7 @@ class AdminGoCard extends ConsumerWidget {
     required this.onToggle,
     required this.onDecide,
     this.headerKey,
+    this.raised = false,
   });
 
   final String title;
@@ -35,6 +36,9 @@ class AdminGoCard extends ConsumerWidget {
   final ValueChanged<String> onToggle;
   final void Function(String id, bool go) onDecide;
   final Key? headerKey;
+
+  /// The first card of the page.
+  final bool raised;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,6 +57,7 @@ class AdminGoCard extends ConsumerWidget {
       l.adminTasksGoLine,
       body,
       headerKey: headerKey,
+      raised: raised,
     );
   }
 

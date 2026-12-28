@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/back_button.dart';
+import '../../../app/panel_look.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../app/tokens.dart';
@@ -48,6 +49,7 @@ class AdminTasksLeft extends StatelessWidget {
           limit: expanded.contains(group) ? null : 5,
           onShowAll: () => onShowAll(group),
           startIndex: startIndex,
+          raised: children.isEmpty,
         ),
       );
       startIndex += board.rows[group]?.length ?? 0;
@@ -82,6 +84,7 @@ class AdminTaskStage extends StatelessWidget {
     this.onShowAll,
     this.startIndex = 0,
     this.waitsFor = false,
+    this.raised = false,
   });
 
   final AdminTaskGroup group;
@@ -96,6 +99,9 @@ class AdminTaskStage extends StatelessWidget {
 
   /// Each row also says what the owner must do (the "Your review" card).
   final bool waitsFor;
+
+  /// The first card of the tab.
+  final bool raised;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +141,7 @@ class AdminTaskStage extends StatelessWidget {
       _groupLine(l, group),
       body,
       headerKey: ValueKey('admin-tasks-group-${group.name}'),
+      raised: raised,
     );
   }
 
@@ -184,18 +191,23 @@ Widget adminTaskCard(
   String line,
   List<Widget> body, {
   Key? headerKey,
-}) => Card(
-  margin: const EdgeInsets.only(top: 12),
-  clipBehavior: Clip.antiAlias,
-  // Else a card with one task is read out as one big button.
-  semanticContainer: false,
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      AdminQuestionGroupHeader(key: headerKey, title: title, line: line),
-      const Divider(height: 1),
-      ...body,
-    ],
+  bool raised = false,
+}) => PanelGroup(
+  raised: raised,
+  bold: true,
+  child: Card(
+    margin: const EdgeInsets.only(top: 12),
+    clipBehavior: Clip.antiAlias,
+    // Else a card with one task is read out as one big button.
+    semanticContainer: false,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AdminQuestionGroupHeader(key: headerKey, title: title, line: line),
+        const Divider(height: 1),
+        ...body,
+      ],
+    ),
   ),
 );
 

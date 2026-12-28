@@ -26,7 +26,9 @@ import '../../notifications/presentation/notification_pages.dart';
 import '../../presence/application/presence_controllers.dart';
 import '../../update/application/update_controller.dart';
 import '../application/profile_controller.dart';
+import '../application/share_wish.dart';
 import '../domain/own_profile.dart';
+import '../domain/share_wish.dart';
 import 'profile_form.dart';
 
 Future<void> _setSharing(
@@ -51,7 +53,18 @@ Future<void> _setSharing(
     await ref.read(lastSeenReporterProvider)();
   }
   if (result case Err(:final failure) when context.mounted) {
-    showSisNotice(context, failure.message, isError: true);
+    // A turn-off the server did not clearly refuse already counts here, and is
+    // sent again by itself: said calmly, so no second tap turns it on.
+    final kept =
+        (presence == false || typing == false || lastSeen == false) &&
+        failure is NetworkFailure;
+    showSisNotice(
+      context,
+      kept
+          ? AppLocalizations.of(context).settingsSwitchOffNotSent
+          : failure.message,
+      isError: !kept,
+    );
   }
 }
 
@@ -327,6 +340,31 @@ class PrivacyScreen extends ConsumerWidget {
     title: AppLocalizations.of(context).settingsPrivacy,
     builder: (context, profile) {
       final l = AppLocalizations.of(context);
+      // A refusal nobody saw yet: told here, once the switch is back on.
+      final due = {
+        for (final kind in ref.watch(refusedOffProvider))
+          if (profile.shares(kind)) kind,
+      };
+      if (due.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          final now = ref.read(refusedOffProvider).intersection(due);
+          if (now.isEmpty) return;
+          ref.read(refusedOffProvider.notifier).remove(now);
+          showSisNotice(
+            context,
+            [
+              for (final kind in now)
+                l.settingsSwitchOffRefused(switch (kind) {
+                  ShareKind.presence => l.settingsShowOnline,
+                  ShareKind.typing => l.settingsShowTyping,
+                  ShareKind.lastSeen => l.settingsShowLastSeen,
+                }),
+            ].join('\n'),
+            isError: true,
+          );
+        });
+      }
       return ListView(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         children: [

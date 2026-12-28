@@ -1112,6 +1112,18 @@ abstract class AppLocalizations {
   /// **'While this is off, you can\'t see when others read yours.'**
   String get settingsShowReadHint;
 
+  /// Calm notice: a privacy switch is off here, not yet for others
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s off on this phone, and SIS keeps trying to turn it off for others too.'**
+  String get settingsSwitchOffNotSent;
+
+  /// Error: the server refused to turn a privacy switch off
+  ///
+  /// In en, this message translates to:
+  /// **'\"{setting}\" couldn\'t be turned off, so others can see it. Try again.'**
+  String settingsSwitchOffRefused(String setting);
+
   /// Heading above the profile picture audience options
   ///
   /// In en, this message translates to:

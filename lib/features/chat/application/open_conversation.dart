@@ -22,6 +22,23 @@ class OpenConversation extends Notifier<String?> {
   void close() => state = null;
 }
 
+/// The chats whose reader stands above the newest message. The one truth for "what arrives there is not seen": the list counts it and nothing marks it read until the reader is at the newest or opens the chat again.
+final readingUpProvider = NotifierProvider<ReadingUp, Set<String>>(
+  ReadingUp.new,
+);
+
+class ReadingUp extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    ref.watch(currentUserIdProvider);
+    return const {};
+  }
+
+  void add(String id) => state = {...state, id};
+
+  void remove(String id) => state = {...state}..remove(id);
+}
+
 /// Whether the app is on screen. False from AppLifecycleListener.onHide to
 /// onShow (wired in app/sis_app.dart): a message that arrives meanwhile is
 /// not marked read -- nobody saw it -- the resume catch-up
@@ -59,6 +76,11 @@ final resumeCatchUpProvider = Provider<void Function()>((ref) {
     ref.read(messagesProvider.notifier).catchUp();
     unawaited(ref.read(pushSourceProvider).clearConversation(open));
     ref.invalidate(readMarksProvider);
+    // A reader further up has not seen what came: not marked, only re-read.
+    if (ref.read(readingUpProvider).contains(open)) {
+      unawaited(list.catchUp());
+      return;
+    }
     // Marked first, so the list's re-read sees the count already at zero.
     unawaited(list.markRead(open).then((_) => list.catchUp()));
   };

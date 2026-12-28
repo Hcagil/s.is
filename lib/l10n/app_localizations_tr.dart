@@ -556,6 +556,15 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu kapalıyken başkalarının mesajlarınızı ne zaman okuduğunu göremezsiniz.';
 
   @override
+  String get settingsSwitchOffNotSent =>
+      'Bu telefonda kapatıldı, SIS başkaları için de kapatmayı kendiliğinden deniyor.';
+
+  @override
+  String settingsSwitchOffRefused(String setting) {
+    return '\"$setting\" kapatılamadı, başkaları görebiliyor. Tekrar deneyin.';
+  }
+
+  @override
   String get settingsAvatarVisibility => 'Profil fotoğrafını kimler görsün';
 
   @override

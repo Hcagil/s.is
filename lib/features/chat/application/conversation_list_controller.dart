@@ -283,7 +283,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     );
   }
 
-  /// Chats the server dropped: their draft goes, also when typed again.
+  /// Chats the server dropped and has not listed since.
   final _gone = <String>{};
 
   /// The ids of the latest answered list.
@@ -308,8 +308,12 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     final now = {for (final c in list) c.id};
     _answeredIds = now;
     // On the last list, not taken off by us, and no longer there.
+    final dropped = listed
+        .difference(_hidden)
+        .difference(now)
+        .difference(_gone);
     _gone
-      ..addAll(listed.difference(_hidden).difference(now))
+      ..addAll(dropped)
       ..removeAll(now);
     // Stored chats too: one deleted on the server while the app was closed was never in memory.
     unawaited(
@@ -319,9 +323,11 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
           if (_answeredIds.contains(id)) continue;
           storeWrite(store.deleteConversation(id));
           if (!_isCurrent(account)) continue;
-          // Unsent text goes only with a chat gone for good; one the member
-          // deleted and can still write in keeps it.
-          if (_gone.contains(id) || (hidden != null && !hidden.contains(id))) {
+          // Unsent text goes with a chat gone for good. One the member can still write in (deleted, here or on another device) loses it only at the answer that drops it: a text typed later stays.
+          final writable = hidden?.contains(id) ?? false;
+          if (writable
+              ? dropped.contains(id)
+              : hidden != null || _gone.contains(id)) {
             ref.read(draftsProvider.notifier).forget(id);
           }
         }
@@ -451,7 +457,10 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     final counts =
         !counted &&
         message.senderId != me &&
-        ref.read(openConversationProvider) != message.conversationId;
+        (ref.read(openConversationProvider) != message.conversationId ||
+            // Open, but the reader stands further up: not seen.
+            ref.read(readingUpProvider).contains(message.conversationId) ||
+            !ref.read(appVisibleProvider));
     return [existing.withPreview(message, counts: counts), ...updated];
   }
 
@@ -470,6 +479,16 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     // is in flight, and reading state then throws.
     if (result is! Ok) return;
     _changeRow(ownerId, conversationId, (c) => c.read());
+  }
+
+  /// [markRead] for a moment nobody asked for it (leaving the chat): not while messages wait below the reading place.
+  Future<void> markReadIfSeen(String conversationId) async {
+    if (ref.read(readingUpProvider).contains(conversationId) &&
+        (state.value?.any((c) => c.id == conversationId && c.unread > 0) ??
+            false)) {
+      return;
+    }
+    await markRead(conversationId);
   }
 
   /// Loads are numbered, so a late older answer deletes nothing.

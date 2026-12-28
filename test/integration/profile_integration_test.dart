@@ -12,6 +12,7 @@ import 'package:sis/core/failure.dart';
 import 'package:sis/core/runtime_config.dart';
 import 'package:sis/data/failures.dart' show offlineMessage;
 import 'package:sis/features/auth/application/session_controller.dart';
+import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/data/supabase_chat_repository.dart';
 import 'package:sis/features/presence/application/presence_controllers.dart';
@@ -449,7 +450,14 @@ void main() {
             googleWebClientId: 'c',
           ),
         ),
-        authRepositoryProvider.overrideWithValue(FakeAuth(session: true)),
+        // The signed-in account must be xena's own: the app drops a profile
+        // answer that belongs to another account.
+        authRepositoryProvider.overrideWithValue(
+          FakeAuth(
+            session: true,
+            member: Member(userId: xena.userId, displayName: 'Xena'),
+          ),
+        ),
         updateRepositoryProvider.overrideWithValue(FakeUpdate()),
         chatRepositoryProvider.overrideWithValue(FakeChat()),
         profileRepositoryProvider.overrideWithValue(

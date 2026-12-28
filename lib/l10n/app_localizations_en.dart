@@ -561,6 +561,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'While this is off, you can\'t see when others read yours.';
 
   @override
+  String get settingsSwitchOffNotSent =>
+      'It\'s off on this phone, and SIS keeps trying to turn it off for others too.';
+
+  @override
+  String settingsSwitchOffRefused(String setting) {
+    return '\"$setting\" couldn\'t be turned off, so others can see it. Try again.';
+  }
+
+  @override
   String get settingsAvatarVisibility => 'Who can see my profile photo';
 
   @override

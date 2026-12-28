@@ -8,6 +8,8 @@ import '../../auth/application/session_controller.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/conversation.dart';
 import '../../profile/application/profile_controller.dart';
+import '../../profile/application/share_wish.dart';
+import '../../profile/domain/share_wish.dart';
 import '../domain/presence_repository.dart';
 
 final presenceRepositoryProvider = Provider<PresenceRepository>(
@@ -185,13 +187,21 @@ final lastSeenProvider = FutureProvider.autoDispose.family<DateTime?, String>((
   userId,
 ) async {
   ref.watch(onlineMembersProvider.select((online) => online.contains(userId)));
-  ref.watch(ownProfileProvider.select((p) => p.value?.shareLastSeen));
-  return switch (await ref
-      .read(presenceRepositoryProvider)
-      .lastSeenOf(userId)) {
-    Ok(:final value) => value,
+  // Hidden by my own wish: nothing from the tap on. The server is asked only
+  // once it has confirmed the switch, off as well as on.
+  final share = ref.watch(
+    ownProfileProvider.select((p) => p.value?.shareLastSeen),
+  );
+  final unconfirmed = ref.watch(
+    unconfirmedOffProvider.select((s) => s.contains(ShareKind.lastSeen)),
+  );
+  // No own profile yet: the own wish is not known, so nothing is shown or asked.
+  if (share == null || (share == false && unconfirmed)) return null;
+  final answer = await ref.read(presenceRepositoryProvider).lastSeenOf(userId);
+  return switch (answer) {
+    Ok(:final value) when share != false => value,
     // A missing "last seen" is not worth an error on screen.
-    Err() => null,
+    _ => null,
   };
 });
 
@@ -199,6 +209,13 @@ final lastSeenProvider = FutureProvider.autoDispose.family<DateTime?, String>((
 /// to the background; best effort, since a missed update only makes the
 /// shown time a little older.
 final lastSeenReporterProvider = Provider<Future<void> Function()>(
-  (ref) =>
-      () => ref.read(presenceRepositoryProvider).touchLastSeen(),
+  (ref) => () async {
+    // A wish to hide that has no answer yet: nothing is reported.
+    final me = ref.read(currentUserIdProvider);
+    if (me != null) {
+      final hidden = await ref.read(shareWishProvider).of(me);
+      if (hidden.contains(ShareKind.lastSeen)) return;
+    }
+    await ref.read(presenceRepositoryProvider).touchLastSeen();
+  },
 );

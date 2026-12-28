@@ -181,6 +181,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(InstantPush.tapIntent(context, id, conversationId))
 
+        // A failed reply leaves the chat's own notification: it keeps the time of its newest message. A sent reply is sent now.
+        if (failed) builder.setWhen(PushInbox.newestAt(chat))
+
         if (!failed) {
             builder.setTimeoutAfter(8000)
         }

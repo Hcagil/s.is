@@ -151,6 +151,8 @@ final class LocalPushDisplay {
     // go up under the next member's account.
     await PushReceiptLog.clear();
     await prefs.remove(_keyFor(previousOwner));
+    // The drawn ids belong to the member, like the inbox.
+    await prefs.remove('sis.push_drawn');
     // The owner is stored BEFORE the shade is cleared: cancelAll can throw
     // (in release, R8 broke its Gson use), and the owner was then never
     // written, so every push was dropped as no_owner.
@@ -221,6 +223,10 @@ final class LocalPushDisplay {
       await _plugin.cancel(id: _summaryId);
       return;
     }
+    // The time of the newest waiting message, not of this redraw (as InstantPush.postSummary).
+    final newest = inbox
+        .expand((c) => c.lines)
+        .fold(0, (at, l) => l.at > at ? l.at : at);
     await _plugin.show(
       id: _summaryId,
       title: 'SIS',
@@ -236,6 +242,7 @@ final class LocalPushDisplay {
           groupKey: _group,
           setAsGroupSummary: true,
           silent: true,
+          when: newest > 0 ? newest : null,
           groupAlertBehavior: GroupAlertBehavior.children,
           styleInformation: InboxStyleInformation(
             [

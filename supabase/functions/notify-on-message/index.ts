@@ -181,9 +181,14 @@ async function send(id: string): Promise<void> {
   // Who wrote the message, and which recipients chose preview 'full' (their push body is the real text). The phone saves a plain push as a message only with sender_id; a failed lookup leaves it out.
   let msgSender: string | null = null;
   let msgBody: string | null = null;
+  let sentAt: string | null = null;
   let notFull = new Set<string>(targets.map((t) => t.user_id));
   try {
-    const senderRow = await db.from('messages').select('sender_id, body').eq('id', id).maybeSingle();
+    const senderRow = await db.from('messages').select('sender_id, body, created_at').eq('id', id).maybeSingle();
+    if (!senderRow.error && typeof senderRow.data?.created_at === 'string') {
+      const parsed = Date.parse(senderRow.data.created_at);
+      if (Number.isFinite(parsed)) sentAt = String(parsed);
+    }
     // The push body must be the message's own text (trimmed like the SQL btrim: spaces only): a label, a cut or a placeholder body is never saved as the message.
     msgBody = !senderRow.error && typeof senderRow.data?.body === 'string' ? senderRow.data.body.replace(/^ +| +$/g, '') : null;
     msgSender = !senderRow.error && typeof senderRow.data?.sender_id === 'string' && UUID_RE.test(senderRow.data.sender_id) ? senderRow.data.sender_id : null;
@@ -291,6 +296,7 @@ async function send(id: string): Promise<void> {
               user_id: t.user_id,
               // Lets the phone's receipt name the message it is about.
               message_id: id,
+              ...(sentAt ? { sent_at: sentAt } : {}), // when the message was sent (millis, text); the phone shows it as the notification's time
               conversation_id: t.conversation_id,
               title: t.title,
               body: t.body,

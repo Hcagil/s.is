@@ -148,7 +148,8 @@ void main() {
       () async {
         await hold();
         memory.busy = true;
-        await make().open([plain('late', t: 6, body: 'late')]);
+        final first = await make().open([plain('late', t: 6, body: 'late')]);
+        await real.upsertAll(first);
         memory.busy = false;
         final res = await make().open([plain('late', t: 6, body: 'late')]);
         await real.upsertAll(res);

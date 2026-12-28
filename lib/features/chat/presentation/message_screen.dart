@@ -132,6 +132,8 @@ Future<void> openConversation(
   // A conversation can be opened from inside another (a group member's page
   // -> Message); leaving it must hand the screen back to that one.
   final previous = ref.read(openConversationProvider);
+  // Whether he was reading further up there: handed back with the screen.
+  final wasUp = previous != null && ref.read(readingUpProvider) == previous;
   ref.read(openConversationProvider.notifier).open(conversationId);
   // The count the chat had when it opened, taken before it is marked read (the unread line needs it).
   final unread = _unreadCountAtOpen(ref, conversationId);
@@ -165,6 +167,11 @@ Future<void> openConversation(
       container.read(openConversationProvider.notifier).close();
     } else {
       container.read(openConversationProvider.notifier).open(previous);
+      // Its list stands still again: the screen under this one has not moved.
+      if (wasUp) {
+        container.read(messagesProvider); // rebuilt first: build() resets
+        container.read(messagesProvider.notifier).holdStill();
+      }
     }
   }
   // The list is also kept live by Realtime; this re-read is the fallback when
@@ -314,11 +321,15 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
     // Up to this far up counts as standing at the newest message.
     final far = position.extentBefore > _atNewest;
     final messages = ref.read(messagesProvider.notifier);
-    // Above the newest message the list stands still (nothing moves under the eyes); back there, what came meanwhile is read in.
-    far ? messages.holdStill() : messages.release();
-    // Back at the newest message after being away: check nothing was missed.
-    if (_far.value && !far) messages.verifyNewest();
-    _far.value = far;
+    // Only the screen on top speaks for the open chat: one covered or closing
+    // still hears its messages, and its scroll position says nothing of them.
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      // Above the newest message the list stands still (nothing moves under the eyes); back there, what came meanwhile is read in.
+      far ? messages.holdStill() : messages.release();
+      // Back at the newest message after being away: check nothing was missed.
+      if (_far.value && !far) messages.verifyNewest();
+      _far.value = far;
+    }
     if (position.extentAfter < 600) unawaited(messages.loadOlder());
     if (position.extentBefore < 600) unawaited(messages.loadNewer());
   }

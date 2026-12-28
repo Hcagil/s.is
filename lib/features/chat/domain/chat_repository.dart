@@ -15,6 +15,23 @@ import 'read_marks.dart';
 /// open, and each older page when scrolling up.
 const messagePageSize = 50;
 
+/// The times of rows the server sent for another chat: they are not in the page,
+/// but paging still counts them.
+final _leftOut = Expando<List<DateTime>>();
+
+/// [page] as the answer of a server that also sent rows at [leftOut].
+List<Message> withLeftOut(List<Message> page, List<DateTime> leftOut) {
+  final copy = [...page];
+  _leftOut[copy] = leftOut;
+  return copy;
+}
+
+/// The times of the rows left out of [page].
+List<DateTime> leftOutOf(List<Message> page) => _leftOut[page] ?? const [];
+
+/// How many rows the server sent for [page].
+int sentCount(List<Message> page) => page.length + leftOutOf(page).length;
+
 /// The chats the last list answer left out because the member deleted them for
 /// themselves and can still write in.
 abstract interface class HiddenChatRepository {

@@ -600,7 +600,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             ? m.withPreview(known[m.id])
             : m,
     ];
-    _noOlder = answered.length < messagePageSize;
+    _noOlder = sentCount(answered) < messagePageSize;
     // Older rows already loaded stay (a scroll position deep in history
     // must not be cut off by a catch-up) -- but only when the new page
     // reaches back to them, so the history never has a gap: the oldest row the
@@ -654,7 +654,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
                 m,
           ],
           asked: asked,
-          reachedStart: answered.length < messagePageSize,
+          reachedStart: sentCount(answered) < messagePageSize,
         ),
       );
     }
@@ -946,9 +946,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       for (final m in result.value)
         if (!shown.contains(m.id) && !m.createdAt.isAfter(oldest.createdAt)) m,
     ];
-    final page = result.value
-        .where((m) => !m.createdAt.isAfter(oldest.createdAt))
-        .length;
+    final page =
+        result.value
+            .where((m) => !m.createdAt.isAfter(oldest.createdAt))
+            .length +
+        leftOutOf(result.value)
+            .where((at) => !at.isAfter(oldest.createdAt))
+            .length;
     // Counted from the server's page, before shown rows are dropped: a row
     // live delivery already added must not make a full page look short.
     if (local != null) {
@@ -1007,10 +1011,19 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       for (final m in rows)
         if (!m.createdAt.isAfter(oldest.createdAt)) m,
     ];
-    await store.extendOlder(conversationId, [
-      for (final m in older)
-        if (m.deletion != MessageDeletion.vanished) m,
-    ], reachedStart: older.length <= messagePageSize);
+    await store.extendOlder(
+      conversationId,
+      [
+        for (final m in older)
+          if (m.deletion != MessageDeletion.vanished) m,
+      ],
+      reachedStart:
+          older.length +
+              leftOutOf(rows)
+                  .where((at) => !at.isAfter(oldest.createdAt))
+                  .length <=
+          messagePageSize,
+    );
   }
 
   /// The mirror of [loadOlder] for a jumped window: reads the page after the
@@ -1046,7 +1059,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         if (!shown.contains(m.id) && !m.createdAt.isBefore(newest.createdAt)) m,
     ];
     // Counted before dropping vanished rows: a short page is the live end.
-    final live = fresh.length < messagePageSize;
+    final live =
+        fresh.length +
+            leftOutOf(result.value)
+                .where((at) => at.isAfter(newest.createdAt))
+                .length <
+        messagePageSize;
     final newer = [
       for (final m in fresh)
         if (m.deletion != MessageDeletion.vanished && !_isHidden(m.id)) m,
@@ -1072,7 +1090,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   ) async {
     // Only the rows surely without a hole count: a live row standing below is not one of them.
     final current = _unbroken(state.value) ?? const <Message>[];
-    if (page.length < messagePageSize ||
+    // A full server answer can still be empty here: all its rows were another chat's.
+    if (page.isEmpty ||
+        sentCount(page) < messagePageSize ||
         current.any((m) => m.id == page.first.id)) {
       return const [];
     }

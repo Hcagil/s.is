@@ -198,7 +198,7 @@ class StoreSyncController {
             if (m.deletion != MessageDeletion.vanished) m,
         ],
         asked: asked,
-        reachedStart: r.value.length < messagePageSize,
+        reachedStart: sentCount(r.value) < messagePageSize,
       );
       sync = await store.syncState(id);
     }
@@ -213,7 +213,7 @@ class StoreSyncController {
       await store.extendOlder(id, [
         for (final m in r.value)
           if (m.deletion != MessageDeletion.vanished) m,
-      ], reachedStart: r.value.length < _fillPage);
+      ], reachedStart: sentCount(r.value) < _fillPage);
       sync = await store.syncState(id);
       // No progress (a whole page at one instant): stop rather than loop.
       final from = sync?.contiguousFrom;

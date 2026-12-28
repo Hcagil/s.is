@@ -100,7 +100,7 @@ class _AdminQuestionsPagerState extends State<AdminQuestionsPager> {
                         ? l.adminQuestionPosition(_page + 1, count)
                         : '',
                     key: const ValueKey('admin-questions-position'),
-                    style: text.titleLarge,
+                    style: text.titleMedium,
                   ),
                 ),
                 if (_page < count)

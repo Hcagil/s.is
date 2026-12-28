@@ -18,6 +18,8 @@ class AdminQuestionGroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Very large letters: the button goes under, the title keeps one line.
+    final big = MediaQuery.textScalerOf(context).scale(16) > 24;
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
@@ -30,7 +32,23 @@ class AdminQuestionGroupHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  if (big)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    )
+                  else
+                    Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  if (big && send != null) ...[
+                    const SizedBox(height: 8),
+                    send!,
+                  ],
                   if (line.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(line, style: Theme.of(context).textTheme.bodySmall),
@@ -38,7 +56,7 @@ class AdminQuestionGroupHeader extends StatelessWidget {
                 ],
               ),
             ),
-            if (send != null) ...[const SizedBox(width: 8), send!],
+            if (!big && send != null) ...[const SizedBox(width: 8), send!],
           ],
         ),
       ),

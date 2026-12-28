@@ -270,7 +270,7 @@ class AdminConversationView extends ConsumerWidget {
                       title,
                       name: parts.length > 1 ? parts.first : '',
                       below: true,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: Theme.of(context).textTheme.titleMedium,
                       numberStyle: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),

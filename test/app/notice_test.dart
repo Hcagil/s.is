@@ -1,5 +1,5 @@
 // showSisNotice, from its contract in lib/app/notice.dart: the one way SIS
-// reports a result -- a floating pill under the header, up to four lines,
+// reports a result -- a floating pill under the header, up to six lines,
 // gone by itself (a short one after about two seconds), told to screen
 // readers as a live region,
 // and different for an error than for a success. Never a SnackBar.
@@ -13,8 +13,9 @@ import '../support/mock_in_chat.dart' show loadAppFont;
 import '../support/sis_ui.dart';
 
 const long =
-    'This notice is far too long to fit on one line of a phone screen, '
-    'so it wraps onto more lines, and every word can be read';
+    'This notice is far too long to ever fit on one line of a phone screen, '
+    'so it wraps onto a second and a third line, and every word of it can '
+    'be read';
 
 /// A screen with a header, and a button that shows [message].
 Widget screen(String message, {bool isError = false}) => MaterialApp(
@@ -107,7 +108,7 @@ void main() {
     expect(notice, findsNothing, reason: 'nobody has to dismiss it');
   });
 
-  testWidgets('a long message wraps, up to four lines, and is shown whole', (
+  testWidgets('a long message wraps, up to six lines, and is shown whole', (
     t,
   ) async {
     await t.runAsync(loadAppFont);
@@ -123,7 +124,7 @@ void main() {
     final text = t.widget<Text>(
       find.descendant(of: notice, matching: find.text(long)),
     );
-    expect(text.maxLines, 4);
+    expect(text.maxLines, 6);
     final paragraph = t.renderObject<RenderParagraph>(
       find.descendant(of: notice, matching: find.text(long)),
     );

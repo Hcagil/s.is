@@ -234,6 +234,39 @@ void extraTests() {
   Message? row(ProviderContainer c, String id) =>
       c.read(messagesProvider).value?.where((m) => m.id == id).firstOrNull;
 
+  test(
+    'a jump while the answer for a waiting row is on its way: the row is still shown',
+    timeout: timeout,
+    () async {
+      await prepare(private: false);
+      final c = app();
+      await openChat(c);
+      await until(() async => chat.hasLiveListener('c1'));
+      chat.confirmSubscription();
+      await Future<void>.delayed(
+        const Duration(seconds: 3),
+      ); // let the live reload pass
+      final hold = chat.holdAround();
+      final f = c.read(messagesProvider.notifier).loadOlder();
+      await until(() async => arounds() > 0);
+      await until(() async => body(c, 'h60') != null);
+      expect(
+        body(c, 'h60'),
+        lockedBodyPlaceholder,
+        reason: 'setup: on screen, still waiting',
+      );
+      final asked = arounds();
+      final jumpHold = chat.holdAround(); // the jump's own request stays open
+      final jump = c.read(messagesProvider.notifier).jumpToAround(all[20]);
+      await until(() async => arounds() > asked);
+      hold.complete();
+      await until(() async => body(c, 'h60') == 'row 60');
+      jumpHold.complete();
+      await jump;
+      await f;
+    },
+  );
+
   test('a jump to a waiting message shows it', timeout: timeout, () async {
     await prepare(private: false);
     final c = app();

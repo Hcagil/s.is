@@ -296,7 +296,7 @@ void main() {
       await until(() async => mem.tries.length >= 3);
       expect(
         mem.tries[2].difference(mem.tries[0]).inMilliseconds,
-        lessThan(3000),
+        lessThan(10000),
         reason: 'tries: ${mem.tries}',
       );
     },

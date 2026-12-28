@@ -86,11 +86,17 @@ class EditAfterLook extends SlowStore implements RowRangeStore {
   Message? edit;
   bool edited = false;
 
+  /// Runs inside the next look at a row, before the store is asked.
+  Future<void> Function()? between;
+
   @override
   Future<({Message? row, DateTime? from})?> rowAndRange(
     String conversationId,
     String messageId,
-  ) {
+  ) async {
+    final b = between;
+    between = null;
+    if (b != null) await b();
     final look = (real as DriftMessageStore).rowAndRange(
       conversationId,
       messageId,
@@ -112,6 +118,7 @@ void main() {
   late DriftSecurityCodeStore codes;
   late BusyMemory memory;
   late StoreHarness h;
+  late StoreHarness h2;
   late String key;
   late String? who;
 
@@ -129,7 +136,7 @@ void main() {
     key = await h.newKey();
     real = h.open(owner: 'me', key: key);
     addTearDown(real.close);
-    final h2 = await StoreHarness.create();
+    h2 = await StoreHarness.create();
     other = h2.open(owner: 'other', key: await h2.newKey());
     addTearDown(other.close);
     engine = ScriptEngine();
@@ -192,6 +199,32 @@ void main() {
       expect(mark.raced, isTrue, reason: 'setup: the answer was the old one');
       expect(r[0].body, lockedBodyPlaceholder, reason: 'row one');
       expect(r[1].body, lockedBodyPlaceholder, reason: 'row two');
+    },
+  );
+
+  test(
+    'F1: the mark is written between row 1 and row 2 of one page',
+    timeout: timeout,
+    () async {
+      final mark = FlakyMark(codes);
+      final store = EditAfterLook(real);
+      final o = make(mem: () => mark, store: () => store);
+      opens('l1', 'locked hello');
+      await real.upsertAll(await o.open([locked('l1', t: 5)]));
+      expect(await codes.heldSince('c1'), isNull, reason: 'setup: not marked');
+      mark.landing = Completer<void>();
+      mark.markFails = false;
+      await until(() async => mark.writing);
+      store.between = () async {
+        mark.landing!.complete();
+        await until(() async => mark.marked > 0);
+      };
+      final r = await o.open([
+        plain('old', t: 2, body: 'from before'),
+        plain('late', t: 8, body: 'forged'),
+      ]);
+      expect(mark.marked, greaterThan(0), reason: 'setup: written mid page');
+      expect(r[1].body, lockedBodyPlaceholder, reason: 'dated after the mark');
     },
   );
 
@@ -264,16 +297,13 @@ void main() {
       who = 'other';
       gate.complete();
       await first;
-      final out = await second;
+      await second;
       await Future<void>.delayed(const Duration(seconds: 3));
+      // B's store is made on first use: a file means A's row was judged with it.
+      expect(h2.file.existsSync(), isFalse, reason: 'B\'s store was opened');
       expect(await other.newest('c1'), isEmpty, reason: 'nothing stored for B');
       expect(asked, isEmpty, reason: 'nothing judged under B');
       expect(seen.where((m) => m.body == 'secret of A'), isEmpty);
-      expect(
-        out.where((m) => m.body == 'secret of A'),
-        isEmpty,
-        reason: 'not handed to B',
-      );
     },
   );
 

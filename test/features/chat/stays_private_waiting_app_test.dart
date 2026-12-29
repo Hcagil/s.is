@@ -92,7 +92,9 @@ Future<Seen> run({required bool switched, bool timer = false}) async {
     final session = c.read(sessionControllerProvider.notifier) as _SignedIn;
     session.become(const SignedOut());
     await pumpEventQueue();
-    session.become(const Allowed(Member(userId: 'other', displayName: 'Other')));
+    session.become(
+      const Allowed(Member(userId: 'other', displayName: 'Other')),
+    );
     await pumpEventQueue();
   }
   keys.haveKey = true;
@@ -130,8 +132,7 @@ void main() {
       expect(s.newStore, isEmpty);
       expect(s.newMarks, isEmpty);
     });
-    test('control: same member, openWaiting opens the waiting text',
-        () async {
+    test('control: same member, openWaiting opens the waiting text', () async {
       final s = await run(switched: false, timer: false);
       expect(s.engineCalls, greaterThan(0));
       expect(s.shown, isNotEmpty);
@@ -150,8 +151,7 @@ void main() {
       expect(s.newStore, isEmpty);
       expect(s.newMarks, isEmpty);
     });
-    test('control: same member, the retry opens the waiting text',
-        () async {
+    test('control: same member, the retry opens the waiting text', () async {
       final s = await run(switched: false, timer: true);
       expect(s.engineCalls, greaterThan(0));
       expect(s.shown, isNotEmpty);

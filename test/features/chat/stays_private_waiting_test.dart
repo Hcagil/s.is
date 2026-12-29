@@ -97,8 +97,7 @@ void main() {
       expect(s.newStore, isEmpty);
       expect(s.newMarks, isEmpty);
     });
-    test('control: same member, openWaiting opens the waiting text',
-        () async {
+    test('control: same member, openWaiting opens the waiting text', () async {
       final s = await run(switched: false, timer: false);
       expect(s.engineCalls, greaterThan(0));
       expect(s.shown, isNotEmpty);
@@ -117,8 +116,7 @@ void main() {
       expect(s.newStore, isEmpty);
       expect(s.newMarks, isEmpty);
     });
-    test('control: same member, the retry opens the waiting text',
-        () async {
+    test('control: same member, the retry opens the waiting text', () async {
       final s = await run(switched: false, timer: true);
       expect(s.engineCalls, greaterThan(0));
       expect(s.shown, isNotEmpty);

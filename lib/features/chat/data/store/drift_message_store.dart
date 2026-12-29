@@ -1026,10 +1026,12 @@ final class DriftMessageStore
     final value = row.value;
     final i = value.indexOf('|');
     if (i < 0) return null;
-    final a = value.substring(0, i);
+    // An unreadable number is "no position": throwing would fail every pass.
+    final a = int.tryParse(value.substring(0, i));
+    if (a == null) return null;
     final b = value.substring(i + 1);
-    return ChangeCursor(DateTime.fromMicrosecondsSinceEpoch(int.parse(a)), b);
-  });
+    return ChangeCursor(DateTime.fromMicrosecondsSinceEpoch(a), b);
+  }, write: true); // write: a failed read throws, never "no position"
 
   @override
   Future<Set<String>> messageIds(String conversationId) =>

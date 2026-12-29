@@ -125,6 +125,36 @@ void main() {
     () => check(() => store.markVanished(_gone, 'c1')),
   );
 
+  test('deleting the whole chat during a page write: no row of the chat '
+      'comes back', () async {
+    await store.upsertAll(page);
+    expect(
+      await store.newest('c1', limit: 1000),
+      hasLength(500),
+      reason: 'fixture',
+    );
+    between.zone = Zone.current;
+    between.during = () => store.deleteConversation('c1');
+    await store.upsertAll(page);
+    expect(between.fired, 1, reason: 'fixture');
+    await between.started;
+    expect(
+      await store.newest('c1', limit: 1000),
+      isEmpty,
+      reason: 'back in the chat',
+    );
+    expect(await store.search(_word), isEmpty, reason: 'back in the search');
+    await store.close();
+    final again = h.open(owner: 'u1', key: key);
+    addTearDown(again.close);
+    expect(
+      await again.newest('c1', limit: 1000),
+      isEmpty,
+      reason: 'back after a restart',
+    );
+    expect(await again.search(_word), isEmpty);
+  });
+
   test('a normal page writes every row', () async {
     between.zone = Zone.current;
     between.during = () async {};

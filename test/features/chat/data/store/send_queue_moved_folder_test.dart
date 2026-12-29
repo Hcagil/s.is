@@ -161,11 +161,33 @@ void main() {
     });
 
     test('signing out deletes the files at the new place', () async {
+      final outside = kept('${h.dir.path}/elsewhere/o.bin');
+      await store.save('u1', [
+        ...await store.load('u1'),
+        QueuedRecord(
+          id: 'o1',
+          conversationId: 'c1',
+          createdAt: DateTime(2026, 10, 12, 9, 0, 4),
+          file: PickedFile(
+            id: 'o1',
+            path: outside,
+            name: 'o.bin',
+            mime: 'application/octet-stream',
+            size: 1,
+          ),
+        ),
+      ]);
+      expect(await store.load('u1'), hasLength(4), reason: 'fixture');
+
       await store.clear();
-      // Not the video's still picture (.jpg): sign-out leaves it today.
-      for (final p in pathsNow().where((p) => !p.endsWith('.jpg'))) {
+      for (final p in pathsNow()) {
         expect(File(p).existsSync(), isFalse, reason: p);
       }
+      expect(
+        File(outside).existsSync(),
+        isTrue,
+        reason: 'a file outside the app is not ours to delete',
+      );
       expect(await store.load('u1'), isEmpty);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -193,11 +215,33 @@ void main() {
     );
 
     test('signing out deletes the files', () async {
+      final outside = kept('${h.dir.path}/elsewhere/o.bin');
+      await store.save('u1', [
+        ...await store.load('u1'),
+        QueuedRecord(
+          id: 'o1',
+          conversationId: 'c1',
+          createdAt: DateTime(2026, 10, 12, 9, 0, 4),
+          file: PickedFile(
+            id: 'o1',
+            path: outside,
+            name: 'o.bin',
+            mime: 'application/octet-stream',
+            size: 1,
+          ),
+        ),
+      ]);
+      expect(await store.load('u1'), hasLength(4), reason: 'fixture');
+
       await store.clear();
-      // Not the video's still picture (.jpg): sign-out leaves it today.
-      for (final p in pathsNow().where((p) => !p.endsWith('.jpg'))) {
+      for (final p in pathsNow()) {
         expect(File(p).existsSync(), isFalse, reason: p);
       }
+      expect(
+        File(outside).existsSync(),
+        isTrue,
+        reason: 'a file outside the app is not ours to delete',
+      );
       expect(await store.load('u1'), isEmpty);
       debugDefaultTargetPlatformOverride = null;
     });

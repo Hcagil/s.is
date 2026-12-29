@@ -14,6 +14,8 @@ import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_store.dart';
 
+import 'package:sqlite3/sqlite3.dart' as sql;
+
 import '../../support/drift_stores.dart';
 import '../../support/fakes.dart';
 import '../../support/store_asked.dart';
@@ -67,11 +69,23 @@ class _Spy extends SpyStore {
   _Spy(super.inner, this.arm);
   final void Function() arm;
   int cursorReads = 0;
+  sql.Database Function()? lock;
+  int locked = 0;
 
   @override
-  Future<ChangeCursor?> cursor() {
+  Future<ChangeCursor?> cursor() async {
     if (cursorReads++ == 0) arm();
-    return super.cursor();
+    final take = lock;
+    if (take == null) return super.cursor();
+    lock = null;
+    locked++;
+    final raw = take();
+    try {
+      return await super.cursor();
+    } finally {
+      raw.execute('ROLLBACK');
+      raw.close();
+    }
   }
 }
 
@@ -118,6 +132,14 @@ void main() {
     );
     await s.saveCursor(ChangeCursor(at(100), 'c1-edit'));
     await s.close();
+  }
+
+  sql.Database lockFile() {
+    final raw = sql.sqlite3.open(h.file.path);
+    raw.execute('PRAGMA key = "x\'$key\'";');
+    raw.select('SELECT count(*) FROM sqlite_master');
+    raw.execute('BEGIN EXCLUSIVE');
+    return raw;
   }
 
   /// What the server did after that position.
@@ -191,6 +213,31 @@ void main() {
     await pass(c);
     await arrived(store);
   });
+
+  test('the store is busy when the position is read: the pass stops, saves '
+      'nothing, the next pass brings the deletion', () async {
+    await seed();
+    serverChanges();
+    final (c, store) = await boot(failFirstRead: false);
+    expect(await store.newest('c1'), isNotEmpty, reason: 'fixture: open');
+    store.lock = lockFile;
+    try {
+      await c
+          .read(storeSyncProvider)
+          .run()
+          .timeout(const Duration(seconds: 60));
+    } catch (_) {}
+    expect(
+      store.locked,
+      1,
+      reason: 'fixture: the position was read while busy',
+    );
+    final saved = await store.inner.cursor();
+    expect(saved?.id, 'c1-edit', reason: 'the busy pass saved a position');
+    expect(saved!.updatedAt.isAtSameMomentAs(at(100)), isTrue);
+    await pass(c);
+    await arrived(store);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('control: a healthy start brings the deletion and the edit', () async {
     await seed();

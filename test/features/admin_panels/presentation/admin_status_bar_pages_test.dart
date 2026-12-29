@@ -31,7 +31,7 @@ Future<double> _averageLuminance(
     return (d!, image.width);
   });
   final data = bytes!.$1;
-  final width = bytes!.$2;
+  final width = bytes.$2;
   double sum = 0;
   int count = 0;
   for (int y = yStart; y < yEnd; y++) {

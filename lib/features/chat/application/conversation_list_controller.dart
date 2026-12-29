@@ -124,11 +124,15 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     // StreamController buffers anything that lands before `.listen` runs
     // here (see _inserts), so whichever of the join or the load finishes
     // first, nothing sent during the race is lost.
+    _live = null;
+    _joining = true;
     unawaited(
       ref
           .read(chatRepositoryProvider)
           .incomingAll()
           .then((opened) {
+            _joining = false;
+            if (alive && gen == _gen) _reportJoin(opened);
             if (opened case Ok(:final value)) {
               if (!alive || gen != _gen) {
                 // This build was replaced or disposed while the join was
@@ -159,6 +163,10 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
             }
           })
           .catchError((Object e, StackTrace st) {
+            _joining = false;
+            if (alive && gen == _gen) {
+              ref.read(behindProvider.notifier).report('live', ok: false);
+            }
             // A join that throws before it can even answer Err (e.g.
             // _client.channel() itself) only costs the live part, same as
             // an Err from incomingAll() and a dropped subscription later --
@@ -541,6 +549,12 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// Reads now out.
   int _reading = 0;
 
+  /// The newest read that said whether the list is behind.
+  int _reported = 0;
+
+  /// A live join asked by [build] or [catchUp] is still out.
+  bool _joining = false;
+
   /// What the person did or what arrived while a read was out, with the number
   /// of the last read asked before it: put over every answer asked before.
   final _changes = <(int, List<Conversation> Function(List<Conversation>))>[];
@@ -605,6 +619,19 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
           return current.value;
         }
         return await _load(); // nothing to show yet: ask again
+      }
+      // A refusal is not a failed ask: nothing to repeat.
+      if (ref.mounted && asked > _reported) {
+        _reported = asked;
+        ref
+            .read(behindProvider.notifier)
+            .report(
+              'list',
+              ok: switch (result) {
+                Err(:final failure) => failure is DeniedFailure,
+                _ => true,
+              },
+            );
       }
       final list = switch (result) {
         Ok(:final value) => value,
@@ -720,6 +747,23 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     _saveCurrentIfData();
   }
 
+  void _reportJoin(Result<Stream<Message>> opened) => ref
+      .read(behindProvider.notifier)
+      .report(
+        'live',
+        ok: switch (opened) {
+          Err(:final failure) => failure is DeniedFailure,
+          _ => true,
+        },
+      );
+
+  /// One more ask while behind, joining the live channel again when it is gone.
+  Future<void> askAgain() async {
+    if (state.isLoading || _reading > 0) return;
+    if (_live == null && !_joining) return catchUp();
+    await reloadQuietly();
+  }
+
   /// The app is visible again after being backgrounded, where the Realtime
   /// connection dies and nothing sent meanwhile is delivered: re-read the
   /// list at once, then join again and re-read once more to close the gap
@@ -733,7 +777,14 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     if (old != null) unawaited(old.cancel());
     await reloadQuietly();
     if (!ref.mounted) return;
-    final opened = await ref.read(chatRepositoryProvider).incomingAll();
+    _joining = true;
+    final Result<Stream<Message>> opened;
+    try {
+      opened = await ref.read(chatRepositoryProvider).incomingAll();
+    } finally {
+      _joining = false;
+    }
+    if (gen == _gen && ref.mounted) _reportJoin(opened);
     if (opened is! Ok<Stream<Message>>) return;
     if (gen != _gen || !ref.mounted) {
       unawaited(opened.value.listen((_) {}).cancel());

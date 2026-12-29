@@ -1154,7 +1154,17 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       final result = await ref
           .read(chatRepositoryProvider)
           .messages(conversationId);
-      if (stale() || result is! Ok<List<Message>>) return;
+      if (stale()) return;
+      ref
+          .read(behindProvider.notifier)
+          .report(
+            'chat',
+            ok: switch (result) {
+              Err(:final failure) => failure is DeniedFailure,
+              _ => true,
+            },
+          );
+      if (result is! Ok<List<Message>>) return;
       final page = result.value;
       final gap = await _missedBefore(conversationId, page, stale);
       if (gap == null) return;

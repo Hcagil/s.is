@@ -251,6 +251,9 @@ class AdminConversationView extends ConsumerWidget {
             ? box.maxHeight
             : null;
         final head = room == null || room >= 210;
+        // On the glass the small lines take the main text colour (WCAG 1.4.3).
+        final headNote = Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurface);
         final topParts = <Widget>[
           if (head)
             SisChatHeader(
@@ -271,7 +274,7 @@ class AdminConversationView extends ConsumerWidget {
                     name: parts.length > 1 ? parts.first : '',
                     below: true,
                     style: Theme.of(context).textTheme.titleMedium,
-                    numberStyle: Theme.of(context).textTheme.bodySmall,
+                    numberStyle: headNote,
                   ),
                 ),
               ),
@@ -294,7 +297,7 @@ class AdminConversationView extends ConsumerWidget {
               child: Text(
                 l.adminTalkHistoryLoading,
                 key: const ValueKey('admin-talk-history-loading'),
-                style: Theme.of(context).textTheme.bodySmall,
+                style: headNote,
               ),
             )
           else if (head && older)
@@ -303,7 +306,7 @@ class AdminConversationView extends ConsumerWidget {
               child: Text(
                 l.adminTalkOlderMissing,
                 key: const ValueKey('admin-talk-older-missing'),
-                style: Theme.of(context).textTheme.bodySmall,
+                style: headNote,
               ),
             )
           else if (head && short)
@@ -312,7 +315,7 @@ class AdminConversationView extends ConsumerWidget {
               child: Text(
                 l.adminTalkTruncated,
                 key: const ValueKey('admin-talk-truncated'),
-                style: Theme.of(context).textTheme.bodySmall,
+                style: headNote,
               ),
             ),
         ];

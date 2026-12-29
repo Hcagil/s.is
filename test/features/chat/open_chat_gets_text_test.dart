@@ -189,11 +189,21 @@ void startStore() {
   memory = BusyMemory(codes, _lock);
 }
 
+/// Engine calls that have had their [lockedText] answer.
+int answered = 0;
+
 /// A locked row's engine answer: [text], or "my store is busy".
-void lockedText(String id, String text) => engine.answer[ct(id)] = () =>
-    engineBusy
-    ? const Err(SessionStoreFailure())
-    : Ok(encodeEnvelope(id: id, text: text));
+void lockedText(String id, String text) => engine.answer[ct(id)] = () {
+  answered++;
+  return engineBusy
+      ? const Err(SessionStoreFailure())
+      : Ok(encodeEnvelope(id: id, text: text));
+};
+
+/// No engine call is half-way. One that is would reach a gate installed now,
+/// while being counted as older than the gate: the wait for a new call would
+/// then never end.
+Future<void> engineIdle() => until(() async => answered == engine.calls.length);
 
 ProviderContainer mount() {
   final c = ProviderContainer.test(
@@ -301,6 +311,7 @@ void main() {
     addTearDown(other.close);
     engine = ScriptEngine();
     engineBusy = false;
+    answered = 0;
     chat = _Chat();
     // Private chat: held since minute 100; plain rows before it are old ones.
     await codes.markHeld('c1', at(100));
@@ -584,6 +595,7 @@ void main() {
           );
           chat.holdLater = Completer<void>();
           final gate = Completer<void>();
+          await engineIdle();
           engine.during = (_) => gate.future;
           engineBusy = false;
           final before = engine.calls.length;
@@ -782,6 +794,7 @@ void main() {
                   c.read(openingMessagesProvider).any((m) => m.id == 'l1'),
             );
             chat.holdLater = Completer<void>();
+            await engineIdle();
             engine.during = (_) => gate.future;
             engineBusy = false;
           }

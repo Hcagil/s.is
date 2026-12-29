@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
+import '../../../app/panel_glass.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
@@ -163,7 +164,6 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
       },
     );
     final gate = panels.gate;
-    final t = SisBrand.of(context);
     final l = AppLocalizations.of(context);
 
     if (gate == AdminGate.ready && _pendingConv != null) {
@@ -199,8 +199,14 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     if (gate != AdminGate.ready || _index != 2) _questionPage = false;
     if (gate != AdminGate.ready) _kept = AdminKeptPages();
     final full = _questionPage;
+    // Dashboard and the Talk list run on under the glass top bar.
+    final glass = gate == AdminGate.ready;
+    final under =
+        glass && (_index == 0 || (_index == 1 && _kept.conversation == null));
     return Scaffold(
-      backgroundColor: t.background,
+      extendBodyBehindAppBar: under,
+      // The page colour and the soft lights lie under every panel page.
+      backgroundColor: Colors.transparent,
       // A conversation has its own header, with one back arrow.
       appBar: full || (_index == 1 && _kept.conversation != null)
           ? null
@@ -219,11 +225,21 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
                       },
               ),
               actions: [if (gate == AdminGate.ready) const AdminConnAction()],
+              flexibleSpace: glass
+                  ? ClipRect(
+                      child: BackdropFilter.grouped(
+                        filter: panelBlur,
+                        child: const SizedBox.expand(),
+                      ),
+                    )
+                  : null,
+              backgroundColor: glass ? panelGlassFill(context) : null,
             ),
       // Every page runs on behind the floating bar, not behind a notice bar
       // (Talk lays its notice over the messages itself).
       extendBody: _index == 1 || ref.watch(adminMockUndoProvider) == null,
       body: SafeArea(
+        top: !under,
         bottom: gate != AdminGate.ready,
         child: switch (gate) {
           AdminGate.checking => const Align(

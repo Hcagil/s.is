@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/panel_look.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/admin_models.dart';
@@ -40,7 +41,7 @@ class AdminQuestionRow extends StatelessWidget {
         onTap: waiting ? null : onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          padding: panelRowPadding,
           child: Row(
             children: [
               Expanded(

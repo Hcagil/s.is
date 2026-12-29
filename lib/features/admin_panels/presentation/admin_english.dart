@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../app/brand.dart';
 import '../../../app/new_theme.dart';
+import '../../../app/panel_glass.dart';
+import '../../../app/panel_look.dart';
+import '../../../app/theme.dart';
 import 'admin_text.dart';
 
 /// Admin Panels are English whatever the app language is (owner Q-M-00509).
@@ -30,6 +32,15 @@ class _AdminLook extends StatelessWidget {
     final filled = base.filledButtonTheme.style;
     final line = base.colorScheme.outlineVariant;
     final theme = base.copyWith(
+      extensions: [
+        ...base.extensions.values,
+        const PanelSpace(),
+        panelLights(base.extension<SisBrand>()!),
+        panelBarColors(
+          base.extension<SisBrand>()!,
+          base.brightness == Brightness.dark,
+        ),
+      ],
       filledButtonTheme: FilledButtonThemeData(
         style: filled?.copyWith(
           foregroundColor: WidgetStateProperty.resolveWith(
@@ -58,12 +69,14 @@ class _AdminLook extends StatelessWidget {
       data: theme.copyWith(
         scaffoldBackgroundColor: Colors.transparent,
         appBarTheme: theme.appBarTheme.copyWith(
-          backgroundColor: Colors.transparent,
+          // Alpha 0 of the page colour: the phone picks its clock colour from it.
+          backgroundColor: theme.scaffoldBackgroundColor.withValues(alpha: 0),
         ),
       ),
-      child: ColoredBox(
+      child: PanelLight(
         color: theme.scaffoldBackgroundColor,
-        child: SisGlow(child: child),
+        // One backdrop for the page's glass: header, writing area, bar.
+        child: BackdropGroup(child: child),
       ),
     );
   }

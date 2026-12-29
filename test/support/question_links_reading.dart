@@ -43,6 +43,15 @@ class LinksReading {
     await r.open(t, size: size);
     await r.q.openRow(t, askedId);
     await onQuestion?.call();
+    // With big letters on a small screen the Talk line is below the fold.
+    final line = byK('admin-question-conv-$askedId');
+    for (var i = 0; i < 10 && t.getCenter(line).dy >= size.height - 1; i++) {
+      await t.dragFrom(
+        Offset(size.width / 2, size.height * 0.6),
+        const Offset(0, -150),
+      );
+      await r.go(t);
+    }
     await r.tapKey(t, 'admin-question-conv-$askedId');
     expect(
       byK('admin-talk-input'),

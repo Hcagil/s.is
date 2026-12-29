@@ -163,6 +163,7 @@ final class AdminFileEntry {
     AdminFileMeta? meta,
     bool? waiting,
     String? mime,
+    String? conv,
   }) {
     return AdminFileEntry(
       id: id,
@@ -171,7 +172,7 @@ final class AdminFileEntry {
       size: size,
       state: state ?? this.state,
       at: at,
-      conv: conv,
+      conv: conv ?? this.conv,
       srcPath: clearSrcPath ? null : (srcPath ?? this.srcPath),
       shrinkSrc: shrinkSrc,
       pointer: clearPointer ? null : pointer,

@@ -149,6 +149,7 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
                 l.adminTasksFrom(name),
                 tasks.where((t) => t.group == letter).toList(),
                 ValueKey('admin-tasks-from-$letter'),
+                raised: letter == tasks.first.group,
               ),
           if (review > 0)
             AdminTaskStage(
@@ -188,16 +189,21 @@ class _AdminTasksViewState extends ConsumerState<AdminTasksView> {
     );
   }
 
-  Widget _goCard(String title, List<AdminTask> tasks, Key headerKey) =>
-      AdminGoCard(
-        title: title,
-        tasks: tasks,
-        headerKey: headerKey,
-        open: _open,
-        busy: _busy,
-        onToggle: (id) => setState(() => _open = _open == id ? null : id),
-        onDecide: _decide,
-      );
+  Widget _goCard(
+    String title,
+    List<AdminTask> tasks,
+    Key headerKey, {
+    bool raised = false,
+  }) => AdminGoCard(
+    title: title,
+    tasks: tasks,
+    headerKey: headerKey,
+    raised: raised,
+    open: _open,
+    busy: _busy,
+    onToggle: (id) => setState(() => _open = _open == id ? null : id),
+    onDecide: _decide,
+  );
 
   Widget _sentence(String text, {Key? key}) => Center(
     child: Padding(

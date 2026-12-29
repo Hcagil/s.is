@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme.dart';
 import '../application/admin_panels_controller.dart';
 import 'admin_decided_page.dart';
 import 'admin_english.dart';
@@ -39,7 +38,7 @@ class _AdminNumberPageState extends ConsumerState<AdminNumberPage> {
       _answerable = !s.opensReadOnly(shown, wasAnswerable: _answerable);
     }
     return Scaffold(
-      backgroundColor: SisBrand.of(context).background,
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: Column(
           children: [

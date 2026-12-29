@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/panel_look.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
@@ -178,9 +179,12 @@ class AdminQuestionPage extends StatelessWidget {
                     onOpenConv: onOpenConv,
                   ),
                 if (question.ctx.isNotEmpty)
-                  AdminBlock(
-                    heading: l.adminQuestionWhy,
-                    child: SisMarkdown(question.ctx),
+                  PanelGroup(
+                    raised: false,
+                    child: AdminBlock(
+                      heading: l.adminQuestionWhy,
+                      child: SisMarkdown(question.ctx),
+                    ),
                   ),
                 const SizedBox(height: 16),
                 AdminAnswerOptions(

@@ -32,7 +32,7 @@ class AdminSendButton extends StatelessWidget {
       style: ButtonStyle(
         minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
         padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: 14),
+          EdgeInsets.symmetric(horizontal: 16),
         ),
         backgroundColor: off
             ? WidgetStatePropertyAll(theme.colorScheme.surfaceContainerHighest)

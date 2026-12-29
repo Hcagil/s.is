@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -19,6 +20,7 @@ final class DriftSendQueueStore
   @override
   Future<List<QueuedRecord>> load(String userId) {
     return _store.run<List<QueuedRecord>>(const [], (db) async {
+      final own = await _ownFolders();
       final rows =
           await (db.select(db.sendQueueRows)
                 ..where((r) => r.userId.equals(userId))
@@ -27,7 +29,7 @@ final class DriftSendQueueStore
 
       final List<QueuedRecord> result = [];
       for (final row in rows) {
-        final records = decodeQueue(row.record);
+        final records = decodeQueue(_rerooted(row.record, own));
         for (final r in records) {
           if (_present(r)) {
             result.add(r);
@@ -121,12 +123,13 @@ final class DriftSendQueueStore
   @override
   Future<Set<String>> takeLost(String userId) {
     return _store.run<Set<String>>(const {}, (db) async {
+      final own = await _ownFolders();
       final rows = await (db.select(
         db.sendQueueRows,
       )..where((r) => r.userId.equals(userId))).get();
       final chats = <String>{};
       for (final row in rows) {
-        for (final r in decodeQueue(row.record)) {
+        for (final r in decodeQueue(_rerooted(row.record, own))) {
           if (_present(r)) continue;
           final gone = db.delete(db.sendQueueRows);
           gone.where((t) => t.userId.equals(userId) & t.id.equals(row.id));
@@ -144,11 +147,12 @@ final class DriftSendQueueStore
       // Files outside the app's own folders are the member's own and are never deleted.
       final own = await _ownFolders();
       for (final row in await db.select(db.sendQueueRows).get()) {
-        for (final r in decodeQueue(row.record)) {
+        for (final r in decodeQueue(_rerooted(row.record, own))) {
           for (final p in [
             r.file?.path,
             r.file?.thumbPath,
             r.video?.path,
+            r.video?.thumbPath,
             r.photo?.file.path,
           ]) {
             if (p == null) continue;
@@ -177,6 +181,44 @@ final class DriftSendQueueStore
     } catch (_) {
       return const [];
     }
+  }
+
+  /// The saved row with its file paths as they are on the phone now.
+  static String _rerooted(String json, List<String> own) {
+    try {
+      final data = jsonDecode(json);
+      if (data is List) {
+        for (final item in data) {
+          if (item is Map) {
+            for (final key in ['file', 'video', 'photo']) {
+              final m = item[key];
+              if (m is Map) {
+                for (final k in ['path', 'thumbPath']) {
+                  final p = m[k];
+                  if (p is String) m[k] = _rerootOne(p, own);
+                }
+              }
+            }
+          }
+        }
+      }
+      return jsonEncode(data);
+    } catch (_) {
+      return json;
+    }
+  }
+
+  // An app update can move the app's folders: find the saved file under today's ones.
+  static String _rerootOne(String p, List<String> own) {
+    if (File(p).existsSync()) return p;
+    final parts = path.split(p);
+    for (final d in own) {
+      final i = parts.lastIndexOf(path.basename(d));
+      if (i < 0 || i >= parts.length - 1) continue;
+      final candidate = path.joinAll([d, ...parts.sublist(i + 1)]);
+      if (File(candidate).existsSync()) return candidate;
+    }
+    return p;
   }
 
   /// Updates the ciphertext and olmType for a queued send.

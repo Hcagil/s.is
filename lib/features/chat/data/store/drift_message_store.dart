@@ -437,11 +437,6 @@ final class DriftMessageStore
   @override
   Future<void> upsertAll(List<Message> messages) => _write((db) async {
     final stored = await _writable(db, messages);
-    Future<void> rows() => db.batch((b) {
-      for (final c in stored) {
-        b.insert(db.messages, c, onConflict: _upsertClause(c));
-      }
-    });
     final written = {for (final c in stored) c.id.value};
     final hashes = [
       for (final m in messages)
@@ -454,12 +449,29 @@ final class DriftMessageStore
             contentHash: backupContentHash(m),
           ),
     ];
-    if (hashes.isEmpty) return rows();
-    // The text and both hashes are written in one transaction.
-    await db.transaction(() async {
-      await rows();
+    // A batch is one transaction: the text and both hashes are written together.
+    await db.batch((b) {
+      for (final c in stored) {
+        b.insert(db.messages, c, onConflict: _upsertClause(c));
+      }
       for (final h in hashes) {
-        await db.into(db.backupSent).insertOnConflictUpdate(h);
+        b.insert(db.backupSent, h, onConflict: DoUpdate((_) => h));
+      }
+      // Check and write in one transaction: what was removed since _writable looked stays removed.
+      for (final c in stored) {
+        b.deleteWhere(
+          db.messages,
+          (t) =>
+              t.id.equals(c.id.value) &
+              existsQuery(
+                db.select(db.meta)..where(
+                  (x) => x.key.isIn([
+                    '${vanishedMetaPrefix(c.conversationId.value)}${c.id.value}',
+                    '$hiddenMetaPrefix${c.id.value}',
+                  ]),
+                ),
+              ),
+        );
       }
     });
   });

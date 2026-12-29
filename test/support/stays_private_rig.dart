@@ -116,6 +116,16 @@ class _SignedIn extends SessionController {
 class HookQueue extends MemorySendQueueStore {
   void Function()? onCipher;
 
+  /// Runs as the engine stores the locked bytes, inside a successful encrypt.
+  void Function()? onWrite;
+
+  @override
+  bool write(String userId, String id, String ciphertext, int olmType) {
+    final kept = super.write(userId, id, ciphertext, olmType);
+    onWrite?.call();
+    return kept;
+  }
+
   @override
   Future<QueuedCiphertext?> ciphertextOf(String userId, String id) async {
     final answer = await super.ciphertextOf(userId, id);

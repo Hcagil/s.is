@@ -22,8 +22,12 @@ class BlackHoleRelay {
   bool _refuse = false;
 
   /// [refuse]: fail at once, as a phone with no network does.
-  void cut({bool refuse = false}) {
+  bool _hold = false;
+
+  /// [hold]: as TCP on a surviving connection; bytes are delivered on [open].
+  void cut({bool refuse = false, bool hold = false}) {
     _swallow = true;
+    _hold = hold;
     _refuse = refuse;
     if (refuse) {
       for (final conn in List<_Connection>.from(_connections)) {
@@ -38,6 +42,10 @@ class BlackHoleRelay {
     _swallow = false;
     _refuse = false;
     log.add('${DateTime.now().toIso8601String()} OPEN');
+    _hold = false;
+    for (final conn in _connections) {
+      conn.flush();
+    }
     for (final conn in List<_Connection>.from(_connections)) {
       if (conn.heldDuringCut) {
         conn.destroy();
@@ -137,7 +145,11 @@ class _Connection {
       '${DateTime.now().toIso8601String()} ${relay._swallow ? "DROP" : "PASS"} $what',
     );
     if (relay._swallow) {
-      lostBytes = true;
+      if (relay._hold) {
+        _heldUp.add(data);
+      } else {
+        lostBytes = true;
+      }
       return;
     }
     if (upstream != null) {
@@ -163,7 +175,11 @@ class _Connection {
   void _onUpstreamData(List<int> data) {
     final text = latin1.decode(data);
     if (relay._swallow) {
-      lostBytes = true;
+      if (relay._hold) {
+        _heldDown.add(data);
+      } else {
+        lostBytes = true;
+      }
       return;
     }
     try {
@@ -181,6 +197,22 @@ class _Connection {
 
   void _onUpstreamDone() {
     if (!relay._swallow && !heldDuringCut) destroy();
+  }
+
+  final _heldUp = <List<int>>[];
+  final _heldDown = <List<int>>[];
+
+  void flush() {
+    try {
+      for (final d in _heldUp) {
+        upstream?.add(d);
+      }
+      for (final d in _heldDown) {
+        client.add(d);
+      }
+    } catch (_) {}
+    _heldUp.clear();
+    _heldDown.clear();
   }
 
   void destroy() {

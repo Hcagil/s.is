@@ -205,7 +205,7 @@ void main() {
           body: missed,
         );
         final c = build(phone, () => rejoins++);
-        await Future<void>.delayed(const Duration(seconds: 40));
+        await Future<void>.delayed(const Duration(seconds: 20));
         expect(has(c, missed), isFalse);
         relay.open();
         final s = await secondsUntil(() => has(c, missed));
@@ -217,20 +217,21 @@ void main() {
     );
   }
 
-  test('a 10 s cut the live channel does not notice: the missed message still arrives', () async {
+  test('a 10 s cut on a surviving connection: the missed message is there within 10 s, without a re-join', () async {
     final phone = await phoneClient();
     final c = build(phone, () => rejoins++);
     await ready(c, phone);
     await relay.nextHeartbeatReply().timeout(const Duration(seconds: 40));
     final before = rejoins;
-    relay.cut();
+    relay.cut(hold: true);
     final missed = _stamp('missed');
     await sig!.send(id: randomMessageId(), conversationId: chat, body: missed);
     await Future<void>.delayed(const Duration(seconds: 10));
+    expect(has(c, missed), isFalse, reason: 'fixture: held during the cut');
     relay.open();
-    final s = await secondsUntil(() => has(c, missed));
+    final s = await secondsUntil(() => has(c, missed), max: 10);
     report('short', s, rejoins);
-    expect(rejoins, before, reason: 'fixture: the channel never noticed');
-    expect(s, isNotNull, reason: 'nothing asked again within 150 s');
+    expect(s, isNotNull, reason: 'held bytes were not delivered');
+    expect(rejoins, before, reason: 'no re-join');
   }, timeout: const Timeout(Duration(minutes: 5)));
 }

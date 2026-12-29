@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -32,14 +33,21 @@ class _AdminAnchorFlashState extends State<AdminAnchorFlash>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(() async {
+          // One frame more: the glass header's real height is measured then.
+          WidgetsBinding.instance.scheduleFrame();
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted) return;
           final list = Scrollable.of(context);
           final position = list.position;
           final row = context.findRenderObject()! as RenderBox;
           final view = list.context.findRenderObject()! as RenderBox;
           final top = row.localToGlobal(Offset.zero, ancestor: view).dy;
-          final free = view.size.height - MediaQuery.paddingOf(context).bottom;
+          final covered = MediaQuery.paddingOf(context);
+          final free = view.size.height - covered.bottom;
           // Reversed list: more pixels moves the rows down.
-          final to = position.pixels + (free - row.size.height) / 2 - top;
+          // A message too tall for the free room starts right below the header.
+          final at = math.max(covered.top, (free - row.size.height) / 2);
+          final to = position.pixels + at - top;
           await position.animateTo(
             to.clamp(position.minScrollExtent, position.maxScrollExtent),
             duration: const Duration(milliseconds: 300),

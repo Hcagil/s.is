@@ -69,7 +69,8 @@ class _AdminLook extends StatelessWidget {
       data: theme.copyWith(
         scaffoldBackgroundColor: Colors.transparent,
         appBarTheme: theme.appBarTheme.copyWith(
-          backgroundColor: Colors.transparent,
+          // Alpha 0 of the page colour: the phone picks its clock colour from it.
+          backgroundColor: theme.scaffoldBackgroundColor.withValues(alpha: 0),
         ),
       ),
       child: PanelLight(

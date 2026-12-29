@@ -219,6 +219,13 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
           pause = const Duration(seconds: 2);
         }
       }
+      // Again: a read may have answered during the last waits.
+      if (e is! DeniedFailure) {
+        if (state case AsyncData(:final value, isLoading: false)) {
+          loaded = true;
+          return value;
+        }
+      }
       if (cached == null || e is DeniedFailure) rethrow;
       loaded = true;
       list = cached;
@@ -492,7 +499,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     final counts =
         !counted &&
         message.senderId != me &&
-        (ref.read(openConversationProvider) != message.conversationId ||
+        (ref.read(openConversationProvider.notifier).onScreen?.id !=
+                message.conversationId ||
             // Open, but the reader stands further up: not seen.
             ref.read(readingUpProvider).contains(message.conversationId) ||
             !ref.read(appVisibleProvider));

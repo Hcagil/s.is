@@ -53,7 +53,13 @@ class _GroupScreenState extends ConsumerState<GroupScreen> {
   @override
   Widget build(BuildContext context) {
     final conversationId = widget.conversationId;
-    final title = widget.title;
+    final chat = (ref.watch(conversationListProvider).value ?? const [])
+        .where((c) => c.id == conversationId)
+        .firstOrNull;
+    // A staff chat's name can arrive while this page is open.
+    final title = chat?.staffKey != null
+        ? chatName(ref, AppLocalizations.of(context), chat!)
+        : widget.title;
     final members = ref.watch(conversationMembersProvider(conversationId));
     final names = {
       for (final m in members.value ?? const <Member>[])

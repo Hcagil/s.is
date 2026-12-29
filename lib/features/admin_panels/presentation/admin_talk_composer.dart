@@ -205,7 +205,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       children: [
         if (_about case final a? when widget.showChip)
           Material(
-            color: t.surface,
+            color: Colors.transparent,
             child: Align(
               alignment: Alignment.centerLeft,
               child: Padding(
@@ -273,7 +273,16 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
               ),
             ),
           ),
-        box,
+        // The writing box lets the glass show through.
+        Theme(
+          data: Theme.of(context).copyWith(
+            extensions: [
+              ...Theme.of(context).extensions.values,
+              t.copyWith(surface: Colors.transparent, muted: t.text),
+            ],
+          ),
+          child: box,
+        ),
       ],
     );
   }

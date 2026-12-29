@@ -61,18 +61,28 @@ List<AdminItem> data() => [
   }),
 ];
 
-/// The white rounded card around [f].
-Finder cardAround(Finder f) => find
-    .ancestor(
-      of: f,
-      matching: find.byWidgetPredicate(
-        (w) =>
-            w is Material &&
-            w.shape is RoundedRectangleBorder &&
-            w.color?.toARGB32() == 0xffffffff,
-      ),
-    )
-    .first;
+/// A card is what it is: a rounded, visible surface.
+bool isCard(Widget w) {
+  if (w is Material) {
+    final shape = w.shape;
+    if (shape is RoundedRectangleBorder) {
+      final borderRadius = shape.borderRadius;
+      if (borderRadius is BorderRadius) {
+        if (borderRadius.topLeft.x > 0) {
+          final color = w.color;
+          if (color != null && color.a > 0) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/// The card around [f].
+Finder cardAround(Finder f) =>
+    find.ancestor(of: f, matching: find.byWidgetPredicate(isCard)).first;
 
 void main() {
   setUpAll(loadAppFonts);

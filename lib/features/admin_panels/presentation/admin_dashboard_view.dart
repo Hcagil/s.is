@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../app/floating_bar.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
+import '../../../app/panel_look.dart';
 import '../../../app/settings_row.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
@@ -25,9 +26,8 @@ class AdminDashboardView extends ConsumerWidget {
     final t = SisBrand.of(context);
 
     if (!s.hasSnapshot) {
-      return const Align(
-        alignment: Alignment.topCenter,
-        child: SisProgressLine(),
+      return const SafeArea(
+        child: Align(alignment: Alignment.topCenter, child: SisProgressLine()),
       );
     }
 
@@ -58,7 +58,10 @@ class AdminDashboardView extends ConsumerWidget {
         ),
         children: [
           if (pc == null) Center(child: Text(l.adminDashEmpty)),
-          AdminPcBox(pc: pc, nowSec: nowSec),
+          PanelGroup(
+            raised: false,
+            child: AdminPcBox(pc: pc, nowSec: nowSec),
+          ),
         ],
       );
     }
@@ -106,9 +109,9 @@ class AdminDashboardView extends ConsumerWidget {
           Padding(
             padding: EdgeInsets.fromLTRB(
               0,
-              d.ecoOn != null || d.focusMode != null ? 16 : 0,
+              d.ecoOn != null || d.focusMode != null ? 24 : 0,
               0,
-              4,
+              8,
             ),
             child: Text(
               l.adminDashWorking,
@@ -116,66 +119,80 @@ class AdminDashboardView extends ConsumerWidget {
             ),
           ),
           // The thread lines stand inside the card, not on its edge.
-          _rows(inset: 8, [
-            for (var i = 0; i < d.working.length; i++)
-              AdminWorkRow(
-                key: ValueKey('admin-dash-work-$i'),
-                entry: d.working[i],
-                entries: d.working,
-                family: families[i],
-              ),
-          ]),
+          PanelGroup(
+            raised: true,
+            child: _rows(inset: 8, [
+              for (var i = 0; i < d.working.length; i++)
+                AdminWorkRow(
+                  key: ValueKey('admin-dash-work-$i'),
+                  entry: d.working[i],
+                  entries: d.working,
+                  family: families[i],
+                ),
+            ]),
+          ),
         ],
         if (d.usage.any((u) => _usageKinds.contains(u.kind))) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            padding: panelHeadingPadding,
             child: Text(
               l.adminDashUsage,
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          _rows([
-            for (final u in d.usage.where((u) => _usageKinds.contains(u.kind)))
-              Semantics(
-                label: _usageA11y(l, u),
-                excludeSemantics: true,
-                child: SisSettingsRow(
-                  key: ValueKey('admin-dash-usage-${u.kind}'),
-                  icon: Icons.speed_outlined,
-                  title: _usageTitle(l, u.kind),
-                  showArrow: false,
-                  subtitle: _usageLine(l, u),
-                  iconColor: u.percentUsed >= 90 ? t.danger : null,
+          PanelGroup(
+            raised: false,
+            child: _rows([
+              for (final u in d.usage.where(
+                (u) => _usageKinds.contains(u.kind),
+              ))
+                Semantics(
+                  label: _usageA11y(l, u),
+                  excludeSemantics: true,
+                  child: SisSettingsRow(
+                    key: ValueKey('admin-dash-usage-${u.kind}'),
+                    icon: Icons.speed_outlined,
+                    title: _usageTitle(l, u.kind),
+                    showArrow: false,
+                    subtitle: _usageLine(l, u),
+                    iconColor: u.percentUsed >= 90 ? t.danger : null,
+                  ),
                 ),
-              ),
-          ]),
+            ]),
+          ),
         ],
         if (d.sessions.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            padding: panelHeadingPadding,
             child: Text(
               l.adminDashContext,
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          _rows([
-            for (final session in d.sessions)
-              SisSettingsRow(
-                key: ValueKey('admin-dash-ctx-${session.name}'),
-                icon: Icons.insights_outlined,
-                title: session.name,
-                showArrow: false,
-                subtitle: session.contextK == null
-                    ? null
-                    : '${session.contextK!.round()}k',
-                iconColor:
-                    (session.contextK != null && session.contextK! >= 230)
-                    ? t.danger
-                    : null,
-              ),
-          ]),
+          PanelGroup(
+            raised: false,
+            child: _rows([
+              for (final session in d.sessions)
+                SisSettingsRow(
+                  key: ValueKey('admin-dash-ctx-${session.name}'),
+                  icon: Icons.insights_outlined,
+                  title: session.name,
+                  showArrow: false,
+                  subtitle: session.contextK == null
+                      ? null
+                      : '${session.contextK!.round()}k',
+                  iconColor:
+                      (session.contextK != null && session.contextK! >= 230)
+                      ? t.danger
+                      : null,
+                ),
+            ]),
+          ),
         ],
-        AdminPcBox(pc: pc, nowSec: nowSec),
+        PanelGroup(
+          raised: false,
+          child: AdminPcBox(pc: pc, nowSec: nowSec),
+        ),
       ],
     );
   }

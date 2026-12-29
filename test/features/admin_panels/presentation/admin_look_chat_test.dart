@@ -75,6 +75,28 @@ Future<Uint8List> drawnBelow(WidgetTester t, double top) async {
   return bytes!;
 }
 
+Future<TakeBackHost> openLongChat(WidgetTester t) async {
+  final h = TakeBackHost();
+  await h.start(t);
+  await h.computer(
+    t,
+    (seq) => List.generate(
+      30,
+      (n) => saysLine(
+        'x$n',
+        testNowSeconds + 60 + n,
+        from: 'owner',
+        text: 'line $n',
+        seq: seq,
+      ),
+    ),
+  );
+  await h.openTab(t, 'Talk');
+  await h.tap(t, 'admin-conv-tile-c1');
+  await h.go(t);
+  return h;
+}
+
 void main() {
   setUpAll(loadAppFont);
   testWidgets('look 01: one back arrow, and the bottom buttons stay', (
@@ -250,32 +272,86 @@ void main() {
     await h.close(t);
   });
 
-  testWidgets('look 17: scrolled up, the chat ends above the writing box', (
-    WidgetTester t,
-  ) async {
-    final h = await openChat(t);
-    final list = find
-        .ancestor(of: k('admin-msg-m1'), matching: find.byType(Scrollable))
-        .first;
-    final top = t.getRect(k('admin-composer-c1')).top + 1;
-    await t.drag(list, const Offset(0, 120));
-    await h.go(t);
-    final before = await drawnBelow(t, top);
-    final was = t.getRect(k('admin-msg-m1')).top;
-    await t.drag(list, const Offset(0, 60));
-    await h.go(t);
-    expect(
-      t.getRect(k('admin-msg-m1')).top,
-      greaterThan(was),
-      reason: 'setup: the chat moved',
+  for (final letters in [1.0, 2.0]) {
+    testWidgets(
+      'look 17, letters $letters: at rest the newest message stands whole above the writing area (glass, Mock-M-00017 v2, m-3211)',
+      (WidgetTester t) async {
+        t.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        addTearDown(t.view.resetViewInsets);
+        final h = await openLongChat(t);
+
+        void above(String when) {
+          final msg = t.getRect(k('admin-msg-x29'));
+          final area = t.getRect(k('admin-composer-c1'));
+          expect(
+            msg.bottom,
+            lessThanOrEqualTo(area.top + 0.5),
+            reason: '$when: the newest message ends above the writing area',
+          );
+          expect(
+            msg.bottom,
+            greaterThan(area.top - 40),
+            reason: '$when: setup: it is the row next to the writing area',
+          );
+          expect(
+            msg.top,
+            greaterThanOrEqualTo(0),
+            reason: '$when: it is whole',
+          );
+        }
+
+        above('at rest');
+        t.view.viewInsets = FakeViewPadding(
+          bottom: 250 * t.view.devicePixelRatio,
+        );
+        await h.go(t);
+        expect(
+          t.getRect(k('admin-composer-c1')).bottom,
+          lessThanOrEqualTo(
+            t.view.physicalSize.height / t.view.devicePixelRatio - 250 + 0.5,
+          ),
+        );
+        above('keyboard up');
+        t.view.viewInsets = FakeViewPadding.zero;
+        await h.go(t);
+        above('keyboard down again');
+        expect(t.takeException(), isNull);
+        await h.close(t);
+      },
     );
-    expect(
-      listEquals(await drawnBelow(t, top), before),
-      isTrue,
-      reason: 'nothing of the chat shows at or under the writing box',
+
+    testWidgets(
+      'look 17, letters $letters: scrolled up, messages pass under the glass writing area (Mock-M-00017 v2, m-3211)',
+      (WidgetTester t) async {
+        t.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        addTearDown(t.view.resetViewInsets);
+        final h = await openChat(t);
+        final list = find
+            .ancestor(of: k('admin-msg-m1'), matching: find.byType(Scrollable))
+            .first;
+        final top = t.getRect(k('admin-composer-c1')).top + 1;
+        await t.drag(list, const Offset(0, 120));
+        await h.go(t);
+        final before = await drawnBelow(t, top);
+        final was = t.getRect(k('admin-msg-m1')).top;
+        await t.drag(list, const Offset(0, 60));
+        await h.go(t);
+        expect(
+          t.getRect(k('admin-msg-m1')).top,
+          greaterThan(was),
+          reason: 'setup: the chat moved',
+        );
+        expect(
+          listEquals(await drawnBelow(t, top), before),
+          isFalse,
+          reason: 'the chat shows through the writing area',
+        );
+        await h.close(t);
+      },
     );
-    await h.close(t);
-  });
+  }
 
   testWidgets(
     'look 18, 31: a mock card has a border, no glow, and room under Open mock',

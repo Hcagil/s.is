@@ -56,17 +56,27 @@ List<AdminItem> page() => [
   AdminItem(id: 'pc', kind: 'pc', seq: 1, removed: false, fields: base()),
 ];
 
-Finder cardOf(String key) => find
-    .ancestor(
-      of: k(key),
-      matching: find.byWidgetPredicate(
-        (w) =>
-            w is Material &&
-            w.shape is RoundedRectangleBorder &&
-            w.color == Colors.white,
-      ),
-    )
-    .first;
+/// A card is what it is: a rounded, visible surface.
+bool isCard(Widget w) {
+  if (w is Material) {
+    final shape = w.shape;
+    if (shape is RoundedRectangleBorder) {
+      final borderRadius = shape.borderRadius;
+      if (borderRadius is BorderRadius) {
+        if (borderRadius.topLeft.x > 0) {
+          final color = w.color;
+          if (color != null && color.a > 0) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+Finder cardOf(String key) =>
+    find.ancestor(of: k(key), matching: find.byWidgetPredicate(isCard)).first;
 
 bool green(Color c) => c.g > c.r && c.g > c.b;
 

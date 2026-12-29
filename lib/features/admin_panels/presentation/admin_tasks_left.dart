@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/back_button.dart';
+import '../../../app/panel_look.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
 import '../../../app/tokens.dart';
@@ -48,6 +49,7 @@ class AdminTasksLeft extends StatelessWidget {
           limit: expanded.contains(group) ? null : 5,
           onShowAll: () => onShowAll(group),
           startIndex: startIndex,
+          raised: children.isEmpty,
         ),
       );
       startIndex += board.rows[group]?.length ?? 0;
@@ -58,15 +60,21 @@ class AdminTasksLeft extends StatelessWidget {
       children: [
         ...children,
         if (todo.isNotEmpty)
-          adminTaskCard(l.adminDashTodo, l.adminDashTodoLine, [
-            for (final (i, line) in todo.indexed) ...[
-              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: SisMarkdown(line),
-              ),
+          adminTaskCard(
+            l.adminDashTodo,
+            l.adminDashTodoLine,
+            [
+              for (final (i, line) in todo.indexed) ...[
+                if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: SisMarkdown(line),
+                ),
+              ],
             ],
-          ], headerKey: const ValueKey('admin-tasks-todo')),
+            headerKey: const ValueKey('admin-tasks-todo'),
+            raised: children.isEmpty,
+          ),
       ],
     );
   }
@@ -82,6 +90,7 @@ class AdminTaskStage extends StatelessWidget {
     this.onShowAll,
     this.startIndex = 0,
     this.waitsFor = false,
+    this.raised = false,
   });
 
   final AdminTaskGroup group;
@@ -96,6 +105,9 @@ class AdminTaskStage extends StatelessWidget {
 
   /// Each row also says what the owner must do (the "Your review" card).
   final bool waitsFor;
+
+  /// The first card of the tab.
+  final bool raised;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +147,7 @@ class AdminTaskStage extends StatelessWidget {
       _groupLine(l, group),
       body,
       headerKey: ValueKey('admin-tasks-group-${group.name}'),
+      raised: raised,
     );
   }
 
@@ -184,18 +197,23 @@ Widget adminTaskCard(
   String line,
   List<Widget> body, {
   Key? headerKey,
-}) => Card(
-  margin: const EdgeInsets.only(top: 12),
-  clipBehavior: Clip.antiAlias,
-  // Else a card with one task is read out as one big button.
-  semanticContainer: false,
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      AdminQuestionGroupHeader(key: headerKey, title: title, line: line),
-      const Divider(height: 1),
-      ...body,
-    ],
+  bool raised = false,
+}) => PanelGroup(
+  raised: raised,
+  bold: true,
+  child: Card(
+    margin: const EdgeInsets.only(top: panelCardGap),
+    clipBehavior: Clip.antiAlias,
+    // Else a card with one task is read out as one big button.
+    semanticContainer: false,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AdminQuestionGroupHeader(key: headerKey, title: title, line: line),
+        const Divider(height: 1),
+        ...body,
+      ],
+    ),
   ),
 );
 
@@ -303,7 +321,7 @@ class _GroupLabel extends StatelessWidget {
     final brand = SisBrand.of(context);
     return Container(
       key: const ValueKey('admin-task-details-group'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: brand.surfaceHigh,
         borderRadius: BorderRadius.circular(SisSizes.radiusTag),

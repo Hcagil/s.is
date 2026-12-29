@@ -727,6 +727,10 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
               files,
               bridgeUid: snap.dashboard?.bridgeUid,
               arrived: arrived,
+              lineConvs: {
+                for (final m in snap.messages)
+                  if (m.from == 'owner') ?m.fileId: ?m.conv,
+              },
             ),
       );
     }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'panel_look.dart';
 import 'theme.dart';
 import 'tokens.dart';
 
@@ -31,7 +32,9 @@ class SisBubbleBox extends StatelessWidget {
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         key: boxKey,
-        margin: const EdgeInsets.symmetric(vertical: 3),
+        margin: EdgeInsets.symmetric(
+          vertical: Theme.of(context).extension<PanelSpace>()?.bubbleGap ?? 3,
+        ),
         // The border adds to the padding: 12 by 8 in all.
         padding: const EdgeInsets.symmetric(
           horizontal: 12 - _border,

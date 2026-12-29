@@ -204,8 +204,8 @@ class AdminMockRow extends ConsumerWidget {
       child: tapAll(
         Container(
           key: key,
-          margin: const EdgeInsets.symmetric(vertical: 3),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           constraints: BoxConstraints(
             maxWidth: 0.78 * MediaQuery.sizeOf(context).width,
           ),

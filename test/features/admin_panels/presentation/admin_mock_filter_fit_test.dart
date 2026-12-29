@@ -49,16 +49,35 @@ void main() {
     await h.close(t);
   });
 
-  testWidgets('letters 1.0: the fourth is partly seen and the row swipes', (
-    t,
-  ) async {
-    final h = await open(t, 1.0);
-    final before = t.getRect(chip('all'));
-    expect(before.left, lessThan(360));
-    expect(before.right, greaterThan(360));
-    await t.drag(chip('approved'), const Offset(-100, 0));
-    await t.pumpAndSettle();
-    expect(t.getRect(chip('all')).right, lessThanOrEqualTo(360));
-    await h.close(t);
-  });
+  testWidgets(
+    'letters 1.0: the chosen chip is whole in view and the row swipes',
+    (t) async {
+      final h = await open(t, 1.0);
+      const keys = ['open', 'changing', 'approved', 'all'];
+      final chosen = keys
+          .where((k) => (t.widget(chip(k)) as dynamic).selected == true)
+          .toList();
+      expect(chosen, hasLength(1));
+      final row = find
+          .ancestor(of: chip(chosen.single), matching: find.byType(Scrollable))
+          .first;
+      expect(
+        t.getRect(chip(chosen.single)).left,
+        greaterThanOrEqualTo(t.getRect(row).left),
+      );
+      expect(
+        t.getRect(chip(chosen.single)).right,
+        lessThanOrEqualTo(t.getRect(row).right),
+      );
+      expect(t.getRect(chip(chosen.single)).right, lessThanOrEqualTo(360));
+      // the row swipes: from where it stands, a drag to the right brings the first chip whole in view
+      await t.drag(chip('approved'), const Offset(200, 0));
+      await t.pumpAndSettle();
+      expect(
+        t.getRect(chip('open')).left,
+        greaterThanOrEqualTo(t.getRect(row).left),
+      );
+      await h.close(t);
+    },
+  );
 }

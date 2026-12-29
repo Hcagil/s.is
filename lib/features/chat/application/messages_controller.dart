@@ -326,6 +326,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       // Only while the app is visible: one that lands while it is hidden is
       // marked by the resume catch-up, when the member actually returns.
       if (!message.isFrom(_me ?? '') &&
+          ref.read(openConversationProvider.notifier).onScreen?.id ==
+              conversationId &&
           !ref.read(readingUpProvider).contains(conversationId) &&
           ref.read(appVisibleProvider)) {
         ref.read(conversationListProvider.notifier).markRead(conversationId);

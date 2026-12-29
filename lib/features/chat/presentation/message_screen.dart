@@ -704,17 +704,13 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
       ),
     );
     final registry = ref.watch(staffRegistryProvider);
-    final title =
-        widget.title ??
-        (listed == null
-            ? null
-            : listed.staffKey != null
-            ? registry.titleFor(
-                    listed.staffKey,
-                    Localizations.localeOf(context).languageCode,
-                  ) ??
-                  AppLocalizations.of(context).staffChatTitleFallback
-            : conversationLabel(AppLocalizations.of(context), listed));
+    final title = listed?.staffKey != null
+        // Live: the server's name can arrive while the chat is open.
+        ? chatName(ref, AppLocalizations.of(context), listed!)
+        : widget.title ??
+              (listed == null
+                  ? null
+                  : chatName(ref, AppLocalizations.of(context), listed));
     final isGroup = widget.group || (listed?.isGroup ?? false);
     final isSystem = listed?.isSystem ?? false;
     final isAdminChat = listed?.isAdminChat ?? false;

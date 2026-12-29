@@ -112,8 +112,10 @@ final resumeCatchUpProvider = Provider<void Function()>((ref) {
     ref.read(messagesProvider.notifier).catchUp();
     unawaited(ref.read(pushSourceProvider).clearConversation(open));
     ref.invalidate(readMarksProvider);
-    // A reader further up has not seen what came: not marked, only re-read.
-    if (ref.read(readingUpProvider).contains(open)) {
+    // A reader further up, or one who has left, has not seen what came: not
+    // marked, only re-read.
+    if (ref.read(openConversationProvider.notifier).onScreen?.id != open ||
+        ref.read(readingUpProvider).contains(open)) {
       unawaited(list.catchUp());
       return;
     }

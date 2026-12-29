@@ -12,7 +12,6 @@ import '../domain/poll.dart';
 import '../../presence/application/presence_controllers.dart';
 import '../application/chat_controllers.dart';
 import '../application/chat_delete_controller.dart';
-import '../application/staff_registry_controller.dart';
 import '../application/chat_selection_controller.dart';
 import 'chat_delete_dialog.dart';
 import '../application/message_opener.dart';
@@ -92,15 +91,7 @@ class ConversationTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    // A staff chat is named by the server; until it answers, a neutral name.
-    final name =
-        ref
-            .watch(staffRegistryProvider)
-            .titleFor(
-              conversation.staffKey,
-              Localizations.localeOf(context).languageCode,
-            ) ??
-        conversationLabel(l, conversation);
+    final name = chatName(ref, l, conversation);
     // Whose messages are "mine" comes from the session, as on the message
     // screen.
     final me = switch (ref.watch(sessionControllerProvider).value) {

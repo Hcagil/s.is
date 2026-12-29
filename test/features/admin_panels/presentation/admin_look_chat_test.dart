@@ -75,6 +75,28 @@ Future<Uint8List> drawnBelow(WidgetTester t, double top) async {
   return bytes!;
 }
 
+Future<TakeBackHost> openLongChat(WidgetTester t) async {
+  final h = TakeBackHost();
+  await h.start(t);
+  await h.computer(
+    t,
+    (seq) => List.generate(
+      30,
+      (n) => saysLine(
+        'x$n',
+        testNowSeconds + 60 + n,
+        from: 'owner',
+        text: 'line $n',
+        seq: seq,
+      ),
+    ),
+  );
+  await h.openTab(t, 'Talk');
+  await h.tap(t, 'admin-conv-tile-c1');
+  await h.go(t);
+  return h;
+}
+
 void main() {
   setUpAll(loadAppFont);
   testWidgets('look 01: one back arrow, and the bottom buttons stay', (
@@ -257,15 +279,20 @@ void main() {
         t.platformDispatcher.textScaleFactorTestValue = letters;
         addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
         addTearDown(t.view.resetViewInsets);
-        final h = await openChat(t);
+        final h = await openLongChat(t);
 
         void above(String when) {
-          final msg = t.getRect(k('admin-msg-m1'));
+          final msg = t.getRect(k('admin-msg-x29'));
           final area = t.getRect(k('admin-composer-c1'));
           expect(
             msg.bottom,
             lessThanOrEqualTo(area.top + 0.5),
             reason: '$when: the newest message ends above the writing area',
+          );
+          expect(
+            msg.bottom,
+            greaterThan(area.top - 40),
+            reason: '$when: setup: it is the row next to the writing area',
           );
           expect(
             msg.top,

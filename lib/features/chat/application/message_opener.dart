@@ -246,7 +246,9 @@ class StoreMessageOpener implements MessageOpener {
         } catch (_) {}
       }
       if (other()) return _shutAll(rows, fresh, ask: false);
-      return _guardPlain(out, rows, memory, fresh, me);
+      final judged = await _guardPlain(out, rows, memory, fresh, me);
+      // Another member signed in while the plain rows were judged.
+      return other() ? _shutAll(rows, fresh, ask: false) : judged;
     }).catchError((_) {
       final out = _shutAll(rows, fresh, ask: !other(), memory: memory);
       _publish();

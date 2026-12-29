@@ -15,6 +15,7 @@ import '../domain/reaction_envelope.dart';
 import '../domain/send_queue_store.dart';
 import 'chat_controllers.dart';
 import 'message_opener.dart';
+import 'security_code_controller.dart';
 
 /// The server side of locked texts; null until main wires it (tests, unwired builds): texts then go plain.
 final encryptedMessageRepositoryProvider =
@@ -63,7 +64,7 @@ class TextLocker {
     return const Err(DeniedFailure());
   }
 
-  /// Ok(null): send the text plain (a group, system or admin chat, a bot or a person with no published keys, or locking is not wired). Ok(locked): send this ciphertext (the envelope of [messageId], [text] and [card] locked for the other member). Err: do NOT send at all (never fall back to plain): keys that fail their signature check, no secure session, a store error, offline.
+  /// Ok(null): send the text plain (only for a chat that never held a locked text: a group, system or admin chat, a bot or a person with no published keys, or locking is not wired). Ok(locked): send this ciphertext (the envelope of [messageId], [text] and [card] locked for the other member). Err: do NOT send at all (never fall back to plain): keys that fail their signature check, no secure session, a store error, offline.
   /// [queued] true: the send_queue row [messageId] of the member exists; a ciphertext already saved on it by an earlier attempt is returned as it is (a retry sends the same bytes) and a new one is saved on the row in the same transaction as the session. false (a forward): nothing is stored.
   Future<Result<QueuedCiphertext?>> lock({
     required String conversationId,
@@ -71,12 +72,39 @@ class TextLocker {
     required String text,
     LinkPreview? card,
     bool queued = false,
-  }) => _seal(
-    conversationId: conversationId,
-    messageId: messageId,
-    queued: queued,
-    envelope: () => encodeEnvelope(id: messageId, text: text, card: card),
-  );
+  }) async {
+    final result = await _seal(
+      conversationId: conversationId,
+      messageId: messageId,
+      queued: queued,
+      envelope: () => encodeEnvelope(id: messageId, text: text, card: card),
+    );
+    if (result case Ok(value: QueuedCiphertext())) {
+      await _markPrivate(conversationId);
+    }
+    return result;
+  }
+
+  /// A chat he sent locked in was private. A mark that cannot be written does not stop the locked text.
+  Future<void> _markPrivate(String conversationId) async {
+    try {
+      await _ref
+          .read(cipherChatMemoryProvider)
+          ?.markHeld(conversationId, DateTime.now());
+    } catch (_) {}
+  }
+
+  /// Plain only for a chat that never held a locked text; a set or unreadable mark keeps the text waiting.
+  Future<Result<QueuedCiphertext?>> _plain(String conversationId) async {
+    final memory = _ref.read(cipherChatMemoryProvider);
+    if (memory == null) return const Ok(null);
+    try {
+      if (await memory.heldSince(conversationId) == null) return const Ok(null);
+    } catch (_) {}
+    return Err(
+      NetworkFailure.localized((s) => s.failEncryptionSetup, retryable: true),
+    );
+  }
 
   /// The shared body of [lock] and [lockReaction]: [envelope] builds the JSON that is locked.
   Future<Result<QueuedCiphertext?>> _seal({
@@ -91,17 +119,7 @@ class TextLocker {
     if (me == null) return const Err(DeniedFailure());
     // somebody else signed in during one of the waits below: their keys must not be touched.
     bool gone() => !_ref.mounted || _ref.read(currentUserIdProvider) != me;
-    final peerResult = await _peerOf(conversationId);
-    if (gone()) return const Err(DeniedFailure());
-    final String peer;
-    switch (peerResult) {
-      case Err(:final failure):
-        return Err(failure);
-      case Ok(value: null):
-        return const Ok(null);
-      case Ok(:final value?):
-        peer = value;
-    }
+    // Saved bytes go first: a retry asks nothing that could change the way.
     if (queued) {
       final QueuedCiphertext? saved;
       try {
@@ -117,6 +135,17 @@ class TextLocker {
       if (gone()) return const Err(DeniedFailure());
       if (saved != null) return Ok(saved);
     }
+    final peerResult = await _peerOf(conversationId);
+    if (gone()) return const Err(DeniedFailure());
+    final String peer;
+    switch (peerResult) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: null):
+        return _plain(conversationId);
+      case Ok(:final value?):
+        peer = value;
+    }
     final keys = _ref.read(keyDirectoryControllerProvider.notifier);
     final identity = await keys.identityVerified(peer);
     if (gone()) return const Err(DeniedFailure());
@@ -125,7 +154,7 @@ class TextLocker {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: null):
-        return const Ok(null);
+        return _plain(conversationId);
       case Ok(:final value?):
         known = value;
     }

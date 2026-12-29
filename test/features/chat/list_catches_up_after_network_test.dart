@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sis/app/sis_app.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
-import 'package:sis/features/chat/domain/busy_aware_store.dart';
 import 'package:sis/features/chat/domain/chat_list_snapshot_store.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/message.dart';
@@ -21,6 +20,7 @@ import '../../support/video_fakes.dart';
 import '../profile/settings_and_menu_test.dart' show config, maya;
 import 'list_while_store_busy_screen_test.dart' show BusyList, texts;
 import 'list_while_store_busy_test.dart' show conv, alice, carol, offline;
+
 import 'package:sis/core/failure.dart';
 
 /// The server: a new row is stored whether or not the phone can hear of it.
@@ -106,14 +106,23 @@ void shows(WidgetTester t, String body) {
 double y(WidgetTester t, String s) => t.getTopLeft(find.text(s)).dy;
 
 void main() {
-  testWidgets('control: coming back to the app shows the new message', (t) async {
+  testWidgets('control: coming back to the app shows the new message', (
+    t,
+  ) async {
     final chat = Server();
     chat.conversationsResult = Ok([
       conv('c1', alice, 'alice old'),
       conv('c2', carol, 'carol old'),
     ]);
     final rejoined = StreamController<void>.broadcast();
-    await startApp(t, chat, rejoined.stream, BusyList()..busy = false..saved.clear());
+    await startApp(
+      t,
+      chat,
+      rejoined.stream,
+      BusyList()
+        ..busy = false
+        ..saved.clear(),
+    );
     await wait(t, 3);
     expect(texts(t), contains('carol old'));
     chat.sentToMe('c2', 'carol new', 0);
@@ -130,31 +139,41 @@ void main() {
     await wait(t, 1);
   });
 
-  testWidgets('the live channel comes back with the list in front: the row catches up', (t) async {
-    final chat = Server();
-    chat.conversationsResult = Ok([
-      conv('c1', alice, 'alice old'),
-      conv('c2', carol, 'carol old'),
-    ]);
-    final rejoined = StreamController<void>.broadcast();
-    await startApp(t, chat, rejoined.stream, BusyList()..busy = false..saved.clear());
-    await wait(t, 3);
-    chat.down = true;
-    chat.sentToMe('c2', 'carol new', 0);
-    await wait(t, 3);
-    chat.down = false;
-    rejoined.add(null);
-    await wait(t, 8);
-    shows(t, 'carol new');
-    expect(y(t, 'carol new') < y(t, 'alice old'), isTrue);
-    for (var i = 0; i < 20; i++) {
+  testWidgets(
+    'the live channel comes back with the list in front: the row catches up',
+    (t) async {
+      final chat = Server();
+      chat.conversationsResult = Ok([
+        conv('c1', alice, 'alice old'),
+        conv('c2', carol, 'carol old'),
+      ]);
+      final rejoined = StreamController<void>.broadcast();
+      await startApp(
+        t,
+        chat,
+        rejoined.stream,
+        BusyList()
+          ..busy = false
+          ..saved.clear(),
+      );
+      await wait(t, 3);
+      chat.down = true;
+      chat.sentToMe('c2', 'carol new', 0);
+      await wait(t, 3);
+      chat.down = false;
+      rejoined.add(null);
+      await wait(t, 8);
+      shows(t, 'carol new');
+      expect(y(t, 'carol new') < y(t, 'alice old'), isTrue);
+      for (var i = 0; i < 20; i++) {
+        await wait(t, 1);
+        expect(texts(t), contains('carol new'));
+        expect(texts(t), isNot(contains('carol old')));
+      }
+      await t.pumpWidget(const SizedBox());
       await wait(t, 1);
-      expect(texts(t), contains('carol new'));
-      expect(texts(t), isNot(contains('carol old')));
-    }
-    await t.pumpWidget(const SizedBox());
-    await wait(t, 1);
-  });
+    },
+  );
 
   testWidgets('two chats got messages while away', (t) async {
     final chat = Server();
@@ -163,7 +182,14 @@ void main() {
       conv('c2', carol, 'carol old'),
     ]);
     final rejoined = StreamController<void>.broadcast();
-    await startApp(t, chat, rejoined.stream, BusyList()..busy = false..saved.clear());
+    await startApp(
+      t,
+      chat,
+      rejoined.stream,
+      BusyList()
+        ..busy = false
+        ..saved.clear(),
+    );
     await wait(t, 3);
     chat.down = true;
     chat.sentToMe('c1', 'alice new', 0);
@@ -180,46 +206,59 @@ void main() {
     await wait(t, 1);
   });
 
-  testWidgets('the first ask after the return fails: the next one follows by itself', (t) async {
-    final chat = Server();
-    chat.conversationsResult = Ok([
-      conv('c1', alice, 'alice old'),
-      conv('c2', carol, 'carol old'),
-    ]);
-    final rejoined = StreamController<void>.broadcast();
-    await startApp(t, chat, rejoined.stream, BusyList()..busy = false..saved.clear());
-    await wait(t, 3);
-    chat.down = true;
-    chat.sentToMe('c2', 'carol new', 0);
-    rejoined.add(null);
-    await wait(t, 3);
-    chat.down = false;
-    await wait(t, 10);
-    shows(t, 'carol new');
-    expect(y(t, 'carol new') < y(t, 'alice old'), isTrue);
-    await t.pumpWidget(const SizedBox());
-    await wait(t, 1);
-  });
+  testWidgets(
+    'the first ask after the return fails: the next one follows by itself',
+    (t) async {
+      final chat = Server();
+      chat.conversationsResult = Ok([
+        conv('c1', alice, 'alice old'),
+        conv('c2', carol, 'carol old'),
+      ]);
+      final rejoined = StreamController<void>.broadcast();
+      await startApp(
+        t,
+        chat,
+        rejoined.stream,
+        BusyList()
+          ..busy = false
+          ..saved.clear(),
+      );
+      await wait(t, 3);
+      chat.down = true;
+      chat.sentToMe('c2', 'carol new', 0);
+      rejoined.add(null);
+      await wait(t, 3);
+      chat.down = false;
+      await wait(t, 10);
+      shows(t, 'carol new');
+      expect(y(t, 'carol new') < y(t, 'alice old'), isTrue);
+      await t.pumpWidget(const SizedBox());
+      await wait(t, 1);
+    },
+  );
 
-  testWidgets('opened without a connection, the network returns: the row catches up', (t) async {
-    final chat = Server();
-    chat.down = true;
-    chat.conversationsResult = Ok([
-      conv('c1', alice, 'old'),
-      conv('c2', carol, 'carol old'),
-    ]);
-    final rejoined = StreamController<void>.broadcast();
-    await startApp(t, chat, rejoined.stream, BusyList()..busy = false);
-    await wait(t, 10);
-    expect(texts(t), contains('carol old'));
-    chat.sentToMe('c2', 'carol new', 0);
-    chat.down = false;
-    await wait(t, 15);
-    shows(t, 'carol new');
-    expect(y(t, 'carol new') < y(t, 'old'), isTrue);
-    await t.pumpWidget(const SizedBox());
-    await wait(t, 1);
-  });
+  testWidgets(
+    'opened without a connection, the network returns: the row catches up',
+    (t) async {
+      final chat = Server();
+      chat.down = true;
+      chat.conversationsResult = Ok([
+        conv('c1', alice, 'old'),
+        conv('c2', carol, 'carol old'),
+      ]);
+      final rejoined = StreamController<void>.broadcast();
+      await startApp(t, chat, rejoined.stream, BusyList()..busy = false);
+      await wait(t, 10);
+      expect(texts(t), contains('carol old'));
+      chat.sentToMe('c2', 'carol new', 0);
+      chat.down = false;
+      await wait(t, 15);
+      shows(t, 'carol new');
+      expect(y(t, 'carol new') < y(t, 'old'), isTrue);
+      await t.pumpWidget(const SizedBox());
+      await wait(t, 1);
+    },
+  );
 
   testWidgets('a message sent after the return shows up', (t) async {
     final chat = Server();
@@ -228,7 +267,14 @@ void main() {
       conv('c2', carol, 'carol old'),
     ]);
     final rejoined = StreamController<void>.broadcast();
-    await startApp(t, chat, rejoined.stream, BusyList()..busy = false..saved.clear());
+    await startApp(
+      t,
+      chat,
+      rejoined.stream,
+      BusyList()
+        ..busy = false
+        ..saved.clear(),
+    );
     await wait(t, 3);
     chat.down = true;
     chat.sentToMe('c2', 'carol new', 0);

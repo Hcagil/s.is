@@ -42,6 +42,10 @@ final class StoreWriteException implements Exception {
 /// value. A write that still fails after its retries throws
 /// [StoreWriteException] (never silently skipped), and so does a write on a
 /// closed store; an erased or owner-less store skips writes on purpose.
+/// Which chats were deleted from this phone, as read before a server request.
+/// Only the store reads inside it.
+typedef DeleteStamp = Map<String, String>;
+
 abstract interface class MessageStore {
   /// Newest [limit] stored messages of [conversationId], oldest first.
   Future<List<Message>> newest(String conversationId, {int limit = 50});
@@ -61,9 +65,20 @@ abstract interface class MessageStore {
     int each = 50,
   });
 
+  /// The stamp of a server request: take it BEFORE asking and hand it, as
+  /// askedAt, to the write of that answer. It covers every chat, also one not
+  /// known yet. A read that fails (tried once) THROWS (never an empty
+  /// stamp, the rule of [cursor]); the caller then does not save the answer.
+  Future<DeleteStamp> deleteStamp();
+
   /// Inserts or replaces [messages] by id, in one transaction. A pending
   /// message is never stored.
-  Future<void> upsertAll(List<Message> messages);
+  ///
+  /// With [askedAt], rows of a chat deleted from this phone after the stamp
+  /// was taken are not written, also when the chat has started again since;
+  /// other chats' rows are written; never an error. Without it (live and own
+  /// sent rows) nothing is left out for that reason.
+  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt});
 
   /// Applies a page the server just returned for [conversationId] (oldest
   /// first) in one transaction: upserts it, deletes stored rows of the same
@@ -76,11 +91,16 @@ abstract interface class MessageStore {
   /// ever deleted, so a row written later is never dropped by an older answer.
   /// When not [reachedStart], a row at the same instant as the page's oldest is
   /// kept (the page may have been cut there).
+  ///
+  /// When the chat was deleted from this phone after [askedAt] was taken,
+  /// nothing at all changes (no row written or deleted, no sync state), also
+  /// when the chat has started again since; never an error.
   Future<void> reconcilePage(
     String conversationId,
     List<Message> page, {
     required Set<String> asked,
     required bool reachedStart,
+    DeleteStamp? askedAt,
   });
 
   /// Stores an OLDER page of [conversationId] (oldest first), fetched by the
@@ -89,10 +109,15 @@ abstract interface class MessageStore {
   /// moves newestAt and deletes nothing. [reachedStart] marks the chat complete
   /// (the page was short, so it holds the first message). Does nothing when the
   /// chat has no sync state yet (no newest page was reconciled first).
+  ///
+  /// When the chat was deleted from this phone after [askedAt] was taken,
+  /// nothing at all changes, also when the chat has started again since; never
+  /// an error.
   Future<void> extendOlder(
     String conversationId,
     List<Message> page, {
     required bool reachedStart,
+    DeleteStamp? askedAt,
   });
 
   /// Removes one stored message (hidden for me, vanished).

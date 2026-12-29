@@ -438,6 +438,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         ? const <String>{}
         : await askStore.messageIds(conversationId);
     if (!alive) return const [];
+    final askedAt = askStore == null ? null : await _stamp(askStore);
+    if (!alive) return const [];
     final landed = <String, Message>{};
     _landed.add(landed);
     ref.onDispose(() => _landed.remove(landed));
@@ -645,7 +647,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // stored rows it no longer returns are dropped. Rows that landed live
     // meanwhile (merged above) are part of the page, so they are kept.
     final pageStore = _storeOf(ref);
-    if (pageStore != null) {
+    if (pageStore != null && askedAt != null) {
       storeWrite(
         pageStore.reconcilePage(
           conversationId,
@@ -657,6 +659,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
           ],
           asked: asked,
           reachedStart: sentCount(answered) < messagePageSize,
+          askedAt: askedAt,
         ),
       );
     }
@@ -695,9 +698,26 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     ];
   }
 
+  /// Taken before a server read whose rows are saved; null when it cannot be
+  /// read: then the rows are shown, not saved. Asked only when there is a
+  /// store, so a phone without one gains no wait.
+  Future<DeleteStamp?> _stamp(MessageStore store) async {
+    try {
+      return await store.deleteStamp();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Writes [list] to the on-phone store (best effort, fire and forget). A
   /// legacy `vanished` row leaves the store; a pending send is skipped by it.
-  void _persist(Iterable<Message> list) {
+  /// [answered]: the rows answer a server read; without its stamp [askedAt]
+  /// they are not saved.
+  void _persist(
+    Iterable<Message> list, {
+    bool answered = false,
+    DeleteStamp? askedAt,
+  }) {
     if (!ref.mounted) return; // chat closed while a write was in flight
     for (final landed in _landed) {
       for (final m in list) {
@@ -718,7 +738,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         keep.add(m);
       }
     }
-    if (keep.isNotEmpty) storeWrite(store.upsertAll(keep));
+    if (keep.isNotEmpty && !(answered && askedAt == null)) {
+      storeWrite(store.upsertAll(keep, askedAt: askedAt));
+    }
   }
 
   /// Rows stored with a "not known" mark hold no text, and the list of waiting rows ends with the app: the server is asked for exactly these rows again, and they are judged as they come.
@@ -730,6 +752,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // The member these rows belong to: an answer that arrives after a switch is dropped.
     if (!ref.mounted) return;
     final owner = ref.read(currentUserIdProvider);
+    final store = _storeOf(ref);
+    final askedAt = store == null ? null : await _stamp(store);
+    if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
     while (marked.isNotEmpty && ref.mounted) {
       final anchor = marked.last;
       final result = await ref
@@ -757,7 +782,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       };
       // Dropped answers are free to be asked again when read.
       _rejudged.removeAll(answer.keys.where((id) => !usable.containsKey(id)));
-      _persist(usable.values);
+      _persist(usable.values, answered: true, askedAt: askedAt);
+      // Not saved: asked again at the next read.
+      if (askedAt == null) _rejudged.removeAll(usable.keys);
       final now = state.value;
       if (now != null && now.any((m) => usable.containsKey(m.id))) {
         state = AsyncData([for (final m in now) usable[m.id] ?? m]);
@@ -928,6 +955,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (local != null) {
       unawaited(_judgeStored(conversationId, local.rows));
     }
+    final store = local != null ? null : _storeOf(ref);
+    final askedAt = store == null ? null : await _stamp(store);
+    if (!ref.mounted || epoch != _epoch) return;
     final Result<List<Message>> result = local != null
         ? Ok(local.rows)
         : await ref
@@ -936,8 +966,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (!ref.mounted) return;
     if (epoch != _epoch) return; // rebuilt meanwhile: the new build owns this
     if (local == null && result is Ok<List<Message>>) {
-      _persist(result.value);
-      storeWrite(_extendStored(conversationId, oldest, result.value));
+      _persist(result.value, answered: true, askedAt: askedAt);
+      if (askedAt != null) {
+        storeWrite(
+          _extendStored(conversationId, oldest, result.value, askedAt),
+        );
+      }
     }
     ref.read(olderLoadingProvider.notifier).set(false);
     _loadingOlder = false;
@@ -1004,6 +1038,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     String conversationId,
     Message oldest,
     List<Message> rows,
+    DeleteStamp askedAt,
   ) async {
     final store = _storeOf(ref);
     if (store == null) return;
@@ -1019,6 +1054,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         for (final m in older)
           if (m.deletion != MessageDeletion.vanished) m,
       ],
+      askedAt: askedAt,
       reachedStart:
           older.length +
               leftOutOf(rows)
@@ -1150,7 +1186,11 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final landed = <String, Message>{};
     _landed.add(landed);
     final List<Message> answer;
+    final DeleteStamp? askedAt;
     try {
+      final store = _storeOf(ref);
+      askedAt = store == null ? null : await _stamp(store);
+      if (stale()) return;
       final result = await ref
           .read(chatRepositoryProvider)
           .messages(conversationId);
@@ -1180,7 +1220,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (stale()) return; // the chat closed while the reads ran
     final current = state.value;
     if (current == null) return;
-    _persist(answer);
+    _persist(answer, answered: true, askedAt: askedAt);
     var next = _withHeld(current);
     _endGap();
     for (final m in answer) {
@@ -1916,13 +1956,16 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (local != null) {
       unawaited(_judgeStored(conversationId, local));
     }
+    final store = local != null ? null : _storeOf(ref);
+    final askedAt = store == null ? null : await _stamp(store);
+    if (!ref.mounted) return const Ok(null);
     final Result<List<Message>> result = local != null
         ? Ok(local)
         : await ref
               .read(chatRepositoryProvider)
               .messagesAround(conversationId, anchor);
     if (local == null && result is Ok<List<Message>> && ref.mounted) {
-      _persist(result.value);
+      _persist(result.value, answered: true, askedAt: askedAt);
     }
     if (result case Ok(:final value)
         when ref.mounted &&

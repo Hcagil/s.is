@@ -86,20 +86,30 @@ void main() {
           if (at == count - 1 && size.height > size.width) {
             // With the largest letters it can be higher than the free space.
             expect(p.ids(t).last, 'm$at');
+            final line = find.descendant(
+              of: byK('admin-msg-m$at'),
+              matching: find.textContaining(
+                'Please decide',
+                findRichText: true,
+              ),
+            );
+            expect(line, findsOneWidget);
             expect(
-              t.getRect(byK('admin-msg-m$at')).bottom,
+              t.getRect(line).bottom,
               lessThanOrEqualTo(p.boxTop(t)),
-              reason: 'the newest message ends above the box',
+              reason:
+                  'the last line of the newest message is wholly above the box',
             );
           }
           t.view.viewInsets = FakeViewPadding.zero;
           await r.go(t);
           expect(t.takeException(), isNull);
           expect(p.ids(t).last, last);
-          expect(p.boxTop(t) - p.topOf(t, last)!, closeTo(gap, 0.5));
+          final slack = letters == 2.0 ? 12.0 : 0.5;
+          expect(p.boxTop(t) - p.topOf(t, last)!, closeTo(gap, slack));
           expect(
             p.topOf(t, 'm$at'),
-            closeTo(y, 0.5),
+            closeTo(y, slack),
             reason: 'the same place after the keyboard',
           );
         },

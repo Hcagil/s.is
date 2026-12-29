@@ -281,7 +281,8 @@ void main() {
   );
 
   test('newer page: rows of another chat are dropped and paging down still reaches the newest, no gap', () async {
-    lying = {for (var i = 5; i < 150; i += 10) i};
+    rowCount = 400;
+    lying = {for (var i = 5; i < 400; i += 10) i};
     final c = app();
     await openChat(c);
     final n = c.read(messagesProvider.notifier);
@@ -299,14 +300,14 @@ void main() {
         (c.read(messagesProvider).value ?? const <Message>[])
             .map((m) => m.id)
             .toList();
-    for (var k = 0; k < 10 && n.isJumped; k++) {
+    for (var k = 0; k < 20 && n.isJumped; k++) {
       await n.loadNewer();
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     await Future<void>.delayed(const Duration(seconds: 1));
     expect(n.isJumped, isFalse);
     expect(shown(), [
-      for (var i = 0; i < 150; i++)
+      for (var i = 0; i < 400; i++)
         if (!lying.contains(i)) 'h$i',
     ]);
   }, timeout: const Timeout(Duration(minutes: 2)));

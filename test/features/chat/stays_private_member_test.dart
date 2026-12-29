@@ -15,13 +15,6 @@ import '../../support/opener_fakes.dart';
 import '../../support/security_code_fakes.dart';
 import 'data/store/store_harness.dart' show StoreHarness, at;
 
-class _PickleKey implements PickleKeyStore {
-  @override
-  Future<List<int>> loadOrCreate() async => List<int>.filled(32, 7);
-  @override
-  Future<void> delete() async {}
-}
-
 Message locked(String id, {int t = 0}) => Message(
   id: id,
   conversationId: 'c1',

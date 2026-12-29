@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' show log;
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -41,6 +42,9 @@ final class DriftMessageStore
   final QueryInterceptor? interceptor;
   Future<StoreDatabase>? _db;
   bool _closed = false;
+
+  /// Closed by [close], not emptied by an erase: a write must not look saved.
+  bool _closedKeepsData = false;
 
   /// Paths of store files an erase could not delete: finished before the next open.
   static final _owedErase = <String>{};
@@ -247,7 +251,7 @@ final class DriftMessageStore
     bool write = false,
   }) => _run(fallback, body, write: write);
 
-  /// Runs [body] on the open database; any failure returns [fallback], except a [write] that fails after its retries (or cannot open the store), which throws [StoreWriteException] (no message: the SQL error can hold row data). A closed, erased or owner-less store still returns [fallback] for a write: that is on purpose.
+  /// Runs [body] on the open database; any failure returns [fallback], except a [write] that fails after its retries (or cannot open the store), which throws [StoreWriteException] (no message: the SQL error can hold row data). A write after [close] throws it too; an erased or owner-less store still returns [fallback] for a write: that is on purpose.
   /// [retry] false = one try only, for a read that fixes what was here before a server question: a later try also sees what was saved since, and the answer would remove it. A failed one answers [fallback], so nothing is removed this time.
   Future<T> _run<T>(
     T fallback,
@@ -256,7 +260,12 @@ final class DriftMessageStore
     bool retry = true,
     void Function(Object error)? onFail,
   }) async {
-    if (_closed || ownerId.isEmpty) return fallback;
+    if (_closed || ownerId.isEmpty) {
+      if (write && _closedKeepsData) {
+        throw const StoreWriteException('store closed');
+      }
+      return fallback;
+    }
     var record = _BeginRecord();
     final opened = _open();
     final done = Completer<void>();
@@ -435,10 +444,10 @@ final class DriftMessageStore
   });
 
   @override
-  Future<void> upsertAll(List<Message> messages) {
-    // The delete marks as they were when this write began; kept across retries.
+  Future<void> upsertAll(List<Message> messages) async {
+    // The delete marks as they were when this write began; kept across retries and both steps.
     Map<String, String>? seen;
-    return _write((db) async {
+    Future<Map<String, String>> marksAtStart(StoreDatabase db) async {
       if (seen == null) {
         final keys = [
           for (final id in {for (final m in messages) m.conversationId})
@@ -449,49 +458,136 @@ final class DriftMessageStore
         )..where((x) => x.key.isIn(keys))).get();
         seen = {for (final r in rows) r.key: r.value};
       }
-      final stored = await _writable(db, messages);
-      final written = {for (final c in stored) c.id.value};
-      final hashes = [
-        for (final m in messages)
-          if (m.sentHash != null &&
-              !isLockedPlaceholder(m.body) &&
-              written.contains(m.id))
-            BackupSentCompanion.insert(
-              messageId: m.id,
-              cipherHash: m.sentHash!,
-              contentHash: backupContentHash(m),
-            ),
-      ];
-      // A batch is one transaction: the text and both hashes are written together.
-      await db.batch((b) {
-        for (final c in stored) {
-          b.insert(db.messages, c, onConflict: _upsertClause(c));
-        }
-        for (final h in hashes) {
-          b.insert(db.backupSent, h, onConflict: DoUpdate((_) => h));
-        }
-        // Check and write in one transaction: what was removed since _writable looked stays removed, and so does a chat deleted since this write began.
-        for (final c in stored) {
-          final chatKey = chatDeletedMetaKey(c.conversationId.value);
-          b.deleteWhere(
-            db.messages,
-            (t) =>
-                t.id.equals(c.id.value) &
-                existsQuery(
-                  db.select(db.meta)..where(
-                    (x) =>
-                        x.key.isIn([
-                          '${vanishedMetaPrefix(c.conversationId.value)}${c.id.value}',
-                          '$hiddenMetaPrefix${c.id.value}',
-                        ]) |
-                        (x.key.equals(chatKey) &
-                            x.value.equals(seen![chatKey] ?? '').not()),
-                  ),
+      return seen!;
+    }
+
+    final sent = [
+      for (final m in messages)
+        if (m.sentHash != null) m,
+    ];
+    final others = [
+      for (final m in messages)
+        if (m.sentHash == null) m,
+    ];
+    // Each kind keeps its own mark rule: the sent rows go first, so a mark that fails for a received row cannot take them along.
+    if (sent.isNotEmpty &&
+        others.any((m) => m.sealed != null && !isNotKnownSeal(m.sealed))) {
+      await _upsert(sent, marksAtStart);
+      return _upsert(others, marksAtStart);
+    }
+    return _upsert(messages, marksAtStart);
+  }
+
+  Future<void> _upsert(
+    List<Message> messages,
+    Future<Map<String, String>> Function(StoreDatabase db) marksAtStart,
+  ) => _write((db) async {
+    final seen = await marksAtStart(db);
+    final stored = await _writable(db, messages);
+    Future<void> rows() => db.batch((b) {
+      for (final c in stored) {
+        b.insert(db.messages, c, onConflict: _upsertClause(c));
+      }
+      // Check and write in one transaction: what was removed since _writable looked stays removed, and so does a chat deleted since this write began.
+      for (final c in stored) {
+        final chatKey = chatDeletedMetaKey(c.conversationId.value);
+        b.deleteWhere(
+          db.messages,
+          (t) =>
+              t.id.equals(c.id.value) &
+              existsQuery(
+                db.select(db.meta)..where(
+                  (x) =>
+                      x.key.isIn([
+                        '${vanishedMetaPrefix(c.conversationId.value)}${c.id.value}',
+                        '$hiddenMetaPrefix${c.id.value}',
+                      ]) |
+                      (x.key.equals(chatKey) &
+                          x.value.equals(seen[chatKey] ?? '').not()),
                 ),
-          );
-        }
-      });
+              ),
+        );
+      }
     });
+    final written = {for (final c in stored) c.id.value};
+    final kept = [
+      for (final m in messages)
+        if (written.contains(m.id)) m,
+    ];
+    final marks = kept.any(
+      (m) =>
+          m.sentHash != null || (m.sealed != null && !isNotKnownSeal(m.sealed)),
+    );
+    final hashes = [
+      for (final m in messages)
+        if (m.sentHash != null &&
+            !isLockedPlaceholder(m.body) &&
+            written.contains(m.id))
+          BackupSentCompanion.insert(
+            messageId: m.id,
+            cipherHash: m.sentHash!,
+            contentHash: backupContentHash(m),
+          ),
+    ];
+    if (hashes.isEmpty && !marks) return rows();
+    // The text, both hashes and the private mark are written in one transaction.
+    await db.transaction(() async {
+      await rows();
+      for (final h in hashes) {
+        await db.into(db.backupSent).insertOnConflictUpdate(h);
+      }
+      if (marks) {
+        // A row that rows() took out again leaves no private mark.
+        final left = await (db.select(
+          db.messages,
+        )..where((t) => t.id.isIn(written))).get();
+        final ids = {for (final r in left) r.id};
+        await _markPrivateChats(db, kept.where((m) => ids.contains(m.id)));
+      }
+    });
+  });
+
+  /// Marks the chats of private rows. Call inside the transaction that writes the rows, with the rows really written. A received row (real seal) is strict: a mark that fails stops the save. An own sent row (sentHash) is the sender's only readable copy: its mark is tried in a nested transaction, so a failure never stops the save.
+  Future<void> _markPrivateChats(
+    StoreDatabase db,
+    Iterable<Message> rows,
+  ) async {
+    await _markEarliest(
+      db,
+      rows.where((m) => m.sealed != null && !isNotKnownSeal(m.sealed)),
+    );
+    final sent = rows.where((m) => m.sentHash != null);
+    if (sent.isEmpty) return;
+    try {
+      await db.transaction(() => _markEarliest(db, sent));
+    } catch (e) {
+      log('private mark write failed: ${e.runtimeType}', name: 'sis.store');
+    }
+  }
+
+  /// The earliest time stays: one read and one write per chat.
+  Future<void> _markEarliest(StoreDatabase db, Iterable<Message> rows) async {
+    final first = <String, int>{};
+    for (final m in rows) {
+      final at = m.createdAt.microsecondsSinceEpoch;
+      final seen = first[m.conversationId];
+      if (seen == null || at < seen) first[m.conversationId] = at;
+    }
+    for (final MapEntry(:key, :value) in first.entries) {
+      final row = await (db.select(
+        db.meta,
+      )..where((m) => m.key.equals(heldMetaKey(key)))).getSingleOrNull();
+      final old = row == null ? null : int.tryParse(row.value);
+      if (old != null && old <= value) continue;
+      await db
+          .into(db.meta)
+          .insertOnConflictUpdate(
+            MetaCompanion.insert(
+              key: heldMetaKey(key),
+              value: value.toString(),
+            ),
+          );
+    }
   }
 
   /// One ON CONFLICT clause for every write: a live row never replaces a deleted one, even when a deletion lands between a read and this write, nor an edited one with an older state of it; a deletion row always wins.
@@ -724,13 +820,16 @@ final class DriftMessageStore
       if (toDelete.isNotEmpty) {
         await (db.delete(db.messages)..where((t) => t.id.isIn(toDelete))).go();
       }
+      final kept = <Message>[];
       for (final m in page) {
         // one upsert per row, same as upsertAll
         final writable = await _writable(db, [m]);
         if (writable.isEmpty) continue;
         final c = writable.first;
         await db.into(db.messages).insert(c, onConflict: _upsertClause(c));
+        kept.add(m);
       }
+      await _markPrivateChats(db, kept);
       if (oldest == null) {
         if (reachedStart && !held) {
           await db
@@ -793,9 +892,12 @@ final class DriftMessageStore
                 ..where((t) => t.conversationId.equals(conversationId)))
               .getSingleOrNull();
       if (prev == null) return;
-      for (final c in await _writable(db, page)) {
+      final writable = await _writable(db, page);
+      for (final c in writable) {
         await db.into(db.messages).insert(c, onConflict: _upsertClause(c));
       }
+      final ids = {for (final c in writable) c.id.value};
+      await _markPrivateChats(db, page.where((m) => ids.contains(m.id)));
       if (page.isEmpty) {
         if (reachedStart) {
           await db
@@ -967,6 +1069,7 @@ final class DriftMessageStore
     _prefetchedKey = null;
     final earlyClosed = _discardEarly();
     _closed = true;
+    _closedKeepsData = false;
     final running = _inflight.toList();
     final pending = _db;
     _db = null;
@@ -1008,6 +1111,7 @@ final class DriftMessageStore
 
   /// Closes this instance (user changed): waits for running work, closes the database, deletes nothing.
   Future<void> close() async {
+    if (!_closed) _closedKeepsData = true;
     _closed = true;
     final pending = _db;
     _db = null;

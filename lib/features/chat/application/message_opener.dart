@@ -58,7 +58,7 @@ final messageOpenerProvider = Provider<MessageOpener>((ref) {
 CipherChatMemory? _noMemory() => null;
 
 /// Opens locked texts one after the other (all peers on one queue), once each, and keeps the plaintext in the on-phone store.
-class StoreMessageOpener implements MessageOpener {
+class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
   StoreMessageOpener({
     required this._me,
     required this._engine,
@@ -103,7 +103,7 @@ class StoreMessageOpener implements MessageOpener {
   Timer? _askTimer;
   Duration _askPause = _firstAsk;
   bool _asking = false;
-  // The member whose rows are waiting; another one (or none) drops them.
+  // The member whose rows and marks are waiting (see [_claim]).
   String? _askFor;
 
   @override
@@ -127,6 +127,21 @@ class StoreMessageOpener implements MessageOpener {
       ..._pending.values,
       for (final u in _unsure.values) u.row,
     ]);
+  }
+
+  @override
+  bool unwritten(String conversationId) =>
+      _unmarked.containsKey(conversationId);
+
+  /// Called before what waits is added or used: it is [_askFor]'s, so another member (or none) drops it, unopened.
+  void _claim() {
+    if (_askFor != null && _me() != _askFor) {
+      _pending.clear();
+      _unsure.clear();
+      _unmarked.clear();
+      _publish();
+    }
+    _askFor = _me();
   }
 
   /// Closes the [reopened] stream.
@@ -222,7 +237,7 @@ class StoreMessageOpener implements MessageOpener {
         }
         final waited = _pending.containsKey(rows[i].id);
         try {
-          out[i] = await _openOne(rows[i], keys);
+          out[i] = await _openOne(rows[i], keys, me);
         } catch (_) {
           out[i] = rows[i].withPlain(lockedBodyPlaceholder, null);
         }
@@ -246,7 +261,9 @@ class StoreMessageOpener implements MessageOpener {
         } catch (_) {}
       }
       if (other()) return _shutAll(rows, fresh, ask: false);
-      return _guardPlain(out, rows, memory, fresh, me);
+      final judged = await _guardPlain(out, rows, memory, fresh, me);
+      // Another member signed in while the plain rows were judged.
+      return other() ? _shutAll(rows, fresh, ask: false) : judged;
     }).catchError((_) {
       final out = _shutAll(rows, fresh, ask: !other(), memory: memory);
       _publish();
@@ -289,12 +306,17 @@ class StoreMessageOpener implements MessageOpener {
   /// Remembers per chat when it first held a locked text.
   Future<void> _markHeld(List<Message> rows, CipherChatMemory? memory) async {
     if (memory == null) return;
+    final me = _me();
     for (final m in rows) {
+      // Another member signed in: neither written nor kept for them.
+      if (_me() != me) return;
       if (!_locked(m)) continue;
       try {
         await memory.markHeld(m.conversationId, m.createdAt);
       } catch (_) {
+        if (_me() != me) return;
         // Not written: the chat counts as held from memory and the write is tried again.
+        _claim();
         final at = _unmarked[m.conversationId];
         if (at == null || m.createdAt.isBefore(at)) {
           _unmarked[m.conversationId] = m.createdAt;
@@ -324,7 +346,9 @@ class StoreMessageOpener implements MessageOpener {
       if (!_plainSuspect(m)) continue;
       // Once it arrived fresh it stays fresh, also when it is read again later.
       final arrived = fresh || (_unsure[m.id]?.fresh ?? false);
-      final judged = await _judge(m, arrived, memory, asked);
+      var judged = await _judge(m, arrived, memory, asked);
+      // Another member signed in during the wait: not told to them.
+      if (me != null && _me() != me) judged = null;
       if (judged != null) {
         out[i] = judged;
         if (_unsure.remove(m.id) != null) {
@@ -351,7 +375,7 @@ class StoreMessageOpener implements MessageOpener {
         _askTimer?.cancel();
         _askTimer = null;
       }
-      _askFor = _me();
+      _claim();
       _unsure[m.id] = (row: m, fresh: fresh);
     }
     return m.withPlain(
@@ -441,7 +465,10 @@ class StoreMessageOpener implements MessageOpener {
   Future<Message> _openOne(
     Message m,
     Map<String, Result<ClaimedKeys?>> keys,
+    String? owner,
   ) async {
+    // Read before the first wait: the member the caller started for.
+    final me = owner ?? _me();
     final cipher = m.ciphertext!;
     final hash = sha256.convert(utf8.encode(cipher)).toString();
     final slot = '${m.id}:$hash';
@@ -451,6 +478,7 @@ class StoreMessageOpener implements MessageOpener {
       final near = await store.around(m.conversationId, m.id, each: 0);
       stored = near.where((s) => s.id == m.id).firstOrNull;
     }
+    if (_me() != me) return m.withPlain(lockedBodyPlaceholder, null);
     // A deleted row stays deleted: never decrypted, never written over.
     if (stored?.deletion != null) return stored!;
     // The server may not move a stored text to another sender: the stored row is shown as it is, never relabelled.
@@ -459,7 +487,6 @@ class StoreMessageOpener implements MessageOpener {
         ? stored
         : null;
     final unreadable = m.withPlain(lockedBodyPlaceholder, null);
-    final me = _me();
     // A stored plaintext is never replaced by a failure. Someone else's edit that does not open leaves the stored row as it is: old text never carries the new edit mark.
     final fallback = have == null
         ? unreadable
@@ -488,7 +515,8 @@ class StoreMessageOpener implements MessageOpener {
         ? (keys[m.senderId] = await cache.get(m.senderId, fresh: true))
         : (keys[m.senderId] ??= await cache.get(m.senderId));
     // Disposed while the key lookup ran: never decrypt (it would use up the one-time message on a dead opener).
-    if (_disposed) return fallback;
+    // Also after another sign-in: nothing is decrypted or left waiting.
+    if (_disposed || _me() != me) return fallback;
     final peerKey = switch (looked) {
       Ok(:final value) => value,
       Err() => null,
@@ -517,6 +545,8 @@ class StoreMessageOpener implements MessageOpener {
               savedByEngine = true;
             }),
     );
+    // Another member signed in while it ran: nothing of the old one waits for them.
+    if (_me() != me) return fallback;
     switch (result) {
       case Ok(:final value):
         final env = decodeEnvelope(value, m.id);
@@ -565,6 +595,7 @@ class StoreMessageOpener implements MessageOpener {
   }
 
   void _wait(Message m) {
+    _claim();
     _cache?.drop(m.senderId);
     if (!_pending.containsKey(m.id) && _pending.length >= 200) {
       _pending.remove(_pending.keys.first);
@@ -594,7 +625,8 @@ class StoreMessageOpener implements MessageOpener {
     if (_disposed || memory == null) return;
     final me = _me();
     // Signed out, or another member: what waited is dropped and nothing is asked.
-    if (me == null || (_askFor != null && me != _askFor)) {
+    _claim();
+    if (me == null) {
       _unsure.clear();
       _unmarked.clear();
       _publish();
@@ -608,7 +640,7 @@ class StoreMessageOpener implements MessageOpener {
         if (at == null || stale()) continue;
         try {
           await memory.markHeld(chat, at);
-          if (_unmarked[chat] == at) _unmarked.remove(chat);
+          if (!stale() && _unmarked[chat] == at) _unmarked.remove(chat);
         } catch (_) {}
       }
       final asked = <String, Future<DateTime?>>{};
@@ -630,6 +662,7 @@ class StoreMessageOpener implements MessageOpener {
               _publish();
               continue;
             }
+            if (stale()) return;
             await store.upsertAll([out]);
             if (await _changedNow(store, m)) {
               _unsure.remove(m.id);
@@ -709,6 +742,7 @@ class StoreMessageOpener implements MessageOpener {
 
   /// Opens the rows of [peer] that waited for a session (except [skip], the rows of the call in progress) and sends each one that opened on [reopened].
   Future<void> _retryPending(String peer, Set<String> skip) async {
+    _claim();
     final me = _me();
     final waiting = [
       for (final m in _pending.values)
@@ -717,7 +751,7 @@ class StoreMessageOpener implements MessageOpener {
     final keys = <String, Result<ClaimedKeys?>>{};
     for (final m in waiting) {
       if (_disposed) return;
-      final opened = await _openOne(m, keys);
+      final opened = await _openOne(m, keys, me);
       // Another member signed in meanwhile: nothing of the old one goes out.
       if (_disposed || _me() != me) return;
       if (opened.deletion != null) {

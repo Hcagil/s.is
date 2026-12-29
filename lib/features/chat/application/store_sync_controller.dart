@@ -22,10 +22,17 @@ class StoreSyncController {
   bool _running = false;
   bool _again = false;
 
+  /// The change feed could not be read in this pass (a refusal does not count).
+  bool _lost = false;
+
   /// True when work on [store] must stop: the account or store changed, or a
   /// newer [run] asked for a fresh pass (the loops resume from stored state).
   bool _halted(MessageStore store) =>
       !_ref.mounted || _again || !identical(_storeOf(_ref), store);
+
+  void _note(Result<Object?> r) {
+    if (r case Err(:final failure) when failure is! DeniedFailure) _lost = true;
+  }
 
   /// Entry point for app start, resume and a Realtime reconnect. One pass at a
   /// time; a call during a pass makes it restart (catch-up first).
@@ -69,10 +76,17 @@ class StoreSyncController {
     final mark = _ref.read(catchUpMarkProvider);
     final start = mark.stamp();
     final began = DateTime.now();
+    _lost = false;
     final cursor = await store.cursor();
     final complete = cursor == null
         ? await _startFeed(store)
         : await _applyChanges(store, cursor);
+    // Told here, not at the end of the pass, so a long history fill holds no mark.
+    // shortcut: a failed chat-id read or history fill is not told; it waits for the next pass.
+    if (!_halted(store)) {
+      _ref.read(behindProvider.notifier).report('sync', ok: !_lost);
+      if (_lost) return;
+    }
     // The feed was read to its end: locked reactions read before this pass began may now be opened (their older messages are open).
     if (complete && !_halted(store)) mark.passDone(start);
     // Rows the notification saved that the server feed (read to its end) never confirmed: gone, hidden or never real.
@@ -91,6 +105,7 @@ class StoreSyncController {
   /// by the next pass.
   Future<bool> _startFeed(MessageStore store) async {
     final r = await _ref.read(chatRepositoryProvider).newestChange();
+    _note(r);
     if (r is Ok<ChangeCursor?> && r.value != null && !_halted(store)) {
       await store.saveCursor(r.value!);
     }
@@ -128,6 +143,7 @@ class StoreSyncController {
       final r = await _ref
           .read(chatRepositoryProvider)
           .changesSince(at, limit: _feedPage);
+      _note(r);
       if (r is! Ok<ChangePage> || _halted(store)) return false;
       final last = r.value.last;
       if (last == null) return true;

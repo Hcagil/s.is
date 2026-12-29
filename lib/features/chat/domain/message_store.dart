@@ -40,8 +40,8 @@ final class StoreWriteException implements Exception {
 /// Reads never throw: the store is a convenience for the first frame and for
 /// search, never the source of truth. A failed read returns an empty/null
 /// value. A write that still fails after its retries throws
-/// [StoreWriteException] (never silently skipped); a store that is closed,
-/// erased or has no owner skips writes on purpose and does not throw.
+/// [StoreWriteException] (never silently skipped), and so does a write on a
+/// closed store; an erased or owner-less store skips writes on purpose.
 abstract interface class MessageStore {
   /// Newest [limit] stored messages of [conversationId], oldest first.
   Future<List<Message>> newest(String conversationId, {int limit = 50});

@@ -202,13 +202,13 @@ class ReactionsController extends AsyncNotifier<ReactionsByMessage> {
     return result;
   }
 
-  /// Sends the change. A clear is always the plain call. A set is locked first ([TextLocker.lockReaction]); the locked bytes are saved on the phone once the server accepted them, and a retryable network failure is retried once with the same bytes. Ok(null) from the locker (a group, a bot chat, a person with no published keys) sends the plain call, which the server refuses in a chat that is already private. A locking failure is returned as it is: never a fallback to plain.
+  /// Sends the change. A clear is always the plain call. A set with no open chat is denied; otherwise it is locked first ([TextLocker.lockReaction]); the locked bytes are saved on the phone once the server accepted them, and a retryable network failure is retried once with the same bytes. Ok(null) from the locker (a group, a bot chat, a person with no published keys) sends the plain call, which the server refuses in a chat that is already private. A locking failure is returned as it is: never a fallback to plain.
   Future<Result<void>> _send(String messageId, String? emoji, String me) async {
     final repo = ref.read(reactionRepositoryProvider);
     final conversationId = ref.read(openConversationProvider);
-    if (emoji == null || conversationId == null) {
-      return repo.setReaction(messageId, emoji);
-    }
+    if (emoji == null) return repo.setReaction(messageId, emoji);
+    // No open chat: nobody to lock for, and never plain.
+    if (conversationId == null) return const Err(DeniedFailure());
     final locked = await ref
         .read(textLockerProvider)
         .lockReaction(

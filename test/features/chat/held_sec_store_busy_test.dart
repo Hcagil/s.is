@@ -95,6 +95,16 @@ class AlwaysBusy implements CipherChatMemory {
 
 /// The real store; once [edit] is set, the edit is written right after the
 /// app's next look at the row, before the app can write.
+/// Saves every row but the sealed ones: saving one saves the mark with it.
+class NoSealed extends EditAfterLook {
+  NoSealed(super.real);
+  @override
+  Future<void> upsertAll(List<Message> messages) => super.upsertAll([
+    for (final m in messages)
+      if (m.sealed == null) m,
+  ]);
+}
+
 class EditAfterLook extends SlowStore implements RowRangeStore {
   EditAfterLook(super.real);
   Message? edit;
@@ -198,9 +208,11 @@ void main() {
     timeout: timeout,
     () async {
       final mark = FlakyMark(codes);
-      final o = make(mem: () => mark);
+      final store = NoSealed(real);
+      final o = make(mem: () => mark, store: () => store);
       opens('l1', 'locked hello');
-      await real.upsertAll(await o.open([locked('l1', t: 5)]));
+      // Not saved to the store: saving the sealed row saves the mark with it.
+      await o.open([locked('l1', t: 5)]);
       expect(await codes.heldSince('c1'), isNull, reason: 'setup: not marked');
       mark.landing = Completer<void>();
       mark.markFails = false;
@@ -221,10 +233,11 @@ void main() {
     timeout: timeout,
     () async {
       final mark = FlakyMark(codes);
-      final store = EditAfterLook(real);
+      final store = NoSealed(real);
       final o = make(mem: () => mark, store: () => store);
       opens('l1', 'locked hello');
-      await real.upsertAll(await o.open([locked('l1', t: 5)]));
+      // Not saved to the store: saving the sealed row saves the mark with it.
+      await o.open([locked('l1', t: 5)]);
       expect(await codes.heldSince('c1'), isNull, reason: 'setup: not marked');
       mark.landing = Completer<void>();
       mark.markFails = false;

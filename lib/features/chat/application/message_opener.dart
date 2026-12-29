@@ -131,7 +131,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
 
   @override
   bool unwritten(String conversationId) =>
-      _unmarked.containsKey(conversationId);
+      _me() == _askFor && _unmarked.containsKey(conversationId);
 
   /// Called before what waits is added or used: it is [_askFor]'s, so another member (or none) drops it, unopened.
   void _claim() {

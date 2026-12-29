@@ -776,7 +776,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     _live = null;
     if (old != null) unawaited(old.cancel());
     await reloadQuietly();
-    if (!ref.mounted) return;
+    // Signed out, another member or a newer pass during the read: no join goes out.
+    if (!ref.mounted || gen != _gen || !_isCurrent(account)) return;
     _joining = true;
     final Result<Stream<Message>> opened;
     try {

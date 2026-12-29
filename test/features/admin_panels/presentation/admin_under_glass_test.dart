@@ -311,10 +311,54 @@ void keyboardCases() {
   );
 }
 
+void headerDragCases() {
+  rig.scene('a drag that starts on the chat header does not scroll', (t) async {
+    rig.load([
+      rig.convItem('c1'),
+      for (var i = 0; i < 30; i++)
+        says('c1', 'm$i', 'line $i', at: 1000 + i, seq: 2 + i),
+    ]);
+    await rig.open(t, size: const Size(360, 640));
+    await tab(t, 'Talk');
+    await key(t, 'admin-conv-tile-c1');
+
+    final head = t
+        .getBottomLeft(
+          find
+              .ancestor(
+                of: find.byKey(const ValueKey('admin-talk-back')),
+                matching: find.byType(BackdropFilter),
+              )
+              .first,
+        )
+        .dy;
+    final msg = find.byKey(const ValueKey('admin-msg-m27'));
+    final rest = t.getTopLeft(msg).dy;
+
+    await t.dragFrom(Offset(180, head - 6), const Offset(0, 150));
+    await t.pumpAndSettle();
+    expect(
+      t.getTopLeft(msg).dy,
+      closeTo(rest, 0.5),
+      reason: 'the header does not scroll the chat',
+    );
+
+    // Control: the same drag on the messages scrolls
+    await t.dragFrom(Offset(180, head + 100), const Offset(0, 150));
+    await t.pumpAndSettle();
+    expect(
+      t.getTopLeft(msg).dy,
+      greaterThan(rest + 50),
+      reason: 'setup: the same drag on the messages scrolls',
+    );
+  });
+}
+
 void main() {
   setUpAll(loadAppFonts);
   setUp(rig.setUp);
   listCases();
   chatCases();
   keyboardCases();
+  headerDragCases();
 }

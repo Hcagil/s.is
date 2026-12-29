@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' show log;
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -443,7 +444,25 @@ final class DriftMessageStore
   });
 
   @override
-  Future<void> upsertAll(List<Message> messages) => _write((db) async {
+  Future<void> upsertAll(List<Message> messages) async {
+    final sent = [
+      for (final m in messages)
+        if (m.sentHash != null) m,
+    ];
+    final others = [
+      for (final m in messages)
+        if (m.sentHash == null) m,
+    ];
+    // Each kind keeps its own mark rule: the sent rows go first, so a mark that fails for a received row cannot take them along.
+    if (sent.isNotEmpty &&
+        others.any((m) => m.sealed != null && !isNotKnownSeal(m.sealed))) {
+      await _upsert(sent);
+      return _upsert(others);
+    }
+    return _upsert(messages);
+  }
+
+  Future<void> _upsert(List<Message> messages) => _write((db) async {
     final stored = await _writable(db, messages);
     Future<void> rows() => db.batch((b) {
       for (final c in stored) {
@@ -455,8 +474,9 @@ final class DriftMessageStore
       for (final m in messages)
         if (written.contains(m.id)) m,
     ];
-    final sealed = kept.any(
-      (m) => m.sealed != null && !isNotKnownSeal(m.sealed),
+    final marks = kept.any(
+      (m) =>
+          m.sentHash != null || (m.sealed != null && !isNotKnownSeal(m.sealed)),
     );
     final hashes = [
       for (final m in messages)
@@ -469,22 +489,39 @@ final class DriftMessageStore
             contentHash: backupContentHash(m),
           ),
     ];
-    if (hashes.isEmpty && !sealed) return rows();
+    if (hashes.isEmpty && !marks) return rows();
     // The text, both hashes and the private mark are written in one transaction.
     await db.transaction(() async {
       await rows();
       for (final h in hashes) {
         await db.into(db.backupSent).insertOnConflictUpdate(h);
       }
-      await _markSealed(db, kept);
+      await _markPrivateChats(db, kept);
     });
   });
 
-  /// A row opened from a ciphertext marks its chat private, earliest time kept. Call inside the transaction that writes the row, with the rows really written: one write per chat.
-  Future<void> _markSealed(StoreDatabase db, Iterable<Message> rows) async {
+  /// Marks the chats of private rows. Call inside the transaction that writes the rows, with the rows really written. A received row (real seal) is strict: a mark that fails stops the save. An own sent row (sentHash) is the sender's only readable copy: its mark is tried in a nested transaction, so a failure never stops the save.
+  Future<void> _markPrivateChats(
+    StoreDatabase db,
+    Iterable<Message> rows,
+  ) async {
+    await _markEarliest(
+      db,
+      rows.where((m) => m.sealed != null && !isNotKnownSeal(m.sealed)),
+    );
+    final sent = rows.where((m) => m.sentHash != null);
+    if (sent.isEmpty) return;
+    try {
+      await db.transaction(() => _markEarliest(db, sent));
+    } catch (e) {
+      log('private mark write failed: ${e.runtimeType}', name: 'sis.store');
+    }
+  }
+
+  /// The earliest time stays: one read and one write per chat.
+  Future<void> _markEarliest(StoreDatabase db, Iterable<Message> rows) async {
     final first = <String, int>{};
     for (final m in rows) {
-      if (m.sealed == null || isNotKnownSeal(m.sealed)) continue;
       final at = m.createdAt.microsecondsSinceEpoch;
       final seen = first[m.conversationId];
       if (seen == null || at < seen) first[m.conversationId] = at;
@@ -745,7 +782,7 @@ final class DriftMessageStore
         await db.into(db.messages).insert(c, onConflict: _upsertClause(c));
         kept.add(m);
       }
-      await _markSealed(db, kept);
+      await _markPrivateChats(db, kept);
       if (oldest == null) {
         if (reachedStart && !held) {
           await db
@@ -813,7 +850,7 @@ final class DriftMessageStore
         await db.into(db.messages).insert(c, onConflict: _upsertClause(c));
       }
       final ids = {for (final c in writable) c.id.value};
-      await _markSealed(db, page.where((m) => ids.contains(m.id)));
+      await _markPrivateChats(db, page.where((m) => ids.contains(m.id)));
       if (page.isEmpty) {
         if (reachedStart) {
           await db

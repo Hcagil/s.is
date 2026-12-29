@@ -59,9 +59,9 @@ class SpyStore implements MessageStore {
   }
 
   @override
-  Future<void> upsertAll(List<Message> messages) {
+  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt}) {
     calls.add('upsert:${[for (final m in messages) m.id].join(',')}');
-    return inner.upsertAll(messages);
+    return inner.upsertAll(messages, askedAt: askedAt);
   }
 
   @override
@@ -74,6 +74,7 @@ class SpyStore implements MessageStore {
     List<Message> page, {
     required bool reachedStart,
     required Set<String> asked,
+    DeleteStamp? askedAt,
   }) {
     calls.add('reconcile:$conversationId');
     return inner.reconcilePage(
@@ -81,6 +82,7 @@ class SpyStore implements MessageStore {
       page,
       reachedStart: reachedStart,
       asked: asked,
+      askedAt: askedAt,
     );
   }
 
@@ -89,9 +91,15 @@ class SpyStore implements MessageStore {
     String conversationId,
     List<Message> page, {
     required bool reachedStart,
+    DeleteStamp? askedAt,
   }) {
     calls.add('extendOlder:$conversationId');
-    return inner.extendOlder(conversationId, page, reachedStart: reachedStart);
+    return inner.extendOlder(
+      conversationId,
+      page,
+      reachedStart: reachedStart,
+      askedAt: askedAt,
+    );
   }
 
   @override
@@ -132,6 +140,12 @@ class SpyStore implements MessageStore {
 
   @override
   Future<void> saveCursor(ChangeCursor cursor) => inner.saveCursor(cursor);
+
+  @override
+  Future<DeleteStamp> deleteStamp() {
+    calls.add('deleteStamp');
+    return inner.deleteStamp();
+  }
 
   @override
   Future<void> clear() async {

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/chat/domain/message_store.dart';
 
 import '../../support/store_spy.dart';
 import 'stale_page_controller_test.dart' hide main;
@@ -36,6 +37,7 @@ class _Stop extends SpyStore {
     List<Message> page, {
     required bool reachedStart,
     required Set<String> asked,
+    DeleteStamp? askedAt,
   }) async {
     await _point('answer-to-write');
     await super.reconcilePage(
@@ -43,6 +45,7 @@ class _Stop extends SpyStore {
       page,
       reachedStart: reachedStart,
       asked: asked,
+      askedAt: askedAt,
     );
     await _point('write-to-second-read');
   }

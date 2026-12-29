@@ -155,10 +155,13 @@ class SlowStore implements MessageStore {
   }
 
   @override
-  Future<void> upsertAll(List<Message> messages) async {
+  Future<DeleteStamp> deleteStamp() => real.deleteStamp();
+
+  @override
+  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt}) async {
     if (!await _write()) return;
     upserted.addAll(messages.map((m) => m.id));
-    await real.upsertAll(messages);
+    await real.upsertAll(messages, askedAt: askedAt);
   }
 
   @override
@@ -171,6 +174,7 @@ class SlowStore implements MessageStore {
     List<Message> page, {
     required bool reachedStart,
     required Set<String> asked,
+    DeleteStamp? askedAt,
   }) async {
     if (!await _write()) return;
     upserted.addAll(page.map((m) => m.id));
@@ -179,6 +183,7 @@ class SlowStore implements MessageStore {
       page,
       reachedStart: reachedStart,
       asked: asked,
+      askedAt: askedAt,
     );
   }
 
@@ -202,7 +207,13 @@ class SlowStore implements MessageStore {
     String conversationId,
     List<Message> page, {
     required bool reachedStart,
-  }) => real.extendOlder(conversationId, page, reachedStart: reachedStart);
+    DeleteStamp? askedAt,
+  }) => real.extendOlder(
+    conversationId,
+    page,
+    reachedStart: reachedStart,
+    askedAt: askedAt,
+  );
   @override
   Future<void> remove(String messageId) => real.remove(messageId);
   @override

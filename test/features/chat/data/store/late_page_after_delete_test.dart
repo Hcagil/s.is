@@ -2,6 +2,7 @@
 // and handed to the store AFTER it must not bring rows back.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' as sql;
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
 
@@ -16,9 +17,16 @@ Future<Future<void> Function(List<Message>)> ask(
   String road,
 ) async {
   final asked = await store.heldIds('c1');
+  final askedAt = await store.deleteStamp();
   return (page) => road == 'reconcilePage'
-      ? store.reconcilePage('c1', page, asked: asked, reachedStart: false)
-      : store.extendOlder('c1', page, reachedStart: false);
+      ? store.reconcilePage(
+          'c1',
+          page,
+          asked: asked,
+          askedAt: askedAt,
+          reachedStart: false,
+        )
+      : store.extendOlder('c1', page, askedAt: askedAt, reachedStart: false);
 }
 
 Future<void> gone(StoreHarness h, String key, DriftMessageStore store) async {
@@ -79,6 +87,13 @@ void main() {
 
   const later = 600000;
   final fresh = msg('n1', t: later, body: 'fresh start');
+
+  Future<void> startAgain() async => store.reconcilePage(
+    'c1',
+    [fresh],
+    asked: await store.heldIds('c1'),
+    reachedStart: false,
+  );
   final freshOlder = msg('n0', t: later - 5, body: 'fresh older');
 
   for (final road in ['reconcilePage', 'extendOlder']) {
@@ -134,6 +149,40 @@ void main() {
       await write([freshOlder]);
       expect(ids(await store.newest('c1', limit: 100)), ['n0', 'n1']);
     });
+
+    test(
+      '$road: the chat deleted twice within one request stays out',
+      () async {
+        await seed();
+        final write = await ask(store, road);
+        await store.deleteConversation('c1');
+        await store.deleteConversation('c1');
+        await startAgain();
+        await write(road == 'reconcilePage' ? held : older);
+        expect(ids(await store.newest('c1', limit: 100)), ['n1']);
+      },
+    );
+
+    test(
+      '$road: a mark that already holds a large old number still changes on delete',
+      () async {
+        await seed();
+        await store.deleteConversation('c1');
+        final raw = sql.sqlite3.open(h.file.path);
+        raw.execute("PRAGMA key = \"x'$key'\";");
+        raw.execute(
+          "UPDATE meta SET value = '1798000000000000' WHERE key = 'chat_deleted:c1'",
+        );
+        expect(raw.updatedRows, 1, reason: 'fixture');
+        raw.close();
+        await seed();
+        final write = await ask(store, road);
+        await store.deleteConversation('c1');
+        await startAgain();
+        await write(road == 'reconcilePage' ? held : older);
+        expect(ids(await store.newest('c1', limit: 100)), ['n1']);
+      },
+    );
   }
 
   test('a new message shows in a deleted chat', () async {
@@ -141,5 +190,17 @@ void main() {
     await store.deleteConversation('c1');
     await store.upsertAll([fresh]);
     expect(ids(await store.newest('c1', limit: 100)), ['n1']);
+  });
+
+  test('upsertAll with a stamp leaves out only the deleted chat', () async {
+    await seed();
+    final askedAt = await store.deleteStamp();
+    await store.deleteConversation('c1');
+    await store.upsertAll([
+      msg('m10', t: 10, body: 'zebrafish ten'),
+      msg('o1', conv: 'c2', t: 12, body: 'other chat'),
+    ], askedAt: askedAt);
+    expect(ids(await store.newest('c2', limit: 100)), ['o1']);
+    await gone(h, key, store);
   });
 }

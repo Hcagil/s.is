@@ -65,9 +65,11 @@ class BusyMemory implements CipherChatMemory {
 
 /// Looks again until [done]: a slow machine may be late, never wrong.
 Future<void> until(Future<bool> Function() done) async {
+  // Taken before the first await: it still names the line that waits.
+  final from = StackTrace.current;
   final limit = DateTime.now().add(const Duration(seconds: 60));
   while (!await done()) {
-    if (DateTime.now().isAfter(limit)) fail('waited 60 s');
+    if (DateTime.now().isAfter(limit)) fail('waited 60 s, asked at:\n$from');
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
 }

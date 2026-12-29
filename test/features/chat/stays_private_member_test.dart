@@ -9,7 +9,6 @@ import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_envelope.dart';
 import 'package:sis/features/crypto/domain/security_code_store.dart';
-import 'package:sis/features/crypto/domain/key_directory.dart';
 
 import '../../support/opener_fakes.dart';
 import '../../support/security_code_fakes.dart';

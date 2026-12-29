@@ -12,6 +12,7 @@ import 'package:sis/features/crypto/domain/security_code_store.dart';
 
 import '../../support/opener_fakes.dart';
 import '../../support/security_code_fakes.dart';
+import '../../support/wait_for.dart';
 import 'data/store/store_harness.dart' show StoreHarness, at;
 
 Message locked(String id, {int t = 0}) => Message(
@@ -118,7 +119,10 @@ void main() {
     addTearDown(current.close);
     engine.calls.clear();
     await o.openWaiting('bob');
-    await pumpEventQueue();
+    await waitFor(
+      () => engine.calls.isNotEmpty,
+      () => 'openWaiting never decrypted the waiting row',
+    );
     expect(engine.calls, isNotEmpty);
   });
 
@@ -170,6 +174,11 @@ void main() {
       ),
     ]);
     await o.openWaiting('bob');
+    await waitFor(
+      () => markB.held.containsKey('c2'),
+      () =>
+          'the new member\'s own c2 mark was never written; calls: ${markB.calls}',
+    );
     await pumpEventQueue();
     expect(
       markB.held.containsKey('c1'),
@@ -204,7 +213,11 @@ void main() {
       ),
     ]);
     await o.openWaiting('bob');
-    await pumpEventQueue();
+    await waitFor(
+      () => mark.held.containsKey('c1'),
+      () =>
+          'the failed c1 mark was never written; calls: ${mark.calls}, held: ${mark.held.keys}',
+    );
     expect(mark.held.containsKey('c1'), isTrue);
   });
 }

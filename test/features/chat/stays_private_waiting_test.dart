@@ -8,6 +8,7 @@ import 'package:sis/features/crypto/domain/key_directory.dart';
 
 import '../../support/opener_fakes.dart';
 import '../../support/security_code_fakes.dart';
+import '../../support/wait_for.dart';
 import 'data/store/store_harness.dart' show StoreHarness, at;
 
 typedef Seen = ({
@@ -74,6 +75,15 @@ Future<Seen> run({required bool switched, bool timer = false}) async {
     await pumpEventQueue();
   } else {
     await opener.openWaiting('bob');
+  }
+
+  if (!switched) {
+    // the control has an event to wait for: the text comes out
+    await waitFor(
+      () => shown.isNotEmpty,
+      () =>
+          'the waiting text never came out; engine calls: ${engine.calls.length}',
+    );
   }
 
   return (

@@ -6,6 +6,7 @@ import 'package:sis/features/crypto/domain/key_directory.dart';
 
 import '../../support/opener_fakes.dart';
 import '../../support/stays_private_rig.dart' show Mark;
+import '../../support/wait_for.dart';
 import 'data/store/store_harness.dart' show StoreHarness, at;
 
 Future<List<Message>> run({required bool switched}) async {
@@ -53,6 +54,12 @@ Future<List<Message>> run({required bool switched}) async {
 
   await Future<void>.delayed(const Duration(seconds: 7));
   await pumpEventQueue();
+  if (!switched) {
+    await waitFor(
+      () => shown.isNotEmpty,
+      () => 'the held plain text was never told',
+    );
+  }
   return shown;
 }
 

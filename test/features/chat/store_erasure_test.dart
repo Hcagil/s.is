@@ -197,7 +197,12 @@ void main() {
         await signedInWithData();
         session().set(end);
         await eventually(() => log.contains('store.cleared'));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await eventually(
+          () =>
+              log.lastIndexOf('snapshot.cleared') >
+              log.indexOf('store.cleared'),
+          reason: 'feed cleared again after the store',
+        );
 
         final snap = log.indexOf('snapshot.clear');
         final storeClear = log.indexOf('store.clear');

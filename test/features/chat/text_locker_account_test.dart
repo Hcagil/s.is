@@ -18,6 +18,7 @@ import '../../support/fakes.dart';
 import '../../support/gated_lock_fakes.dart';
 import '../../support/key_directory_fakes.dart';
 import '../../support/video_fakes.dart';
+import '../../support/wait_for.dart';
 
 const me = Member(userId: 'u1', displayName: 'Maya');
 const next = Member(userId: 'u3', displayName: 'Nil');
@@ -87,9 +88,15 @@ Future<Result<QueuedCiphertext?>> switchDuring(
   }
   expect(g.reached, isTrue, reason: 'setup: the wait was not reached');
   w.session.set(const SignedOut());
-  await Future<void>.delayed(const Duration(milliseconds: 5));
+  await waitFor(
+    () => w.c.read(currentUserIdProvider) == null,
+    () => 'the sign-out never reached currentUserIdProvider',
+  );
   w.session.set(const Allowed(next));
-  await Future<void>.delayed(const Duration(milliseconds: 5));
+  await waitFor(
+    () => w.c.read(currentUserIdProvider) != null,
+    () => 'the next member never reached currentUserIdProvider',
+  );
   g.open.complete();
   expect(
     await result,

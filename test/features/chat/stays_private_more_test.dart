@@ -251,7 +251,8 @@ void main() {
           extension: 'png',
         ),
       ]);
-      for (var i = 0; i < 4; i++) {
+      // waits for the photo itself; the expect below names what is missing
+      for (var i = 0; i < 200 && a.chat.sentImages.isEmpty; i++) {
         await t.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );

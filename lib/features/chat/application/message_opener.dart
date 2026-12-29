@@ -226,9 +226,10 @@ class StoreMessageOpener implements MessageOpener {
         } catch (_) {
           out[i] = rows[i].withPlain(lockedBodyPlaceholder, null);
         }
+        if (other()) return _shutAll(rows, fresh, ask: false);
         if (waited &&
             out[i].deletion == null &&
-            !isLockedPlaceholder(out[i].body) &&
+            _opened(out[i], rows[i]) &&
             !_forgotten.contains(rows[i].id)) {
           _pending.remove(rows[i].id);
           _publish();
@@ -458,11 +459,13 @@ class StoreMessageOpener implements MessageOpener {
         ? stored
         : null;
     final unreadable = m.withPlain(lockedBodyPlaceholder, null);
-    // A stored plaintext is never replaced by a failure (an unreadable edit keeps the old text).
+    final me = _me();
+    // A stored plaintext is never replaced by a failure. Someone else's edit that does not open leaves the stored row as it is: old text never carries the new edit mark.
     final fallback = have == null
         ? unreadable
+        : m.editedAt != null && m.senderId != me
+        ? have
         : m.withPlain(have.body, have.linkPreview, sealed: have.sealed);
-    final me = _me();
     if (me == null) return fallback;
     // The sender's own row is never decrypted: this phone's stored copy is the text.
     if (m.senderId == me) return fallback;
@@ -526,7 +529,8 @@ class StoreMessageOpener implements MessageOpener {
         final plain = m.withPlain(env.text, env.card, sealed: hash);
         _pending.remove(m.id);
         _publish();
-        _remember(slot, plain);
+        // Never kept for a member who signed in meanwhile.
+        if (_me() == me) _remember(slot, plain);
         // The ratchet moved, so this message can never be opened again: the engine saved the text with it (see save above); this write repeats it for an engine that does not run the save, and keeps it in memory even if it fails.
         try {
           if (!savedByEngine) await store?.upsertAll([plain]);
@@ -549,6 +553,10 @@ class StoreMessageOpener implements MessageOpener {
         return fallback;
     }
   }
+
+  /// Whether [out] is the text of [m]'s own ciphertext: only then has the row stopped waiting.
+  bool _opened(Message out, Message m) =>
+      out.sealed == sha256.convert(utf8.encode(m.ciphertext!)).toString();
 
   void _remember(String slot, Message result) {
     // shortcut: dropped wholesale at 1000, the store still answers
@@ -701,6 +709,7 @@ class StoreMessageOpener implements MessageOpener {
 
   /// Opens the rows of [peer] that waited for a session (except [skip], the rows of the call in progress) and sends each one that opened on [reopened].
   Future<void> _retryPending(String peer, Set<String> skip) async {
+    final me = _me();
     final waiting = [
       for (final m in _pending.values)
         if (m.senderId == peer && !skip.contains(m.id)) m,
@@ -709,11 +718,13 @@ class StoreMessageOpener implements MessageOpener {
     for (final m in waiting) {
       if (_disposed) return;
       final opened = await _openOne(m, keys);
+      // Another member signed in meanwhile: nothing of the old one goes out.
+      if (_disposed || _me() != me) return;
       if (opened.deletion != null) {
         _pending.remove(m.id);
         continue;
       }
-      if (!isLockedPlaceholder(opened.body)) {
+      if (_opened(opened, m)) {
         _pending.remove(m.id);
         if (!_reopened.isClosed && !_forgotten.contains(m.id)) {
           _reopened.add(opened);

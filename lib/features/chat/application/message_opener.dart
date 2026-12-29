@@ -295,11 +295,15 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
   /// Remembers per chat when it first held a locked text.
   Future<void> _markHeld(List<Message> rows, CipherChatMemory? memory) async {
     if (memory == null) return;
+    final me = _me();
     for (final m in rows) {
+      // Another member signed in: neither written nor kept for them.
+      if (_me() != me) return;
       if (!_locked(m)) continue;
       try {
         await memory.markHeld(m.conversationId, m.createdAt);
       } catch (_) {
+        if (_me() != me) return;
         // Not written: the chat counts as held from memory and the write is tried again.
         final at = _unmarked[m.conversationId];
         if (at == null || m.createdAt.isBefore(at)) {
@@ -523,6 +527,8 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
               savedByEngine = true;
             }),
     );
+    // Another member signed in while it ran: nothing of the old one waits for them.
+    if (_me() != me) return fallback;
     switch (result) {
       case Ok(:final value):
         final env = decodeEnvelope(value, m.id);

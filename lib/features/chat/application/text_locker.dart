@@ -233,6 +233,7 @@ class TextLocker {
         peerIdentityKey: known.identityKey,
         queue: target,
       );
+      if (gone()) return const Err(DeniedFailure());
     }
     switch (locked) {
       case Ok(:final value):

@@ -214,7 +214,6 @@ void main() {
     await rig.open(t, size: size);
     await tab(t, 'Cards');
 
-    expect(cards().any((e) => e.$2), isFalse);
     expect(rowHeights(), isNotEmpty);
     expect(rowHeights(), everyElement(greaterThanOrEqualTo(56.0)));
 

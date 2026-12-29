@@ -58,7 +58,7 @@ final messageOpenerProvider = Provider<MessageOpener>((ref) {
 CipherChatMemory? _noMemory() => null;
 
 /// Opens locked texts one after the other (all peers on one queue), once each, and keeps the plaintext in the on-phone store.
-class StoreMessageOpener implements MessageOpener {
+class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
   StoreMessageOpener({
     required this._me,
     required this._engine,
@@ -128,6 +128,10 @@ class StoreMessageOpener implements MessageOpener {
       for (final u in _unsure.values) u.row,
     ]);
   }
+
+  @override
+  bool unwritten(String conversationId) =>
+      _unmarked.containsKey(conversationId);
 
   /// Closes the [reopened] stream.
   void dispose() {

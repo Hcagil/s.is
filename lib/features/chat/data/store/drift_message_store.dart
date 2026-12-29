@@ -42,6 +42,9 @@ final class DriftMessageStore
   Future<StoreDatabase>? _db;
   bool _closed = false;
 
+  /// Closed by [close], not emptied by an erase: a write must not look saved.
+  bool _closedKeepsData = false;
+
   /// Paths of store files an erase could not delete: finished before the next open.
   static final _owedErase = <String>{};
 
@@ -247,7 +250,7 @@ final class DriftMessageStore
     bool write = false,
   }) => _run(fallback, body, write: write);
 
-  /// Runs [body] on the open database; any failure returns [fallback], except a [write] that fails after its retries (or cannot open the store), which throws [StoreWriteException] (no message: the SQL error can hold row data). A closed, erased or owner-less store still returns [fallback] for a write: that is on purpose.
+  /// Runs [body] on the open database; any failure returns [fallback], except a [write] that fails after its retries (or cannot open the store), which throws [StoreWriteException] (no message: the SQL error can hold row data). A write after [close] throws it too; an erased or owner-less store still returns [fallback] for a write: that is on purpose.
   /// [retry] false = one try only, for a read that fixes what was here before a server question: a later try also sees what was saved since, and the answer would remove it. A failed one answers [fallback], so nothing is removed this time.
   Future<T> _run<T>(
     T fallback,
@@ -256,7 +259,12 @@ final class DriftMessageStore
     bool retry = true,
     void Function(Object error)? onFail,
   }) async {
-    if (_closed || ownerId.isEmpty) return fallback;
+    if (_closed || ownerId.isEmpty) {
+      if (write && _closedKeepsData) {
+        throw const StoreWriteException('store closed');
+      }
+      return fallback;
+    }
     var record = _BeginRecord();
     final opened = _open();
     final done = Completer<void>();
@@ -928,6 +936,7 @@ final class DriftMessageStore
     _prefetchedKey = null;
     final earlyClosed = _discardEarly();
     _closed = true;
+    _closedKeepsData = false;
     final running = _inflight.toList();
     final pending = _db;
     _db = null;
@@ -969,6 +978,7 @@ final class DriftMessageStore
 
   /// Closes this instance (user changed): waits for running work, closes the database, deletes nothing.
   Future<void> close() async {
+    if (!_closed) _closedKeepsData = true;
     _closed = true;
     final pending = _db;
     _db = null;

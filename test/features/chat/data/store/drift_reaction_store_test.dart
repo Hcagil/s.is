@@ -88,19 +88,19 @@ void main() {
     },
   );
 
-  test('a closed store: reads are null / empty, writes are skipped, '
-      'nothing throws', () async {
+  test('a closed store: reads are null / empty, a write throws and keeps '
+      'nothing', () async {
     final store = open();
     final s = DriftReactionStore(store);
     await s.put('m1', 'bob', 'h1', '🦊');
     await store.close();
     expect(await s.emojiOf('m1', 'bob', 'h1'), isNull);
     expect(await s.usageOf('bob'), isEmpty);
-    await s.put('m2', 'bob', 'h2', '🐝');
+    await expectLater(s.put('m2', 'bob', 'h2', '🐝'), throwsA(anything));
     expect(
       await DriftReactionStore(open()).emojiOf('m2', 'bob', 'h2'),
       isNull,
-      reason: 'the write after close was skipped',
+      reason: 'nothing was written after close',
     );
   });
 

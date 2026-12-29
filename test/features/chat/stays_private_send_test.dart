@@ -1,4 +1,4 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide group;
 
 import '../../support/stays_private_rig.dart';
 import '../../support/memory_send_queue_store.dart';
@@ -8,7 +8,7 @@ import 'package:sis/features/chat/domain/conversation.dart';
 
 void main() {
   // A) once private chat, send, $name: nothing plain, the text waits, then goes once locked
-  for (final (name, answer) in [...plainAnswers, ...failedLookups]) {
+  for (final (name, answer) in failedLookups) {
     testWidgets(
       'a once private chat, send, $name: nothing plain, the text waits, then goes once locked',
       (t) async {
@@ -32,15 +32,57 @@ void main() {
         expect(b.plain, isEmpty, reason: 'sent in plain: ${b.plain}');
         expect(b.enc.sends.single.id, m.id);
         expect(b.queued('c1'), isEmpty);
-        await settle(t);
+        await settle(t, b);
       },
     );
   }
 
-  // B) once private chat, retry after a restart, $name: nothing plain
+  // A2) mark set and readable, the answer is not "lock it": back to the box
   for (final (name, answer) in plainAnswers) {
     testWidgets(
-      'a once private chat, retry after a restart, $name: nothing plain',
+      'a once private chat, send, $name: nothing plain, the text goes back to the box once, the next one is not blocked',
+      (t) async {
+        final queue = MemorySendQueueStore();
+        final mark = Mark();
+        final a = Rig(queue: queue, mark: mark, answer: answer);
+        await hop(t);
+        a.q.enqueue('c1', body: 'secret plan');
+        await hop(t);
+        await t.pump(const Duration(seconds: 10));
+        await hop(t);
+        expect(a.plain, isEmpty, reason: 'sent in plain: ${a.plain}');
+        expect(a.enc.sends, isEmpty);
+        expect(a.queued('c1'), isEmpty);
+        expect(a.draft('c1'), 'secret plan');
+        expect(a.notice('c1'), isNotNull);
+        expect(a.notice('c1'), isNull, reason: 'told once');
+        // The answer is right again: a later text goes out locked.
+        a.chat.conversationsResult = const Ok([direct, group]);
+        a.dir.identityAnswer = Ok(keysOf('idk-bob'));
+        final next = a.q.enqueue('c1', body: 'next one');
+        await hop(t);
+        await t.pump(const Duration(seconds: 10));
+        await hop(t);
+        expect(a.plain, isEmpty, reason: 'sent in plain: ${a.plain}');
+        expect(a.enc.sends.single.id, next.id, reason: 'blocked behind the first');
+        expect(a.queued('c1'), isEmpty);
+        a.c.dispose();
+        await t.pump(const Duration(seconds: 30));
+        final b = Rig(queue: queue, mark: mark);
+        await hop(t);
+        await t.pump(const Duration(seconds: 10));
+        await hop(t);
+        expect(b.enc.sends, isEmpty, reason: 'the refused text was still waiting');
+        expect(b.plain, isEmpty);
+        await settle(t, b);
+      },
+    );
+  }
+
+  // B) once private chat, retry after a restart, $name: nothing plain, the text goes back to the box
+  for (final (name, answer) in plainAnswers) {
+    testWidgets(
+      'a once private chat, retry after a restart, $name: nothing plain, the text goes back to the box',
       (t) async {
         final queue = MemorySendQueueStore();
         final mark = Mark();
@@ -61,8 +103,10 @@ void main() {
         await t.pump(const Duration(seconds: 10));
         await hop(t);
         expect(b.plain, isEmpty, reason: 'sent in plain: ${b.plain}');
-        expect(b.queued('c1'), [m.id]);
-        await settle(t);
+        expect(b.queued('c1'), isEmpty, reason: 'still waiting: ${m.id}');
+        expect(b.draft('c1'), 'first try');
+        expect(b.notice('c1'), isNotNull);
+        await settle(t, b);
       },
     );
   }
@@ -117,7 +161,7 @@ void main() {
       expect(b.plain, isEmpty, reason: 'sent in plain: ${b.plain}');
       expect(b.enc.sends.single.id, m.id);
       expect(b.queued('c1'), isEmpty);
-      await settle(t);
+      await settle(t, b);
     });
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/encrypted_reply.dart';
+import 'package:sis/core/failure.dart';
 
 import '../../support/stays_private_rig.dart';
 
@@ -33,9 +34,16 @@ void main() {
       await a.open(t, 'c1');
       final f = a.c.read(messagesProvider.notifier).editMessage(m, 'new words');
       await hop(t);
-      await f;
+      final r = await f;
       if (marked) {
         expect(a.plain, isEmpty, reason: 'sent in plain: ${a.plain}');
+        expect(a.enc.edits, isEmpty);
+        expect(r, isA<Err<Message>>(), reason: 'refused');
+        expect(
+          a.c.read(messagesProvider).value!.single.body,
+          'old words',
+          reason: 'the old text stays',
+        );
       } else {
         expect(
           a.plain,
@@ -43,7 +51,7 @@ void main() {
           reason: 'control: the rig must see a plain send',
         );
       }
-      await settle(t);
+      await settle(t, a);
     });
 
     testWidgets('forward: $name', (WidgetTester t) async {
@@ -60,9 +68,11 @@ void main() {
       await a.open(t, 'g1');
       final f = a.c.read(messagesProvider.notifier).forward(source, ['c1']);
       await hop(t);
-      await f;
+      final r = await f;
       if (marked) {
         expect(a.plain, isEmpty, reason: 'sent in plain: ${a.plain}');
+        expect(a.enc.sends, isEmpty);
+        expect(r, isA<Err<void>>(), reason: 'refused');
       } else {
         expect(
           a.plain,
@@ -70,7 +80,7 @@ void main() {
           reason: 'control: the rig must see a plain send',
         );
       }
-      await settle(t);
+      await settle(t, a);
     });
 
     testWidgets('notification reply: $name', (WidgetTester t) async {
@@ -87,9 +97,15 @@ void main() {
       await hop(t);
       await t.pump(const Duration(seconds: 10));
       await hop(t);
-      if (marked) {
+      if (unreadable) {
         expect(a.plain, isEmpty, reason: 'sent in plain: ${a.plain}');
-        expect(a.queued('c1'), [replyId]);
+        expect(a.queued('c1'), [replyId], reason: 'waits');
+      } else if (marked) {
+        expect(a.plain, isEmpty, reason: 'sent in plain: ${a.plain}');
+        expect(a.enc.sends, isEmpty);
+        expect(a.queued('c1'), isEmpty);
+        expect(a.draft('c1'), 'on my way', reason: 'back in the typing box');
+        expect(a.notice('c1'), isNotNull);
       } else {
         expect(
           a.plain,
@@ -97,7 +113,7 @@ void main() {
           reason: 'control: the rig must see a plain send',
         );
       }
-      await settle(t);
+      await settle(t, a);
     });
   }
 }

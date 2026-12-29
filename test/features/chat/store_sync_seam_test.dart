@@ -579,6 +579,31 @@ void main() {
 
     // Slice 1: the server's RLS already limits feed rows to the member's
     // chats, so a row of a chat the list does not show yet is stored.
+    test(
+      'the catch-up with an older edit does not overwrite a newer stored edit',
+      () async {
+        final (c, store) = await withCursor();
+        Message v(String id, String body, int edited) => Message(
+          id: id,
+          conversationId: 'c1',
+          senderId: 'u1',
+          body: body,
+          createdAt: at(50),
+          editedAt: at(edited),
+        );
+        await store.upsertAll([
+          v('c1-e', 'new words', 300),
+          v('c1-f', 'old words', 150),
+        ]);
+        feed.change(v('c1-e', 'older words', 200), at: at(210));
+        feed.change(v('c1-f', 'newer words', 250), at: at(211));
+        await run(c);
+        final stored = await store.newest('c1', limit: 100);
+        expect(stored.firstWhere((m) => m.id == 'c1-e').body, 'new words');
+        expect(stored.firstWhere((m) => m.id == 'c1-f').body, 'newer words');
+      },
+    );
+
     test('rows of chats not in the list are stored too', () async {
       feed.change(msg('c1-new', t: 200));
       feed.change(msg('cx-new', conv: 'cx', t: 201));

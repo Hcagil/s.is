@@ -115,6 +115,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   bool _loadingOlder = false;
   bool _loadingNewer = false;
 
+  /// Stored "not known" rows already asked from the server again.
+  final _rejudged = <String>{};
+
   /// Set while the server has not yet answered whether rows are missing: the newest row the shown list surely reaches without a hole.
   DateTime? _gapAfter;
 
@@ -227,6 +230,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final owner = ref.watch(currentUserIdProvider);
     if (owner != _memoryOwner) {
       _memory.clear();
+      _rejudged.clear();
       _memoryOwner = owner;
       _stateFor = null;
     }
@@ -598,7 +602,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
             ? m.withPreview(known[m.id])
             : m,
     ];
-    _noOlder = answered.length < messagePageSize;
+    _noOlder = sentCount(answered) < messagePageSize;
     // Older rows already loaded stay (a scroll position deep in history
     // must not be cut off by a catch-up) -- but only when the new page
     // reaches back to them, so the history never has a gap: the oldest row the
@@ -652,7 +656,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
                 m,
           ],
           asked: asked,
-          reachedStart: answered.length < messagePageSize,
+          reachedStart: sentCount(answered) < messagePageSize,
         ),
       );
     }
@@ -715,6 +719,55 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       }
     }
     if (keep.isNotEmpty) storeWrite(store.upsertAll(keep));
+  }
+
+  /// Rows stored with a "not known" mark hold no text, and the list of waiting rows ends with the app: the server is asked for exactly these rows again, and they are judged as they come.
+  Future<void> _judgeStored(String conversationId, List<Message> rows) async {
+    final marked = [
+      for (final m in rows)
+        if (isNotKnownSeal(m.sealed) && _rejudged.add(m.id)) m,
+    ];
+    // The member these rows belong to: an answer that arrives after a switch is dropped.
+    if (!ref.mounted) return;
+    final owner = ref.read(currentUserIdProvider);
+    while (marked.isNotEmpty && ref.mounted) {
+      final anchor = marked.last;
+      final result = await ref
+          .read(chatRepositoryProvider)
+          .messagesAround(conversationId, anchor);
+      if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
+      if (result is! Ok<List<Message>>) {
+        // Offline or refused: asked again the next time they are read.
+        _rejudged.removeAll([for (final m in marked) m.id]);
+        return;
+      }
+      final ids = {for (final m in marked) m.id};
+      final answer = {
+        for (final m in result.value)
+          if (ids.contains(m.id) && !_isHidden(m.id)) m.id: m,
+      };
+      // Only a row still shown as "not known" and not deleted is replaced: a delete or edit that came during the request stands.
+      final waiting = {
+        for (final m in state.value ?? const <Message>[])
+          if (isNotKnownSeal(m.sealed) && !m.isDeleted) m.id,
+      };
+      final usable = {
+        for (final id in answer.keys)
+          if (waiting.contains(id)) id: answer[id]!,
+      };
+      // Dropped answers are free to be asked again when read.
+      _rejudged.removeAll(answer.keys.where((id) => !usable.containsKey(id)));
+      _persist(usable.values);
+      final now = state.value;
+      if (now != null && now.any((m) => usable.containsKey(m.id))) {
+        state = AsyncData([for (final m in now) usable[m.id] ?? m]);
+      }
+      // Still not known (the store was busy again): asked at the next read.
+      for (final m in usable.values) {
+        if (isNotKnownSeal(m.sealed)) _rejudged.remove(m.id);
+      }
+      marked.removeWhere((m) => m.id == anchor.id || answer.containsKey(m.id));
+    }
   }
 
   /// An older page, from the phone, when it provably holds it: no gap between
@@ -872,6 +925,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // The phone answers when it provably holds the page (no gap); else the
     // server.
     final local = await _storedOlder(conversationId, oldest);
+    if (local != null) {
+      unawaited(_judgeStored(conversationId, local.rows));
+    }
     final Result<List<Message>> result = local != null
         ? Ok(local.rows)
         : await ref
@@ -892,9 +948,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       for (final m in result.value)
         if (!shown.contains(m.id) && !m.createdAt.isAfter(oldest.createdAt)) m,
     ];
-    final page = result.value
-        .where((m) => !m.createdAt.isAfter(oldest.createdAt))
-        .length;
+    final page =
+        result.value
+            .where((m) => !m.createdAt.isAfter(oldest.createdAt))
+            .length +
+        leftOutOf(result.value)
+            .where((at) => !at.isAfter(oldest.createdAt))
+            .length;
     // Counted from the server's page, before shown rows are dropped: a row
     // live delivery already added must not make a full page look short.
     if (local != null) {
@@ -953,10 +1013,19 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       for (final m in rows)
         if (!m.createdAt.isAfter(oldest.createdAt)) m,
     ];
-    await store.extendOlder(conversationId, [
-      for (final m in older)
-        if (m.deletion != MessageDeletion.vanished) m,
-    ], reachedStart: older.length <= messagePageSize);
+    await store.extendOlder(
+      conversationId,
+      [
+        for (final m in older)
+          if (m.deletion != MessageDeletion.vanished) m,
+      ],
+      reachedStart:
+          older.length +
+              leftOutOf(rows)
+                  .where((at) => !at.isAfter(oldest.createdAt))
+                  .length <=
+          messagePageSize,
+    );
   }
 
   /// The mirror of [loadOlder] for a jumped window: reads the page after the
@@ -992,7 +1061,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         if (!shown.contains(m.id) && !m.createdAt.isBefore(newest.createdAt)) m,
     ];
     // Counted before dropping vanished rows: a short page is the live end.
-    final live = fresh.length < messagePageSize;
+    final live =
+        fresh.length +
+            leftOutOf(result.value)
+                .where((at) => at.isAfter(newest.createdAt))
+                .length <
+        messagePageSize;
     final newer = [
       for (final m in fresh)
         if (m.deletion != MessageDeletion.vanished && !_isHidden(m.id)) m,
@@ -1018,7 +1092,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   ) async {
     // Only the rows surely without a hole count: a live row standing below is not one of them.
     final current = _unbroken(state.value) ?? const <Message>[];
-    if (page.length < messagePageSize ||
+    // A full server answer can still be empty here: all its rows were another chat's.
+    if (page.isEmpty ||
+        sentCount(page) < messagePageSize ||
         current.any((m) => m.id == page.first.id)) {
       return const [];
     }
@@ -1322,14 +1398,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// open screen through Realtime.
   Future<Result<Message>> editMessage(Message message, String body) async {
     final text = body.trim();
+    // The lock decision and the answer are held against the chat that is open, never the label of the stored row (CWE-345).
+    final chat = ref.read(openConversationProvider);
+    if (chat == null) return const Err(DeniedFailure());
     // A direct chat with a verified partner edits the locked text with a fresh ciphertext; any other chat edits it plain. A locking failure edits nothing (never plain).
     final lock = await ref
         .read(textLockerProvider)
-        .lock(
-          conversationId: message.conversationId,
-          messageId: message.id,
-          text: text,
-        );
+        .lock(conversationId: chat, messageId: message.id, text: text);
     final Result<Message> result;
     switch (lock) {
       case Err(:final failure):
@@ -1353,6 +1428,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         };
     }
     if (result case Ok(:final value)) {
+      // An answer that names another chat is a failed edit: the old text stays.
+      if (value.conversationId != chat) {
+        return Err(NetworkFailure.localized((s) => s.failServer));
+      }
       _persist([value]);
       if (ref.mounted) _edited(value);
     }
@@ -1824,6 +1903,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     _requestedAnchorId = anchor.id;
     // From the phone when it provably holds the whole window, else the server.
     final local = await _storedAround(conversationId, anchor);
+    if (local != null) {
+      unawaited(_judgeStored(conversationId, local));
+    }
     final Result<List<Message>> result = local != null
         ? Ok(local)
         : await ref

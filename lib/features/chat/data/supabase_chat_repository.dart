@@ -28,6 +28,7 @@ import '../domain/poll.dart';
 import '../domain/read_marks.dart';
 import '../domain/shared_contact.dart';
 import '../domain/shared_location.dart';
+import 'chat_rows.dart';
 import '../domain/sticker.dart';
 import '../domain/video.dart';
 import '../domain/voice.dart';
@@ -76,6 +77,19 @@ final class SupabaseChatRepository
 
   Future<List<Message>> _open(List<Message> rows, {bool fresh = false}) =>
       _opener?.open(rows, fresh: fresh) ?? Future.value(rows);
+
+  /// A page of [chat] only; rows of other chats are noted for paging.
+  Future<List<Message>> _page(
+    String chat,
+    List<Map<String, dynamic>> rows,
+  ) async => withLeftOut(
+    await _open(rowsOfChat(chat, rows).map(_toMessage).toList()),
+    [
+      for (final r in rows)
+        if (r['conversation_id'] != chat)
+          DateTime.parse(r['created_at'] as String).toLocal(),
+    ],
+  );
 
   /// The cap of the shared photos and links reads; a conversation screen reads
   /// pages instead (see [messagePageSize]).
@@ -601,7 +615,9 @@ final class SupabaseChatRepository
           .order('created_at', ascending: false)
           .limit(_historyLimit)
           .retriedOnce();
-      return Ok(await _open(rows.map(_toMessage).toList()));
+      return Ok(
+        await _open(rowsOfChat(conversationId, rows).map(_toMessage).toList()),
+      );
     } catch (e) {
       return Err(_asFailure(e));
     }
@@ -619,7 +635,9 @@ final class SupabaseChatRepository
           .order('created_at', ascending: false)
           .limit(_historyLimit)
           .retriedOnce();
-      return Ok(await _open(rows.map(_toMessage).toList()));
+      return Ok(
+        await _open(rowsOfChat(conversationId, rows).map(_toMessage).toList()),
+      );
     } catch (e) {
       return Err(_asFailure(e));
     }
@@ -652,7 +670,7 @@ final class SupabaseChatRepository
           .retriedOnce();
       // The interface documents oldest-first, which is also what the screen
       // renders. One newest page; older history is paged with messagesAround.
-      return Ok(await _open(rows.reversed.map(_toMessage).toList()));
+      return Ok(await _page(conversationId, rows.reversed.toList()));
     } catch (e) {
       return Err(_asFailure(e));
     }
@@ -712,6 +730,8 @@ final class SupabaseChatRepository
           })
           .select(_messageColumns)
           .single();
+      final foreign = foreignAnswer(conversationId, row);
+      if (foreign != null) return Err(foreign);
       return Ok((await _open([_toMessage(row)])).first);
     } on PostgrestException catch (e) {
       if (e.code == 'LNKP1' && preview != null) {
@@ -806,6 +826,8 @@ final class SupabaseChatRepository
         // after its account signed out) carries no row: there is nothing
         // to show, and a throw here would escape the Realtime client.
         if (row['id'] == null) return;
+        // A chat's own stream takes only that chat's rows.
+        if (only != null && rowsOfChat(only, [row]).isEmpty) return;
         final message = _toMessage(row);
         _tail = _tail
             .then((_) async {
@@ -1014,6 +1036,8 @@ final class SupabaseChatRepository
         // No row visible although the id is taken: RLS hides it, not yours.
         return known ?? const Err(DeniedFailure());
       }
+      final foreign = foreignAnswer(conversationId, row);
+      if (foreign != null) return Err(foreign);
       // The sender already has the photo: never download it back. Kept under
       // the stored path (a retried send's row names its first upload).
       await _cache.write(
@@ -1436,7 +1460,10 @@ final class SupabaseChatRepository
         'edit_message',
         params: {'message': message.id, 'body': body.trim()},
       );
-      return Ok((await _open([_toMessage(row as Map<String, dynamic>)])).first);
+      final answered = row as Map<String, dynamic>;
+      final foreign = foreignAnswer(message.conversationId, answered);
+      if (foreign != null) return Err(foreign);
+      return Ok((await _open([_toMessage(answered)])).first);
     } catch (e) {
       return Err(_asFailure(e));
     }
@@ -1464,9 +1491,11 @@ final class SupabaseChatRepository
         'search_messages',
         params: {'query': query, 'conversation': conversationId},
       ) as List<dynamic>;
-      return Ok(
-        await _open(rows.cast<Map<String, dynamic>>().map(_toMessage).toList()),
-      );
+      final all = rows.cast<Map<String, dynamic>>();
+      final mine = conversationId == null
+          ? all
+          : rowsOfChat(conversationId, all);
+      return Ok(await _open(mine.map(_toMessage).toList()));
     } catch (e) {
       return Err(_asFailure(e));
     }
@@ -1498,12 +1527,7 @@ final class SupabaseChatRepository
       // `before` comes back newest-first and includes the anchor itself
       // (>=); reversed, followed by `after` (strictly newer, ascending),
       // gives one oldest-first run centred on the anchor.
-      return Ok(
-        await _open([
-          ...before.reversed.map(_toMessage),
-          ...after.map(_toMessage),
-        ]),
-      );
+      return Ok(await _page(conversationId, [...before.reversed, ...after]));
     } catch (e) {
       return Err(_asFailure(e));
     }
@@ -1580,7 +1604,7 @@ final class SupabaseChatRepository
           .order('created_at', ascending: false)
           .limit(limit)
           .retriedOnce();
-      return Ok(await _open(rows.reversed.map(_toMessage).toList()));
+      return Ok(await _page(conversationId, rows.reversed.toList()));
     } catch (e) {
       return Err(_asFailure(e));
     }

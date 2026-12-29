@@ -103,9 +103,17 @@ class TextLocker {
         peer = value;
     }
     if (queued) {
-      final saved = await _ref
-          .read(queuedCiphertextsProvider)
-          ?.ciphertextOf(me, messageId);
+      final QueuedCiphertext? saved;
+      try {
+        saved = await _ref
+            .read(queuedCiphertextsProvider)
+            ?.ciphertextOf(me, messageId);
+      } catch (_) {
+        // Not "none saved": the text waits, so it goes out with the same bytes.
+        return Err(
+          NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
+        );
+      }
       if (gone()) return const Err(DeniedFailure());
       if (saved != null) return Ok(saved);
     }

@@ -8,6 +8,7 @@ import '../../../data/failures.dart';
 import '../../../data/postgrest_retry.dart';
 import '../domain/encrypted_message_repository.dart';
 import '../domain/message.dart';
+import 'chat_rows.dart';
 
 /// [EncryptedMessageRepository] over the messages table and the edit_message_encrypted function.
 final class SupabaseEncryptedMessageRepository
@@ -45,6 +46,8 @@ final class SupabaseEncryptedMessageRepository
           })
           .select(_columns)
           .single();
+      final foreign = foreignAnswer(conversationId, row);
+      if (foreign != null) return Err(foreign);
       return Ok(_toMessage(row, sent: ciphertext));
     } on PostgrestException catch (e) {
       if (e.code == '23505') {

@@ -21,7 +21,12 @@ import 'store_location.dart' show deleteOrphanStores;
 
 /// The on-phone message store, one encrypted SQLite file; every method best-effort, never throws.
 final class DriftMessageStore
-    implements MessageStore, BusyAwareStore, PushInboxStore, VanishedStore {
+    implements
+        MessageStore,
+        BusyAwareStore,
+        RowRangeStore,
+        PushInboxStore,
+        VanishedStore {
   DriftMessageStore({
     required this.ownerId,
     required this._file,
@@ -343,6 +348,31 @@ final class DriftMessageStore
   }
 
   @override
+  Future<({Message? row, DateTime? from})?> rowAndRange(
+    String conversationId,
+    String id,
+  ) => _run<({Message? row, DateTime? from})?>(
+    null,
+    (db) => db.transaction(() async {
+      final row =
+          await (db.select(db.messages)..where(
+                (t) =>
+                    t.id.equals(id) & t.conversationId.equals(conversationId),
+              ))
+              .getSingleOrNull();
+      final held =
+          await (db.select(db.syncStates)
+                ..where((t) => t.conversationId.equals(conversationId)))
+              .getSingleOrNull();
+      final from = held?.contiguousFrom;
+      return (
+        row: row == null ? null : messageFromRow(row),
+        from: from == null ? null : DateTime.fromMicrosecondsSinceEpoch(from),
+      );
+    }),
+  );
+
+  @override
   Future<List<Message>> older(
     String conversationId,
     DateTime before, {
@@ -434,14 +464,21 @@ final class DriftMessageStore
     });
   });
 
-  /// One ON CONFLICT clause for every write: a live row never replaces a deleted one, even when a deletion lands between a read and this write; a deletion row always wins.
+  /// One ON CONFLICT clause for every write: a live row never replaces a deleted one, even when a deletion lands between a read and this write, nor an edited one with an older state of it; a deletion row always wins.
   DoUpdate<$MessagesTable, StoredMessageRow> _upsertClause(
     MessagesCompanion c,
   ) => DoUpdate<$MessagesTable, StoredMessageRow>(
     (_) => c,
-    where: (old) => c.deleted.present && c.deleted.value != null
-        ? const Constant(true)
-        : old.deleted.isNull(),
+    where: (old) {
+      if (c.deleted.present && c.deleted.value != null) {
+        return const Constant(true);
+      }
+      final at = c.editedAt.present ? c.editedAt.value : null;
+      final sameOrOlder = at == null
+          ? old.editedAt.isNull()
+          : old.editedAt.isNull() | old.editedAt.isSmallerOrEqualValue(at);
+      return old.deleted.isNull() & sameOrOlder;
+    },
   );
 
   /// The companions to write: a row that only carries the locked placeholder is dropped when the stored row of that id already holds readable text, so a failed open or the echo of the member's own locked row never erases a plaintext.
@@ -465,10 +502,28 @@ final class DriftMessageStore
         final old = await (db.select(
           db.messages,
         )..where((t) => t.id.equals(m.id))).getSingleOrNull();
-        // A placeholder never erases readable text (a deleted old row is refused by the upsert itself).
-        if (old != null && !isLockedPlaceholder(old.body)) continue;
+        // A placeholder never erases readable text (a deleted old row is refused by the upsert itself), and a "not known" one never replaces any stored row.
+        final notKnown =
+            m.sealed == notKnownSeal ||
+            m.sealed == notKnownFreshSeal ||
+            m.sealed == notKnownOutsideSeal;
+        if (old != null && (notKnown || !isLockedPlaceholder(old.body))) {
+          continue;
+        }
       }
-      out.add(messageToCompanion(m));
+      var row = m;
+      if (m.sealed == notKnownSeal && isLockedPlaceholder(m.body)) {
+        // The range held before this write widens it (reconcilePage and extendOlder call here inside their transaction, ahead of the sync_states write).
+        final held =
+            await (db.select(db.syncStates)
+                  ..where((t) => t.conversationId.equals(m.conversationId)))
+                .getSingleOrNull();
+        final from = held?.contiguousFrom;
+        if (from == null || m.createdAt.microsecondsSinceEpoch < from) {
+          row = m.withPlain(m.body, null, sealed: notKnownOutsideSeal);
+        }
+      }
+      out.add(messageToCompanion(row));
     }
     return out;
   }

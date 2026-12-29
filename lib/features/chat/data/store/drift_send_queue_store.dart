@@ -203,17 +203,20 @@ final class DriftSendQueueStore
 
   /// Returns the ciphertext and olmType for a queued send, if both are set.
   @override
-  Future<QueuedCiphertext?> ciphertextOf(String userId, String id) {
-    return _store.run<QueuedCiphertext?>(null, (db) async {
+  Future<QueuedCiphertext?> ciphertextOf(String userId, String id) async {
+    // Wrapped, so "none saved" and "the read did not run" stay apart.
+    final read = await _store.run<(QueuedCiphertext?,)?>(null, (db) async {
       final row =
           await (db.select(db.sendQueueRows)
                 ..where((r) => r.userId.equals(userId) & r.id.equals(id)))
               .getSingleOrNull();
 
       if (row?.ciphertext != null && row?.olmType != null) {
-        return QueuedCiphertext(row!.ciphertext!, row.olmType!);
+        return (QueuedCiphertext(row!.ciphertext!, row.olmType!),);
       }
-      return null;
+      return (null,);
     });
+    if (read == null) throw StateError('saved ciphertext not read');
+    return read.$1;
   }
 }

@@ -28,21 +28,45 @@ Future<void> guardLostPickleKey({
     if (key == null) return;
     if (await pickleKey.exists()) return;
 
-    final db = sqlite3.open(file.path, mode: OpenMode.readOnly);
-    final bool hasPickles;
-    try {
-      db.execute("PRAGMA key = \"x'$key'\";");
-      hasPickles = db
-          .select("SELECT 1 FROM meta WHERE key = 'olm_account' LIMIT 1")
-          .isNotEmpty;
-    } finally {
-      db.close();
+    var pause = const Duration(milliseconds: 250);
+    var waited = Duration.zero;
+    bool hasPickles;
+    while (true) {
+      try {
+        hasPickles = _hasPickles(file, key);
+        break;
+      } on SqliteException catch (e) {
+        final busy =
+            e.resultCode == SqlError.SQLITE_BUSY ||
+            e.resultCode == SqlError.SQLITE_LOCKED;
+        if (!busy || waited >= const Duration(seconds: 5)) rethrow;
+      }
+      await Future<void>.delayed(pause);
+      waited += pause;
+      pause *= 2;
+      if (pause > const Duration(seconds: 2)) {
+        pause = const Duration(seconds: 2);
+      }
     }
 
     if (!hasPickles) return;
+    // The wait above can take seconds: asked once more before the store is set aside.
+    if (await pickleKey.exists()) return;
     // The store key is kept: the new store opens with the same key (the set-aside file stays readable with it until sign-out).
     await setAsideStore(file);
   } on Object {
     return;
+  }
+}
+
+bool _hasPickles(File file, String key) {
+  final db = sqlite3.open(file.path, mode: OpenMode.readOnly);
+  try {
+    db.execute("PRAGMA key = \"x'$key'\";");
+    return db
+        .select("SELECT 1 FROM meta WHERE key = 'olm_account' LIMIT 1")
+        .isNotEmpty;
+  } finally {
+    db.close();
   }
 }

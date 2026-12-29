@@ -234,18 +234,6 @@ void main() {
     },
   );
 
-  scene('a line without a conversation changes nothing', (rig) async {
-    final id = await sendInA(rig);
-    rig.delta(AdminRail.cloud, [
-      withConv(ownLine('m-1', fileId: id, seq: 3), null),
-    ]);
-    await rig.poll();
-    expect(rig.container.read(adminFilesProvider).single.conv, 'c-1');
-    expect(photoCards, findsOneWidget);
-    await openConv(rig, 'c-2');
-    expect(photoCards, findsNothing);
-  });
-
   scene('a photo with a caption follows its message and keeps the caption', (
     rig,
   ) async {

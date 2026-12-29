@@ -11,7 +11,6 @@ Future<void> clockReads(WidgetTester t, String where) async {
   await t.pump();
   await t.pump(const Duration(milliseconds: 100));
   final lum = await _averageLuminance(t, 8, 40, 8, 100);
-  debugPrint();
   expect(
     SystemChrome.latestStyle?.statusBarIconBrightness,
     lum > 0.4 ? Brightness.dark : Brightness.light,

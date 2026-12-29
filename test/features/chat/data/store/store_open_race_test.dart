@@ -343,10 +343,10 @@ void main() {
         await s.newest('c1').timeout(const Duration(seconds: 10)),
         isEmpty,
       );
-      expect(
-        await s.cursor().timeout(const Duration(seconds: 10)),
-        isNull,
-        reason: 'a later call is bounded too',
+      await expectLater(
+        s.cursor().timeout(const Duration(seconds: 10)),
+        throwsA(isA<StoreWriteException>()),
+        reason: 'a failed read is an error, and the call still ends',
       );
     });
   });

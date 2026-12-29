@@ -86,20 +86,31 @@ void main() {
           if (at == count - 1 && size.height > size.width) {
             // With the largest letters it can be higher than the free space.
             expect(p.ids(t).last, 'm$at');
-            final line = find.descendant(
-              of: byK('admin-msg-m$at'),
-              matching: find.textContaining(
-                'Please decide',
-                findRichText: true,
-              ),
+            final bubble = byK('admin-msg-m$at');
+            final texts = find.descendant(
+              of: bubble,
+              matching: find.byType(RichText),
             );
-            expect(line, findsOneWidget);
-            expect(
-              t.getRect(line).bottom,
-              lessThanOrEqualTo(p.boxTop(t)),
-              reason:
-                  'the last line of the newest message is wholly above the box',
-            );
+            if (letters == 2.0) {
+              // The ruling: the text counts, not the bubble's edge.
+              final bottoms = [
+                for (var i = 0; i < texts.evaluate().length; i++)
+                  t.getRect(texts.at(i)).bottom,
+              ];
+              expect(bottoms, isNotEmpty);
+              expect(
+                bottoms.reduce((a, b) => a > b ? a : b),
+                lessThanOrEqualTo(p.boxTop(t)),
+                reason:
+                    'every line of text of the newest message is above the box',
+              );
+            } else {
+              expect(
+                t.getRect(bubble).bottom,
+                lessThanOrEqualTo(p.boxTop(t)),
+                reason: 'the newest message ends above the box',
+              );
+            }
           }
           t.view.viewInsets = FakeViewPadding.zero;
           await r.go(t);

@@ -48,7 +48,7 @@ void main() {
       Center(
         child: Text(
           'big',
-          style: TextStyle(fontSize: 17, height: 24 / 17, color: Colors.black),
+          style: TextStyle(fontSize: 16, height: 24 / 16, color: Colors.black),
         ),
       ),
     );

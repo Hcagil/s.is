@@ -64,7 +64,11 @@ void main() {
         await t.pump(const Duration(seconds: 10));
         await hop(t);
         expect(a.plain, isEmpty, reason: 'sent in plain: ${a.plain}');
-        expect(a.enc.sends.single.id, next.id, reason: 'blocked behind the first');
+        expect(
+          a.enc.sends.single.id,
+          next.id,
+          reason: 'blocked behind the first',
+        );
         expect(a.queued('c1'), isEmpty);
         a.c.dispose();
         await t.pump(const Duration(seconds: 30));
@@ -72,7 +76,11 @@ void main() {
         await hop(t);
         await t.pump(const Duration(seconds: 10));
         await hop(t);
-        expect(b.enc.sends, isEmpty, reason: 'the refused text was still waiting');
+        expect(
+          b.enc.sends,
+          isEmpty,
+          reason: 'the refused text was still waiting',
+        );
         expect(b.plain, isEmpty);
         await settle(t, b);
       },

@@ -120,8 +120,26 @@ class TextLocker {
     return Err(NetworkFailure.localized((s) => s.failServer));
   }
 
-  /// The shared body of [lock] and [lockReaction]: [envelope] builds the JSON that is locked.
+  /// Every answer of [lock] and [lockReaction] leaves here: another member may have signed in during any wait of [_roads].
   Future<Result<QueuedCiphertext?>> _seal({
+    required String conversationId,
+    required String messageId,
+    required String Function() envelope,
+    bool queued = false,
+  }) async {
+    final me = _ref.read(currentUserIdProvider);
+    final answer = await _roads(
+      conversationId: conversationId,
+      messageId: messageId,
+      envelope: envelope,
+      queued: queued,
+    );
+    final same = _ref.mounted && _ref.read(currentUserIdProvider) == me;
+    return same ? answer : const Err(DeniedFailure());
+  }
+
+  /// The shared body of [lock] and [lockReaction]: [envelope] builds the JSON that is locked.
+  Future<Result<QueuedCiphertext?>> _roads({
     required String conversationId,
     required String messageId,
     required String Function() envelope,

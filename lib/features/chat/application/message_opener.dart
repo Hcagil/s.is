@@ -226,7 +226,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
         }
         final waited = _pending.containsKey(rows[i].id);
         try {
-          out[i] = await _openOne(rows[i], keys);
+          out[i] = await _openOne(rows[i], keys, me);
         } catch (_) {
           out[i] = rows[i].withPlain(lockedBodyPlaceholder, null);
         }
@@ -334,7 +334,9 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
       if (!_plainSuspect(m)) continue;
       // Once it arrived fresh it stays fresh, also when it is read again later.
       final arrived = fresh || (_unsure[m.id]?.fresh ?? false);
-      final judged = await _judge(m, arrived, memory, asked);
+      var judged = await _judge(m, arrived, memory, asked);
+      // Another member signed in during the wait: not told to them.
+      if (me != null && _me() != me) judged = null;
       if (judged != null) {
         out[i] = judged;
         if (_unsure.remove(m.id) != null) {
@@ -451,7 +453,10 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
   Future<Message> _openOne(
     Message m,
     Map<String, Result<ClaimedKeys?>> keys,
+    String? owner,
   ) async {
+    // Read before the first wait: the member the caller started for.
+    final me = owner ?? _me();
     final cipher = m.ciphertext!;
     final hash = sha256.convert(utf8.encode(cipher)).toString();
     final slot = '${m.id}:$hash';
@@ -461,6 +466,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
       final near = await store.around(m.conversationId, m.id, each: 0);
       stored = near.where((s) => s.id == m.id).firstOrNull;
     }
+    if (_me() != me) return m.withPlain(lockedBodyPlaceholder, null);
     // A deleted row stays deleted: never decrypted, never written over.
     if (stored?.deletion != null) return stored!;
     // The server may not move a stored text to another sender: the stored row is shown as it is, never relabelled.
@@ -469,7 +475,6 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
         ? stored
         : null;
     final unreadable = m.withPlain(lockedBodyPlaceholder, null);
-    final me = _me();
     // A stored plaintext is never replaced by a failure. Someone else's edit that does not open leaves the stored row as it is: old text never carries the new edit mark.
     final fallback = have == null
         ? unreadable
@@ -498,7 +503,8 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
         ? (keys[m.senderId] = await cache.get(m.senderId, fresh: true))
         : (keys[m.senderId] ??= await cache.get(m.senderId));
     // Disposed while the key lookup ran: never decrypt (it would use up the one-time message on a dead opener).
-    if (_disposed) return fallback;
+    // Also after another sign-in: nothing is decrypted or left waiting.
+    if (_disposed || _me() != me) return fallback;
     final peerKey = switch (looked) {
       Ok(:final value) => value,
       Err() => null,
@@ -620,7 +626,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
         if (at == null || stale()) continue;
         try {
           await memory.markHeld(chat, at);
-          if (_unmarked[chat] == at) _unmarked.remove(chat);
+          if (!stale() && _unmarked[chat] == at) _unmarked.remove(chat);
         } catch (_) {}
       }
       final asked = <String, Future<DateTime?>>{};
@@ -642,6 +648,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
               _publish();
               continue;
             }
+            if (stale()) return;
             await store.upsertAll([out]);
             if (await _changedNow(store, m)) {
               _unsure.remove(m.id);
@@ -729,7 +736,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
     final keys = <String, Result<ClaimedKeys?>>{};
     for (final m in waiting) {
       if (_disposed) return;
-      final opened = await _openOne(m, keys);
+      final opened = await _openOne(m, keys, me);
       // Another member signed in meanwhile: nothing of the old one goes out.
       if (_disposed || _me() != me) return;
       if (opened.deletion != null) {

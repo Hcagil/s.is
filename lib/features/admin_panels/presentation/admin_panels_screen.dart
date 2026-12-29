@@ -200,7 +200,7 @@ class _AdminPanelsScreenState extends ConsumerState<AdminPanelsScreen>
     if (gate != AdminGate.ready) _kept = AdminKeptPages();
     final full = _questionPage;
     // Dashboard and the Talk list run on under the glass top bar.
-    final glass = panelGlassOn && gate == AdminGate.ready;
+    final glass = gate == AdminGate.ready;
     final under =
         glass && (_index == 0 || (_index == 1 && _kept.conversation == null));
     return Scaffold(

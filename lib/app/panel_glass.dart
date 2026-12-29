@@ -5,18 +5,6 @@ import 'package:flutter/material.dart';
 import 'floating_bar.dart';
 import 'theme.dart';
 
-/// 0 no glass, 1 three separate blurs, 2 one shared backdrop, 3 like 2 with a plain writing area.
-const panelGlass = int.fromEnvironment('PANEL_GLASS', defaultValue: 2);
-
-/// Any glass at all.
-bool get panelGlassOn => panelGlass != 0;
-
-/// The writing area is glass too.
-bool get panelGlassWriting => panelGlass == 1 || panelGlass == 2;
-
-/// The glass areas of a page share one backdrop (see [BackdropGroup]).
-bool get panelGlassShared => panelGlass >= 2;
-
 /// The fill of the frosted bars.
 Color panelGlassFill(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
@@ -41,15 +29,7 @@ final ImageFilter panelBlur = ImageFilter.compose(
 
 /// Frosted glass behind [child], clipped to it.
 class PanelGlass extends StatelessWidget {
-  const PanelGlass({
-    super.key,
-    this.header = false,
-    this.writing = false,
-    required this.child,
-  });
-
-  /// The writing area, which form 3 leaves plain.
-  final bool writing;
+  const PanelGlass({super.key, this.header = false, required this.child});
 
   /// A header has its line at the bottom, anything else at the top.
   final bool header;
@@ -57,7 +37,6 @@ class PanelGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (writing ? !panelGlassWriting : !panelGlassOn) return child;
     final edge = BorderSide(color: _line(context), width: 1.5);
     return DecoratedBox(
       decoration: const BoxDecoration(

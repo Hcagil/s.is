@@ -36,11 +36,10 @@ class _AdminLook extends StatelessWidget {
         ...base.extensions.values,
         const PanelSpace(),
         panelLights(base.extension<SisBrand>()!),
-        if (panelGlassOn)
-          panelBarColors(
-            base.extension<SisBrand>()!,
-            base.brightness == Brightness.dark,
-          ),
+        panelBarColors(
+          base.extension<SisBrand>()!,
+          base.brightness == Brightness.dark,
+        ),
       ],
       filledButtonTheme: FilledButtonThemeData(
         style: filled?.copyWith(
@@ -76,7 +75,7 @@ class _AdminLook extends StatelessWidget {
       child: PanelLight(
         color: theme.scaffoldBackgroundColor,
         // One backdrop for the page's glass: header, writing area, bar.
-        child: panelGlassShared ? BackdropGroup(child: child) : child,
+        child: BackdropGroup(child: child),
       ),
     );
   }

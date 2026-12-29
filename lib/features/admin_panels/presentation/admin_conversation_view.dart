@@ -318,14 +318,9 @@ class AdminConversationView extends ConsumerWidget {
         ];
         Widget page(BuildContext context, double top) => Column(
           children: [
-            if (!panelGlassOn) ...topParts,
             Expanded(
               child: SisUnderDock(
-                fill: panelGlassWriting
-                    ? Colors.transparent
-                    : SisBrand.of(context).surface,
                 dock: PanelGlass(
-                  writing: true,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -410,7 +405,6 @@ class AdminConversationView extends ConsumerWidget {
             ),
           ],
         );
-        if (!panelGlassOn) return page(context, 0);
         return PanelUnderHeader(
           header: topParts.isEmpty
               ? null

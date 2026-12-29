@@ -76,9 +76,8 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
     final l = AppLocalizations.of(context);
 
     if (!s.hasSnapshot) {
-      return const Align(
-        alignment: Alignment.topCenter,
-        child: SisProgressLine(),
+      return const SafeArea(
+        child: Align(alignment: Alignment.topCenter, child: SisProgressLine()),
       );
     }
 
@@ -177,57 +176,60 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
     return Column(
       key: ValueKey('admin-conv-tile-${c.id}'),
       children: [
-        Builder(
-          builder: (rowCtx) => SisSettingsRow(
-            onLongPress: () => _openMenu(rowCtx, c, s),
-            icon: unread
-                ? Icons.mark_chat_unread_outlined
-                : Icons.chat_bubble_outline_rounded,
-            iconColor: unread ? t.brand : null,
-            title: adminPlainTitle(c.topic),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 8,
-              children: [
-                // The owner's yellow (the amber of the shell dot), badge as on the bar.
-                if (c.waiting > 0)
-                  Badge(
-                    backgroundColor: adminWorkDotColors['shell'],
-                    textColor: adminOnWorkBadge,
-                    label: Text('${c.waiting}'),
-                  ),
-                if (last[c.id] != null || c.at > 0)
-                  Text(
-                    adminListTime(
-                      l,
-                      last[c.id] ??
-                          DateTime.fromMillisecondsSinceEpoch(c.at * 1000),
-                      DateTime.now(),
+        _unreadRow(
+          unread,
+          Builder(
+            builder: (rowCtx) => SisSettingsRow(
+              onLongPress: () => _openMenu(rowCtx, c, s),
+              icon: unread
+                  ? Icons.mark_chat_unread_outlined
+                  : Icons.chat_bubble_outline_rounded,
+              iconColor: unread ? t.brand : null,
+              title: adminPlainTitle(c.topic),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  // The owner's yellow (the amber of the shell dot), badge as on the bar.
+                  if (c.waiting > 0)
+                    Badge(
+                      backgroundColor: adminWorkDotColors['shell'],
+                      textColor: adminOnWorkBadge,
+                      label: Text('${c.waiting}'),
                     ),
-                    key: ValueKey('admin-conv-time-${c.id}'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                if (s.isPinned(c) && !s.isDone(c))
-                  Icon(
-                    Icons.push_pin,
-                    key: ValueKey('admin-conv-pinmark-${c.id}'),
-                    size: 16,
-                    color: t.muted,
-                    semanticLabel: l.adminTalkPinned,
-                  ),
-              ],
+                  if (last[c.id] != null || c.at > 0)
+                    Text(
+                      adminListTime(
+                        l,
+                        last[c.id] ??
+                            DateTime.fromMillisecondsSinceEpoch(c.at * 1000),
+                        DateTime.now(),
+                      ),
+                      key: ValueKey('admin-conv-time-${c.id}'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  if (s.isPinned(c) && !s.isDone(c))
+                    Icon(
+                      Icons.push_pin,
+                      key: ValueKey('admin-conv-pinmark-${c.id}'),
+                      size: 16,
+                      color: t.muted,
+                      semanticLabel: l.adminTalkPinned,
+                    ),
+                ],
+              ),
+              onTap: () {
+                unawaited(
+                  ref
+                      .read(adminPanelsProvider.notifier)
+                      .markConversationRead(c, c.mat),
+                );
+                unawaited(
+                  ref.read(adminPanelsProvider.notifier).requestHistory(c.id),
+                );
+                _show(c.id);
+              },
             ),
-            onTap: () {
-              unawaited(
-                ref
-                    .read(adminPanelsProvider.notifier)
-                    .markConversationRead(c, c.mat),
-              );
-              unawaited(
-                ref.read(adminPanelsProvider.notifier).requestHistory(c.id),
-              );
-              _show(c.id);
-            },
           ),
         ),
         const FadeDivider(),
@@ -306,3 +308,27 @@ class _AdminTalkViewState extends ConsumerState<AdminTalkView> {
     }
   }
 }
+
+/// An unread conversation is heavy and filled.
+Widget _unreadRow(bool unread, Widget row) => Builder(
+  builder: (context) {
+    if (!unread) return row;
+    final th = Theme.of(context);
+    return Theme(
+      data: th.copyWith(
+        textTheme: th.textTheme.copyWith(
+          bodyLarge: th.textTheme.bodyLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: SisBrand.of(context).surfaceHigh,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: row,
+      ),
+    );
+  },
+);

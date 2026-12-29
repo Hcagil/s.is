@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import 'panel_look.dart';
 import 'theme.dart';
 
 /// Colours of the floating bottom bar; a theme may supply them. Without one
@@ -17,7 +18,11 @@ class SisFloatingBarColors extends ThemeExtension<SisFloatingBarColors> {
     required this.onBadge,
     required this.selected,
     required this.selectedStroke,
+    this.filter,
   });
+
+  /// Null: the bar's usual blur.
+  final ImageFilter? filter;
 
   final Color bar, stroke, shadow, muted, onSelected, badge, onBadge;
 
@@ -83,8 +88,8 @@ class SisFloatingBar extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: radius,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: BackdropFilter.grouped(
+            filter: c.filter ?? ImageFilter.blur(sigmaX: 24, sigmaY: 24),
             child: Material(
               color: c.bar,
               clipBehavior: Clip.antiAlias,
@@ -199,8 +204,13 @@ class SisFloatingBarTab extends StatelessWidget {
 
 /// [base] plus the room a page needs so its last line can be scrolled above
 /// whatever floats over its bottom edge.
-EdgeInsets sisUnderBar(BuildContext context, EdgeInsets base) =>
-    base + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
+EdgeInsets sisUnderBar(BuildContext context, EdgeInsets base) {
+  final padding = MediaQuery.paddingOf(context);
+  // Only panel pages ever run under a top bar.
+  final panel = Theme.of(context).extension<PanelSpace>() != null;
+  return base +
+      EdgeInsets.only(top: panel ? padding.top : 0, bottom: padding.bottom);
+}
 
 /// [dock] floats over the bottom of [child], above the bar; [child] runs behind
 /// both to the screen edge and reads the covered height from

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
+import '../../../app/panel_look.dart';
 import '../../../app/theme.dart';
 import '../../../app/tokens.dart';
 import '../../../app/floating_bar.dart';
@@ -401,7 +402,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
                   key: const PageStorageKey('admin-questions-list'),
                   padding: sisUnderBar(
                     context,
-                    const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    const EdgeInsets.fromLTRB(16, panelCardGap, 16, 16),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -504,18 +505,27 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
         }
         children.addAll(_rows(sub.questions[i], s));
       }
-      (open.isEmpty ? done : out).add(
+      final into = open.isEmpty ? done : out;
+      // The first group is raised, the others lie flat.
+      final raised = into == out && out.isEmpty;
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      into.add(
         Container(
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: panelCardGap),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: t.surface,
+            color: raised ? (dark ? t.surfaceHigh : t.surface) : t.background,
             border: Border.all(color: t.line),
             borderRadius: BorderRadius.circular(SisSizes.radiusCard),
+            boxShadow: raised ? panelShadow(context) : null,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
+          child: PanelGroup(
+            raised: raised,
+            bold: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
           ),
         ),
       );

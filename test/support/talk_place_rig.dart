@@ -256,6 +256,17 @@ class DragLog {
     }
   }
 
+  /// The first place from the top where a finger reaches the list itself:
+  /// the header may lie over it.
+  double _freeTop(WidgetTester t, Rect area) {
+    final list = rig.position(t).context.storageContext.findRenderObject();
+    for (double y = area.top + 5; y < area.bottom; y += 5) {
+      final hit = t.hitTestOnBinding(Offset(area.center.dx, y));
+      if (hit.path.any((e) => e.target == list)) return y;
+    }
+    fail('setup: no free place to start the drag');
+  }
+
   Future<void> drag(
     WidgetTester t,
     double total, {
@@ -269,7 +280,7 @@ class DragLog {
       final area = rig.view(t).deflate(15);
       var at = Offset(
         area.center.dx,
-        total > 0 ? area.top + 5 : area.bottom - 5,
+        total > 0 ? _freeTop(t, area) : area.bottom - 5,
       );
       final g = await t.startGesture(at);
       Future<void> move(double by) async {

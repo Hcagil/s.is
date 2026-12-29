@@ -957,10 +957,12 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
   }
 
   /// [bridgeUid] comes from the sealed snapshot only; a file whose path is not under it is dropped, and with no [bridgeUid] (old computer) files need an update.
+  /// A file of the owner follows its message into another conversation.
   Future<void> ingest(
     List<AdminItem> items, {
     String? bridgeUid,
     Set<String> arrived = const {},
+    Map<String, String> lineConvs = const {},
   }) async {
     final gen = _gen; // a wipe during any wait ends this intake
     final now = ref.read(adminClockProvider)();
@@ -1057,12 +1059,29 @@ class AdminFilesController extends Notifier<List<AdminFileEntry>> {
         );
       }
     }
-    if (added.isEmpty) return;
-    state = [
-      for (final e in state)
-        if (!added.any((a) => a.id == e.id)) e,
-      ...added,
-    ];
+    bool moved = false;
+    if (added.isNotEmpty) {
+      state = [
+        for (final e in state)
+          if (!added.any((a) => a.id == e.id)) e,
+        ...added,
+      ];
+    }
+    for (final e in state) {
+      if (e.id.startsWith('u') &&
+          e.state != AdminFileState.sending &&
+          lineConvs.containsKey(e.id.substring(1))) {
+        final newConv = lineConvs[e.id.substring(1)];
+        if (newConv != null && newConv != e.conv) {
+          state = [
+            for (final other in state)
+              if (other.id == e.id) other.copyWith(conv: newConv) else other,
+          ];
+          moved = true;
+        }
+      }
+    }
+    if (added.isEmpty && !moved) return;
     await _persist();
     for (final e in added) {
       if (gen != _gen) return;

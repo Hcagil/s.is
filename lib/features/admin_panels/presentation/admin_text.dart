@@ -30,9 +30,9 @@ ThemeData adminTextTheme(ThemeData base) {
   );
 
   final t = base.textTheme;
-  final pageName = kind(t.titleLarge, 18, FontWeight.w700, 24);
-  final heading = kind(t.titleMedium, 16, FontWeight.w700, 24);
-  final rowTitle = kind(t.bodyLarge, 16, FontWeight.w400, 24);
+  final pageName = kind(t.titleLarge, 24, FontWeight.w700, 32);
+  final heading = kind(t.titleMedium, 20, FontWeight.w700, 24);
+  final rowTitle = kind(t.bodyLarge, 17, FontWeight.w400, 24);
   final text = kind(t.bodyMedium, 14, FontWeight.w400, 20);
   final button = kind(t.labelLarge, 14, FontWeight.w500, 20);
   final sideNote = kind(t.bodySmall, 13, FontWeight.w400, 16, muted);

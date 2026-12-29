@@ -403,8 +403,12 @@ class _AdminMockViewState extends ConsumerState<AdminMockView>
       key: const ValueKey('admin-mock-list'),
       padding: sisUnderBar(context, const EdgeInsets.fromLTRB(16, 0, 16, 16)),
       children: [
-        for (final (topic, entries) in adminMockCards(shown, topics))
+        for (final (i, (topic, entries)) in adminMockCards(
+          shown,
+          topics,
+        ).indexed)
           adminTaskCard(
+            raised: i == 0,
             '${topic[0].toUpperCase()}${topic.substring(1)}',
             l.adminMockCount(entries.length),
             [

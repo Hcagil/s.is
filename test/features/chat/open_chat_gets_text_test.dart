@@ -102,17 +102,30 @@ class _Chat extends ChatFake {
     return Ok(await c.read(messageOpenerProvider).open(r.value));
   }
 
+  /// An edit is an update of a row, not a new one: nothing is counted.
+  final pushed = StreamController<Message>.broadcast();
+
+  void edit(Message m) {
+    final list = history[m.conversationId]!;
+    final index = list.indexWhere((x) => x.id == m.id);
+    list[index] = m;
+    pushed.add(m);
+  }
+
   @override
   Future<Result<Stream<Message>>> incoming(String conversationId) async {
     final r = await super.incoming(conversationId);
     if (r is! Ok<Stream<Message>>) return r;
     final out = StreamController<Message>.broadcast();
-    final rows = openLive
-        ? r.value.asyncMap(
+    Stream<Message> opened(Stream<Message> s) => openLive
+        ? s.asyncMap(
             (m) async => (await c.read(messageOpenerProvider).open([m])).single,
           )
-        : r.value;
-    final live = rows.listen(out.add, onError: out.addError);
+        : s;
+    final live = opened(r.value).listen(out.add, onError: out.addError);
+    final edited = opened(
+      pushed.stream.where((m) => m.conversationId == conversationId),
+    ).listen(out.add, onError: out.addError);
     final later = c
         .read(messageOpenerProvider)
         .reopened
@@ -120,7 +133,22 @@ class _Chat extends ChatFake {
         .listen(out.add);
     out.onCancel = () {
       live.cancel();
+      edited.cancel();
       later.cancel();
+    };
+    return Ok(out.stream);
+  }
+
+  @override
+  Future<Result<Stream<Message>>> incomingAll() async {
+    final r = await super.incomingAll();
+    if (r is! Ok<Stream<Message>>) return r;
+    final out = StreamController<Message>.broadcast();
+    final all = r.value.listen(out.add, onError: out.addError);
+    final edited = pushed.stream.listen(out.add);
+    out.onCancel = () {
+      all.cancel();
+      edited.cancel();
     };
     return Ok(out.stream);
   }
@@ -516,6 +544,257 @@ void main() {
       await until(() async => body(c, 'l1') == 'edited text');
       expect(wrong, isEmpty, reason: 'old text shown as edited');
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('an edit that fails to open twice keeps the old text without the edited mark, then the new text once', () async {
+      chat.openLive = true;
+      chat.history['c1'] = [locked('l1', t: 150)];
+      lockedText('l1', 'first text');
+      var asks = 0;
+      engine.answer[ct('e1')] = () {
+        asks++;
+        return asks <= 2
+            ? const Err(SessionStoreFailure())
+            : Ok(encodeEnvelope(id: 'l1', text: 'edited text'));
+      };
+      final gate = Completer<void>();
+      var started = 0;
+      engine.during = (x) async {
+        if (x == ct('e1') && ++started == 3) await gate.future;
+      };
+      final states = <(String, DateTime?)>[];
+      final c = await openController();
+      await until(() async => body(c, 'l1') == 'first text');
+      chat.holdLater = Completer<void>();
+      c.listen(messagesProvider, (_, s) {
+        for (final m in s.value ?? const <Message>[]) {
+          if (m.id == 'l1') states.add((m.body, m.editedAt));
+        }
+      }, fireImmediately: true);
+      final opened = <String>[];
+      final sub = c.read(messageOpenerProvider).reopened.listen((m) {
+        if (m.id == 'l1') opened.add(m.body);
+      });
+      addTearDown(sub.cancel);
+      chat.deliver(
+        Message(
+          id: 'l1',
+          conversationId: 'c1',
+          senderId: 'bob',
+          body: lockedBodyPlaceholder,
+          createdAt: at(150),
+          editedAt: at(160),
+          ciphertext: ct('e1'),
+          olmType: 1,
+        ),
+      );
+      await until(() async => started == 3);
+      expect(states.where((s) => s.$2 != null), isEmpty);
+      expect(states.last.$1, 'first text');
+      expect(c.read(openingMessagesProvider).map((m) => m.id), contains('l1'));
+      gate.complete();
+      await until(() async => body(c, 'l1') == 'edited text');
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(
+        states.where((s) => s.$2 != null && s.$1 != 'edited text'),
+        isEmpty,
+      );
+      expect(opened.where((b) => b == 'edited text'), hasLength(1));
+      expect(
+        c.read(messagesProvider).value?.where((m) => m.id == 'l1'),
+        hasLength(1),
+      );
+      expect(c.read(openingMessagesProvider).any((m) => m.id == 'l1'), isFalse);
+      expect(asks, 3);
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    for (final switching in [true, false]) {
+      test(
+        'a row that already waited is read again, account switched $switching: no text for another account, none kept',
+        () async {
+          chat.history['c1'] = [locked('l1', t: 150)];
+          lockedText('l1', 'secret of me');
+          engineBusy = true;
+          final c = mount();
+          c.listen(messagesProvider, (_, _) {});
+          await c.read(sessionControllerProvider.future);
+          c.read(openConversationProvider.notifier).open('c1');
+          await until(
+            () async =>
+                c.read(openingMessagesProvider).any((m) => m.id == 'l1'),
+          );
+          chat.holdLater = Completer<void>();
+          final gate = Completer<void>();
+          engine.during = (_) => gate.future;
+          engineBusy = false;
+          final before = engine.calls.length;
+          final opener = c.read(messageOpenerProvider);
+          final seen = <String?>[];
+          final sub = opener.reopened.listen((m) => seen.add(m.body));
+          addTearDown(sub.cancel);
+          final reread = opener.open([locked('l1', t: 150)]);
+          await until(() async => engine.calls.length > before);
+          if (switching) {
+            chat.history['c1'] = [];
+            (c.read(sessionControllerProvider.notifier) as _SignedIn).become(
+              const Allowed(Member(userId: 'you', displayName: 'You')),
+            );
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+          }
+          gate.complete();
+          final result = await reread;
+          seen.addAll(result.map((m) => m.body));
+          await Future<void>.delayed(const Duration(seconds: 6));
+          if (!switching) {
+            expect(seen, contains('secret of me'));
+            return;
+          }
+          expect(seen, isNot(contains('secret of me')));
+          engine.during = null;
+          final later = await c.read(messageOpenerProvider).open([
+            locked('l1', t: 150),
+          ]);
+          await Future<void>.delayed(const Duration(seconds: 2));
+          expect(later.single.body, isNot('secret of me'));
+          expect(
+            (await other.newest('c1', limit: 10)).map((m) => m.body),
+            isNot(contains('secret of me')),
+          );
+        },
+        timeout: const Timeout(Duration(minutes: 2)),
+      );
+    }
+
+    for (final chatOpen in [true, false]) {
+      test(
+        'a first edit that fails to open (chat open $chatOpen): one bubble, same place, unread and order unchanged, later the new text once',
+        () async {
+          // 1.
+          chat.openLive = true;
+          chat.history['c1'] = [locked('l1', t: 150), locked('l2', t: 170)];
+          lockedText('l1', 'first text');
+          lockedText('l2', 'second text');
+
+          // 2.
+          chat.conversationsResult = Ok([
+            Conversation(
+              id: 'c2',
+              other: Member(userId: 'al', displayName: 'Al'),
+              lastMessageAt: at(500),
+            ),
+            Conversation(
+              id: 'c1',
+              other: Member(userId: 'bob', displayName: 'Bob'),
+              lastMessageAt: at(170),
+              unread: 2,
+            ),
+          ]);
+
+          // 3.
+          var failing = true;
+          engine.answer[ct('e1')] = () => failing
+              ? const Err(SessionStoreFailure())
+              : Ok(encodeEnvelope(id: 'l1', text: 'edited text'));
+
+          // 4.
+          final c = mount();
+          c.listen(messagesProvider, (_, _) {});
+          c.listen(conversationListProvider, (_, _) {});
+          await c.read(sessionControllerProvider.future);
+          await c.read(conversationListProvider.future);
+
+          // 5.
+          if (chatOpen) {
+            c.read(openConversationProvider.notifier).open('c1');
+            await until(
+              () async =>
+                  body(c, 'l1') == 'first text' &&
+                  body(c, 'l2') == 'second text',
+            );
+            chat.holdLater = Completer<void>();
+          }
+
+          // 6.
+          final orders = <String>[];
+          final unread = <int>[];
+          c.listen(conversationListProvider, (_, s) {
+            final v = s.value;
+            if (v == null) return;
+            orders.add(v.map((x) => x.id).join(','));
+            unread.add(v.firstWhere((x) => x.id == 'c1').unread);
+          }, fireImmediately: true);
+          final startUnread = unread.first;
+
+          // 7.
+          final rows = <String>[];
+          final texts = <(String, DateTime?)>[];
+          c.listen(messagesProvider, (_, s) {
+            final v = s.value;
+            if (v == null || v.isEmpty) return;
+            rows.add(v.map((m) => m.id).join(','));
+            for (final m in v) {
+              if (m.id == 'l1') texts.add((m.body, m.editedAt));
+            }
+          }, fireImmediately: true);
+
+          // 8.
+          chat.edit(
+            Message(
+              id: 'l1',
+              conversationId: 'c1',
+              senderId: 'bob',
+              body: lockedBodyPlaceholder,
+              createdAt: at(150),
+              editedAt: at(160),
+              ciphertext: ct('e1'),
+              olmType: 1,
+            ),
+          );
+
+          // 9.
+          if (chatOpen)
+            await until(
+              () async => engine.calls.any((x) => x.ciphertext == ct('e1')),
+            );
+          await Future<void>.delayed(const Duration(seconds: 2));
+
+          // 10.
+          expect(orders.toSet(), {'c2,c1'});
+          expect(unread.where((n) => n > startUnread), isEmpty);
+          if (chatOpen) {
+            expect(rows.toSet(), {'l1,l2'});
+            expect(
+              texts.where((t) => t.$1 == 'first text' && t.$2 != null),
+              isEmpty,
+            );
+          }
+
+          // 11.
+          failing = false;
+          if (!chatOpen) c.read(openConversationProvider.notifier).open('c1');
+          await until(() async => body(c, 'l1') == 'edited text');
+          await Future<void>.delayed(const Duration(seconds: 3));
+
+          // 12.
+          expect(rows.last, 'l1,l2');
+          expect(
+            rows.toSet().difference(chatOpen ? {'l1,l2'} : {'l1', 'l1,l2'}),
+            isEmpty,
+          );
+          expect(orders.toSet(), {'c2,c1'});
+          expect(unread.where((n) => n > startUnread), isEmpty);
+          if (chatOpen) {
+            var changes = 0;
+            for (var i = 1; i < texts.length; i++) {
+              if (texts[i].$1 == 'edited text' &&
+                  texts[i - 1].$1 != 'edited text')
+                changes++;
+            }
+            expect(changes, 1);
+          }
+        },
+        timeout: const Timeout(Duration(minutes: 2)),
+      );
+    }
 
     for (final (road, switching) in [
       ('read', true),

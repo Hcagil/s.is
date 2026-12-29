@@ -2,7 +2,7 @@ part of 'chat_controllers.dart';
 
 final behindProvider = NotifierProvider<Behind, Set<String>>(Behind.new);
 
-/// What the server was last asked for and did not give ('list', 'live'); empty when the phone is up to date.
+/// What the server was last asked for and did not give ('list', 'live', 'chat', 'sync'); empty when the phone is up to date.
 class Behind extends Notifier<Set<String>> {
   @override
   Set<String> build() {
@@ -17,14 +17,14 @@ class Behind extends Notifier<Set<String>> {
 }
 
 /// Seconds between asks while behind; the last one repeats.
-const _pauses = [5, 10, 30, 60];
+const _pauses = [5, 10, 15];
 
 /// Fetches what Realtime missed, the moment something says it was missed:
 /// a Realtime channel that re-joined after a dropped connection (the phone's
 /// store, the open chat and the chat list read again), and a push that
 /// arrives while the app is open (that chat's newest rows are read once).
 /// Rows are merged by id, so a row Realtime also delivers is never doubled.
-/// While behind it asks again (5, 10, 30, then every 60 s), only while the
+/// While behind it asks again (5, 10, then every 15 s), only while the
 /// app is in front.
 /// Watched once from the app shell (app/sis_app.dart).
 final liveCatchUpProvider = Provider<void>((ref) {
@@ -73,11 +73,21 @@ final liveCatchUpProvider = Provider<void>((ref) {
       asking = true;
       tries++;
       try {
-        if (ref.read(sessionControllerProvider).value is Allowed &&
+        if (ref.read(sessionControllerProvider).value is! Allowed) return;
+        final behind = ref.read(behindProvider);
+        if ((behind.contains('list') || behind.contains('live')) &&
             ref.exists(conversationListProvider)) {
           await ref.read(conversationListProvider.notifier).askAgain();
-          // The network is back: the store and the open chat ask once too.
-          if (ref.mounted && ref.read(behindProvider).isEmpty) others();
+        }
+        if (!ref.mounted) return;
+        // Only what is still behind; while the list cannot be read, nothing else is tried.
+        final left = ref.read(behindProvider);
+        if (left.contains('list')) return;
+        if (left.contains('sync')) {
+          unawaited(ref.read(storeSyncProvider).run());
+        }
+        if (left.contains('chat')) {
+          ref.read(messagesProvider.notifier).verifyNewest(force: true);
         }
       } finally {
         asking = false;
@@ -87,6 +97,11 @@ final liveCatchUpProvider = Provider<void>((ref) {
   }
 
   ref.listen(behindProvider, (_, _) => plan());
+  // The mark belongs to the chat that was open; a chat opened now reads itself.
+  ref.listen(
+    openConversationProvider,
+    (_, _) => ref.read(behindProvider.notifier).report('chat', ok: true),
+  );
   ref.listen(appVisibleProvider, (_, visible) {
     timer?.cancel();
     timer = null;

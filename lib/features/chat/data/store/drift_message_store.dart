@@ -435,46 +435,64 @@ final class DriftMessageStore
   });
 
   @override
-  Future<void> upsertAll(List<Message> messages) => _write((db) async {
-    final stored = await _writable(db, messages);
-    final written = {for (final c in stored) c.id.value};
-    final hashes = [
-      for (final m in messages)
-        if (m.sentHash != null &&
-            !isLockedPlaceholder(m.body) &&
-            written.contains(m.id))
-          BackupSentCompanion.insert(
-            messageId: m.id,
-            cipherHash: m.sentHash!,
-            contentHash: backupContentHash(m),
-          ),
-    ];
-    // A batch is one transaction: the text and both hashes are written together.
-    await db.batch((b) {
-      for (final c in stored) {
-        b.insert(db.messages, c, onConflict: _upsertClause(c));
+  Future<void> upsertAll(List<Message> messages) {
+    // The delete marks as they were when this write began; kept across retries.
+    Map<String, String>? seen;
+    return _write((db) async {
+      if (seen == null) {
+        final keys = [
+          for (final id in {for (final m in messages) m.conversationId})
+            chatDeletedMetaKey(id),
+        ];
+        final rows = await (db.select(
+          db.meta,
+        )..where((x) => x.key.isIn(keys))).get();
+        seen = {for (final r in rows) r.key: r.value};
       }
-      for (final h in hashes) {
-        b.insert(db.backupSent, h, onConflict: DoUpdate((_) => h));
-      }
-      // Check and write in one transaction: what was removed since _writable looked stays removed.
-      for (final c in stored) {
-        b.deleteWhere(
-          db.messages,
-          (t) =>
-              t.id.equals(c.id.value) &
-              existsQuery(
-                db.select(db.meta)..where(
-                  (x) => x.key.isIn([
-                    '${vanishedMetaPrefix(c.conversationId.value)}${c.id.value}',
-                    '$hiddenMetaPrefix${c.id.value}',
-                  ]),
+      final stored = await _writable(db, messages);
+      final written = {for (final c in stored) c.id.value};
+      final hashes = [
+        for (final m in messages)
+          if (m.sentHash != null &&
+              !isLockedPlaceholder(m.body) &&
+              written.contains(m.id))
+            BackupSentCompanion.insert(
+              messageId: m.id,
+              cipherHash: m.sentHash!,
+              contentHash: backupContentHash(m),
+            ),
+      ];
+      // A batch is one transaction: the text and both hashes are written together.
+      await db.batch((b) {
+        for (final c in stored) {
+          b.insert(db.messages, c, onConflict: _upsertClause(c));
+        }
+        for (final h in hashes) {
+          b.insert(db.backupSent, h, onConflict: DoUpdate((_) => h));
+        }
+        // Check and write in one transaction: what was removed since _writable looked stays removed, and so does a chat deleted since this write began.
+        for (final c in stored) {
+          final chatKey = chatDeletedMetaKey(c.conversationId.value);
+          b.deleteWhere(
+            db.messages,
+            (t) =>
+                t.id.equals(c.id.value) &
+                existsQuery(
+                  db.select(db.meta)..where(
+                    (x) =>
+                        x.key.isIn([
+                          '${vanishedMetaPrefix(c.conversationId.value)}${c.id.value}',
+                          '$hiddenMetaPrefix${c.id.value}',
+                        ]) |
+                        (x.key.equals(chatKey) &
+                            x.value.equals(seen![chatKey] ?? '').not()),
+                  ),
                 ),
-              ),
-        );
-      }
+          );
+        }
+      });
     });
-  });
+  }
 
   /// One ON CONFLICT clause for every write: a live row never replaces a deleted one, even when a deletion lands between a read and this write, nor an edited one with an older state of it; a deletion row always wins.
   DoUpdate<$MessagesTable, StoredMessageRow> _upsertClause(
@@ -861,6 +879,15 @@ final class DriftMessageStore
             db.meta,
           )..where((t) => t.key.like('${vanishedMetaPrefix(conversationId)}%')))
           .go();
+      // A page write that began before this takes its rows out again (upsertAll).
+      await db
+          .into(db.meta)
+          .insertOnConflictUpdate(
+            MetaCompanion.insert(
+              key: chatDeletedMetaKey(conversationId),
+              value: '${DateTime.now().microsecondsSinceEpoch}',
+            ),
+          );
     }),
   );
 
@@ -1071,6 +1098,10 @@ String heldMetaKey(String conversationId) => 'held:$conversationId';
 
 /// The meta key prefix of the vanished-message tombstones of a chat (key = prefix + message id).
 String vanishedMetaPrefix(String conversationId) => 'vanished:$conversationId:';
+
+/// Meta key that changes each time the chat is deleted from this phone.
+String chatDeletedMetaKey(String conversationId) =>
+    'chat_deleted:$conversationId';
 
 /// The meta key prefix of ids removed from this phone (delete for me).
 const hiddenMetaPrefix = 'hidden:';

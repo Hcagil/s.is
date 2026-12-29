@@ -156,6 +156,76 @@ Future<void> order(
   expect(b.notice('c1'), isNotNull);
 }
 
+/// The chat where this phone only SENT a private text (no seal, only sentHash) and the mark was never written.
+Future<void> orderSent(
+  bool retry,
+  bool markThere,
+  void Function(Rig) answer,
+) async {
+  final h = await StoreHarness.create();
+  final key = await h.newKey();
+  var store = h.open(owner: me.userId, key: key);
+  addTearDown(store.close);
+  await store.upsertAll([
+    Message(
+      id: 's1',
+      conversationId: 'c1',
+      senderId: me.userId,
+      body: 'my words',
+      createdAt: at(5),
+      sentHash: 'cd' * 32,
+    ),
+  ]);
+  if (markThere) await DiskMark(store).markHeld('c1', at(5));
+  final queue = MemorySendQueueStore();
+  if (retry) {
+    final a = Rig(
+      queue: queue,
+      mark: DiskMark(store)..failWrites = true,
+      answer: (r) => r.dir.identityAnswer = const Err(offline),
+      extra: [messageStoreProvider.overrideWithValue(store)],
+    );
+    await a.c.read(sessionControllerProvider.future);
+    await pumpEventQueue();
+    a.q.enqueue('c1', body: 'secret plan');
+    await waitFor(
+      () => a.dir.identities.isNotEmpty,
+      () => 'the key lookup never ran',
+    );
+    await pumpEventQueue();
+    expect(a.plain, isEmpty, reason: 'setup');
+    expect(a.queued('c1'), isNotEmpty, reason: 'setup: the text waits');
+    a.c.dispose();
+  }
+  await store.close();
+  store = h.open(owner: me.userId, key: key);
+  addTearDown(store.close);
+  expect(
+    (await store.newest('c1')).single.body,
+    'my words',
+    reason: 'setup: the sent private text is saved',
+  );
+  final b = Rig(
+    queue: queue,
+    mark: DiskMark(store),
+    answer: answer,
+    extra: [messageStoreProvider.overrideWithValue(store)],
+  );
+  await b.c.read(sessionControllerProvider.future);
+  await pumpEventQueue();
+  if (!retry) b.q.enqueue('c1', body: 'secret plan');
+  await waitFor(
+    () => b.plain.isNotEmpty || b.draft('c1') == 'secret plan',
+    () => 'neither sent nor handed back: queued ${b.queued('c1')}',
+  );
+  await pumpEventQueue();
+  expect(b.plain, isEmpty, reason: 'sent in plain: ${b.plain}');
+  expect(b.enc.sends, isEmpty);
+  expect(b.queued('c1'), isEmpty);
+  expect(b.draft('c1'), 'secret plan');
+  expect(b.notice('c1'), isNotNull);
+}
+
 void main() {
   for (final (name, answer) in plainAnswers) {
     for (final retry in [false, true]) {
@@ -167,6 +237,17 @@ void main() {
       test(
         'control B $what, the mark write worked, $name: nothing plain',
         () => order(retry, false, answer),
+      );
+    }
+    for (final retry in [false, true]) {
+      final what = retry ? 'retry' : 'send';
+      test(
+        'B sent $what, $name: nothing plain',
+        () => orderSent(retry, false, answer),
+      );
+      test(
+        'control B sent $what, the mark is there, $name: nothing plain',
+        () => orderSent(retry, true, answer),
       );
     }
     test('C3 a really new chat, $name: goes plain as today', () async {

@@ -533,15 +533,17 @@ final class DriftMessageStore
     // The text, both hashes and the private mark are written in one transaction.
     await db.transaction(() async {
       await rows();
+      // What rows() took out again gets no hash and no private mark.
+      final left = await (db.select(
+        db.messages,
+      )..where((t) => t.id.isIn(written))).get();
+      final ids = {for (final r in left) r.id};
       for (final h in hashes) {
-        await db.into(db.backupSent).insertOnConflictUpdate(h);
+        if (ids.contains(h.messageId.value)) {
+          await db.into(db.backupSent).insertOnConflictUpdate(h);
+        }
       }
       if (marks) {
-        // A row that rows() took out again leaves no private mark.
-        final left = await (db.select(
-          db.messages,
-        )..where((t) => t.id.isIn(written))).get();
-        final ids = {for (final r in left) r.id};
         await _markPrivateChats(db, kept.where((m) => ids.contains(m.id)));
       }
     });

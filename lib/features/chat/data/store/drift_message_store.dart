@@ -451,6 +451,13 @@ final class DriftMessageStore
       }
     });
     final written = {for (final c in stored) c.id.value};
+    final kept = [
+      for (final m in messages)
+        if (written.contains(m.id)) m,
+    ];
+    final sealed = kept.any(
+      (m) => m.sealed != null && !isNotKnownSeal(m.sealed),
+    );
     final hashes = [
       for (final m in messages)
         if (m.sentHash != null &&
@@ -462,15 +469,42 @@ final class DriftMessageStore
             contentHash: backupContentHash(m),
           ),
     ];
-    if (hashes.isEmpty) return rows();
-    // The text and both hashes are written in one transaction.
+    if (hashes.isEmpty && !sealed) return rows();
+    // The text, both hashes and the private mark are written in one transaction.
     await db.transaction(() async {
       await rows();
       for (final h in hashes) {
         await db.into(db.backupSent).insertOnConflictUpdate(h);
       }
+      await _markSealed(db, kept);
     });
   });
+
+  /// A row opened from a ciphertext marks its chat private, earliest time kept. Call inside the transaction that writes the row, with the rows really written: one write per chat.
+  Future<void> _markSealed(StoreDatabase db, Iterable<Message> rows) async {
+    final first = <String, int>{};
+    for (final m in rows) {
+      if (m.sealed == null || isNotKnownSeal(m.sealed)) continue;
+      final at = m.createdAt.microsecondsSinceEpoch;
+      final seen = first[m.conversationId];
+      if (seen == null || at < seen) first[m.conversationId] = at;
+    }
+    for (final MapEntry(:key, :value) in first.entries) {
+      final row = await (db.select(
+        db.meta,
+      )..where((m) => m.key.equals(heldMetaKey(key)))).getSingleOrNull();
+      final old = row == null ? null : int.tryParse(row.value);
+      if (old != null && old <= value) continue;
+      await db
+          .into(db.meta)
+          .insertOnConflictUpdate(
+            MetaCompanion.insert(
+              key: heldMetaKey(key),
+              value: value.toString(),
+            ),
+          );
+    }
+  }
 
   /// One ON CONFLICT clause for every write: a live row never replaces a deleted one, even when a deletion lands between a read and this write, nor an edited one with an older state of it; a deletion row always wins.
   DoUpdate<$MessagesTable, StoredMessageRow> _upsertClause(
@@ -702,13 +736,16 @@ final class DriftMessageStore
       if (toDelete.isNotEmpty) {
         await (db.delete(db.messages)..where((t) => t.id.isIn(toDelete))).go();
       }
+      final kept = <Message>[];
       for (final m in page) {
         // one upsert per row, same as upsertAll
         final writable = await _writable(db, [m]);
         if (writable.isEmpty) continue;
         final c = writable.first;
         await db.into(db.messages).insert(c, onConflict: _upsertClause(c));
+        kept.add(m);
       }
+      await _markSealed(db, kept);
       if (oldest == null) {
         if (reachedStart && !held) {
           await db
@@ -771,9 +808,12 @@ final class DriftMessageStore
                 ..where((t) => t.conversationId.equals(conversationId)))
               .getSingleOrNull();
       if (prev == null) return;
-      for (final c in await _writable(db, page)) {
+      final writable = await _writable(db, page);
+      for (final c in writable) {
         await db.into(db.messages).insert(c, onConflict: _upsertClause(c));
       }
+      final ids = {for (final c in writable) c.id.value};
+      await _markSealed(db, page.where((m) => ids.contains(m.id)));
       if (page.isEmpty) {
         if (reachedStart) {
           await db

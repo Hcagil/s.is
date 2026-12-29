@@ -103,7 +103,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
   Timer? _askTimer;
   Duration _askPause = _firstAsk;
   bool _asking = false;
-  // The member whose rows are waiting; another one (or none) drops them.
+  // The member whose rows and marks are waiting (see [_claim]).
   String? _askFor;
 
   @override
@@ -132,6 +132,17 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
   @override
   bool unwritten(String conversationId) =>
       _unmarked.containsKey(conversationId);
+
+  /// Called before what waits is added or used: it is [_askFor]'s, so another member (or none) drops it, unopened.
+  void _claim() {
+    if (_askFor != null && _me() != _askFor) {
+      _pending.clear();
+      _unsure.clear();
+      _unmarked.clear();
+      _publish();
+    }
+    _askFor = _me();
+  }
 
   /// Closes the [reopened] stream.
   void dispose() {
@@ -305,6 +316,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
       } catch (_) {
         if (_me() != me) return;
         // Not written: the chat counts as held from memory and the write is tried again.
+        _claim();
         final at = _unmarked[m.conversationId];
         if (at == null || m.createdAt.isBefore(at)) {
           _unmarked[m.conversationId] = m.createdAt;
@@ -363,7 +375,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
         _askTimer?.cancel();
         _askTimer = null;
       }
-      _askFor = _me();
+      _claim();
       _unsure[m.id] = (row: m, fresh: fresh);
     }
     return m.withPlain(
@@ -583,6 +595,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
   }
 
   void _wait(Message m) {
+    _claim();
     _cache?.drop(m.senderId);
     if (!_pending.containsKey(m.id) && _pending.length >= 200) {
       _pending.remove(_pending.keys.first);
@@ -612,7 +625,8 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
     if (_disposed || memory == null) return;
     final me = _me();
     // Signed out, or another member: what waited is dropped and nothing is asked.
-    if (me == null || (_askFor != null && me != _askFor)) {
+    _claim();
+    if (me == null) {
       _unsure.clear();
       _unmarked.clear();
       _publish();
@@ -728,6 +742,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
 
   /// Opens the rows of [peer] that waited for a session (except [skip], the rows of the call in progress) and sends each one that opened on [reopened].
   Future<void> _retryPending(String peer, Set<String> skip) async {
+    _claim();
     final me = _me();
     final waiting = [
       for (final m in _pending.values)

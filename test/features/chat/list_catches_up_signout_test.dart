@@ -56,22 +56,10 @@ void main() {
     ],
   );
 
-  List<String> shown() =>
-      c.read(messagesProvider).requireValue.map((m) => m.id).toList();
-  MessagesController messages() => c.read(messagesProvider.notifier);
   ConversationListController list() =>
       c.read(conversationListProvider.notifier);
-  Conversation row(String id) => c
-      .read(conversationListProvider)
-      .requireValue
-      .singleWhere((r) => r.id == id);
   int count(String call, [int from = 0]) =>
       chat.calls.sublist(from).where((x) => x == call).length;
-
-  Future<void> finished(int mark) async {
-    await eventually(() => count('conversations', mark) >= 2);
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-  }
 
   void fresh() {
     chat = ChatFake(self: 'u1', latency: const Duration(milliseconds: 2));

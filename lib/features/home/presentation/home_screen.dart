@@ -162,7 +162,7 @@ Future<void> openFromNotification(
     id,
     title: match == null
         ? null
-        : conversationLabel(AppLocalizations.of(context), match),
+        : chatName(ref, AppLocalizations.of(context), match, listen: false),
     otherUserId: match?.other?.userId,
     group: match?.isGroup ?? false,
   );

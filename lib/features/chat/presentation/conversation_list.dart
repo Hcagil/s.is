@@ -464,7 +464,7 @@ class _SearchResults extends ConsumerWidget {
         final conversation = conversations[message.conversationId];
         final label = conversation == null
             ? l.listConversation
-            : conversationLabel(l, conversation);
+            : chatName(ref, l, conversation);
         final seed =
             conversation?.other?.userId ??
             conversation?.id ??
@@ -505,7 +505,7 @@ class _SearchResults extends ConsumerWidget {
             message.conversationId,
             title: conversation == null
                 ? null
-                : conversationLabel(l, conversation),
+                : chatName(ref, l, conversation, listen: false),
             otherUserId: conversation?.other?.userId,
             group: conversation?.isGroup ?? false,
             searchQuery: state.query,

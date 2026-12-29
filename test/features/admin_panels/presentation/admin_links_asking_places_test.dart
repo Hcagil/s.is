@@ -41,11 +41,36 @@ void main() {
             },
           );
           expect(t.takeException(), isNull);
-          expect(
-            p.wholly(t, 'm$at'),
-            isTrue,
-            reason: 'the asking message is in view',
-          );
+          if (letters == 2.0) {
+            // The message does not fit here: it starts right below the glass header.
+            final head = t
+                .getBottomLeft(
+                  find
+                      .ancestor(
+                        of: byK('admin-talk-back'),
+                        matching: find.byType(BackdropFilter),
+                      )
+                      .first,
+                )
+                .dy;
+            final msg = t.getRect(byK('admin-msg-m$at'));
+            expect(
+              msg.height,
+              greaterThan(p.boxTop(t) - head),
+              reason: 'setup: the message does not fit',
+            );
+            expect(
+              msg.top,
+              closeTo(head, 1),
+              reason: 'it starts right below the header',
+            );
+          } else {
+            expect(
+              p.wholly(t, 'm$at'),
+              isTrue,
+              reason: 'the asking message is in view',
+            );
+          }
           expect(lightOf(t, 'm$at'), greaterThan(0));
           final last = p.ids(t).last;
           final gap = p.boxTop(t) - p.topOf(t, last)!;

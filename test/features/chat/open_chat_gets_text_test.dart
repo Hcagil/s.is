@@ -751,10 +751,11 @@ void main() {
           );
 
           // 9.
-          if (chatOpen)
+          if (chatOpen) {
             await until(
               () async => engine.calls.any((x) => x.ciphertext == ct('e1')),
             );
+          }
           await Future<void>.delayed(const Duration(seconds: 2));
 
           // 10.
@@ -786,8 +787,9 @@ void main() {
             var changes = 0;
             for (var i = 1; i < texts.length; i++) {
               if (texts[i].$1 == 'edited text' &&
-                  texts[i - 1].$1 != 'edited text')
+                  texts[i - 1].$1 != 'edited text') {
                 changes++;
+              }
             }
             expect(changes, 1);
           }

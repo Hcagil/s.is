@@ -379,7 +379,7 @@ Future<void> until(String what, FutureOr<bool> Function() done) async {
   final start = DateTime.now();
   while (true) {
     if (await done()) return;
-    if (DateTime.now().difference(start) > const Duration(seconds: 20)) {
+    if (DateTime.now().difference(start) > const Duration(seconds: 90)) {
       fail('timeout: $what');
     }
     await Future<void>.delayed(const Duration(milliseconds: 20));

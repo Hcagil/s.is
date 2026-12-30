@@ -232,7 +232,36 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   }
 
   /// A chat the member deleted keeps nothing of this run: not its remembered page, and no late jump into it.
+  /// Deletes per chat on this phone, for [_ownAnswer].
+  final _deletes = <String, int>{};
+
+  /// Taken BEFORE an own edit, photo or forward is sent. The returned call saves the answer; false (nothing saved, show nothing) when another member is in or [chat] was deleted meanwhile. An unreadable stamp saves without it: this may be the only copy of the text.
+  bool Function(Message) _ownAnswer(String chat) {
+    final member = ref.read(currentUserIdProvider);
+    final deletes = _deletes[chat] ?? 0;
+    final store = _storeOf(ref);
+    final asked = store == null ? null : _stamp(store);
+    return (row) {
+      if (!ref.mounted ||
+          member != ref.read(currentUserIdProvider) ||
+          deletes != (_deletes[chat] ?? 0)) {
+        return false;
+      }
+      if (asked == null) {
+        _persist([row]);
+      } else {
+        unawaited(
+          asked.then(
+            (t) => _persist([row], ticket: t.stamp == null ? null : t),
+          ),
+        );
+      }
+      return true;
+    };
+  }
+
   void forgetChat(String conversationId) {
+    _deletes[conversationId] = (_deletes[conversationId] ?? 0) + 1;
     _opened++;
     _memory.remove(conversationId);
     if (_stateFor == conversationId) _stateFor = null;
@@ -1474,6 +1503,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // The lock decision and the answer are held against the chat that is open, never the label of the stored row (CWE-345).
     final chat = ref.read(openConversationProvider);
     if (chat == null) return const Err(DeniedFailure());
+    final keep = _ownAnswer(chat);
     // A direct chat with a verified partner edits the locked text with a fresh ciphertext; any other chat edits it plain. A locking failure edits nothing (never plain).
     final lock = await ref
         .read(textLockerProvider)
@@ -1505,8 +1535,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       if (value.conversationId != chat) {
         return Err(NetworkFailure.localized((s) => s.failServer));
       }
-      _persist([value]);
-      if (ref.mounted) _edited(value);
+      if (keep(value)) _edited(value);
     }
     return result;
   }
@@ -1636,6 +1665,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       returnToLive(); // no-op unless jumped; see _onQueueChanged
       _append(pending);
     }
+    final keep = _ownAnswer(conversationId);
     final result = await ref
         .read(chatRepositoryProvider)
         .sendImage(
@@ -1649,16 +1679,17 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // so the photo never leaves the screen. Whatever pending is left over
     // (a failed send) is removed after.
     if (result case Ok(:final value)) {
-      _persist([value]);
-      _append(value);
-      // The phone's own copy stays on the stored entry to the end, even when
-      // the stored row was not paired with its pending bubble above.
-      final stored = state.value;
-      final at = stored?.indexWhere((m) => m.id == value.id) ?? -1;
-      if (stored != null && at >= 0 && stored[at].localImage == null) {
-        state = AsyncData(
-          [...stored]..[at] = stored[at].withLocalImage(pending.localImage),
-        );
+      if (keep(value)) {
+        _append(value);
+        // The phone's own copy stays on the stored entry to the end, even when
+        // the stored row was not paired with its pending bubble above.
+        final stored = state.value;
+        final at = stored?.indexWhere((m) => m.id == value.id) ?? -1;
+        if (stored != null && at >= 0 && stored[at].localImage == null) {
+          state = AsyncData(
+            [...stored]..[at] = stored[at].withLocalImage(pending.localImage),
+          );
+        }
       }
       if (ref.mounted) ref.read(replyingToProvider.notifier).clear();
     }
@@ -1922,6 +1953,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         case Ok(:final value?):
           final locked = ref.read(encryptedMessageRepositoryProvider);
           if (locked == null) return const Err(DeniedFailure());
+          final keep = _ownAnswer(target);
           final sent = await locked.send(
             id: id,
             conversationId: target,
@@ -1934,7 +1966,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
               return Err(failure);
             case Ok(:final value):
               // The sender cannot open its own locked row: keep the text now.
-              _persist([value.withPlain(message.body, null)]);
+              keep(value.withPlain(message.body, null));
           }
       }
     }

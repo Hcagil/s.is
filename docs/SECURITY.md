@@ -784,7 +784,9 @@ the truth (DECISIONS 2026-10-17).
     catch-up.
   - An answer to a server read is saved only to the store that was open when it
     was asked, and is dropped if the member changed meanwhile. The answer to an
-    own edit, forward or photo is not yet held to this.
+    own edit, forward or photo is held to this too, and is dropped when the chat
+    was deleted meanwhile. It is still saved when the delete mark cannot be read,
+    because it may be the only copy of the text.
   - A live row written between a page read and its commit can be deleted by the
     reconcile; the next catch-up pass adds it again.
   - Members can see when a message last changed (an edit or a deletion). They

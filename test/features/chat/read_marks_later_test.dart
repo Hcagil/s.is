@@ -12,7 +12,7 @@ import '../../support/offline_net.dart' show Net;
 import '../../support/mark_fakes.dart' show MarkFake;
 import 'read_above_rig.dart';
 import 'read_marks_tap_test.dart'
-    show TwoChat, two, start, background, state, forA, tapB;
+    show TwoChat, two, start, background, state, forA, tapB, chatB, expectBOpen;
 
 class MarkedChat extends TwoChat {
   MarkedChat(super.net, super.server, this.mark);
@@ -93,7 +93,7 @@ void main() {
       await start(t, false);
       tapB(t);
       await hops(t);
-      expect(find.text('b old'), findsWidgets);
+      expectBOpen(t, 'b old');
       await pageBack(t);
       expect(find.byType(MessageScreen), findsNothing);
       await openByTap(t);
@@ -136,7 +136,7 @@ void main() {
       expect(mark.calls, ['c1']);
       expect(markedA(t), isTrue);
       two.ids.clear();
-      await t.tap(byKey('conversation-c2'));
+      await t.tap(byKey('conversation-$chatB'));
       await hops(t);
       expect(find.byType(MessageScreen), findsOneWidget);
       await t.tap(byKey('conversation-title'));

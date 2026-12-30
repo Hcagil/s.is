@@ -14,10 +14,13 @@ import '../../support/offline_app.dart' show hop, startApp, listStored;
 import '../../support/offline_net.dart' show Net;
 import 'read_above_rig.dart';
 
+/// The app opens a tapped notification only for an id of the server's form.
+const chatB = '00000000-0000-4000-8000-0000000000c2';
+
 class TwoChat extends ReadChat {
   TwoChat(super.net, super.server) {
-    history['c2'] = [
-      _msg('c2-0', 'c2', 'u3', 'b old', const Duration(hours: 1)),
+    history[chatB] = [
+      _msg('c2-0', chatB, 'u3', 'b old', const Duration(hours: 1)),
     ];
   }
 
@@ -27,8 +30,8 @@ class TwoChat extends ReadChat {
   @override
   Future<Result<void>> markRead(String conversationId) async {
     ids.add(conversationId);
-    if (conversationId == 'c2') {
-      c2Read = history['c2']!.length;
+    if (conversationId == chatB) {
+      c2Read = history[chatB]!.length;
       return const Ok(null);
     }
     return super.markRead(conversationId);
@@ -38,16 +41,16 @@ class TwoChat extends ReadChat {
   Future<Result<List<Conversation>>> conversations() async {
     final r = await super.conversations();
     if (r is! Ok<List<Conversation>>) return r;
-    final last = history['c2']!.last;
+    final last = history[chatB]!.last;
     return Ok([
       ...r.value,
       Conversation(
-        id: 'c2',
+        id: chatB,
         other: const Member(userId: 'u3', displayName: 'Cy'),
         lastMessage: last.body,
         lastMessageAt: last.createdAt,
         lastSenderId: last.senderId,
-        unread: history['c2']!.length - c2Read,
+        unread: history[chatB]!.length - c2Read,
       ),
     ]);
   }
@@ -88,6 +91,10 @@ Future<void> start(
   chat.confirmAllSubscription();
   await hop(t);
   await openByTap(t);
+  // He has been in A for a while: the phone's store is done writing A.
+  for (var i = 0; i < 6; i++) {
+    await hop(t);
+  }
   if (scrolled) await readUp(t);
   two.ids.clear();
 }
@@ -108,10 +115,20 @@ void state(WidgetTester t, AppLifecycleState s) =>
     t.binding.handleAppLifecycleStateChanged(s);
 
 void forA() => chat.deliver(_msg('c1-away', 'c1', 'u2', 'for a'));
-void forB() => chat.deliver(_msg('c2-away', 'c2', 'u3', 'for b'));
+void forB() => chat.deliver(_msg('c2-away', chatB, 'u3', 'for b'));
 
 void tapB(WidgetTester t) =>
-    (app(t).read(pushSourceProvider) as PushSourceFake).openConversation('c2');
+    (app(t).read(pushSourceProvider) as PushSourceFake).openConversation(chatB);
+
+/// Chat B's own screen is open; the list row shows the same texts.
+void expectBOpen(WidgetTester t, String text) {
+  expect(loaded(t), contains('c2-0'), reason: 'fixture: B has its history');
+  expect(
+    find.descendant(of: find.byType(MessageScreen), matching: find.text(text)),
+    findsWidgets,
+    reason: 'fixture: chat B is on top',
+  );
+}
 
 void main() {
   setUp(setUpPhone);
@@ -166,11 +183,7 @@ void main() {
             await hop(t);
           }
 
-          expect(
-            find.text('for b'),
-            findsWidgets,
-            reason: 'fixture: chat B is on top',
-          );
+          expectBOpen(t, 'for b');
 
           await t.binding.handlePopRoute();
           await hop(t);

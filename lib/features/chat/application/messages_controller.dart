@@ -434,11 +434,11 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // The read alone decides the first paint: a join still out (a cold start, up to its 15 s timeout) must not hold the newest rows back. It is handled after the paint, below.
     final askStore = _storeOf(ref);
     // Read after the stored page is up (it never waits for this) and before the request goes out: only these rows may be dropped by its answer. A busy read retries inside the store first; one that fails for good answers empty, so nothing is dropped.
-    final asked = askStore == null
-        ? const <String>{}
-        : await askStore.messageIds(conversationId);
-    if (!alive) return const [];
-    final askedAt = askStore == null ? null : await _stamp(askStore);
+    // The delete stamp is read beside it, not after: on a busy store that never opened, each read in a row pays a whole failed open before the request can leave.
+    final ids = askStore?.messageIds(conversationId);
+    final stamp = askStore == null ? null : _stamp(askStore);
+    final asked = await ids ?? const <String>{};
+    final askedAt = await stamp;
     if (!alive) return const [];
     final landed = <String, Message>{};
     _landed.add(landed);

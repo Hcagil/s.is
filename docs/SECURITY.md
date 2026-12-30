@@ -769,11 +769,24 @@ the truth (DECISIONS 2026-10-17).
 - **Accepted residuals.**
   - The change feed is blind to hide-for-me (a separate table), hard-deleted
     rows and chats removed from the list. Those leave the phone at the next
-    list purge or reconcile of that chat's page.
+    list purge or reconcile of that chat's page. A chat deleted on this phone
+    leaves it sooner (below).
   - A halt in the middle of one page write (between removing the stale rows and
     writing the new ones) is not covered; the closed old store refuses the write.
-  - There is no reconnect signal in the app. App start, resume and sign-in start
-    a catch-up; a Realtime reconnect does not.
+  - A chat delete on this phone erases the chat's stored rows, and drops the
+    newest page kept in memory, when the server accepts it (after the 5 s undo);
+    a refused delete erases nothing. A message that lands while the request is
+    still out is erased from the phone with the rest; whether a later read
+    brings it back is not tested. The mark `held:<chat id>` stays, and so does `chat_deleted:<chat id>` (an id and
+    a counter, no text) until the store is erased: a page asked before the
+    delete is not saved after it.
+  - App start, resume, sign-in and a rejoin of the live connection start a
+    catch-up.
+  - An answer to a server read is saved only to the store that was open when it
+    was asked, and is dropped if the member changed meanwhile. The answer to an
+    own edit, forward or photo is held to this too, and is dropped when the chat
+    was deleted meanwhile. It is still saved when the delete mark cannot be read,
+    because it may be the only copy of the text.
   - A live row written between a page read and its commit can be deleted by the
     reconcile; the next catch-up pass adds it again.
   - Members can see when a message last changed (an edit or a deletion). They

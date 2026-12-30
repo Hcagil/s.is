@@ -199,7 +199,7 @@ void main() {
     await until('asked again', () => store.stampReads >= 2);
     await until('position moved', () async {
       final cur = await store.cursor();
-      return cur?.updatedAt != at(100);
+      return cur != null && !cur.updatedAt.isAtSameMomentAs(at(100));
     });
     expect(
       store.positionAtRetry?.updatedAt.toUtc(),

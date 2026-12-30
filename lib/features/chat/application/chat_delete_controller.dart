@@ -143,6 +143,11 @@ class ChatDelete extends Notifier<ChatDeleteState> {
         ref.mounted &&
         ref.read(currentUserIdProvider) == owner) {
       ref.read(draftsProvider.notifier).forget(c.id);
+      // The server accepted: the phone's copy and this run's memory of the chat go now, not with the next list.
+      ref.read(conversationListProvider.notifier).eraseDeleted(c.id);
+      if (ref.exists(messagesProvider)) {
+        ref.read(messagesProvider.notifier).forgetChat(c.id);
+      }
     }
     return hidden;
   }

@@ -77,7 +77,16 @@ class StoreSyncController {
     final start = mark.stamp();
     final began = DateTime.now();
     _lost = false;
-    final cursor = await store.cursor();
+    final ChangeCursor? cursor;
+    try {
+      cursor = await store.cursor();
+    } catch (_) {
+      // Unreadable position: behind, so the loop asks again.
+      if (!_halted(store)) {
+        _ref.read(behindProvider.notifier).report('sync', ok: false);
+      }
+      return;
+    }
     final complete = cursor == null
         ? await _startFeed(store)
         : await _applyChanges(store, cursor);
@@ -124,7 +133,11 @@ class StoreSyncController {
     }
   }
 
-  Future<void> _write(
+  static bool _after(ChangeCursor a, ChangeCursor b) =>
+      a.updatedAt.isAfter(b.updatedAt) ||
+      (a.updatedAt.isAtSameMomentAs(b.updatedAt) && a.id.compareTo(b.id) > 0);
+
+  Future<List<Message>> _write(
     MessageStore store,
     List<Message> rows,
     DeleteStamp askedAt,
@@ -142,7 +155,17 @@ class StoreSyncController {
       _ref.read(messageOpenerProvider).forget(m.id);
       await _removeVanished(_ref, store, m);
     }
-    if (keep.isNotEmpty) await store.upsertAll(keep, askedAt: askedAt);
+    if (keep.isEmpty) return const [];
+    await store.upsertAll(keep, askedAt: askedAt);
+    // The store leaves out rows of a chat deleted meanwhile; the list must not show them.
+    final held = <String>{};
+    for (final chat in {for (final m in keep) m.conversationId}) {
+      held.addAll(await store.messageIds(chat));
+    }
+    return [
+      for (final m in keep)
+        if (held.contains(m.id)) m,
+    ];
   }
 
   /// Reads the change feed after [from] page by page and writes it; the saved
@@ -164,25 +187,24 @@ class StoreSyncController {
       if (r is! Ok<ChangePage> || _halted(store)) return false;
       final last = r.value.last;
       if (last == null) return true;
-      await _write(store, r.value.messages, askedAt);
+      final kept = await _write(store, r.value.messages, askedAt);
       // The list shows the new previews and unread counts at once, not after its own server read.
       // The store is one per account: another account's rows never reach the list.
       if (_ref.mounted &&
           identical(_storeOf(_ref), store) &&
           _ref.exists(conversationListProvider)) {
-        _ref
-            .read(conversationListProvider.notifier)
-            .applyFromStore(r.value.messages);
+        _ref.read(conversationListProvider.notifier).applyFromStore(kept);
       }
-      final ahead =
-          last.updatedAt.isAfter(high.updatedAt) ||
-          (last.updatedAt.isAtSameMomentAs(high.updatedAt) &&
-              last.id.compareTo(high.id) > 0);
-      if (ahead && !_halted(store)) {
+      if (_after(last, high) && !_halted(store)) {
         high = last;
         await store.saveCursor(high);
       }
       if (r.value.messages.length < _feedPage) return true;
+      // A full page that ends where it was asked from would be asked forever.
+      if (!_after(last, at)) {
+        _lost = true;
+        return false;
+      }
       at = last;
     }
     return false;

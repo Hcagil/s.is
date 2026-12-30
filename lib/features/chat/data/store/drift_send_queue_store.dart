@@ -29,9 +29,9 @@ final class DriftSendQueueStore
 
       final List<QueuedRecord> result = [];
       for (final row in rows) {
-        final records = decodeQueue(_rerooted(row.record, own));
+        final records = decodeQueue(_rerooted(row.record, own ?? const []));
         for (final r in records) {
-          if (_present(r)) {
+          if (_there(r, own)) {
             result.add(r);
           }
         }
@@ -40,6 +40,16 @@ final class DriftSendQueueStore
       return result;
       // write: a failed read throws instead of looking like "nothing saved".
     }, write: true);
+  }
+
+  /// With the app folders unknown, a file whose own folder is gone too may only have moved: thrown, never "lost".
+  static bool _there(QueuedRecord r, List<String>? own) {
+    if (_present(r)) return true;
+    final p = r.file?.path ?? r.video?.path ?? r.photo?.file.path;
+    if (own == null && p != null && !File(p).parent.existsSync()) {
+      throw StateError('app folders unknown');
+    }
+    return false;
   }
 
   static bool _present(QueuedRecord r) {
@@ -129,8 +139,8 @@ final class DriftSendQueueStore
       )..where((r) => r.userId.equals(userId))).get();
       final chats = <String>{};
       for (final row in rows) {
-        for (final r in decodeQueue(_rerooted(row.record, own))) {
-          if (_present(r)) continue;
+        for (final r in decodeQueue(_rerooted(row.record, own ?? const []))) {
+          if (_there(r, own)) continue;
           final gone = db.delete(db.sendQueueRows);
           gone.where((t) => t.userId.equals(userId) & t.id.equals(row.id));
           await gone.go();
@@ -147,7 +157,7 @@ final class DriftSendQueueStore
       // Files outside the app's own folders are the member's own and are never deleted.
       final own = await _ownFolders();
       for (final row in await db.select(db.sendQueueRows).get()) {
-        for (final r in decodeQueue(_rerooted(row.record, own))) {
+        for (final r in decodeQueue(_rerooted(row.record, own ?? const []))) {
           for (final p in [
             r.file?.path,
             r.file?.thumbPath,
@@ -158,7 +168,7 @@ final class DriftSendQueueStore
             if (p == null) continue;
             // Normalised, and a real folder boundary: neither "<app>/../DCIM/x" nor "<app>-gallery/x" counts as inside the app's folders.
             final clean = path.normalize(p);
-            if (!own.any((d) => path.isWithin(d, clean))) continue;
+            if (!(own?.any((d) => path.isWithin(d, clean)) ?? false)) continue;
             try {
               await File(clean).delete();
             } catch (_) {}
@@ -171,7 +181,7 @@ final class DriftSendQueueStore
     }, write: true);
   }
 
-  static Future<List<String>> _ownFolders() async {
+  static Future<List<String>?> _ownFolders() async {
     try {
       return [
         (await getTemporaryDirectory()).path,
@@ -179,7 +189,7 @@ final class DriftSendQueueStore
         (await getApplicationDocumentsDirectory()).path,
       ];
     } catch (_) {
-      return const [];
+      return null;
     }
   }
 

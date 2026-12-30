@@ -70,10 +70,14 @@ class MemoryMessageStore implements MessageStore {
   Future<DeleteStamp> deleteStamp() async => {};
 
   @override
-  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt}) async {
+  Future<Set<String>> upsertAll(
+    List<Message> messages, {
+    DeleteStamp? askedAt,
+  }) async {
     for (final m in messages) {
       rows[m.id] = m;
     }
+    return {for (final m in messages) m.id};
   }
 
   @override

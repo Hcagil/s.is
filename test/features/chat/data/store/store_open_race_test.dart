@@ -41,7 +41,8 @@ void main() {
     final end = DateTime.now().add(const Duration(minutes: 1));
     while (true) {
       try {
-        return await s.upsertAll([m]);
+        await s.upsertAll([m]);
+        return;
       } on StoreWriteException catch (e) {
         final busy = '${e.cause}'.startsWith('SqliteException(5)');
         if (!busy || DateTime.now().isAfter(end)) rethrow;

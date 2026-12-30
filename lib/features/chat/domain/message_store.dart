@@ -46,10 +46,6 @@ final class StoreWriteException implements Exception {
 /// Only the store reads inside it.
 typedef DeleteStamp = Map<String, String>;
 
-/// The key of a chat's delete mark in a [DeleteStamp].
-String chatDeletedMetaKey(String conversationId) =>
-    'chat_deleted:$conversationId';
-
 abstract interface class MessageStore {
   /// Newest [limit] stored messages of [conversationId], oldest first.
   Future<List<Message>> newest(String conversationId, {int limit = 50});
@@ -82,7 +78,9 @@ abstract interface class MessageStore {
   /// was taken are not written, also when the chat has started again since;
   /// other chats' rows are written; never an error. Without it (live and own
   /// sent rows) nothing is left out for that reason.
-  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt});
+  ///
+  /// Returns the ids of [messages] that are in the store after the write.
+  Future<Set<String>> upsertAll(List<Message> messages, {DeleteStamp? askedAt});
 
   /// Applies a page the server just returned for [conversationId] (oldest
   /// first) in one transaction: upserts it, deletes stored rows of the same

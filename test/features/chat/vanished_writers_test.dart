@@ -48,7 +48,10 @@ class _Plain extends MemoryMessageStore {
   }
 
   @override
-  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt}) {
+  Future<Set<String>> upsertAll(
+    List<Message> messages, {
+    DeleteStamp? askedAt,
+  }) {
     log.add('upsert:${[for (final m in messages) m.id].join(',')}');
     return super.upsertAll(messages, askedAt: askedAt);
   }

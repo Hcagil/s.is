@@ -158,10 +158,13 @@ class SlowStore implements MessageStore {
   Future<DeleteStamp> deleteStamp() => real.deleteStamp();
 
   @override
-  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt}) async {
-    if (!await _write()) return;
+  Future<Set<String>> upsertAll(
+    List<Message> messages, {
+    DeleteStamp? askedAt,
+  }) async {
+    if (!await _write()) return {};
     upserted.addAll(messages.map((m) => m.id));
-    await real.upsertAll(messages, askedAt: askedAt);
+    return real.upsertAll(messages, askedAt: askedAt);
   }
 
   @override

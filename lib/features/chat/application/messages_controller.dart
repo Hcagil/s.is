@@ -251,9 +251,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         _persist([row]);
       } else {
         unawaited(
-          asked.then(
-            (t) => _persist([row], ticket: t.stamp == null ? null : t),
-          ),
+          asked.then((t) {
+            if (!ref.mounted || member != ref.read(currentUserIdProvider)) {
+              return;
+            }
+            _persist([row], ticket: t.stamp == null ? null : t);
+          }),
         );
       }
       return true;

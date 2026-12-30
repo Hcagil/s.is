@@ -463,6 +463,7 @@ class _AttachmentPreviewPageState extends ConsumerState<AttachmentPreviewPage> {
     return Scaffold(
       key: const ValueKey('preview-page'),
       appBar: AppBar(
+        centerTitle: widget.to == null ? null : true,
         toolbarHeight: widget.to == null
             ? null
             : MediaQuery.textScalerOf(context)

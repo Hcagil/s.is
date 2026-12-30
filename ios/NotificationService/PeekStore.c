@@ -161,13 +161,16 @@ static int valid_key_hex(const char *s) {
   return 1;
 }
 
+/* DateTime.utc(9999) in microseconds, "private, time not known": the phone's clock must never decide which plain texts show locked; the app lowers it to the server's time. */
+#define SIS_HELD_TIME_UNKNOWN 253370764800000000LL
+
 /* The chat mark (meta 'held:<conv>', as heldMetaKey in the app); the earliest time stays. Call inside the row's transaction. */
-static int write_mark(sqlite3 *db, const char *conversation_id, long long at_micros) {
+static int write_mark(sqlite3 *db, const char *conversation_id) {
   sqlite3_stmt *stmt;
   int rc = sqlite3_prepare_v2(db, "INSERT INTO meta(key, value) VALUES('held:' || ?1, CAST(?2 AS TEXT)) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value = '' OR meta.value GLOB '*[^0-9]*' OR CAST(meta.value AS INTEGER) > CAST(excluded.value AS INTEGER);", -1, &stmt, NULL);
   if (rc != SQLITE_OK) return rc;
   rc = sqlite3_bind_text(stmt, 1, conversation_id, -1, SQLITE_TRANSIENT);
-  if (rc == SQLITE_OK) rc = sqlite3_bind_int64(stmt, 2, at_micros);
+  if (rc == SQLITE_OK) rc = sqlite3_bind_int64(stmt, 2, SIS_HELD_TIME_UNKNOWN);
   if (rc == SQLITE_OK) rc = sqlite3_step(stmt);
   sqlite3_finalize(stmt);
   return rc == SQLITE_DONE ? SQLITE_OK : rc;
@@ -200,7 +203,7 @@ static int save_once(sqlite3 *db, const char *conversation_id, const char *messa
   }
   int saved = sqlite3_changes(db) == 1;
   if (saved && mark) {
-    rc = write_mark(db, conversation_id, received_at_micros);
+    rc = write_mark(db, conversation_id);
     if (rc != SQLITE_OK) {
       sqlite3_exec(db, "ROLLBACK;", 0, 0, 0);
       return rc;

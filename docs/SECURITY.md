@@ -780,6 +780,14 @@ the truth (DECISIONS 2026-10-17).
     brings it back is not tested. The mark `held:<chat id>` stays, and so does `chat_deleted:<chat id>` (an id and
     a counter, no text) until the store is erased: a page asked before the
     delete is not saved after it.
+  - The same erase, also for a chat the list drops, takes the chat's read marks,
+    opened reaction emojis, downloaded files and cached photos; a file another
+    chat's message uses stays. An erase the app did not finish runs at the next
+    start. Not erased: messages still waiting to be sent and their files,
+    sticker pictures, and what the member saved outside the app's own folders.
+  - If the app folders cannot be looked up at sign-out, the paths of the waiting
+    files are written to `queue_erase.json` beside the database, and the files
+    are deleted when the next member's send queue loads.
   - App start, resume, sign-in and a rejoin of the live connection start a
     catch-up.
   - An answer to a server read is saved only to the store that was open when it

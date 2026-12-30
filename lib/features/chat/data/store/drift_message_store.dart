@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:developer' show log;
 import 'dart:io';
 import 'dart:math' as math;
@@ -27,7 +28,8 @@ final class DriftMessageStore
         BusyAwareStore,
         RowRangeStore,
         PushInboxStore,
-        VanishedStore {
+        VanishedStore,
+        LeftoverStore {
   DriftMessageStore({
     required this.ownerId,
     required this._file,
@@ -1018,6 +1020,15 @@ final class DriftMessageStore
   @override
   Future<void> deleteConversation(String conversationId) => _write(
     (db) => db.transaction(() async {
+      final owed = await _owedBy(db, conversationId);
+      await db.customUpdate(
+        'DELETE FROM reaction_plains WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)',
+        variables: [Variable.withString(conversationId)],
+        updates: {db.reactionPlains},
+      );
+      await (db.delete(
+        db.readMarks,
+      )..where((t) => t.conversationId.equals(conversationId))).go();
       await (db.delete(
         db.messages,
       )..where((t) => t.conversationId.equals(conversationId))).go();
@@ -1049,8 +1060,90 @@ final class DriftMessageStore
               value: n == null ? '${old!.value}+' : '${n + 1}',
             ),
           );
+      if (owed != null) {
+        await db
+            .into(db.meta)
+            .insertOnConflictUpdate(
+              MetaCompanion.insert(
+                key:
+                    '$_owedPrefix$conversationId:${n ?? DateTime.now().microsecondsSinceEpoch}',
+                value: jsonEncode(owed),
+              ),
+            );
+      }
     }),
   );
+
+  /// What deleted chats still have to be erased outside the database, by mark key.
+  @override
+  Future<Map<String, ChatLeftover>> leftovers() =>
+      _run<Map<String, ChatLeftover>>(const {}, (db) async {
+        final rows = await (db.select(
+          db.meta,
+        )..where((m) => m.key.like('$_owedPrefix%'))).get();
+        final result = <String, ChatLeftover>{};
+        for (final row in rows) {
+          final m = jsonDecode(row.value) as Map<String, dynamic>;
+          result[row.key] = (
+            messageIds: (m['ids'] as List).cast<String>(),
+            cachePaths: (m['paths'] as List).cast<String>(),
+          );
+        }
+        return result;
+      });
+
+  /// The mark is done with.
+  @override
+  Future<void> leftoverErased(String key) => _write((db) async {
+    await (db.delete(db.meta)..where((m) => m.key.equals(key))).go();
+  });
+
+  static const _owedPrefix = 'erase:';
+
+  /// What only this chat owns outside the database; null when nothing.
+  Future<Map<String, List<String>>?> _owedBy(
+    StoreDatabase db,
+    String conversationId,
+  ) async {
+    // A waiting message is still sent: its files stay.
+    final queued = {
+      for (final r in await db.select(db.sendQueueRows).get()) r.id,
+    };
+    final mine = await (db.select(
+      db.messages,
+    )..where((t) => t.conversationId.equals(conversationId))).get();
+    final ids = [
+      for (final r in mine)
+        if (!queued.contains(r.id)) r.id,
+    ];
+    Iterable<String> pathsOf(StoredMessageRow r) sync* {
+      if (r.extra == null) return;
+      final x = jsonDecode(r.extra!) as Map<String, dynamic>;
+      final ap = x['ap'];
+      // The small copy and the thumbnail are cached beside the file.
+      if (ap is String) yield* [ap, '$ap.s', '$ap.t'];
+      final lp = x['lp'];
+      if (lp is Map && lp['image'] is String) yield lp['image'] as String;
+    }
+
+    final paths = {for (final r in mine) ...pathsOf(r)};
+    if (paths.isNotEmpty) {
+      // A file another chat's message still uses stays.
+      final others =
+          await (db.select(db.messages)..where(
+                (t) =>
+                    t.conversationId.equals(conversationId).not() &
+                    t.extra.isNotNull(),
+              ))
+              .get();
+      for (final r in others) {
+        paths.removeAll(pathsOf(r));
+      }
+    }
+    return ids.isEmpty && paths.isEmpty
+        ? null
+        : {'ids': ids, 'paths': paths.toList()};
+  }
 
   @override
   Future<void> markVanished(String messageId, String conversationId) => _write(
@@ -1179,6 +1272,10 @@ final class DriftMessageStore
       if (pending != null) await (await pending).close();
     } catch (_) {}
   }
+
+  /// A file in the database's folder: what is written there outlives an erase of the database.
+  Future<File> besideStore(String name) async =>
+      File('${(await _file()).parent.path}/$name');
 
   @override
   Future<DeleteStamp> deleteStamp() => _run<DeleteStamp>(

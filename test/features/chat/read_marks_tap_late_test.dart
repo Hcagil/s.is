@@ -34,6 +34,45 @@ void main() {
 
   for (final id in ['admin:c-12', 'nope']) {
     testWidgets(
+      'at the bottom, tap on a notification of $id 400 ms after the return: A is not marked',
+      (t) async {
+        await start(
+          t,
+          false,
+          extra: [
+            adminPanelsRepositoryProvider.overrideWithValue(
+              FakeAdminRepository(),
+            ),
+            adminUnlockProvider.overrideWithValue(FakeAdminUnlock()),
+            adminSnapshotStoreProvider.overrideWithValue(
+              FakeAdminSnapshotStore(),
+            ),
+            adminSeenStoreProvider.overrideWithValue(FakeAdminSeenStore()),
+          ],
+        );
+        await background(t);
+        forA();
+        await hop(t);
+        resume(t);
+        await t.pump(const Duration(milliseconds: 400));
+        (app(t).read(pushSourceProvider) as PushSourceFake).openConversation(
+          id,
+        );
+        await hops(t);
+        expect(
+          find.byType(MessageScreen),
+          findsNothing,
+          reason: 'fixture: A was closed',
+        );
+        expect(marksOfA(), 0);
+        expect(server.unread, 1);
+        await endApp(t);
+      },
+    );
+  }
+
+  for (final id in ['admin:c-12', 'nope']) {
+    testWidgets(
       'chat A scrolled up, tap on a notification of $id: A stays unread, no read mark',
       (t) async {
         await start(

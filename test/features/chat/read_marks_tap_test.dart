@@ -1,0 +1,223 @@
+import 'package:flutter/material.dart' hide runApp;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sis/core/failure.dart';
+import 'package:sis/features/auth/domain/member.dart';
+import 'package:sis/features/chat/domain/conversation.dart';
+import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/chat/presentation/message_screen.dart';
+import 'package:sis/features/notifications/application/push_controller.dart'
+    show pushSourceProvider;
+
+import '../../support/fakes.dart' show PushSourceFake;
+import '../../support/offline_app.dart' show hop, startApp, listStored;
+import '../../support/offline_net.dart' show Net;
+import 'read_above_rig.dart';
+
+class TwoChat extends ReadChat {
+  TwoChat(super.net, super.server) {
+    history['c2'] = [
+      _msg('c2-0', 'c2', 'u3', 'b old', const Duration(hours: 1)),
+    ];
+  }
+
+  int c2Read = 1;
+  final ids = <String>[];
+
+  @override
+  Future<Result<void>> markRead(String conversationId) async {
+    ids.add(conversationId);
+    if (conversationId == 'c2') {
+      c2Read = history['c2']!.length;
+      return const Ok(null);
+    }
+    return super.markRead(conversationId);
+  }
+
+  @override
+  Future<Result<List<Conversation>>> conversations() async {
+    final r = await super.conversations();
+    if (r is! Ok<List<Conversation>>) return r;
+    final last = history['c2']!.last;
+    return Ok([
+      ...r.value,
+      Conversation(
+        id: 'c2',
+        other: const Member(userId: 'u3', displayName: 'Cy'),
+        lastMessage: last.body,
+        lastMessageAt: last.createdAt,
+        lastSenderId: last.senderId,
+        unread: history['c2']!.length - c2Read,
+      ),
+    ]);
+  }
+}
+
+Message _msg(
+  String id,
+  String conv,
+  String from,
+  String body, [
+  Duration ago = Duration.zero,
+]) => Message(
+  id: id,
+  conversationId: conv,
+  senderId: from,
+  body: body,
+  createdAt: DateTime.now().toUtc().subtract(ago),
+);
+
+late TwoChat two;
+Future<void> start(WidgetTester t, bool scrolled) async {
+  await startApp(
+    t,
+    net: Net(),
+    dir: dir,
+    key: key,
+    rows: const [],
+    history: const [],
+    chatOf: (net) => chat = two = TwoChat(net, server),
+  );
+  t.view.physicalSize = const Size(800, 1200);
+  await listStored(t);
+  chat.confirmAllSubscription();
+  await hop(t);
+  await openByTap(t);
+  if (scrolled) await readUp(t);
+  two.ids.clear();
+}
+
+Future<void> background(WidgetTester t) async {
+  for (final s in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ]) {
+    t.binding.handleAppLifecycleStateChanged(s);
+    await t.pump();
+  }
+  await hop(t);
+}
+
+void state(WidgetTester t, AppLifecycleState s) =>
+    t.binding.handleAppLifecycleStateChanged(s);
+
+void forA() => chat.deliver(_msg('c1-away', 'c1', 'u2', 'for a'));
+void forB() => chat.deliver(_msg('c2-away', 'c2', 'u3', 'for b'));
+
+void tapB(WidgetTester t) =>
+    (app(t).read(pushSourceProvider) as PushSourceFake).openConversation('c2');
+
+void main() {
+  setUp(setUpPhone);
+  tearDown(tearDownPhone);
+
+  for (final scrolled in [true, false]) {
+    for (final resumeFirst in [true, false]) {
+      for (final when in ['before', 'during', 'after']) {
+        testWidgets('${scrolled ? "scrolled up" : "at the bottom"}, '
+            '${resumeFirst ? "resume then tap" : "tap then resume"}, '
+            'messages $when the resume', (t) async {
+          await start(t, scrolled);
+          await background(t);
+
+          if (when == 'before') {
+            forA();
+            forB();
+            await hop(t);
+            expect(
+              two.ids,
+              isNot(contains('c1')),
+              reason: 'marked read while still in the background',
+            );
+          }
+
+          void resume() {
+            state(t, AppLifecycleState.hidden);
+            state(t, AppLifecycleState.inactive);
+            if (when == 'during') {
+              forA();
+              forB();
+            }
+            state(t, AppLifecycleState.resumed);
+          }
+
+          if (resumeFirst) {
+            resume();
+            tapB(t);
+          } else {
+            tapB(t);
+            resume();
+          }
+
+          if (when == 'after') {
+            await hop(t);
+            two.ids.clear();
+            forA();
+            forB();
+          }
+
+          for (var i = 0; i < 3; i++) await hop(t);
+
+          expect(
+            find.text('for b'),
+            findsWidgets,
+            reason: 'fixture: chat B is on top',
+          );
+
+          await t.binding.handlePopRoute();
+          await hop(t);
+          await hop(t);
+
+          expect(
+            find.byType(MessageScreen),
+            findsNothing,
+            reason: 'fixture: back on the list',
+          );
+
+          expect(
+            two.ids,
+            isNot(contains('c1')),
+            reason: 'markRead(A) was sent: ${two.ids}',
+          );
+          expect(number(t), 1, reason: 'A keeps its unread number');
+
+          await endApp(t);
+        });
+      }
+    }
+  }
+
+  testWidgets(
+    'no tap: scrolled up, message while in background, back: still unread',
+    (t) async {
+      await start(t, true);
+      await background(t);
+      forA();
+      await hop(t);
+      state(t, AppLifecycleState.hidden);
+      state(t, AppLifecycleState.inactive);
+      state(t, AppLifecycleState.resumed);
+      for (var i = 0; i < 3; i++) await hop(t);
+      expect(two.ids, isNot(contains('c1')));
+      expect(server.unread, 1);
+      await endApp(t);
+    },
+  );
+
+  testWidgets('no tap: scrolled up, message during the resume: still unread', (
+    t,
+  ) async {
+    await start(t, true);
+    await background(t);
+    state(t, AppLifecycleState.hidden);
+    state(t, AppLifecycleState.inactive);
+    forA();
+    state(t, AppLifecycleState.resumed);
+    for (var i = 0; i < 3; i++) {
+      await hop(t);
+    }
+    expect(two.ids, isNot(contains('c1')));
+    expect(server.unread, 1);
+    await endApp(t);
+  });
+}

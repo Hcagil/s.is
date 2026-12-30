@@ -140,6 +140,7 @@ Future<NetChat> startApp(
   SharedVideoImporter? importer,
   Gallery? gallery,
   NetChat Function(Net net)? chatOf,
+  Stream<void>? rejoined,
 }) async {
   // locale lines from pumpList
   t.platformDispatcher.localesTestValue = [const Locale('tr')];
@@ -162,6 +163,8 @@ Future<NetChat> startApp(
         ),
         updateRepositoryProvider.overrideWithValue(FakeUpdate()),
         chatRepositoryProvider.overrideWithValue(chat),
+        if (rejoined != null)
+          realtimeRejoinedProvider.overrideWithValue(rejoined),
         presenceRepositoryProvider.overrideWithValue(PresenceFake()),
         profileRepositoryProvider.overrideWithValue(
           ProfileFake(

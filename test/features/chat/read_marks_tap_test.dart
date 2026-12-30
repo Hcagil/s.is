@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide runApp;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +28,27 @@ class TwoChat extends ReadChat {
 
   int c2Read = 1;
   final ids = <String>[];
+
+  /// B's rows the server counts as unread: what the sender sees as not read.
+  int get unreadB => history[chatB]!.length - c2Read;
+
+  /// While set, the server's answer to a read of B waits for it.
+  Completer<void>? holdB;
+
+  /// Whether a held answer holds what came while it was on its way.
+  bool newInAnswer = true;
+  int readsOfB = 0;
+
+  @override
+  Future<Result<List<Message>>> messages(String conversationId) async {
+    if (conversationId != chatB) return super.messages(conversationId);
+    readsOfB++;
+    final hold = holdB;
+    if (hold == null || hold.isCompleted) return super.messages(conversationId);
+    final before = [...history[chatB]!];
+    await hold.future;
+    return newInAnswer ? super.messages(conversationId) : Ok(before);
+  }
 
   @override
   Future<Result<void>> markRead(String conversationId) async {

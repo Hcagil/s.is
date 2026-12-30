@@ -776,10 +776,12 @@ the truth (DECISIONS 2026-10-17).
   - A chat delete on this phone erases the chat's stored rows, and drops the
     newest page kept in memory, when the server accepts it (after the 5 s undo);
     a refused delete erases nothing. A message that lands while the request is
-    still out is erased with the rest and is read from the server again. The
-    mark `held:<chat id>` stays, and so does `chat_deleted:<chat id>` (an id and
+    still out is erased from the phone with the rest; whether a later read
+    brings it back is not tested. The mark `held:<chat id>` stays, and so does `chat_deleted:<chat id>` (an id and
     a counter, no text) until the store is erased: a page asked before the
     delete is not saved after it.
+  - App start, resume, sign-in and a rejoin of the live connection start a
+    catch-up.
   - An answer to a server read is saved only to the store that was open when it
     was asked, and is dropped if the member changed meanwhile. The answer to an
     own edit, forward or photo is not yet held to this.

@@ -435,10 +435,18 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final askStore = _storeOf(ref);
     // Read after the stored page is up (it never waits for this) and before the request goes out: only these rows may be dropped by its answer. A busy read retries inside the store first; one that fails for good answers empty, so nothing is dropped.
     // The delete stamp is read beside it, not after: on a busy store that never opened, each read in a row pays a whole failed open before the request can leave.
-    final ids = askStore?.messageIds(conversationId);
-    final stamp = askStore == null ? null : _stamp(askStore);
-    final asked = await ids ?? const <String>{};
-    final askedAt = await stamp;
+    // Without a store nothing here is awaited: a row about to be sent must be on screen no later than before.
+    final Set<String> asked;
+    final DeleteStamp? askedAt;
+    if (askStore == null) {
+      asked = const {};
+      askedAt = null;
+    } else {
+      final ids = askStore.messageIds(conversationId);
+      final stamp = _stamp(askStore);
+      asked = await ids;
+      askedAt = await stamp;
+    }
     if (!alive) return const [];
     final landed = <String, Message>{};
     _landed.add(landed);

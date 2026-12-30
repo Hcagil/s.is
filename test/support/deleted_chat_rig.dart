@@ -39,6 +39,16 @@ class Session extends SessionController {
 /// ChatFake whose older page can be held. The answer is taken when asked.
 class Server extends ChatFake {
   Server() : super(self: 'u1');
+  Completer<void>? holdDelete;
+  int deleteAsked = 0;
+  @override
+  Future<Result<void>> deleteForEveryone(Message message) async {
+    deleteAsked++;
+    final held = holdDelete;
+    if (held != null) await held.future;
+    return const Ok(null);
+  }
+
   Completer<void>? holdBefore;
   int beforeAsked = 0;
   List<Message> feed = [];

@@ -444,7 +444,10 @@ final class DriftMessageStore
   });
 
   @override
-  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt}) async {
+  Future<Set<String>> upsertAll(
+    List<Message> messages, {
+    DeleteStamp? askedAt,
+  }) async {
     // The delete marks as they were when the rows were asked for, else when this write began; kept across retries and both steps.
     Map<String, String>? seen = askedAt;
     Future<Map<String, String>> marksAtStart(StoreDatabase db) async {
@@ -472,18 +475,20 @@ final class DriftMessageStore
     // Each kind keeps its own mark rule: the sent rows go first, so a mark that fails for a received row cannot take them along.
     if (sent.isNotEmpty &&
         others.any((m) => m.sealed != null && !isNotKnownSeal(m.sealed))) {
-      await _upsert(sent, marksAtStart, askedAt);
-      return _upsert(others, marksAtStart, askedAt);
+      return {
+        ...await _upsert(sent, marksAtStart, askedAt),
+        ...await _upsert(others, marksAtStart, askedAt),
+      };
     }
     return _upsert(messages, marksAtStart, askedAt);
   }
 
-  Future<void> _upsert(
+  Future<Set<String>> _upsert(
     List<Message> messages,
     Future<Map<String, String>> Function(StoreDatabase db) marksAtStart,
     DeleteStamp? askedAt,
-  ) => _write((db) {
-    Future<void> body() async {
+  ) => _run<Set<String>>(const {}, (db) {
+    Future<Set<String>> body() async {
       final seen = await marksAtStart(db);
       var stored = await _writable(db, messages);
       if (askedAt != null) {
@@ -542,15 +547,23 @@ final class DriftMessageStore
               contentHash: backupContentHash(m),
             ),
       ];
-      if (hashes.isEmpty && !marks) return rows();
-      // The text, both hashes and the private mark are written in one transaction.
-      await db.transaction(() async {
-        await rows();
-        // What rows() took out again gets no hash and no private mark.
-        final left = await (db.select(
+      // Which of them are still there: what rows() took out again is not.
+      Future<Set<String>> left() async {
+        final there = await (db.select(
           db.messages,
         )..where((t) => t.id.isIn(written))).get();
-        final ids = {for (final r in left) r.id};
+        return {for (final r in there) r.id};
+      }
+
+      if (hashes.isEmpty && !marks) {
+        await rows();
+        return left();
+      }
+      // The text, both hashes and the private mark are written in one transaction.
+      return db.transaction(() async {
+        await rows();
+        // What rows() took out again gets no hash and no private mark.
+        final ids = await left();
         for (final h in hashes) {
           if (ids.contains(h.messageId.value)) {
             await db.into(db.backupSent).insertOnConflictUpdate(h);
@@ -559,12 +572,13 @@ final class DriftMessageStore
         if (marks) {
           await _markPrivateChats(db, kept.where((m) => ids.contains(m.id)));
         }
+        return ids;
       });
     }
 
-    // The stamp check and the write are one transaction.
+    // With a stamp the check, the write and the answer are one transaction; without one nothing reads the answer.
     return askedAt == null ? body() : db.transaction(body);
-  });
+  }, write: true);
 
   /// Marks the chats of private rows. Call inside the transaction that writes the rows, with the rows really written. A received row (real seal) is strict: a mark that fails stops the save. An own sent row (sentHash) is the sender's only readable copy: its mark is tried in a nested transaction, so a failure never stops the save.
   Future<void> _markPrivateChats(
@@ -1262,6 +1276,10 @@ String heldMetaKey(String conversationId) => 'held:$conversationId';
 
 /// The meta key prefix of the vanished-message tombstones of a chat (key = prefix + message id).
 String vanishedMetaPrefix(String conversationId) => 'vanished:$conversationId:';
+
+/// Meta key that changes each time the chat is deleted from this phone.
+String chatDeletedMetaKey(String conversationId) =>
+    'chat_deleted:$conversationId';
 
 /// The meta key prefix of ids removed from this phone (delete for me).
 const hiddenMetaPrefix = 'hidden:';

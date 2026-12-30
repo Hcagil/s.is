@@ -99,11 +99,13 @@ class AlwaysBusy implements CipherChatMemory {
 class NoSealed extends EditAfterLook {
   NoSealed(super.real);
   @override
-  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt}) =>
-      super.upsertAll([
-        for (final m in messages)
-          if (m.sealed == null) m,
-      ], askedAt: askedAt);
+  Future<Set<String>> upsertAll(
+    List<Message> messages, {
+    DeleteStamp? askedAt,
+  }) => super.upsertAll([
+    for (final m in messages)
+      if (m.sealed == null) m,
+  ], askedAt: askedAt);
 }
 
 class EditAfterLook extends SlowStore implements RowRangeStore {

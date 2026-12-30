@@ -383,7 +383,6 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final presses = ref.read(adminSendPressProvider.notifier);
     final conv = widget.conv;
     final about = _about;
-    final wiped = _wipeWatch(panels, files);
     // Fixed now, with [conv]: the line names where this send goes.
     final l = AppLocalizations.of(context);
     final name = widget.title;
@@ -392,6 +391,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         : name == null || name.isEmpty
         ? null
         : l.adminSendTo(name);
+    final wiped = _wipeWatch(panels, files);
     final textAtSend = _c.text;
     final lockedAt = panels.lockCount;
     final drafts = _drafts;

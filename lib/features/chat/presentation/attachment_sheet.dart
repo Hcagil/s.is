@@ -219,14 +219,14 @@ class AttachmentSheet extends ConsumerStatefulWidget {
     this.to,
   });
 
+  /// Where the send goes, one line on the big view. Null (chats): none.
+  final String? to;
+
   /// The longest caption the big photo view lets the member type.
   final int captionMax;
 
   /// Follows what is typed there, for a caller that may close the pages itself.
   final ValueChanged<String>? onCaption;
-
-  /// Where the send goes, one line on the big view. Null (chats): none.
-  final String? to;
 
   /// True when picking a profile/group picture: the chosen photo is loaded
   /// uncropped, ready for the crop screen, instead of the long-edge resize

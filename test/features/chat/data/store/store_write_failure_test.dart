@@ -182,11 +182,15 @@ void main() {
   });
 
   group('skipped on purpose: returns normally', () {
-    test('a closed store', () async {
+    test('a closed store is NOT skipped: every write throws', () async {
       final s = await seeded();
       await s.close();
       for (final MapEntry(:key, :value) in writes(s).entries) {
-        await expectLater(value().timeout(_bound), completes, reason: key);
+        await expectLater(
+          value().timeout(_bound),
+          throwsA(anything),
+          reason: key,
+        );
       }
     });
 

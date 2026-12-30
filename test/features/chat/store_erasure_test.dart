@@ -197,7 +197,12 @@ void main() {
         await signedInWithData();
         session().set(end);
         await eventually(() => log.contains('store.cleared'));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await eventually(
+          () =>
+              log.lastIndexOf('snapshot.cleared') >
+              log.indexOf('store.cleared'),
+          reason: 'feed cleared again after the store',
+        );
 
         final snap = log.indexOf('snapshot.clear');
         final storeClear = log.indexOf('store.clear');
@@ -240,30 +245,53 @@ void main() {
       expect(await fresh.syncState('c1'), isNull);
     });
 
-    test(
-      '(c) a late call on the old instance after sign-out leaves no file',
-      () async {
-        c = app();
-        await signedInWithData();
-        final old = c.read(messageStoreProvider);
-        session().set(const SignedOut());
-        await eventually(() => log.contains('store.cleared'));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        expectNoFiles('after erase');
+    test('(c) a late call on the old instance after sign-out leaves no file', () async {
+      c = app();
+      await signedInWithData();
+      final old = c.read(messageStoreProvider);
+      session().set(const SignedOut());
+      await eventually(() => log.contains('store.cleared'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expectNoFiles('after erase');
 
-        expect(
-          ids(await old.newest('c1')),
-          isEmpty,
-          reason:
-              'the old instance must be closed, not still serving the '
-              "previous account's rows",
-        );
-        await everyCall(old);
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        expectNoFiles('late call on the old instance');
-        expect(await keys(), isEmpty, reason: 'no key re-created');
-      },
-    );
+      expect(
+        ids(await old.newest('c1')),
+        isEmpty,
+        reason:
+            'the old instance must be closed, not still serving the '
+            "previous account's rows",
+      );
+      await expectLater(
+        old.upsertAll([msg('x1', t: 1)]),
+        throwsA(anything),
+        reason: 'a late write on the signed-out instance must throw',
+      );
+      for (final late in <Future<Object?> Function()>[
+        () => old.reconcilePage(
+          'c1',
+          [msg('x1', t: 1)],
+          asked: const {},
+          reachedStart: false,
+        ),
+        () => old.saveCursor(ChangeCursor(at(1), 'x1')),
+        () => old.remove('x1'),
+        () => old.deleteConversation('c1'),
+        () => old.older('c1', at(5)),
+        () => old.around('c1', 'x1'),
+        () => old.search('hello'),
+        () => old.syncState('c1'),
+        () => old.cursor(),
+      ]) {
+        try {
+          await late();
+        } catch (_) {
+          // A refused late call is fine; what matters is that no file appears.
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expectNoFiles('late call on the old instance');
+      expect(await keys(), isEmpty, reason: 'no key re-created');
+    });
   });
 
   group('store level', () {
@@ -359,7 +387,11 @@ void main() {
       expect(h.file.existsSync(), isTrue, reason: 'close deletes nothing');
       expect(await keys(), keyBefore, reason: 'close keeps the key');
       expect(await s.newest('c1'), isEmpty, reason: 'closed: fallback');
-      await s.upsertAll([msg('m2', t: 2)]);
+      await expectLater(
+        s.upsertAll([msg('m2', t: 2)]),
+        throwsA(anything),
+        reason: 'a write after close must throw',
+      );
 
       final again = realStore('ann');
       expect(ids(await again.newest('c1')), [

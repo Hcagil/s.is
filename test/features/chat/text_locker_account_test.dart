@@ -18,6 +18,7 @@ import '../../support/fakes.dart';
 import '../../support/gated_lock_fakes.dart';
 import '../../support/key_directory_fakes.dart';
 import '../../support/video_fakes.dart';
+import '../../support/wait_for.dart';
 
 const me = Member(userId: 'u1', displayName: 'Maya');
 const next = Member(userId: 'u3', displayName: 'Nil');
@@ -67,7 +68,11 @@ class World {
   void hasSession() => engine.sessions['u2'] = {'idk-bob'};
 }
 
-Future<void> switchDuring(World w, Gate g, {bool queued = false}) async {
+Future<Result<QueuedCiphertext?>> switchDuring(
+  World w,
+  Gate g, {
+  bool queued = false,
+}) async {
   await w.c.read(sessionControllerProvider.future);
   w.c.listen(currentUserIdProvider, (_, _) {});
   final result = w.c
@@ -83,15 +88,22 @@ Future<void> switchDuring(World w, Gate g, {bool queued = false}) async {
   }
   expect(g.reached, isTrue, reason: 'setup: the wait was not reached');
   w.session.set(const SignedOut());
-  await Future<void>.delayed(const Duration(milliseconds: 5));
+  await waitFor(
+    () => w.c.read(currentUserIdProvider) == null,
+    () => 'the sign-out never reached currentUserIdProvider',
+  );
   w.session.set(const Allowed(next));
-  await Future<void>.delayed(const Duration(milliseconds: 5));
+  await waitFor(
+    () => w.c.read(currentUserIdProvider) != null,
+    () => 'the next member never reached currentUserIdProvider',
+  );
   g.open.complete();
   expect(
     await result,
     isA<Err<QueuedCiphertext?>>(),
     reason: "the signed-out person's text must not go on",
   );
+  return result;
 }
 
 void main() {
@@ -157,6 +169,33 @@ void main() {
       expect(w.engine.outbound, isEmpty);
     },
   );
+
+  test('switch during a saved ciphertext read that fails: refused', () async {
+    final w = World();
+    final g = Gate();
+    w.hasSession();
+    await w.queue.save('u1', [
+      QueuedRecord(id: 'm1', conversationId: 'c1', createdAt: DateTime(2026)),
+    ]);
+    w.queue.gate = g;
+    w.queue.fail = true;
+    final r = await switchDuring(w, g, queued: true);
+    expect((r as Err<QueuedCiphertext?>).failure, isA<DeniedFailure>());
+    expect(w.engine.encrypts, isEmpty);
+  });
+
+  test('switch while the phone says it cannot write: refused', () async {
+    final w = World();
+    final g = Gate();
+    w.hasSession();
+    w.engine.writable = false;
+    w.engine.encryptAnswers.add(const Err(SessionPendingFailure()));
+    w.engine.probeGate = g;
+    final r = await switchDuring(w, g);
+    expect((r as Err<QueuedCiphertext?>).failure, isA<DeniedFailure>());
+    expect(w.engine.encrypts, hasLength(1));
+    expect(w.dir.claims, isEmpty);
+  });
 
   test('switch while the session is created: nothing is locked', () async {
     final w = World();

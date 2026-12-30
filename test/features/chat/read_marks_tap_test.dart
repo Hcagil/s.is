@@ -156,7 +156,9 @@ void main() {
             forB();
           }
 
-          for (var i = 0; i < 3; i++) await hop(t);
+          for (var i = 0; i < 3; i++) {
+            await hop(t);
+          }
 
           expect(
             find.text('for b'),
@@ -197,7 +199,9 @@ void main() {
       state(t, AppLifecycleState.hidden);
       state(t, AppLifecycleState.inactive);
       state(t, AppLifecycleState.resumed);
-      for (var i = 0; i < 3; i++) await hop(t);
+      for (var i = 0; i < 3; i++) {
+        await hop(t);
+      }
       expect(two.ids, isNot(contains('c1')));
       expect(server.unread, 1);
       await endApp(t);
@@ -220,4 +224,31 @@ void main() {
     expect(server.unread, 1);
     await endApp(t);
   });
+
+  for (final tap in [true, false]) {
+    testWidgets(
+      'phone order: the message is only on the server while away, ${tap ? "tap" : "no tap"}: A stays unread',
+      (t) async {
+        await start(t, true);
+        await background(t);
+        server.rows.add(_msg('c1-server', 'c1', 'u2', 'only on server'));
+        state(t, AppLifecycleState.hidden);
+        state(t, AppLifecycleState.inactive);
+        state(t, AppLifecycleState.resumed);
+        if (tap) {
+          tapB(t);
+        }
+        for (var i = 0; i < 3; i++) {
+          await hop(t);
+        }
+        expect(
+          two.ids,
+          isNot(contains('c1')),
+          reason: 'markRead(A) was sent: ${two.ids}',
+        );
+        expect(server.unread, 1);
+        await endApp(t);
+      },
+    );
+  }
 }

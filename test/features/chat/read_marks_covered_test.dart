@@ -10,7 +10,7 @@ import 'package:sis/features/chat/domain/message_store.dart' show ChangeCursor;
 import 'package:sis/features/chat/presentation/profile_pages.dart';
 import 'package:sis/features/chat/presentation/message_screen.dart';
 
-import '../../support/offline_app.dart' show hop, listStored, startApp, endApp;
+import '../../support/offline_app.dart' show hop, listStored, startApp;
 import '../../support/offline_net.dart' show Net;
 import 'read_above_rig.dart';
 
@@ -42,14 +42,11 @@ void main() {
   setUp(setUpPhone);
   tearDown(tearDownPhone);
 
-  late int told;
-
   /// Open the chat at the bottom and mark all messages as read.
   Future<void> inChat(WidgetTester t) async {
     await runApp(t);
     await openByTap(t);
     expect(server.unread, 0, reason: 'fixture: all read');
-    told = server.told;
   }
 
   /// Helper to open the person page over the chat.

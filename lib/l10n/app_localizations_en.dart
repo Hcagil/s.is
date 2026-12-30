@@ -1165,6 +1165,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachLoadMoreFailed => 'Could not load more photos.';
 
   @override
+  String adminSendTo(String name) {
+    return 'To: $name';
+  }
+
+  @override
+  String get adminSendToNew => 'To a new conversation';
+
+  @override
   String attachLimit(int count) {
     return 'You can send up to $count photos at once.';
   }

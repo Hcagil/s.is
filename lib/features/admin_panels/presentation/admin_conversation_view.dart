@@ -330,6 +330,7 @@ class AdminConversationView extends ConsumerWidget {
                       AdminTalkComposer(
                         key: ValueKey('admin-composer-$conv'),
                         conv: conv,
+                        title: parts.first,
                         about: about,
                         compact: room != null,
                         showChip:

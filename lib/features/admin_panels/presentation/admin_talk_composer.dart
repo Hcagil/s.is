@@ -33,6 +33,7 @@ class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({
     super.key,
     this.conv,
+    this.title,
     this.about,
     this.compact = false,
     this.showChip = true,
@@ -44,6 +45,9 @@ class AdminTalkComposer extends ConsumerStatefulWidget {
   /// False hides the chip only: the message still carries the mock.
   final bool showChip;
   final String? conv;
+
+  /// The name of [conv], as its header shows it.
+  final String? title;
 
   /// The mock this box is about (opened from a mock), or null.
   final AdminMockAbout? about;
@@ -379,6 +383,22 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final presses = ref.read(adminSendPressProvider.notifier);
     final conv = widget.conv;
     final about = _about;
+    // Fixed now, with [conv]: the line names where this send goes.
+    final l = AppLocalizations.of(context);
+    final name = widget.title;
+    final to = conv == null
+        ? l.adminSendToNew
+        : name == null || name.isEmpty
+        ? null
+        : l.adminSendTo(name);
+    // The panels' side note size; the colour stays the picker's own.
+    final side = Theme.of(context).textTheme.bodySmall;
+    final toStyle = TextStyle(
+      fontSize: side?.fontSize,
+      fontWeight: side?.fontWeight,
+      height: side?.height,
+      letterSpacing: side?.letterSpacing,
+    );
     final wiped = _wipeWatch(panels, files);
     final textAtSend = _c.text;
     final lockedAt = panels.lockCount;
@@ -396,6 +416,8 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         caption: _c.text,
         captionMax: adminDraftMax,
         onCaption: (t) => typed = t,
+        to: to,
+        toStyle: toStyle,
       );
       // Asked before the hold ends: a lock made by ending it keeps the pick.
       gone = panels.lockedSince(lockedAt);

@@ -28,6 +28,7 @@ Future<({List<PickedImage> images, String caption})?> showAttachmentPreview(
   Rect? from,
   ValueChanged<String>? onCaption,
   String? to,
+  TextStyle? toStyle,
 }) => Navigator.of(context).push<({List<PickedImage> images, String caption})>(
   fadeScaleRoute(
     from: from,
@@ -40,6 +41,7 @@ Future<({List<PickedImage> images, String caption})?> showAttachmentPreview(
       captionMax: captionMax,
       onCaption: onCaption,
       to: to,
+      toStyle: toStyle,
     ),
   ),
 );
@@ -55,10 +57,14 @@ class AttachmentPreviewPage extends ConsumerStatefulWidget {
     this.captionMax = maxMessageLength,
     this.onCaption,
     this.to,
+    this.toStyle,
   });
 
   /// One small line under the count: where the send goes. Null: no line.
   final String? to;
+
+  /// Laid over the small text style of the line (Talk's side note size).
+  final TextStyle? toStyle;
 
   final int captionMax;
 
@@ -487,7 +493,8 @@ class _AttachmentPreviewPageState extends ConsumerState<AttachmentPreviewPage> {
                 key: const ValueKey('preview-to'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.merge(widget.toStyle),
               ),
           ],
         ),

@@ -391,6 +391,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         : name == null || name.isEmpty
         ? null
         : l.adminSendTo(name);
+    // The panels' side note size; the colour stays the picker's own.
+    final side = Theme.of(context).textTheme.bodySmall;
+    final toStyle = TextStyle(
+      fontSize: side?.fontSize,
+      fontWeight: side?.fontWeight,
+      height: side?.height,
+      letterSpacing: side?.letterSpacing,
+    );
     final wiped = _wipeWatch(panels, files);
     final textAtSend = _c.text;
     final lockedAt = panels.lockCount;
@@ -409,6 +417,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         captionMax: adminDraftMax,
         onCaption: (t) => typed = t,
         to: to,
+        toStyle: toStyle,
       );
       // Asked before the hold ends: a lock made by ending it keeps the pick.
       gone = panels.lockedSince(lockedAt);

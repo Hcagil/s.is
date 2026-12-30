@@ -35,6 +35,7 @@ showAttachmentSheet(
   int captionMax = maxMessageLength,
   ValueChanged<String>? onCaption,
   String? to,
+  TextStyle? toStyle,
 }) async {
   final result =
       await showModalBottomSheet<
@@ -51,6 +52,7 @@ showAttachmentSheet(
           captionMax: captionMax,
           onCaption: onCaption,
           to: to,
+          toStyle: toStyle,
         ),
       );
   return result ??
@@ -217,10 +219,14 @@ class AttachmentSheet extends ConsumerStatefulWidget {
     this.captionMax = maxMessageLength,
     this.onCaption,
     this.to,
+    this.toStyle,
   });
 
   /// Where the send goes, one line on the big view. Null (chats): none.
   final String? to;
+
+  /// Laid over the small text style of that line (Talk's side note size).
+  final TextStyle? toStyle;
 
   /// The longest caption the big photo view lets the member type.
   final int captionMax;
@@ -352,6 +358,7 @@ class _AttachmentSheetState extends ConsumerState<AttachmentSheet> {
       from: from,
       onCaption: widget.onCaption,
       to: widget.to,
+      toStyle: widget.toStyle,
     );
     if (!mounted) return;
     if (result == null) {
@@ -514,7 +521,29 @@ class _AttachmentSheetState extends ConsumerState<AttachmentSheet> {
     // sheet nor press anything under it (flutter/flutter#173453).
     return PopScope(
       canPop: !_opening,
-      child: AbsorbPointer(absorbing: _opening, child: _buildBody(context)),
+      child: AbsorbPointer(
+        absorbing: _opening,
+        child: widget.to == null
+            ? _buildBody(context)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text(
+                      widget.to!,
+                      key: const ValueKey('sheet-to'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.merge(widget.toStyle),
+                    ),
+                  ),
+                  _buildBody(context),
+                ],
+              ),
+      ),
     );
   }
 

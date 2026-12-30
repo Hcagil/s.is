@@ -143,6 +143,7 @@ Future<NetChat> startApp(
   NetChat Function(Net net)? chatOf,
   Stream<void>? rejoined,
   List<Override> extra = const [],
+  PushSourceFake? push,
 }) async {
   // locale lines from pumpList
   t.platformDispatcher.localesTestValue = [const Locale('tr')];
@@ -182,7 +183,7 @@ Future<NetChat> startApp(
           NotificationSettingsFake(),
         ),
         chatArchiveRepositoryProvider.overrideWithValue(ChatArchiveFake()),
-        pushSourceProvider.overrideWithValue(PushSourceFake()),
+        pushSourceProvider.overrideWithValue(push ?? PushSourceFake()),
         pushRegistryProvider.overrideWithValue(PushRegistryFake()),
         notificationExplainerStoreProvider.overrideWithValue(
           NotificationExplainerStoreFake(shown: true),

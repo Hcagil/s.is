@@ -220,6 +220,11 @@ void main() {
     );
 
     test('a row that arrived live during the open is kept', () async {
+      // The open chat is on the server's list, as for a real member: a list
+      // read without it would take it for a gone chat.
+      chat.conversationsResult = Ok([
+        Conversation(id: 'c1', lastMessageAt: at(59)),
+      ]);
       chat.messagesResult = Ok(_rows(0, 60));
       chat.holdMessages();
       c.read(openConversationProvider.notifier).open('c1');

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide runApp;
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/domain/member.dart';
@@ -67,7 +68,11 @@ Message _msg(
 );
 
 late TwoChat two;
-Future<void> start(WidgetTester t, bool scrolled) async {
+Future<void> start(
+  WidgetTester t,
+  bool scrolled, {
+  List<Override> extra = const [],
+}) async {
   await startApp(
     t,
     net: Net(),
@@ -76,6 +81,7 @@ Future<void> start(WidgetTester t, bool scrolled) async {
     rows: const [],
     history: const [],
     chatOf: (net) => chat = two = TwoChat(net, server),
+    extra: extra,
   );
   t.view.physicalSize = const Size(800, 1200);
   await listStored(t);

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/sis_app.dart';
 import 'package:sis/core/failure.dart';
@@ -141,6 +142,7 @@ Future<NetChat> startApp(
   Gallery? gallery,
   NetChat Function(Net net)? chatOf,
   Stream<void>? rejoined,
+  List<Override> extra = const [],
 }) async {
   // locale lines from pumpList
   t.platformDispatcher.localesTestValue = [const Locale('tr')];
@@ -227,6 +229,7 @@ Future<NetChat> startApp(
         chatFileRepositoryProvider.overrideWithValue(NetFiles(net)),
         stickerRepositoryProvider.overrideWithValue(NetStickers(net)),
         recentStickerStoreProvider.overrideWithValue(RecentStickerStoreFake()),
+        ...extra,
       ],
       child: const SisApp(),
     ),

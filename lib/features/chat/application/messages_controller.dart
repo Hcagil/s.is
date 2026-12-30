@@ -22,6 +22,9 @@ class OlderLoading extends Notifier<bool> {
   void set(bool loading) => state = loading;
 }
 
+/// What a server read carries to the write of its answer: the store that gave the stamp, who asked, and the stamp (null: unreadable, the rows are not saved).
+typedef _Ticket = ({MessageStore store, String? member, DeleteStamp? stamp});
+
 /// Messages of the open conversation, oldest first.
 ///
 /// The initial read and the Realtime stream are merged by message id.
@@ -34,8 +37,6 @@ class OlderLoading extends Notifier<bool> {
 /// pending bubble in place, whichever answer arrives first -- the POST
 /// response or the Realtime echo of the same insert -- so the sender's own
 /// message appears exactly once, never twice.
-/// What a server read carries to the write of its answer: the store that gave the stamp, who asked, and the stamp (null: unreadable, the rows are not saved).
-typedef _Ticket = ({MessageStore store, String? member, DeleteStamp? stamp});
 
 class MessagesController extends AsyncNotifier<List<Message>> {
   /// Whether the shown list is a [jumpToAround] snapshot rather than the
@@ -112,7 +113,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// dropped.
   int _epoch = 0;
 
-  /// Bumped when a chat is opened anew (also by another member) and when one is deleted: an older jump answer is then dropped.
+  /// Bumped when a chat is opened anew (also by another member): an older jump answer is then dropped.
   int _opened = 0;
 
   /// True once the oldest message of the conversation is loaded (a read that
@@ -231,7 +232,6 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (_memory.length > 8) _memory.remove(_memory.keys.first);
   }
 
-  /// A chat the member deleted keeps nothing of this run: not its remembered page, and no late jump into it.
   /// Deletes per chat on this phone, for [_ownAnswer].
   final _deletes = <String, int>{};
 
@@ -263,9 +263,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     };
   }
 
+  /// A chat the member deleted keeps nothing of this run: not its remembered page, and no late jump into it.
   void forgetChat(String conversationId) {
     _deletes[conversationId] = (_deletes[conversationId] ?? 0) + 1;
-    _opened++;
     _memory.remove(conversationId);
     if (_stateFor == conversationId) _stateFor = null;
   }
@@ -2010,6 +2010,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (conversationId == null) return const Err(DeniedFailure());
     _requestedAnchorId = anchor.id;
     final opened = _opened;
+    final deletes = _deletes[conversationId] ?? 0;
     // From the phone when it provably holds the whole window, else the server.
     final store = _storeOf(ref);
     final stamp = store == null ? null : _stamp(store);
@@ -2025,7 +2026,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
               .read(chatRepositoryProvider)
               .messagesAround(conversationId, anchor);
     // The chat was deleted or opened anew meanwhile: nothing of this answer is kept or shown.
-    if (opened != _opened) return const Ok(null);
+    if (opened != _opened || deletes != (_deletes[conversationId] ?? 0)) {
+      return const Ok(null);
+    }
     if (local == null && result is Ok<List<Message>> && ref.mounted) {
       _persist(result.value, ticket: ticket);
     }

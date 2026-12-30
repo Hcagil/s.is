@@ -59,7 +59,10 @@ class SpyStore implements MessageStore {
   }
 
   @override
-  Future<void> upsertAll(List<Message> messages, {DeleteStamp? askedAt}) {
+  Future<Set<String>> upsertAll(
+    List<Message> messages, {
+    DeleteStamp? askedAt,
+  }) {
     calls.add('upsert:${[for (final m in messages) m.id].join(',')}');
     return inner.upsertAll(messages, askedAt: askedAt);
   }

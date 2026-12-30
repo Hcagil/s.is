@@ -22,6 +22,7 @@ import 'group_settings_fakes.dart';
 
 import 'chat_delete_fakes.dart';
 import 'drift_stores.dart';
+import 'store_spy.dart';
 import 'fakes.dart';
 import 'video_fakes.dart';
 import '../features/chat/data/store/store_harness.dart';
@@ -102,7 +103,12 @@ const chatC1 = Conversation(id: 'c1', other: bora);
 const chatG1 = Conversation(id: 'g1', title: 'Hikers', other: bora);
 
 class Phone {
-  Phone(Directory dir, String key, [List<Override> session = const []]) {
+  Phone(
+    Directory dir,
+    String key, [
+    List<Override> session = const [],
+    MessageStore Function(DriftMessageStore)? wrap,
+  ]) {
     chat.conversationsResult = const Ok([chatC1, chatG1]);
     chat.history['c1'] = rows('zebrafish', 120);
     chat.history['g1'] = rows('hiker', 2, conv: 'g1');
@@ -117,7 +123,20 @@ class Phone {
           sessionControllerProvider.overrideWith(Session.new),
         groupSettingsRepositoryProvider.overrideWithValue(groups),
         chatDeleteRepositoryProvider.overrideWithValue(del),
-        ...driftStoreOverrides(dir, key),
+        if (wrap == null)
+          ...driftStoreOverrides(dir, key)
+        else ...[
+          messageStoreProvider.overrideWith((ref) {
+            final real = driftStore(
+              ref.watch(currentUserIdProvider) ?? '',
+              dir,
+              key,
+            );
+            ref.onDispose(real.close);
+            return wrap(real);
+          }),
+          ...driftStoreOverrides(dir, key).skip(1),
+        ],
       ],
     );
     c.listen(sessionControllerProvider, (_, _) {});
@@ -133,8 +152,11 @@ class Phone {
   late final del = ChatDeleteFake(chat: chat);
   late final ProviderContainer c;
 
-  DriftMessageStore get store =>
-      c.read(messageStoreProvider) as DriftMessageStore;
+  DriftMessageStore get store {
+    final s = c.read(messageStoreProvider);
+    return (s is SpyStore ? s.inner : s) as DriftMessageStore;
+  }
+
   List<String> shown() => [
     for (final m in c.read(messagesProvider).value ?? const <Message>[]) m.body,
   ];

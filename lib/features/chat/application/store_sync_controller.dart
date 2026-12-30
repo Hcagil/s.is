@@ -156,15 +156,11 @@ class StoreSyncController {
       await _removeVanished(_ref, store, m);
     }
     if (keep.isEmpty) return const [];
-    await store.upsertAll(keep, askedAt: askedAt);
-    // The store leaves out rows of a chat deleted meanwhile; the list must not show them.
-    final held = <String>{};
-    for (final chat in {for (final m in keep) m.conversationId}) {
-      held.addAll(await store.messageIds(chat));
-    }
+    final written = await store.upsertAll(keep, askedAt: askedAt);
+    // The list gets only the rows the store kept.
     return [
       for (final m in keep)
-        if (held.contains(m.id)) m,
+        if (written.contains(m.id)) m,
     ];
   }
 

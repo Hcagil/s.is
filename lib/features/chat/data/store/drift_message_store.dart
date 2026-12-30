@@ -576,8 +576,8 @@ final class DriftMessageStore
       });
     }
 
-    // The check, the write and the answer are one transaction.
-    return db.transaction(body);
+    // With a stamp the check, the write and the answer are one transaction; without one nothing reads the answer.
+    return askedAt == null ? body() : db.transaction(body);
   }, write: true);
 
   /// Marks the chats of private rows. Call inside the transaction that writes the rows, with the rows really written. A received row (real seal) is strict: a mark that fails stops the save. An own sent row (sentHash) is the sender's only readable copy: its mark is tried in a nested transaction, so a failure never stops the save.

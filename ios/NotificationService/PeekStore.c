@@ -176,7 +176,7 @@ static int write_mark(sqlite3 *db, const char *conversation_id) {
   return rc == SQLITE_DONE ? SQLITE_OK : rc;
 }
 
-/* One row, plus the chat mark when mark is set, in one BEGIN IMMEDIATE transaction; *result is 0 saved, 3 skipped, 4 other (only meaningful when SQLITE_OK is returned). */
+/* One row, plus the chat mark when mark is set (also without a row for an unknown chat), in one BEGIN IMMEDIATE transaction; *result is 0 saved, 3 skipped, 4 other (only meaningful when SQLITE_OK is returned). */
 static int save_once(sqlite3 *db, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros, int mark, int *result) {
   sqlite3_stmt *stmt;
   *result = 4;
@@ -202,7 +202,17 @@ static int save_once(sqlite3 *db, const char *conversation_id, const char *messa
     return rc == SQLITE_OK ? SQLITE_ERROR : rc;
   }
   int saved = sqlite3_changes(db) == 1;
-  if (saved && mark) {
+  char *chat = NULL;
+  if (mark && !saved) {
+    rc = query_text(db, "SELECT '1' FROM conversations WHERE id = ?1", conversation_id, NULL, &chat);
+    if (rc != SQLITE_OK) {
+      sqlite3_exec(db, "ROLLBACK;", 0, 0, 0);
+      return rc;
+    }
+  }
+  int unknown = chat == NULL;
+  free(chat);
+  if (mark && (saved || unknown)) {
     rc = write_mark(db, conversation_id);
     if (rc != SQLITE_OK) {
       sqlite3_exec(db, "ROLLBACK;", 0, 0, 0);

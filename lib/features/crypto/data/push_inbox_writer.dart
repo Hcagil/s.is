@@ -82,8 +82,13 @@ String _write({
         ],
       );
       final saved = db.updatedRows == 1;
-      if (saved) {
-        // Same transaction as the row: both or neither. The earliest time stays.
+      final mark =
+          saved ||
+          db.select('SELECT 1 FROM conversations WHERE id = ?;', [
+            conversationId,
+          ]).isEmpty;
+      if (mark) {
+        // Same transaction as the row. A chat the phone does not know yet is marked without a row (fail closed). The earliest time stays.
         db.execute(
           r"INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value = '' OR meta.value GLOB '*[^0-9]*' OR CAST(meta.value AS INTEGER) > CAST(excluded.value AS INTEGER);",
           [heldMetaKey(conversationId), _heldTimeUnknown.toString()],

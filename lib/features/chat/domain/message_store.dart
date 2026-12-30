@@ -46,6 +46,10 @@ final class StoreWriteException implements Exception {
 /// Only the store reads inside it.
 typedef DeleteStamp = Map<String, String>;
 
+/// The key of a chat's delete mark in a [DeleteStamp].
+String chatDeletedMetaKey(String conversationId) =>
+    'chat_deleted:$conversationId';
+
 abstract interface class MessageStore {
   /// Newest [limit] stored messages of [conversationId], oldest first.
   Future<List<Message>> newest(String conversationId, {int limit = 50});

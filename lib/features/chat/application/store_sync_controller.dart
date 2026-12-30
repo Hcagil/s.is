@@ -137,7 +137,7 @@ class StoreSyncController {
       a.updatedAt.isAfter(b.updatedAt) ||
       (a.updatedAt.isAtSameMomentAs(b.updatedAt) && a.id.compareTo(b.id) > 0);
 
-  Future<List<Message>> _write(
+  Future<List<Message>?> _write(
     MessageStore store,
     List<Message> rows,
     DeleteStamp askedAt,
@@ -157,14 +157,14 @@ class StoreSyncController {
     }
     if (keep.isEmpty) return const [];
     await store.upsertAll(keep, askedAt: askedAt);
-    // The store leaves out rows of a chat deleted meanwhile; the list must not show them.
-    final held = <String>{};
-    for (final chat in {for (final m in keep) m.conversationId}) {
-      held.addAll(await store.messageIds(chat));
-    }
+    // The store leaves out rows of a chat deleted meanwhile; the list must not show them. Null: that cannot be read, so the round fails and the page is asked again.
+    final now = await _stamp(store);
+    if (now == null) return null;
     return [
       for (final m in keep)
-        if (held.contains(m.id)) m,
+        if (now[chatDeletedMetaKey(m.conversationId)] ==
+            askedAt[chatDeletedMetaKey(m.conversationId)])
+          m,
     ];
   }
 
@@ -188,6 +188,10 @@ class StoreSyncController {
       final last = r.value.last;
       if (last == null) return true;
       final kept = await _write(store, r.value.messages, askedAt);
+      if (kept == null) {
+        _lost = true;
+        return false;
+      }
       // The list shows the new previews and unread counts at once, not after its own server read.
       // The store is one per account: another account's rows never reach the list.
       if (_ref.mounted &&

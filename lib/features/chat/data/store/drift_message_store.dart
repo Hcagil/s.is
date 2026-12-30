@@ -1263,10 +1263,6 @@ String heldMetaKey(String conversationId) => 'held:$conversationId';
 /// The meta key prefix of the vanished-message tombstones of a chat (key = prefix + message id).
 String vanishedMetaPrefix(String conversationId) => 'vanished:$conversationId:';
 
-/// Meta key that changes each time the chat is deleted from this phone.
-String chatDeletedMetaKey(String conversationId) =>
-    'chat_deleted:$conversationId';
-
 /// The meta key prefix of ids removed from this phone (delete for me).
 const hiddenMetaPrefix = 'hidden:';
 

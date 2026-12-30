@@ -1118,7 +1118,13 @@ final class DriftMessageStore
     ];
     Iterable<String> pathsOf(StoredMessageRow r) sync* {
       if (r.extra == null) return;
-      final x = jsonDecode(r.extra!) as Map<String, dynamic>;
+      final Object? x;
+      try {
+        x = jsonDecode(r.extra!);
+      } on FormatException {
+        return;
+      }
+      if (x is! Map) return;
       final ap = x['ap'];
       // The small copy and the thumbnail are cached beside the file.
       if (ap is String) yield* [ap, '$ap.s', '$ap.t'];
@@ -1133,7 +1139,7 @@ final class DriftMessageStore
           await (db.select(db.messages)..where(
                 (t) =>
                     t.conversationId.equals(conversationId).not() &
-                    t.extra.isNotNull(),
+                    (t.extra.like('%"ap":%') | t.extra.like('%"image":%')),
               ))
               .get();
       for (final r in others) {

@@ -782,12 +782,17 @@ the truth (DECISIONS 2026-10-17).
     delete is not saved after it.
   - The same erase, also for a chat the list drops, takes the chat's read marks,
     opened reaction emojis, downloaded files and cached photos; a file another
-    chat's message uses stays. An erase the app did not finish runs at the next
-    start. Not erased: messages still waiting to be sent and their files, and
-    what the member saved outside the app's own folders.
+    chat's message uses stays. An erase the app did not finish, or a file it
+    could not delete, is tried again at the next start. Not erased: messages
+    still waiting to be sent and their files, and what the member saved outside
+    the app's own folders.
+  - Not erased yet: files of messages removed before the chat delete (delete
+    for me, vanished, and all but the main photo of one deleted for everyone)
+    stay until sign-out; so does a deleted group's own picture.
   - If the lookup of the app folders fails once at sign-out, the paths of the
-    waiting files are written to `queue_erase.json` beside the database, and the
-    files are deleted when the next member's send queue loads.
+    waiting files are written to `queue_erase.json` beside the database, in
+    clear text with their file names. It stays until the next sign-in, when the
+    send queue loads and deletes the files.
   - App start, resume, sign-in and a rejoin of the live connection start a
     catch-up.
   - An answer to a server read is saved only to the store that was open when it

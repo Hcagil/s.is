@@ -174,10 +174,7 @@ final class DriftSendQueueStore
         // Which files are the app's own cannot be told now: noted beside the database, finished at the next start.
         if (paths.isNotEmpty) {
           final note = await _store.besideStore(_noteName);
-          final old = await note.exists()
-              ? (jsonDecode(await note.readAsString()) as List).cast<String>()
-              : const <String>[];
-          await note.writeAsString(jsonEncode([...old, ...paths]), flush: true);
+          await _writeNote(note, [...await _noted(note), ...paths]);
         }
       } else {
         for (final p in paths) {
@@ -191,6 +188,23 @@ final class DriftSendQueueStore
   }
 
   static const _noteName = 'queue_erase.json';
+
+  /// The paths in the note; empty when it is missing or broken.
+  static Future<List<String>> _noted(File note) async {
+    try {
+      if (!await note.exists()) return const [];
+      return (jsonDecode(await note.readAsString()) as List).cast<String>();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Written aside, then renamed: a kill never leaves half a note.
+  static Future<void> _writeNote(File note, List<String> paths) async {
+    final part = File('${note.path}.part');
+    await part.writeAsString(jsonEncode(paths), flush: true);
+    await part.rename(note.path);
+  }
 
   /// Files outside the app's own folders are the member's own and are never deleted.
   static Future<void> _deleteOwn(List<String> own, String p) async {
@@ -207,11 +221,20 @@ final class DriftSendQueueStore
     try {
       final note = await _store.besideStore(_noteName);
       if (!await note.exists()) return;
-      for (final p
-          in (jsonDecode(await note.readAsString()) as List).cast<String>()) {
-        await _deleteOwn(own, _rerootOne(p, own));
+      final left = <String>[];
+      for (final p in await _noted(note)) {
+        final at = _rerootOne(p, own);
+        await _deleteOwn(own, at);
+        if (await File(at).exists() &&
+            own.any((d) => path.isWithin(d, path.normalize(at)))) {
+          left.add(p);
+        }
       }
-      await note.delete();
+      if (left.isEmpty) {
+        await note.delete();
+      } else {
+        await _writeNote(note, left);
+      }
     } catch (_) {} // the note stays for the next start
   }
 

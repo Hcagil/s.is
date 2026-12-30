@@ -1076,15 +1076,22 @@ Future<void> _eraseLeftovers(Ref ref, MessageStore store) async {
     final files = ref.read(deviceFilesProvider);
     final cache = ref.read(attachmentCacheProvider);
     for (final e in (await notes.leftovers()).entries) {
-      for (final path in e.value.cachePaths) {
-        await cache.remove(path);
-      }
-      if (files is ErasableFiles) {
-        for (final id in e.value.messageIds) {
-          await (files as ErasableFiles).remove(id);
+      try {
+        for (final path in e.value.cachePaths) {
+          await cache.remove(path);
+          if (await cache.read(path) != null) {
+            throw StateError('cached file not erased');
+          }
         }
+        if (files is ErasableFiles) {
+          for (final id in e.value.messageIds) {
+            await (files as ErasableFiles).remove(id);
+          }
+        }
+        await notes.leftoverErased(e.key);
+      } catch (_) {
+        // not erased: the note stays for the next start
       }
-      await notes.leftoverErased(e.key);
     }
   } catch (_) {} // not erased: the note stays for the next start
 }

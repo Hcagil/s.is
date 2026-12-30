@@ -92,8 +92,9 @@ class StoreSyncController {
       complete = cursor == null
           ? await _startFeed(store)
           : await _applyChanges(store, cursor);
-    } catch (_) {
+    } catch (e) {
       // A write failed: as a failed read, never out of run()'s loop.
+      log('sync write failed: ${e.runtimeType}', name: 'sis.store');
       _lost = true;
     }
     // Told here, not at the end of the pass, so a long history fill holds no mark.

@@ -14,6 +14,7 @@ import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 import 'package:sis/features/crypto/data/drift_security_code_store.dart';
+import 'package:sis/features/crypto/data/push_inbox_writer.dart';
 import 'package:sis/features/crypto/data/olm_key_engine.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
 
@@ -166,6 +167,7 @@ void main() {
     return d?.microsecondsSinceEpoch;
   }
 
+  final far = DateTime.utc(9999).microsecondsSinceEpoch;
   int us(int t) => at(t).microsecondsSinceEpoch;
 
   Future<(Process, StreamIterator<String>)> otherProcessHolds(int ms) async {
@@ -203,23 +205,29 @@ void main() {
     });
   });
 
-  test('private save: 0, one row, mark = row time, read by the app', () async {
+  test('private save: 0, one row, far-future mark, read by the app', () async {
     expect(write(), 0);
     expect(rawRows(), hasLength(1));
-    expect(await held(), us(5));
+    expect(await held(), far);
   });
 
-  test('an earlier private text moves the mark', () async {
-    expect(write(), 0);
-    expect(write(id: 'n2', t: 2), 0);
-    expect(await held(), us(2));
-  });
-
-  test('a later text and a replay never move the mark', () async {
-    expect(write(), 0);
+  test('a private save never moves a server time already kept', () async {
+    final s = open();
+    await DriftSecurityCodeStore(
+      store: s,
+      sessions: OlmKeyEngine(),
+      pickleKey: _PickleKey(),
+    ).markHeld('c1', at(5));
+    await s.close();
+    expect(write(t: 2), 0);
     expect(write(id: 'n2', t: 9), 0);
-    expect(write(t: 1), 3);
     expect(await held(), us(5));
+  });
+
+  test('a replay is skipped and leaves the far-future mark', () async {
+    expect(write(), 0);
+    expect(write(t: 1), 3);
+    expect(await held(), far);
   });
 
   test('skipped (3): no row, no mark', () async {
@@ -261,6 +269,30 @@ void main() {
     expect(write(fn: plain), 0);
     expect(rawRows(), hasLength(1));
     expect(await held(), isNull);
+  });
+
+  test('C and the Android writer spell the same far-future time', () async {
+    expect(write(), 0);
+    final fromC = await held();
+    final db = raw();
+    db.execute("DELETE FROM meta WHERE key = 'held:c1'");
+    db.close();
+    expect(
+      writePushInbox(
+        path: h.file.path,
+        keyHex: key,
+        conversationId: 'c1',
+        messageId: 'n2',
+        peerUserId: 'alice',
+        body: 'x',
+        sealed: _sealed,
+        receivedAtMicros: us(5),
+        budgetMs: 3000,
+      ),
+      'saved',
+    );
+    expect(await held(), fromC);
+    expect(fromC, far);
   });
 
   test('text guard: the Swift extension marks only the opened locked text', () {

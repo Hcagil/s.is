@@ -47,8 +47,9 @@ class DiskMark extends Mark {
 Future<void> pushOrder(
   bool retry,
   bool markByHand,
-  void Function(Rig) answer,
-) async {
+  void Function(Rig) answer, {
+  bool sweep = true,
+}) async {
   final h = await StoreHarness.create();
   final key = await h.newKey();
   var store = h.open(owner: me.userId, key: key);
@@ -99,8 +100,10 @@ Future<void> pushOrder(
     reason: 'setup',
   );
   if (markByHand) await DiskMark(store).markHeld('c1', at(5));
-  await inbox.sweepPushInbox(at(100));
-  expect(await inbox.pushInbox(), isEmpty, reason: 'setup');
+  if (sweep) {
+    await inbox.sweepPushInbox(at(100));
+    expect(await inbox.pushInbox(), isEmpty, reason: 'setup');
+  }
   expect(
     await store.newest('c1'),
     isEmpty,
@@ -139,6 +142,10 @@ void main() {
       test(
         'control B $what, saved by a notification and marked, $name: nothing plain',
         () => pushOrder(retry, true, answer),
+      );
+      test(
+        'B $what, at once after the notification (no sync yet), $name: nothing plain',
+        () => pushOrder(retry, false, answer, sweep: false),
       );
     }
   }

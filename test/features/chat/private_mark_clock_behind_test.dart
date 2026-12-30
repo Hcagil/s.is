@@ -43,6 +43,7 @@ final locked = Message(
 Future<void> run({
   required Duration phoneBehind,
   required bool storedBefore,
+  bool laterPlain = false,
 }) async {
   final h = await StoreHarness.create();
   final key = await h.newKey();
@@ -97,20 +98,28 @@ Future<void> run({
     memory: () => codes,
   );
 
-  final out = await opener.open([...old, locked]);
+  final out = await opener.open([
+    ...old,
+    locked,
+    if (laterPlain) plain('p3', const Duration(hours: -1)),
+  ]);
   opener.dispose();
 
   expect(
     (await codes.heldSince('c1'))!.microsecondsSinceEpoch,
-    phone.microsecondsSinceEpoch,
-    reason: 'setup: earliest stays',
+    server.microsecondsSinceEpoch,
+    reason: 'setup: the server time won',
   );
   expect(
     {
       for (final m in out)
         if (m.id != 'l1') m.id: m.body,
     },
-    {'p1': 'words p1', 'p2': 'words p2'},
+    {
+      'p1': 'words p1',
+      'p2': 'words p2',
+      if (laterPlain) 'p3': lockedBodyPlaceholder,
+    },
   );
 }
 
@@ -123,12 +132,19 @@ void main() {
   test(
     '8 phone clock a day behind, texts not yet stored: older plain texts stay readable',
     () => run(phoneBehind: const Duration(days: 1), storedBefore: false),
-    skip: 'TRUE TODAY (red without skip): the notification writes the mark with the phone clock, so a phone a day behind shows the partner\'s honest older plain texts locked. Waits for a decision.',
   );
 
   test(
     '8 phone clock a day behind, texts already stored: older plain texts stay readable',
     () => run(phoneBehind: const Duration(days: 1), storedBefore: true),
-    skip: 'TRUE TODAY (red without skip): the notification writes the mark with the phone clock, so a phone a day behind shows the partner\'s honest older plain texts locked. Waits for a decision.',
+  );
+
+  test(
+    'after the app opens the locked row the server time holds: later plain text locked, earlier not',
+    () => run(
+      phoneBehind: const Duration(days: 1),
+      storedBefore: false,
+      laterPlain: true,
+    ),
   );
 }

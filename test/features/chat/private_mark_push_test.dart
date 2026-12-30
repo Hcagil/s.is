@@ -99,12 +99,13 @@ void main() {
   });
 
   final five = at(5).microsecondsSinceEpoch;
+  final far = DateTime.utc(9999).microsecondsSinceEpoch;
 
   test('A the saved private text marks its chat with the row time, also after a reopen', () async {
     expect(write(), 'saved');
     expect(rawRows(), hasLength(1), reason: 'setup');
-    expect(await held(), five);
-    expect(await held(), five);
+    expect(await held(), far);
+    expect(await held(), far);
   });
 
   test('A the mark survives the sweep of the inbox', () async {
@@ -113,7 +114,7 @@ void main() {
     await (s as PushInboxStore).sweepPushInbox(at(100));
     expect(rawRows(), isEmpty, reason: 'setup');
     await s.close();
-    expect(await held(), five);
+    expect(await held(), far);
   });
 
   test('A the mark survives the real row replacing the inbox row', () async {
@@ -122,7 +123,7 @@ void main() {
     await s.upsertAll([msg('n1', sender: 'u2', body: 'real')]);
     expect(rawRows(), isEmpty, reason: 'setup');
     await s.close();
-    expect(await held(), five);
+    expect(await held(), far);
   });
 
   test('C control: a mark written by hand is read back', () async {
@@ -141,16 +142,22 @@ void main() {
     expect(rawRows().single['received_at'], five);
   });
 
-  test('C a later private text never moves the time', () async {
-    write();
-    write(id: 'n2', t: 9);
+  test('C a push never moves a server time already kept', () async {
+    final s = open();
+    await codes(s).markHeld('c1', at(5));
+    await s.close();
+    expect(write(t: 2), 'saved');
+    expect(write(id: 'n2', t: 9), 'saved');
     expect(await held(), five);
   });
 
-  test('C an earlier private text keeps the earliest time', () async {
-    write();
-    expect(write(id: 'n2', t: 2), 'saved');
-    expect(await held(), at(2).microsecondsSinceEpoch);
+  test('C after a push the server time brings the mark down', () async {
+    expect(write(), 'saved');
+    expect(await held(), far, reason: 'setup');
+    final s = open();
+    await codes(s).markHeld('c1', at(5));
+    await s.close();
+    expect(await held(), five);
   });
 
   test('C skipped or refused writes leave no mark', () async {

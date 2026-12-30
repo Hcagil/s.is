@@ -776,18 +776,18 @@ the truth (DECISIONS 2026-10-17).
   - A chat delete on this phone erases the chat's stored rows, and drops the
     newest page kept in memory, when the server accepts it (after the 5 s undo);
     a refused delete erases nothing. A message that lands while the request is
-    still out is erased from the phone with the rest; whether a later read
-    brings it back is not tested. The mark `held:<chat id>` stays, and so does `chat_deleted:<chat id>` (an id and
+    still out is erased from the phone with the rest; messages from before the
+    server's hide time stay hidden, later ones come back. The mark `held:<chat id>` stays, and so does `chat_deleted:<chat id>` (an id and
     a counter, no text) until the store is erased: a page asked before the
     delete is not saved after it.
   - The same erase, also for a chat the list drops, takes the chat's read marks,
     opened reaction emojis, downloaded files and cached photos; a file another
     chat's message uses stays. An erase the app did not finish runs at the next
-    start. Not erased: messages still waiting to be sent and their files,
-    sticker pictures, and what the member saved outside the app's own folders.
-  - If the app folders cannot be looked up at sign-out, the paths of the waiting
-    files are written to `queue_erase.json` beside the database, and the files
-    are deleted when the next member's send queue loads.
+    start. Not erased: messages still waiting to be sent and their files, and
+    what the member saved outside the app's own folders.
+  - If the lookup of the app folders fails once at sign-out, the paths of the
+    waiting files are written to `queue_erase.json` beside the database, and the
+    files are deleted when the next member's send queue loads.
   - App start, resume, sign-in and a rejoin of the live connection start a
     catch-up.
   - An answer to a server read is saved only to the store that was open when it

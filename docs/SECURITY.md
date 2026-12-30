@@ -787,8 +787,9 @@ the truth (DECISIONS 2026-10-17).
     still waiting to be sent and their files, and what the member saved outside
     the app's own folders.
   - Not erased yet: files of messages removed before the chat delete (delete
-    for me, vanished, and all but the main photo of one deleted for everyone)
-    stay until sign-out; so does a deleted group's own picture.
+    for me, vanished, and, of one deleted for everyone, the photo copies,
+    sometimes the main photo too) stay until sign-out; so does a deleted group's
+    own picture.
   - If the lookup of the app folders fails once at sign-out, the paths of the
     waiting files are written to `queue_erase.json` beside the database, in
     clear text with their file names. It stays until the next sign-in, when the

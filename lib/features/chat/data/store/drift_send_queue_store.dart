@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' show log;
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -173,8 +174,16 @@ final class DriftSendQueueStore
       if (own == null) {
         // Which files are the app's own cannot be told now: noted beside the database, finished at the next start.
         if (paths.isNotEmpty) {
-          final note = await _store.besideStore(_noteName);
-          await _writeNote(note, [...await _noted(note), ...paths]);
+          try {
+            final note = await _store.besideStore(_noteName);
+            await _writeNote(note, [...await _noted(note), ...paths]);
+          } catch (e) {
+            // The rows go all the same: the next member must not find them.
+            log(
+              'sign-out note not written: ${e.runtimeType}',
+              name: 'sis.store',
+            );
+          }
         }
       } else {
         for (final p in paths) {

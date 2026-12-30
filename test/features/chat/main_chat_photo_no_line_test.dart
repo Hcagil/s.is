@@ -83,6 +83,22 @@ void main() {
     expect(tester.getRect(key('preview-count')).left, 72);
   });
 
+  testWidgets('the main chat sheet has no line and nothing moved', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      ChatFake(),
+      galleryAt(GalleryAccess.full),
+      ExternalPickerFake(),
+    );
+    await openGrid(tester);
+    expect(key('sheet-to'), findsNothing);
+    expect(find.textContaining('To: '), findsNothing);
+    final at = tester.getTopLeft(key('sheet-camera'));
+    expect(at, offsetMoreOrLessEquals(const Offset(2.0, 406.6), epsilon: 0.1));
+  });
+
   test('the two texts', () {
     final tr = lookupAppLocalizations(const Locale('tr'));
     expect(tr.adminSendTo('Printing'), 'Sohbet: Printing');

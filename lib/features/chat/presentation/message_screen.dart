@@ -13,6 +13,7 @@ import '../../../app/brand.dart';
 import '../../../app/delivery_tick.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
+import '../../../app/route_stack.dart';
 import '../../../app/theme.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
@@ -144,6 +145,7 @@ Future<void> openConversation(
   unawaited(ref.read(pushSourceProvider).clearConversation(conversationId));
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
+      settings: chatPage,
       builder: (_) => MessageScreen(
         title: title,
         otherUserId: otherUserId,
@@ -155,13 +157,15 @@ Future<void> openConversation(
     ),
   );
   chats.left(opening);
+  // False when this screen was closed by something else (a notification tap): nobody was leaving it.
+  final leftByHim = chats.isCurrent(opening);
   // A chat underneath is handed back at once, so it never stands there with
   // this chat's messages. Only while this chat is still the open one.
   if (under != null && chats.isCurrent(opening)) chats.handBack(under);
   // Again on leaving, so a message that landed while the screen was open is
   // read before the list below re-reads the counts. Not what waits below a
   // reader who left from further up.
-  await list.markReadIfSeen(conversationId);
+  if (leftByHim) await list.markReadIfSeen(conversationId);
   // Back to the list: closed only now, so this screen does not slide away empty.
   if (under == null) chats.closeOpening(opening);
   // The list is also kept live by Realtime; this re-read is the fallback when

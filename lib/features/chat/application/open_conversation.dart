@@ -88,6 +88,51 @@ class AppVisible extends Notifier<bool> {
   void set(bool visible) => state = visible;
 }
 
+/// The one answer to "does the member see the newest message of chat [id] now". Every road that marks a chat read, or counts a new message, asks it.
+bool chatSeen(Ref ref, String id) =>
+    !ref.read(chatCoveredProvider) && _seenUncovered(ref, id);
+
+// Apart, because ChatCovered may not read its own provider.
+bool _seenUncovered(Ref ref, String id) =>
+    ref.read(openConversationProvider.notifier).onScreen?.id == id &&
+    !ref.read(readingUpProvider).contains(id) &&
+    ref.read(appVisibleProvider) &&
+    !ref.read(resumeSettlingProvider);
+
+/// True while a full page covers the chat (set by the app's route stack); a sheet or dialog leaves it visible. Uncovered again, what is then on screen is read.
+final chatCoveredProvider = NotifierProvider<ChatCovered, bool>(
+  ChatCovered.new,
+);
+
+class ChatCovered extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool covered) {
+    if (state == covered) return;
+    state = covered;
+    final open = ref.read(openConversationProvider);
+    if (!covered && open != null && _seenUncovered(ref, open)) {
+      unawaited(ref.read(conversationListProvider.notifier).markRead(open));
+    }
+  }
+}
+
+/// True for a moment after the app comes back: a notification tap arrives just after, and what it leaves behind was not seen.
+final resumeSettlingProvider = NotifierProvider<ResumeSettling, bool>(
+  ResumeSettling.new,
+);
+
+class ResumeSettling extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool settling) => state = settling;
+}
+
+// shortcut: a tap that reaches Dart later than this still marks the chat left behind; raise it if a phone shows that.
+const _resumeSettle = Duration(milliseconds: 500);
+
 /// Called when the app comes back to the foreground: the open chat and the
 /// chat list fetch what they missed, and the open chat's notification goes
 /// (its messages are on screen).
@@ -98,6 +143,8 @@ class AppVisible extends Notifier<bool> {
 /// are joined again and re-read too, for the opposite case: a read that
 /// happened while THIS phone was backgrounded.
 final resumeCatchUpProvider = Provider<void Function()>((ref) {
+  Timer? settle;
+  ref.onDispose(() => settle?.cancel());
   return () {
     // Nothing to catch up on before sign-in (and no repository to ask).
     if (ref.read(sessionControllerProvider).value is! Allowed) return;
@@ -119,7 +166,17 @@ final resumeCatchUpProvider = Provider<void Function()>((ref) {
       unawaited(list.catchUp());
       return;
     }
-    // Marked first, so the list's re-read sees the count already at zero.
-    unawaited(list.markRead(open).then((_) => list.catchUp()));
+    // Marked only after a moment, if still seen then (see resumeSettlingProvider).
+    final settling = ref.read(resumeSettlingProvider.notifier)..set(true);
+    settle?.cancel();
+    settle = Timer(_resumeSettle, () {
+      settling.set(false);
+      if (!chatSeen(ref, open)) {
+        unawaited(list.catchUp());
+        return;
+      }
+      // Marked first, so the list's re-read sees the count already at zero.
+      unawaited(list.markRead(open).then((_) => list.catchUp()));
+    });
   };
 });

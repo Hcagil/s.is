@@ -78,7 +78,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       _retryOwed = false;
       ref.invalidateSelf();
     } else {
-      verifyNewest(force: true);
+      verifyNewest(force: true, markSeen: false);
     }
   }
 
@@ -372,14 +372,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         return;
       }
       _append(message);
-      // Open on screen means read; tell the server so the count stays zero.
-      // Only while the app is visible: one that lands while it is hidden is
-      // marked by the resume catch-up, when the member actually returns.
-      if (!message.isFrom(_me ?? '') &&
-          ref.read(openConversationProvider.notifier).onScreen?.id ==
-              conversationId &&
-          !ref.read(readingUpProvider).contains(conversationId) &&
-          ref.read(appVisibleProvider)) {
+      // Seen means read; tell the server so the count stays zero. One that
+      // lands unseen is marked by the resume catch-up or when uncovered.
+      if (!message.isFrom(_me ?? '') && chatSeen(ref, conversationId)) {
         ref.read(conversationListProvider.notifier).markRead(conversationId);
       }
     }
@@ -919,7 +914,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// connection was down (no resume event) is read in by _verify. At most once
   /// per 20 s, never on a search window, never while a build is loading.
   /// [force] (a Realtime re-join, a foreground push) skips the 20 s limit and also reads an empty chat.
-  void verifyNewest({bool force = false}) {
+  void verifyNewest({bool force = false, bool markSeen = true}) {
     final conversationId = ref.read(openConversationProvider);
     if (conversationId == null ||
         _jumped ||
@@ -940,6 +935,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       _verify(
         conversationId,
         alive,
+        markSeen: markSeen,
       ).then((_) => _fillPreviews(conversationId, alive)),
     );
   }
@@ -1168,7 +1164,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
     if (newer.isNotEmpty || live) state = AsyncData([...now, ...newer]);
     if (live) {
-      unawaited(_verify(conversationId, () => ref.mounted && epoch == _epoch));
+      unawaited(
+        _verify(
+          conversationId,
+          () => ref.mounted && epoch == _epoch,
+          markSeen: false,
+        ),
+      );
     }
   }
 
@@ -1227,6 +1229,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     String conversationId,
     bool Function() alive, {
     bool mayMiss = true,
+    bool markSeen = true,
   }) async {
     if (!alive() || !ref.mounted) return;
     // From here the question "is anything missing?" is open; a failed answer leaves it open.
@@ -1297,6 +1300,15 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     state = AsyncData(
       [...next]..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
     );
+    // A caught-up message on screen is read like a live one.
+    final had = {for (final m in current) m.id};
+    if (markSeen &&
+        next.any((m) => !had.contains(m.id) && !m.isFrom(_me ?? '')) &&
+        chatSeen(ref, conversationId)) {
+      unawaited(
+        ref.read(conversationListProvider.notifier).markRead(conversationId),
+      );
+    }
   }
 
   /// [answer], a server read of the newest messages of [conversationId],

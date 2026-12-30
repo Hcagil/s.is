@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
@@ -14,6 +15,10 @@ import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/notifications/application/push_controller.dart';
 import 'package:sis/features/presence/application/presence_controllers.dart';
+import 'package:sis/features/chat/domain/chat_repository.dart';
+import 'package:sis/features/chat/domain/message_store.dart';
+
+import 'group_settings_fakes.dart';
 
 import 'chat_delete_fakes.dart';
 import 'drift_stores.dart';
@@ -35,6 +40,33 @@ class Server extends ChatFake {
   Server() : super(self: 'u1');
   Completer<void>? holdBefore;
   int beforeAsked = 0;
+  List<Message> feed = [];
+  Completer<void>? holdChanges;
+  int changesAsked = 0;
+
+  @override
+  Future<Result<ChangeCursor?>> newestChange() async =>
+      Ok(ChangeCursor(DateTime.utc(2026), 'old1'));
+
+  @override
+  Future<Result<ChangePage>> changesSince(
+    ChangeCursor cursor, {
+    int limit = 500,
+  }) async {
+    changesAsked++;
+    final answer = feed;
+    feed = [];
+    final held = holdChanges;
+    if (held != null) await held.future;
+    return Ok(
+      ChangePage(
+        answer,
+        answer.isEmpty
+            ? null
+            : ChangeCursor(DateTime.utc(2026, 3), answer.last.id),
+      ),
+    );
+  }
 
   @override
   Future<Result<List<Message>>> messagesBefore(
@@ -70,7 +102,7 @@ const chatC1 = Conversation(id: 'c1', other: bora);
 const chatG1 = Conversation(id: 'g1', title: 'Hikers', other: bora);
 
 class Phone {
-  Phone(Directory dir, String key) {
+  Phone(Directory dir, String key, [List<Override> session = const []]) {
     chat.conversationsResult = const Ok([chatC1, chatG1]);
     chat.history['c1'] = rows('zebrafish', 120);
     chat.history['g1'] = rows('hiker', 2, conv: 'g1');
@@ -80,7 +112,10 @@ class Phone {
         chatRepositoryProvider.overrideWithValue(chat),
         presenceRepositoryProvider.overrideWithValue(PresenceFake()),
         pushSourceProvider.overrideWithValue(PushSourceFake()),
-        sessionControllerProvider.overrideWith(Session.new),
+        ...session,
+        if (session.isEmpty)
+          sessionControllerProvider.overrideWith(Session.new),
+        groupSettingsRepositoryProvider.overrideWithValue(groups),
         chatDeleteRepositoryProvider.overrideWithValue(del),
         ...driftStoreOverrides(dir, key),
       ],
@@ -91,6 +126,8 @@ class Phone {
     c.listen(chatDeleteProvider, (_, _) {});
     c.listen(messagesProvider, (_, _) {});
   }
+
+  final groups = GroupSettingsFake();
 
   final chat = Server();
   late final del = ChatDeleteFake(chat: chat);
@@ -160,10 +197,10 @@ Future<void> until(String what, FutureOr<bool> Function() done) async {
   }
 }
 
-Future<Phone> startPhone() async {
+Future<Phone> startPhone([List<Override> session = const []]) async {
   final h = await StoreHarness.create();
   final key = await h.newKey();
-  final p = Phone(h.dir, key);
+  final p = Phone(h.dir, key, session);
   addTearDown(() => quit(p.c));
   return p;
 }

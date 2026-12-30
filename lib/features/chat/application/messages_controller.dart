@@ -49,6 +49,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// A retry fell while the list stood still: release() runs it.
   bool _retryOwed = false;
 
+  /// Another member's message came while the history was loading and no mark went out since.
+  bool _unmarked = false;
+
   void holdStill() {
     // Also while a rebuild is out: it then leaves the list as it stands.
     if (state.value?.isEmpty ?? true) return;
@@ -335,6 +338,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final repo = ref.read(chatRepositoryProvider);
     final buffered = <Message>[..._held.values];
     var loaded = false;
+    _unmarked = false;
     StreamSubscription<Message>? sub;
     ref.onDispose(() => unawaited(sub?.cancel()));
     // True while THIS build is current: ref.mounted stays true for a build
@@ -347,6 +351,11 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       _persist([message]);
       if (!loaded) {
         buffered.add(message);
+        if (!message.isDeleted &&
+            message.editedAt == null &&
+            !message.isFrom(_me ?? '')) {
+          _unmarked = true;
+        }
         // Another member's new row also shows after 5 s without an answer.
         if (_held.containsKey(message.id)) {
           _held[message.id] = message;
@@ -718,6 +727,14 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     unawaited(
       Future(() {
         unawaited(_fillPreviews(conversationId, () => alive));
+        // The history is on screen now: what came while it loaded is read.
+        if (_unmarked && alive && chatSeen(ref, conversationId)) {
+          unawaited(
+            ref
+                .read(conversationListProvider.notifier)
+                .markRead(conversationId),
+          );
+        }
         // The first answer is in: rows are only missing here if the join is still out, and its own read above asks then.
         return _verify(
           conversationId,
@@ -1305,6 +1322,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (markSeen &&
         next.any((m) => !had.contains(m.id) && !m.isFrom(_me ?? '')) &&
         chatSeen(ref, conversationId)) {
+      _unmarked = false;
       unawaited(
         ref.read(conversationListProvider.notifier).markRead(conversationId),
       );

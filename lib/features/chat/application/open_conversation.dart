@@ -97,7 +97,7 @@ bool _seenUncovered(Ref ref, String id) =>
     ref.read(openConversationProvider.notifier).onScreen?.id == id &&
     !ref.read(readingUpProvider).contains(id) &&
     ref.read(appVisibleProvider) &&
-    !ref.read(resumeSettlingProvider);
+    ref.read(settlingChatProvider) != id;
 
 /// True while a full page covers the chat (set by the app's route stack); a sheet or dialog leaves it visible. Uncovered again, what is then on screen is read.
 final chatCoveredProvider = NotifierProvider<ChatCovered, bool>(
@@ -118,17 +118,22 @@ class ChatCovered extends Notifier<bool> {
   }
 }
 
-/// True for a moment after the app comes back: a notification tap arrives just after, and what it leaves behind was not seen.
-final resumeSettlingProvider = NotifierProvider<ResumeSettling, bool>(
-  ResumeSettling.new,
+/// The chat left on screen by a return to the app, held back for a moment: a notification tap arrives just after, and what it leaves behind was not seen.
+final settlingChatProvider = NotifierProvider<SettlingChat, String?>(
+  SettlingChat.new,
 );
 
-class ResumeSettling extends Notifier<bool> {
+class SettlingChat extends Notifier<String?> {
   @override
-  bool build() => false;
+  String? build() => null;
 
-  void set(bool settling) => state = settling;
+  void set(String? id) => state = id;
 }
+
+/// True while that moment runs.
+final resumeSettlingProvider = Provider<bool>(
+  (ref) => ref.watch(settlingChatProvider) != null,
+);
 
 // shortcut: a tap that reaches Dart later than this still marks the chat left behind; raise it if a phone shows that.
 const _resumeSettle = Duration(milliseconds: 500);
@@ -166,11 +171,11 @@ final resumeCatchUpProvider = Provider<void Function()>((ref) {
       unawaited(list.catchUp());
       return;
     }
-    // Marked only after a moment, if still seen then (see resumeSettlingProvider).
-    final settling = ref.read(resumeSettlingProvider.notifier)..set(true);
+    // Marked only after a moment, if still seen then (see settlingChatProvider).
+    final settling = ref.read(settlingChatProvider.notifier)..set(open);
     settle?.cancel();
     settle = Timer(_resumeSettle, () {
-      settling.set(false);
+      settling.set(null);
       if (!chatSeen(ref, open)) {
         unawaited(list.catchUp());
         return;

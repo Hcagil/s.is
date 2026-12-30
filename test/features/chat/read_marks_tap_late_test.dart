@@ -4,7 +4,7 @@ import 'package:sis/features/chat/presentation/message_screen.dart';
 import 'package:sis/features/notifications/application/push_controller.dart'
     show pushSourceProvider;
 import 'package:sis/features/chat/application/chat_controllers.dart'
-    show conversationListProvider, resumeSettlingProvider;
+    show chatCoveredProvider, conversationListProvider, resumeSettlingProvider;
 
 import '../admin_panels/application/admin_fakes.dart';
 
@@ -207,6 +207,14 @@ void main() {
             !(loaded(t).contains('c2-0') && chat.hasLiveListener(chatB))) {
           await step();
         }
+        // B's first read from the server is over too: only the wait is left.
+        while (ms < 400 && !chat.calls.contains('messages:$chatB')) {
+          await step();
+        }
+        for (var i = 0; i < 3; i++) {
+          await step();
+        }
+        expect(chat.calls, contains('messages:$chatB'));
         expectBOpen(t, 'b old');
         expect(
           chat.hasLiveListener(chatB),
@@ -217,7 +225,9 @@ void main() {
           await step();
         }
         two.ids.clear();
-        final waiting = app(t).read(resumeSettlingProvider);
+        final waiting =
+            '${app(t).read(resumeSettlingProvider)}, '
+            'covered: ${app(t).read(chatCoveredProvider)}';
         forB();
         await step();
         await step();

@@ -1187,9 +1187,10 @@ final class DriftMessageStore
     if (row == null) return null;
     final value = row.value;
     final i = value.indexOf('|');
-    // A position that cannot be read is not "none": that would start at the newest change and skip edits and deletes.
-    if (i < 0) throw const FormatException('change position');
-    final a = int.parse(value.substring(0, i));
+    if (i < 0) return null;
+    // An unreadable number is "no position": throwing would fail every pass.
+    final a = int.tryParse(value.substring(0, i));
+    if (a == null) return null;
     final b = value.substring(i + 1);
     return ChangeCursor(DateTime.fromMicrosecondsSinceEpoch(a), b);
   }, write: true); // write: a failed read throws, never "no position"

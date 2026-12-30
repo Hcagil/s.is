@@ -333,6 +333,12 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     );
   }
 
+  /// The server accepted the member's delete of [id]: the phone's copy goes now, by the same erase as a chat the list dropped.
+  void eraseDeleted(String id) {
+    final store = _storeOf(ref);
+    if (store != null) storeWrite(store.deleteConversation(id));
+  }
+
   /// Chats the server dropped and has not listed since.
   final _gone = <String>{};
 

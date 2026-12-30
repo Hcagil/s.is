@@ -34,6 +34,9 @@ class OlderLoading extends Notifier<bool> {
 /// pending bubble in place, whichever answer arrives first -- the POST
 /// response or the Realtime echo of the same insert -- so the sender's own
 /// message appears exactly once, never twice.
+/// What a server read carries to the write of its answer: the store that gave the stamp, who asked, and the stamp (null: unreadable, the rows are not saved).
+typedef _Ticket = ({MessageStore store, String? member, DeleteStamp? stamp});
+
 class MessagesController extends AsyncNotifier<List<Message>> {
   /// Whether the shown list is a [jumpToAround] snapshot rather than the
   /// live, newest window.
@@ -108,6 +111,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// Bumped by every build: an answer that started under an older build is
   /// dropped.
   int _epoch = 0;
+
+  /// Bumped when a chat is opened anew (also by another member) and when one is deleted: an older jump answer is then dropped.
+  int _opened = 0;
 
   /// True once the oldest message of the conversation is loaded (a read that
   /// came back shorter than [messagePageSize]).
@@ -225,6 +231,13 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (_memory.length > 8) _memory.remove(_memory.keys.first);
   }
 
+  /// A chat the member deleted keeps nothing of this run: not its remembered page, and no late jump into it.
+  void forgetChat(String conversationId) {
+    _opened++;
+    _memory.remove(conversationId);
+    if (_stateFor == conversationId) _stateFor = null;
+  }
+
   @override
   Future<List<Message>> build() async {
     final owner = ref.watch(currentUserIdProvider);
@@ -240,6 +253,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     _retryOwed = false;
     final conversationId = ref.watch(openConversationProvider);
     if (_stateFor != conversationId) {
+      _opened++;
       // Back in a chat he was reading further up in: its list stands still.
       _reading = ref.read(readingUpProvider).contains(conversationId);
       final left = _stateFor;
@@ -437,15 +451,15 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // The delete stamp is read beside it, not after: on a busy store that never opened, each read in a row pays a whole failed open before the request can leave.
     // Without a store nothing here is awaited: a row about to be sent must be on screen no later than before.
     final Set<String> asked;
-    final DeleteStamp? askedAt;
+    final _Ticket? ticket;
     if (askStore == null) {
       asked = const {};
-      askedAt = null;
+      ticket = null;
     } else {
       final ids = askStore.messageIds(conversationId);
       final stamp = _stamp(askStore);
       asked = await ids;
-      askedAt = await stamp;
+      ticket = await stamp;
     }
     if (!alive) return const [];
     final landed = <String, Message>{};
@@ -654,10 +668,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // The server page is the truth: written to the phone in one transaction,
     // stored rows it no longer returns are dropped. Rows that landed live
     // meanwhile (merged above) are part of the page, so they are kept.
-    final pageStore = _storeOf(ref);
-    if (pageStore != null && askedAt != null) {
+    if (ticket != null && ticket.stamp != null) {
       storeWrite(
-        pageStore.reconcilePage(
+        ticket.store.reconcilePage(
           conversationId,
           [
             for (final m in shown)
@@ -667,7 +680,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
           ],
           asked: asked,
           reachedStart: sentCount(answered) < messagePageSize,
-          askedAt: askedAt,
+          askedAt: ticket.stamp,
         ),
       );
     }
@@ -709,24 +722,25 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   /// Taken before a server read whose rows are saved; null when it cannot be
   /// read: then the rows are shown, not saved. Asked only when there is a
   /// store, so a phone without one gains no wait.
-  Future<DeleteStamp?> _stamp(MessageStore store) async {
+  Future<_Ticket> _stamp(MessageStore store) async {
+    final member = ref.read(currentUserIdProvider);
     try {
-      return await store.deleteStamp();
+      return (store: store, member: member, stamp: await store.deleteStamp());
     } catch (_) {
-      return null;
+      return (store: store, member: member, stamp: null);
     }
   }
 
   /// Writes [list] to the on-phone store (best effort, fire and forget). A
   /// legacy `vanished` row leaves the store; a pending send is skipped by it.
-  /// [answered]: the rows answer a server read; without its stamp [askedAt]
-  /// they are not saved.
-  void _persist(
-    Iterable<Message> list, {
-    bool answered = false,
-    DeleteStamp? askedAt,
-  }) {
+  /// [ticket]: the rows answer a server read; they go only to the store that
+  /// gave its stamp, and without a stamp they are not saved.
+  void _persist(Iterable<Message> list, {_Ticket? ticket}) {
     if (!ref.mounted) return; // chat closed while a write was in flight
+    // An answer another member asked for is dropped, for every caller.
+    if (ticket != null && ticket.member != ref.read(currentUserIdProvider)) {
+      return;
+    }
     for (final landed in _landed) {
       for (final m in list) {
         final had = landed[m.id];
@@ -735,7 +749,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         }
       }
     }
-    final store = _storeOf(ref);
+    final store = ticket?.store ?? _storeOf(ref);
     if (store == null) return;
     final keep = <Message>[];
     for (final m in list) {
@@ -746,8 +760,8 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         keep.add(m);
       }
     }
-    if (keep.isNotEmpty && !(answered && askedAt == null)) {
-      storeWrite(store.upsertAll(keep, askedAt: askedAt));
+    if (keep.isNotEmpty && !(ticket != null && ticket.stamp == null)) {
+      storeWrite(store.upsertAll(keep, askedAt: ticket?.stamp));
     }
   }
 
@@ -761,7 +775,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (!ref.mounted) return;
     final owner = ref.read(currentUserIdProvider);
     final store = _storeOf(ref);
-    final askedAt = store == null ? null : await _stamp(store);
+    final ticket = store == null ? null : await _stamp(store);
     if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
     while (marked.isNotEmpty && ref.mounted) {
       final anchor = marked.last;
@@ -790,9 +804,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       };
       // Dropped answers are free to be asked again when read.
       _rejudged.removeAll(answer.keys.where((id) => !usable.containsKey(id)));
-      _persist(usable.values, answered: true, askedAt: askedAt);
+      _persist(usable.values, ticket: ticket);
       // Not saved: asked again at the next read.
-      if (askedAt == null) _rejudged.removeAll(usable.keys);
+      if (ticket?.stamp == null) _rejudged.removeAll(usable.keys);
       final now = state.value;
       if (now != null && now.any((m) => usable.containsKey(m.id))) {
         state = AsyncData([for (final m in now) usable[m.id] ?? m]);
@@ -955,16 +969,18 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final oldest = current.where((m) => !m.isPending).firstOrNull;
     if (oldest == null) return;
     final epoch = _epoch;
+    final member = ref.read(currentUserIdProvider);
     _loadingOlder = true;
     ref.read(olderLoadingProvider.notifier).set(true);
     // The phone answers when it provably holds the page (no gap); else the
-    // server.
+    // server. The stamp is read beside it, for that case.
+    final store = _storeOf(ref);
+    final stamp = store == null ? null : _stamp(store);
     final local = await _storedOlder(conversationId, oldest);
     if (local != null) {
       unawaited(_judgeStored(conversationId, local.rows));
     }
-    final store = local != null ? null : _storeOf(ref);
-    final askedAt = store == null ? null : await _stamp(store);
+    final ticket = local != null || stamp == null ? null : await stamp;
     if (!ref.mounted || epoch != _epoch) return;
     final Result<List<Message>> result = local != null
         ? Ok(local.rows)
@@ -972,13 +988,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
               .read(chatRepositoryProvider)
               .messagesAround(conversationId, oldest);
     if (!ref.mounted) return;
-    if (epoch != _epoch) return; // rebuilt meanwhile: the new build owns this
+    // Rebuilt meanwhile (the new build owns this), or another member now.
+    if (epoch != _epoch || ref.read(currentUserIdProvider) != member) return;
     if (local == null && result is Ok<List<Message>>) {
-      _persist(result.value, answered: true, askedAt: askedAt);
-      if (askedAt != null) {
-        storeWrite(
-          _extendStored(conversationId, oldest, result.value, askedAt),
-        );
+      _persist(result.value, ticket: ticket);
+      if (ticket != null && ticket.stamp != null) {
+        storeWrite(_extendStored(conversationId, oldest, result.value, ticket));
       }
     }
     ref.read(olderLoadingProvider.notifier).set(false);
@@ -1046,10 +1061,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     String conversationId,
     Message oldest,
     List<Message> rows,
-    DeleteStamp askedAt,
+    _Ticket ticket,
   ) async {
-    final store = _storeOf(ref);
-    if (store == null) return;
+    if (ticket.member != ref.read(currentUserIdProvider)) return;
+    final store = ticket.store;
     final from = (await store.syncState(conversationId))?.contiguousFrom;
     if (from == null || from.isAfter(oldest.createdAt)) return;
     final older = [
@@ -1062,7 +1077,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         for (final m in older)
           if (m.deletion != MessageDeletion.vanished) m,
       ],
-      askedAt: askedAt,
+      askedAt: ticket.stamp,
       reachedStart:
           older.length +
               leftOutOf(rows)
@@ -1194,10 +1209,10 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final landed = <String, Message>{};
     _landed.add(landed);
     final List<Message> answer;
-    final DeleteStamp? askedAt;
+    final _Ticket? ticket;
     try {
       final store = _storeOf(ref);
-      askedAt = store == null ? null : await _stamp(store);
+      ticket = store == null ? null : await _stamp(store);
       if (stale()) return;
       final result = await ref
           .read(chatRepositoryProvider)
@@ -1228,7 +1243,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (stale()) return; // the chat closed while the reads ran
     final current = state.value;
     if (current == null) return;
-    _persist(answer, answered: true, askedAt: askedAt);
+    _persist(answer, ticket: ticket);
     var next = _withHeld(current);
     _endGap();
     for (final m in answer) {
@@ -1959,21 +1974,25 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final conversationId = ref.read(openConversationProvider);
     if (conversationId == null) return const Err(DeniedFailure());
     _requestedAnchorId = anchor.id;
+    final opened = _opened;
     // From the phone when it provably holds the whole window, else the server.
+    final store = _storeOf(ref);
+    final stamp = store == null ? null : _stamp(store);
     final local = await _storedAround(conversationId, anchor);
     if (local != null) {
       unawaited(_judgeStored(conversationId, local));
     }
-    final store = local != null ? null : _storeOf(ref);
-    final askedAt = store == null ? null : await _stamp(store);
+    final ticket = local != null || stamp == null ? null : await stamp;
     if (!ref.mounted) return const Ok(null);
     final Result<List<Message>> result = local != null
         ? Ok(local)
         : await ref
               .read(chatRepositoryProvider)
               .messagesAround(conversationId, anchor);
+    // The chat was deleted or opened anew meanwhile: nothing of this answer is kept or shown.
+    if (opened != _opened) return const Ok(null);
     if (local == null && result is Ok<List<Message>> && ref.mounted) {
-      _persist(result.value, answered: true, askedAt: askedAt);
+      _persist(result.value, ticket: ticket);
     }
     if (result case Ok(:final value)
         when ref.mounted &&

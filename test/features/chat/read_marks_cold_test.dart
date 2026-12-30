@@ -94,7 +94,7 @@ void main() {
   ]) {
     final (name, brandNew, oldAnswer) = case_;
     testWidgets(
-      'cold start by a tap on B, $name: the message stays and is read once',
+      'cold start by a tap on B, $name: the message stays and is read before the list answers (a second mark is fine: a mark only moves the read time forward)',
       (t) async {
         final history = Completer<void>();
         await startApp(
@@ -139,6 +139,9 @@ void main() {
         }
         expect(shown(), findsOneWidget);
         expect(cold.listAnswers, 0, reason: 'fixture: the list is still out');
+        expect(two.ids, [
+          chatB,
+        ], reason: 'the mark leaves before the late list answer');
         chat.releaseList();
         for (var i = 0; i < 4; i++) {
           await hop(t);
@@ -156,7 +159,12 @@ void main() {
           reason: 'and in the store',
         );
         expect(two.unreadB, 0);
-        expect(two.ids, [chatB], reason: 'exactly one read mark');
+        expect(
+          two.ids.length,
+          inInclusiveRange(1, 2),
+          reason: 'marks: ${two.ids}',
+        );
+        expect(two.ids, everyElement(chatB));
         await endApp(t);
       },
     );

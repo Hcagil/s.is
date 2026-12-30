@@ -33,6 +33,7 @@ class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({
     super.key,
     this.conv,
+    this.title,
     this.about,
     this.compact = false,
     this.showChip = true,
@@ -44,6 +45,9 @@ class AdminTalkComposer extends ConsumerStatefulWidget {
   /// False hides the chip only: the message still carries the mock.
   final bool showChip;
   final String? conv;
+
+  /// The name of [conv], as its header shows it.
+  final String? title;
 
   /// The mock this box is about (opened from a mock), or null.
   final AdminMockAbout? about;
@@ -380,6 +384,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final conv = widget.conv;
     final about = _about;
     final wiped = _wipeWatch(panels, files);
+    // Fixed now, with [conv]: the line names where this send goes.
+    final l = AppLocalizations.of(context);
+    final name = widget.title;
+    final to = conv == null
+        ? l.adminSendToNew
+        : name == null || name.isEmpty
+        ? null
+        : l.adminSendTo(name);
     final textAtSend = _c.text;
     final lockedAt = panels.lockCount;
     final drafts = _drafts;
@@ -396,6 +408,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         caption: _c.text,
         captionMax: adminDraftMax,
         onCaption: (t) => typed = t,
+        to: to,
       );
       // Asked before the hold ends: a lock made by ending it keeps the pick.
       gone = panels.lockedSince(lockedAt);

@@ -34,6 +34,7 @@ showAttachmentSheet(
   String caption = '',
   int captionMax = maxMessageLength,
   ValueChanged<String>? onCaption,
+  String? to,
 }) async {
   final result =
       await showModalBottomSheet<
@@ -49,6 +50,7 @@ showAttachmentSheet(
           caption: caption,
           captionMax: captionMax,
           onCaption: onCaption,
+          to: to,
         ),
       );
   return result ??
@@ -214,6 +216,7 @@ class AttachmentSheet extends ConsumerStatefulWidget {
     this.caption = '',
     this.captionMax = maxMessageLength,
     this.onCaption,
+    this.to,
   });
 
   /// The longest caption the big photo view lets the member type.
@@ -221,6 +224,9 @@ class AttachmentSheet extends ConsumerStatefulWidget {
 
   /// Follows what is typed there, for a caller that may close the pages itself.
   final ValueChanged<String>? onCaption;
+
+  /// Where the send goes, one line on the big view. Null (chats): none.
+  final String? to;
 
   /// True when picking a profile/group picture: the chosen photo is loaded
   /// uncropped, ready for the crop screen, instead of the long-edge resize
@@ -345,6 +351,7 @@ class _AttachmentSheetState extends ConsumerState<AttachmentSheet> {
       captionMax: widget.captionMax,
       from: from,
       onCaption: widget.onCaption,
+      to: widget.to,
     );
     if (!mounted) return;
     if (result == null) {

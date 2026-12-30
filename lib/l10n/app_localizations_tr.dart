@@ -1159,6 +1159,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String get attachLoadMoreFailed => 'Daha fazla fotoğraf yüklenemedi.';
 
   @override
+  String adminSendTo(String name) {
+    return 'Sohbet: $name';
+  }
+
+  @override
+  String get adminSendToNew => 'Yeni sohbet';
+
+  @override
   String attachLimit(int count) {
     return 'Tek seferde en fazla $count fotoğraf gönderebilirsiniz.';
   }

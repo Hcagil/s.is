@@ -160,16 +160,19 @@ void main() {
     expect(await held(), five);
   });
 
-  test('C only the skip of an unknown chat marks; other skips and refusals do not', () async {
-    expect(write(conv: 'c9'), 'inbox_skip');
-    final s = open();
-    await s.upsertAll([msg('r1', sender: 'u2')]);
-    await s.close();
-    expect(write(id: 'r1'), 'inbox_skip');
-    expect(write(id: 'n3', budget: 499), 'inbox_budget');
-    expect(await held(), isNull);
-    expect(await held('c9'), far);
-  });
+  test(
+    'C only the skip of an unknown chat marks; other skips and refusals do not',
+    () async {
+      expect(write(conv: 'c9'), 'inbox_skip');
+      final s = open();
+      await s.upsertAll([msg('r1', sender: 'u2')]);
+      await s.close();
+      expect(write(id: 'r1'), 'inbox_skip');
+      expect(write(id: 'n3', budget: 499), 'inbox_budget');
+      expect(await held(), isNull);
+      expect(await held('c9'), far);
+    },
+  );
 
   test('C the mark cannot be written: no inbox row without its mark', () async {
     final db = sql.sqlite3.open(h.file.path);

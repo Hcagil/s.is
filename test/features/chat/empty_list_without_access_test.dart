@@ -167,6 +167,14 @@ void main() {
 
   test('no access and an empty list: nothing is removed', () => check(false));
   test('control: access and an empty list removes', () => check(true));
+
+  test('access answered for another member: nothing is removed', () async {
+    final auth = OtherMember();
+    final (p, _, _, cache) = await boot(auth: auth);
+    await emptyList(p);
+    expect(await p.store.messageIds('c1'), contains('ph'));
+    expect(await cache.read('c1/only.png'), isNotNull);
+  });
 }
 
 class NoAccess extends CheckingAuth {
@@ -175,6 +183,14 @@ class NoAccess extends CheckingAuth {
   @override
   Future<Result<Member>> currentMember() async =>
       ok ? await super.currentMember() : const Err(DeniedFailure());
+}
+
+/// The list was asked for Maya; the access question answers for Bora.
+class OtherMember extends NoAccess {
+  OtherMember() : super(true);
+  @override
+  Future<Result<Member>> currentMember() async =>
+      const Ok(Member(userId: 'u2', displayName: 'Bora'));
 }
 
 class HungCache implements AttachmentCache {

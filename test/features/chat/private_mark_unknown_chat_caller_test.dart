@@ -144,6 +144,49 @@ void main() {
     },
   );
 
+  test('a normal (type 1) message of a deleted chat is not opened and gets no mark', () async {
+    final first = await send('f0', 'before');
+    ok(
+      await b.engine.decrypt(
+        peerUserId: aId,
+        peerIdentityKey: a.identityKey,
+        ciphertext: first.ciphertext,
+        olmType: first.olmType,
+      ),
+    );
+    final reply = ok(
+      await b.engine.encrypt(
+        aId,
+        encodeEnvelope(id: 'r0', text: 'reply'),
+        peerIdentityKey: a.identityKey,
+      ),
+    );
+    ok(
+      await a.engine.decrypt(
+        peerUserId: bId,
+        peerIdentityKey: b.identityKey,
+        ciphertext: reply.ciphertext,
+        olmType: reply.olmType,
+      ),
+    );
+    await b.store.deleteConversation('k1');
+    final m = ok(
+      await a.engine.encrypt(
+        bId,
+        encodeEnvelope(id: 'f1', text: 'after'),
+        peerIdentityKey: b.identityKey,
+      ),
+    );
+    expect(m.olmType, 1, reason: 'fixture: a normal message');
+    expect(
+      await peek(m, 'k1'),
+      isNull,
+      reason: 'no chat row: a normal message is not opened',
+    );
+    expect(count('push_inbox'), 0);
+    expect(await held('k1'), isNull);
+  });
+
   test('control: a known group gets no mark', () async {
     final m = await send('f1', 'hello');
     await peek(m, 'g1');

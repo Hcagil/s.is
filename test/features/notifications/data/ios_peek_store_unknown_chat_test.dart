@@ -256,4 +256,51 @@ void main() {
     expect(rawRows(), isEmpty);
     expect(await held(), isNull);
   });
+
+  group(
+    'race (recorded behaviour): the chat row appears between read and save',
+    () {
+      Future<void> recorded(Conversation c9) async {
+        final app = open();
+        await DriftChatListSnapshotStore(app).save('bob', [
+          const Conversation(
+            id: 'g1',
+            title: 'Hikers',
+            other: Member(userId: 'alice', displayName: 'Alice'),
+          ),
+          c9,
+        ]);
+        await app.close();
+        final code = write();
+        expect(code, 0);
+        final row = rawRows().single;
+        expect(row['conversation_id'], 'c9');
+        expect(row['sender_id'], 'alice');
+        expect(row['body'], 'merhaba');
+        expect(await held(), far);
+      }
+
+      test('same partner', () async {
+        await recorded(
+          Conversation(
+            id: 'c9',
+            other: Member(userId: 'alice', displayName: 'Alice'),
+          ),
+        );
+      });
+
+      test('group', () async {
+        await recorded(Conversation(id: 'c9', title: 'Club'));
+      });
+
+      test('another partner', () async {
+        await recorded(
+          Conversation(
+            id: 'c9',
+            other: Member(userId: 'carol', displayName: 'Carol'),
+          ),
+        );
+      });
+    },
+  );
 }

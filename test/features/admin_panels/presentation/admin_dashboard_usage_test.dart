@@ -80,77 +80,83 @@ void main() {
     expect(container.read(adminPanelsProvider).hasSnapshot, isTrue);
   }
 
-  testWidgets('three usage rows with the section title', (tester) async {
-    await prepareDashboard({
-      'working': [],
-      'sessions': [],
-      'stale': false,
-      'usage': {
-        'rateLimits': [
-          {
-            'kind': 'five_hour',
-            'percentUsed': 42,
-            'resetsAt': '2026-11-15T14:30:00Z',
-          },
-          {
-            'kind': 'seven_day',
-            'percentUsed': 10,
-            'resetsAt': '2026-11-20T10:00:00Z',
-          },
-          {
-            'kind': 'spend_limit',
-            'percentUsed': 5,
-            'resetsAt': '2026-12-01T00:00:00Z',
-          },
-        ],
-      },
+  // The year is written only for another year, so the reset dates are built
+  // from today's year. Mid-month in the other half of the year is never today.
+  for (final (name, yearsAhead) in [
+    ('three usage rows with the section title', 0),
+    ('a reset date in another year shows the year', 1),
+  ]) {
+    testWidgets(name, (tester) async {
+      final now = DateTime.now();
+      final month = now.month <= 6 ? 9 : 3;
+      DateTime reset(int day) =>
+          DateTime.utc(now.year + yearsAhead, month, day, 10);
+      await prepareDashboard({
+        'working': [],
+        'sessions': [],
+        'stale': false,
+        'usage': {
+          'rateLimits': [
+            {
+              'kind': 'five_hour',
+              'percentUsed': 42,
+              'resetsAt': reset(10).toIso8601String(),
+            },
+            {
+              'kind': 'seven_day',
+              'percentUsed': 10,
+              'resetsAt': reset(15).toIso8601String(),
+            },
+            {
+              'kind': 'spend_limit',
+              'percentUsed': 5,
+              'resetsAt': reset(20).toIso8601String(),
+            },
+          ],
+        },
+      });
+
+      await _pump(tester, container);
+
+      expect(find.text('AI usage limits'), findsOneWidget);
+
+      final fiveKey = const ValueKey('admin-dash-usage-five_hour');
+      final sevenKey = const ValueKey('admin-dash-usage-seven_day');
+      final spendKey = const ValueKey('admin-dash-usage-spend_limit');
+
+      expect(find.byKey(fiveKey), findsOneWidget);
+      expect(find.byKey(sevenKey), findsOneWidget);
+      expect(find.byKey(spendKey), findsOneWidget);
+
+      String date(int day) => DateFormat(
+        yearsAhead == 0 ? 'd MMM' : 'd MMM yyyy',
+        'en',
+      ).format(reset(day).toLocal());
+      final fiveReset = DateFormat.Hm('en').format(reset(10).toLocal());
+
+      expect(
+        find.descendant(
+          of: find.byKey(fiveKey),
+          matching: find.text('42% used · resets $fiveReset'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(sevenKey),
+          matching: find.text('10% used · resets ${date(15)}'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(spendKey),
+          matching: find.text('5% used · resets ${date(20)}'),
+        ),
+        findsOneWidget,
+      );
     });
-
-    await _pump(tester, container);
-
-    expect(find.text('AI usage limits'), findsOneWidget);
-
-    final fiveKey = const ValueKey('admin-dash-usage-five_hour');
-    final sevenKey = const ValueKey('admin-dash-usage-seven_day');
-    final spendKey = const ValueKey('admin-dash-usage-spend_limit');
-
-    expect(find.byKey(fiveKey), findsOneWidget);
-    expect(find.byKey(sevenKey), findsOneWidget);
-    expect(find.byKey(spendKey), findsOneWidget);
-
-    final fiveReset = DateFormat.Hm('en')
-        .format(DateTime.parse('2026-11-15T14:30:00Z').toLocal());
-    final sevenReset = DateFormat(
-      'd MMM',
-      'en',
-    ).format(DateTime.parse('2026-11-20T10:00:00Z').toLocal());
-    final spendReset = DateFormat(
-      'd MMM',
-      'en',
-    ).format(DateTime.parse('2026-12-01T00:00:00Z').toLocal());
-
-    expect(
-      find.descendant(
-        of: find.byKey(fiveKey),
-        matching: find.text('42% used · resets $fiveReset'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(sevenKey),
-        matching: find.text('10% used · resets $sevenReset'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(spendKey),
-        matching: find.text('5% used · resets $spendReset'),
-      ),
-      findsOneWidget,
-    );
-  });
+  }
 
   testWidgets('the section sits above Context', (tester) async {
     await prepareDashboard({

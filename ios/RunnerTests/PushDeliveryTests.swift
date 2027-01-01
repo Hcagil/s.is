@@ -290,3 +290,62 @@ extension URLSessionConfiguration {
     return c
   }
 }
+
+/// Contract (red until built): the list is the app group value sis.private_chats, a JSON array string.
+class PrivateChatsTests: XCTestCase {
+    
+    // 1:1 true
+    func testIsPrivateListedOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: "[\"c1\"]"))
+    }
+    
+    // listed group true
+    func testIsPrivateListedGroup() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: true, stored: "[\"c1\"]"))
+    }
+    
+    // "not json" 1:1 true
+    func testIsPrivateNotJsonOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: "not json"))
+    }
+    
+    // "{}" 1:1 true
+    func testIsPrivateEmptyJsonObjectOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: "{}"))
+    }
+    
+    // stored 7, 1:1 true
+    func testIsPrivateStoredSevenOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: 7))
+    }
+    
+    // "not json" group false
+    func testIsPrivateNotJsonGroupFalse() {
+        XCTAssertFalse(PrivateChats.isPrivate(chat: "c1", group: true, stored: "not json"))
+    }
+    
+    // control stored "[\"other\"]" 1:1 false
+    func testIsPrivateControlStoredFalse() {
+        XCTAssertFalse(PrivateChats.isPrivate(chat: "c1", group: false, stored: "[\"other\"]"))
+    }
+    
+    // control "[]" 1:1 false
+    func testIsPrivateEmptyArrayFalse() {
+        XCTAssertFalse(PrivateChats.isPrivate(chat: "c1", group: false, stored: "[]"))
+    }
+    
+    // category "SIS_MESSAGE" listed -> "SIS_MESSAGE_LOCKED"
+    func testCategoryLockedWhenListed() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: false, stored: "[\"c1\"]"), "SIS_MESSAGE_LOCKED")
+    }
+    
+    // category "SIS_MESSAGE" unlisted stays
+    func testCategoryUnlistedStays() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: false, stored: "[]"), "SIS_MESSAGE")
+    }
+    
+    // category "SIS_MESSAGE_LOCKED" unlisted stays "SIS_MESSAGE_LOCKED"
+    func testCategoryLockedUnlistedStaysLocked() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE_LOCKED", chat: "c1", group: false, stored: "[]"), "SIS_MESSAGE_LOCKED")
+    }
+}

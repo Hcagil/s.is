@@ -7,9 +7,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
+import 'package:sis/features/chat/application/chat_drafts.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/data/file_attachment_cache.dart';
 import 'package:sis/features/chat/data/flutter_device_files.dart';
+import 'package:sis/features/chat/data/store/drift_message_store.dart';
+import 'package:sis/features/chat/data/store/drift_send_queue_store.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
 import 'package:sis/features/chat/domain/message.dart';
@@ -338,13 +341,24 @@ void main() {
     final part = File('${dir.path}/queue_erase.json.part')
       ..writeAsStringSync('["c1/only.png"]');
     await quit(p.c);
-    final q = Phone(dir, key, [
-      sessionControllerProvider.overrideWith(Session.new),
-      attachmentCacheProvider.overrideWithValue(cache),
-      deviceFilesProvider.overrideWithValue(FlutterDeviceFiles()),
-    ]);
+    final q = Phone(
+      dir,
+      key,
+      [
+        sessionControllerProvider.overrideWith(Session.new),
+        attachmentCacheProvider.overrideWithValue(cache),
+        deviceFilesProvider.overrideWithValue(FlutterDeviceFiles()),
+      ],
+      null,
+      sendQueueStoreProvider.overrideWith(
+        (ref) => DriftSendQueueStore(
+          ref.watch(messageStoreProvider) as DriftMessageStore,
+        ),
+      ),
+    );
     addTearDown(() => quit(q.c));
     await q.c.read(sessionControllerProvider.future);
+    q.c.listen(sendQueueProvider, (_, _) {});
     await quiet();
     await quiet();
     expect(

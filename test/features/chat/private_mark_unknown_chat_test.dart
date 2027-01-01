@@ -167,6 +167,6 @@ void main() {
     await s.close();
     final code = write();
     expect(rawRows(), isEmpty);
-    expect(code, isNot('saved'));
+    expect(code, 'inbox_error');
   });
 }

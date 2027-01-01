@@ -230,7 +230,7 @@ void main() {
     expect(await held(), far);
   });
 
-  test('skipped (3): no row, no mark', () async {
+  test('skipped (3): no row; only the unknown chat is marked', () async {
     expect(write(conv: 'c9'), 3);
     final s = open();
     await s.upsertAll([msg('r1', sender: 'alice')]);
@@ -238,7 +238,7 @@ void main() {
     expect(write(id: 'r1'), 3);
     expect(rawRows(), isEmpty);
     expect(await held(), isNull);
-    expect(await held('c9'), isNull);
+    expect(await held('c9'), far);
   });
 
   test('busy (2): no row, no mark', () async {

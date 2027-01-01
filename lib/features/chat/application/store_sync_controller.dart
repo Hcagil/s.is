@@ -169,10 +169,9 @@ class StoreSyncController {
     }
     for (final m in gone) {
       _ref.read(messageOpenerProvider).forget(m.id);
-      await _removeVanished(_ref, store, m);
     }
-    if (keep.isEmpty) return const [];
-    final written = await store.upsertAll(keep, askedAt: askedAt);
+    if (gone.isEmpty && keep.isEmpty) return const [];
+    final written = await _writePage(_ref, store, gone, keep, askedAt);
     // The list gets only the rows the store kept.
     return [
       for (final m in keep)

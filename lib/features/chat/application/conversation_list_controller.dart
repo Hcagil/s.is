@@ -385,8 +385,11 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       ..addAll(dropped)
       ..removeAll(now);
     // Stored chats too: one deleted on the server while the app was closed was never in memory.
+    // An empty list also comes from a session that lost access: erase only when the server still knows the member. Asked only then.
+    final auth = now.isEmpty ? ref.read(authRepositoryProvider) : null;
     unawaited(
-      stored.then((ids) {
+      stored.then((ids) async {
+        if (auth != null && await auth.currentMember() is! Ok) return;
         for (final id in {...listed, ...kept, ...ids}.difference(now)) {
           // A newer answer, landed since, holds it.
           if (_answeredIds.contains(id)) continue;

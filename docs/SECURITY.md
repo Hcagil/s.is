@@ -797,7 +797,7 @@ the truth (DECISIONS 2026-10-17).
     waiting files are written to `queue_erase.json` beside the database, in
     clear text with their file names. It stays until the next sign-in, when the
     send queue loads and deletes the files. A half-written `queue_erase.json.part`
-    is deleted when the store next opens.
+    is deleted when the send queue next loads.
   - App start, resume, sign-in and a rejoin of the live connection start a
     catch-up.
   - An answer to a server read is saved only to the store that was open when it

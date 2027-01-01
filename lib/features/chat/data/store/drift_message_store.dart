@@ -28,7 +28,7 @@ final class DriftMessageStore
         BusyAwareStore,
         RowRangeStore,
         PushInboxStore,
-        VanishedStore,
+        VanishedPageStore,
         LeftoverStore {
   DriftMessageStore({
     required this.ownerId,
@@ -451,6 +451,13 @@ final class DriftMessageStore
   Future<Set<String>> upsertAll(
     List<Message> messages, {
     DeleteStamp? askedAt,
+  }) => writePage(const [], messages, askedAt: askedAt);
+
+  @override
+  Future<Set<String>> writePage(
+    List<Message> gone,
+    List<Message> messages, {
+    DeleteStamp? askedAt,
   }) async {
     // The delete marks as they were when the rows were asked for, else when this write began; kept across retries and both steps.
     Map<String, String>? seen = askedAt;
@@ -480,18 +487,25 @@ final class DriftMessageStore
     if (sent.isNotEmpty &&
         others.any((m) => m.sealed != null && !isNotKnownSeal(m.sealed))) {
       return {
-        ...await _upsert(sent, marksAtStart, askedAt),
+        ...await _upsert(const [], sent, marksAtStart, askedAt),
         ...await _upsert(
+          gone,
           others,
           marksAtStart,
           askedAt,
         ).whenComplete(_tellLeftover),
       };
     }
-    return _upsert(messages, marksAtStart, askedAt).whenComplete(_tellLeftover);
+    return _upsert(
+      gone,
+      messages,
+      marksAtStart,
+      askedAt,
+    ).whenComplete(_tellLeftover);
   }
 
   Future<Set<String>> _upsert(
+    List<Message> gone,
     List<Message> messages,
     Future<Map<String, String>> Function(StoreDatabase db) marksAtStart,
     DeleteStamp? askedAt,
@@ -566,13 +580,17 @@ final class DriftMessageStore
       final greys = stored.any(
         (c) => c.deleted.present && c.deleted.value != null,
       );
-      if (hashes.isEmpty && !marks && !greys) {
+      if (hashes.isEmpty && !marks && !greys && gone.isEmpty) {
         await rows();
         return left();
       }
       // The text, both hashes and the private mark are written in one transaction.
       return db.transaction(() async {
-        await _oweGreyed(db, stored);
+        // One note for every removed row of the page, so shared files are looked up once.
+        await _oweGreyed(db, stored, [for (final m in gone) m.id]);
+        for (final m in gone) {
+          await _entomb(db, m.id, m.conversationId);
+        }
         await rows();
         // What rows() took out again gets no hash and no private mark.
         final ids = await left();
@@ -728,12 +746,6 @@ final class DriftMessageStore
     final seen = _seen ??= _erasures;
     final file = await _file();
     await file.parent.create(recursive: true);
-    // A kill can leave a half-written sign-out note (DriftSendQueueStore): clear-text paths nothing reads.
-    try {
-      await File('${file.parent.path}/queue_erase.json.part').delete();
-    } on FileSystemException {
-      // None left.
-    }
     final prefetched = _keyTaken ? null : _prefetchedKey;
     _keyTaken = true;
     _prefetchedKey = null;
@@ -872,21 +884,16 @@ final class DriftMessageStore
         for (final row in staleRows)
           if (asked.contains(row.id)) row.id,
       ];
+      final writable = await _writable(db, page);
+      await _oweGreyed(db, writable, toDelete);
       if (toDelete.isNotEmpty) {
-        await _oweRows(db, (t) => t.id.isIn(toDelete));
         await (db.delete(db.messages)..where((t) => t.id.isIn(toDelete))).go();
       }
-      final kept = <Message>[];
-      for (final m in page) {
-        // one upsert per row, same as upsertAll
-        final writable = await _writable(db, [m]);
-        if (writable.isEmpty) continue;
-        await _oweGreyed(db, writable);
-        final c = writable.first;
+      for (final c in writable) {
         await db.into(db.messages).insert(c, onConflict: _upsertClause(c));
-        kept.add(m);
       }
-      await _markPrivateChats(db, kept);
+      final written = {for (final c in writable) c.id.value};
+      await _markPrivateChats(db, page.where((m) => written.contains(m.id)));
       if (oldest == null) {
         if (reachedStart && !held) {
           await db
@@ -1150,12 +1157,14 @@ final class DriftMessageStore
     onLeftover?.call();
   }
 
-  /// A live row about to be replaced by a deleted one loses its files.
+  /// Notes the files of [removed] rows and of live rows about to be replaced by deleted ones, all at once.
   Future<void> _oweGreyed(
     StoreDatabase db,
-    List<MessagesCompanion> incoming,
-  ) async {
+    List<MessagesCompanion> incoming, [
+    Iterable<String> removed = const [],
+  ]) async {
     final ids = [
+      ...removed,
       for (final c in incoming)
         if (c.deleted.present && c.deleted.value != null) c.id.value,
     ];
@@ -1247,21 +1256,30 @@ final class DriftMessageStore
   Future<void> markVanished(String messageId, String conversationId) => _write(
     (db) => db.transaction(() async {
       await _oweRows(db, (t) => t.id.equals(messageId));
-      await (db.delete(db.messages)..where((t) => t.id.equals(messageId))).go();
-      await (db.delete(
-        db.pushInbox,
-      )..where((t) => t.messageId.equals(messageId))).go();
-      // Only the ids are kept: the chat id and the message id in the key, nothing in the value.
-      await db
-          .into(db.meta)
-          .insertOnConflictUpdate(
-            MetaCompanion.insert(
-              key: '${vanishedMetaPrefix(conversationId)}$messageId',
-              value: '',
-            ),
-          );
+      await _entomb(db, messageId, conversationId);
     }),
   );
+
+  /// Removes the row and its notification copy and keeps only the ids. Call inside a transaction.
+  Future<void> _entomb(
+    StoreDatabase db,
+    String messageId,
+    String conversationId,
+  ) async {
+    await (db.delete(db.messages)..where((t) => t.id.equals(messageId))).go();
+    await (db.delete(
+      db.pushInbox,
+    )..where((t) => t.messageId.equals(messageId))).go();
+    // Only the ids are kept: the chat id and the message id in the key, nothing in the value.
+    await db
+        .into(db.meta)
+        .insertOnConflictUpdate(
+          MetaCompanion.insert(
+            key: '${vanishedMetaPrefix(conversationId)}$messageId',
+            value: '',
+          ),
+        );
+  }
 
   @override
   Future<Set<String>> vanishedIds(String conversationId) =>

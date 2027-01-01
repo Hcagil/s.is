@@ -11,6 +11,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import androidx.core.app.RemoteInput
+import androidx.core.app.NotificationCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -123,12 +124,25 @@ class PrivateListTapTest {
 
     private fun assertPrivateRoad(got: List<Map<String, String>>, server: CountingServer, chat: String) {
         assertEquals("direct posts", 0, server.connections.get())
-        assertEquals(1, got.size)
-        val r = got.single()
-        assertEquals("typed words", r["text"])
-        assertEquals(chat, r["conversation_id"])
-        assertEquals("member-a", r["user_id"])
-        assertTrue(!r["id"].isNullOrBlank())
+        val lines = mutableListOf<String>()
+        val until = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < until) {
+            ShadowLooper.idleMainLooper()
+            val n = shadowOf(manager).getNotification(InstantPush.notificationId(chat))
+            if (n != null) {
+                val msgs = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages?.map { it.text.toString() }
+                    ?: listOf(n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+                if (msgs.any { it.contains("Not sent: typed words") }) {
+                    lines.addAll(msgs)
+                    break
+                }
+            }
+            Thread.sleep(25)
+        }
+        assertTrue("no Not sent notice: $lines", lines.any { it.contains("Not sent: typed words") })
+        val gotEmpty = got.isEmpty()
+        assertTrue("inbox not empty: $got", gotEmpty)
+        assertTrue("inbox not empty later", EncryptedReplyInbox.take().isEmpty())
     }
 
     private fun assertDirect(got: List<Map<String, String>>, server: CountingServer) {

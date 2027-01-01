@@ -11,6 +11,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -169,6 +170,14 @@ class PrivateListDrawTest {
     fun `control - list empty, direct_full, TOK gives plain Reply`() {
         list()
         val n = draw("direct_full", "c-pl-10", fixtureActionToken("mark_read", "reply"))
+        assertPlain(n)
+    }
+
+    @Test
+    fun `control - no list at all, direct_full, TOK gives plain Reply`() {
+        prefs.edit().remove(PRIVATE_CHATS_KEY).commit();
+        assertTrue(!prefs.contains(PRIVATE_CHATS_KEY));
+        val n = draw("direct_full", "c-pl-20", fixtureActionToken("mark_read", "reply"));
         assertPlain(n)
     }
 

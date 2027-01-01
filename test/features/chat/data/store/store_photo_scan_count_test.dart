@@ -1,8 +1,10 @@
-import 'dart:async';
+// The printed scan counts are the evidence a red run shows.
+// ignore_for_file: avoid_print
 import 'package:drift/drift.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
+
 import 'store_harness.dart';
 
 /// Counts full scans of stored photo rows.
@@ -38,8 +40,13 @@ class ScanCounter extends QueryInterceptor {
 }
 
 /// Helper to create a photo message.
-Message photo(String id, int t,
-    {String conv = 'c1', String? path, MessageDeletion? deletion}) {
+Message photo(
+  String id,
+  int t, {
+  String conv = 'c1',
+  String? path,
+  MessageDeletion? deletion,
+}) {
   return Message(
     id: id,
     conversationId: conv,
@@ -72,15 +79,13 @@ void main() {
     // Prepopulate with 20 bystander photos to ensure the counter logic works.
     await store.upsertAll([
       for (var i = 0; i < 20; i++)
-        photo('b$i', i, conv: 'c2', path: 'bystander/$i.png')
+        photo('b$i', i, conv: 'c2', path: 'bystander/$i.png'),
     ]);
   });
 
-  test('reconcilePage: 5 rows replaced by deleted ones and 5 dropped scan the stored photos at most once',
-      () async {
+  test('reconcilePage: 5 rows replaced by deleted ones and 5 dropped scan the stored photos at most once', () async {
     await store.upsertAll([
-      for (var i = 0; i < 10; i++)
-        photo('m$i', 100 + i, path: 'c1/m$i.png')
+      for (var i = 0; i < 10; i++) photo('m$i', 100 + i, path: 'c1/m$i.png'),
     ]);
     final asked = await store.messageIds('c1');
     counter.on = true;
@@ -88,17 +93,19 @@ void main() {
       'c1',
       [
         for (var i = 5; i < 10; i++)
-          photo('m$i', 100 + i, deletion: MessageDeletion.placeholder)
+          photo('m$i', 100 + i, deletion: MessageDeletion.placeholder),
       ],
       asked: asked,
       reachedStart: true,
     );
     counter.on = false;
-    expect(
-      await store.messageIds('c1'),
-      {'m5', 'm6', 'm7', 'm8', 'm9'},
-      reason: 'fixture: 5 replaced, 5 dropped',
-    );
+    expect(await store.messageIds('c1'), {
+      'm5',
+      'm6',
+      'm7',
+      'm8',
+      'm9',
+    }, reason: 'fixture: 5 replaced, 5 dropped');
     print('reconcilePage scans: ${counter.scans}');
     expect(
       counter.scans,
@@ -122,21 +129,48 @@ void main() {
   });
 
   test('extendOlder: 5 older rows replaced by deleted ones scan the stored photos at most once', () async {
-    await store.reconcilePage('c1', [photo('s1', 200)], asked: await store.messageIds('c1'), reachedStart: false);
-    await store.upsertAll([for (var i = 0; i < 5; i++) photo('m$i', 100 + i, path: 'c1/m$i.png')]);
+    await store.reconcilePage(
+      'c1',
+      [photo('s1', 200)],
+      asked: await store.messageIds('c1'),
+      reachedStart: false,
+    );
+    await store.upsertAll([
+      for (var i = 0; i < 5; i++) photo('m$i', 100 + i, path: 'c1/m$i.png'),
+    ]);
     counter.on = true;
-    await store.extendOlder('c1', [for (var i = 0; i < 5; i++) photo('m$i', 100 + i, deletion: MessageDeletion.placeholder)], reachedStart: false);
+    await store.extendOlder('c1', [
+      for (var i = 0; i < 5; i++)
+        photo('m$i', 100 + i, deletion: MessageDeletion.placeholder),
+    ], reachedStart: false);
     counter.on = false;
-    expect((await store.newest('c1', limit: 100)).where((m) => m.deletion != null), hasLength(5), reason: 'fixture: 5 replaced');
+    expect(
+      (await store.newest('c1', limit: 100)).where((m) => m.deletion != null),
+      hasLength(5),
+      reason: 'fixture: 5 replaced',
+    );
     print('extendOlder scans: ${counter.scans}');
-    expect(counter.scans, greaterThanOrEqualTo(1), reason: 'fixture: the counter sees the scan');
-    expect(counter.scans, lessThanOrEqualTo(1), reason: 'one scan of all stored photo rows per page');
+    expect(
+      counter.scans,
+      greaterThanOrEqualTo(1),
+      reason: 'fixture: the counter sees the scan',
+    );
+    expect(
+      counter.scans,
+      lessThanOrEqualTo(1),
+      reason: 'one scan of all stored photo rows per page',
+    );
   });
 
   test('control: 5 grey lines in one page write are one scan', () async {
-    await store.upsertAll([for (var i = 0; i < 5; i++) photo('m$i', 100 + i, path: 'c1/m$i.png')]);
+    await store.upsertAll([
+      for (var i = 0; i < 5; i++) photo('m$i', 100 + i, path: 'c1/m$i.png'),
+    ]);
     counter.on = true;
-    await store.upsertAll([for (var i = 0; i < 5; i++) photo('m$i', 100 + i, deletion: MessageDeletion.placeholder)]);
+    await store.upsertAll([
+      for (var i = 0; i < 5; i++)
+        photo('m$i', 100 + i, deletion: MessageDeletion.placeholder),
+    ]);
     counter.on = false;
     print('upsertAll grey lines scans: ${counter.scans}');
     expect(counter.scans, 1);

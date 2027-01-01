@@ -180,13 +180,13 @@ static int write_mark(sqlite3 *db, const char *conversation_id) {
   return rc == SQLITE_DONE ? SQLITE_OK : rc;
 }
 
-/* One row, plus the chat mark when mark is set (also without a row for an unknown chat), in one BEGIN IMMEDIATE transaction; *result is 0 saved, 3 skipped, 4 other (only meaningful when SQLITE_OK is returned). */
+/* One row, plus the chat mark when mark is set (also without a row for an unknown chat; a private row only into a chat whose partner is peer_user_id), in one BEGIN IMMEDIATE transaction; *result is 0 saved, 3 skipped, 4 other (only meaningful when SQLITE_OK is returned). */
 static int save_once(sqlite3 *db, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros, int mark, int *result) {
   sqlite3_stmt *stmt;
   *result = 4;
   int rc = sqlite3_exec(db, "BEGIN IMMEDIATE;", 0, 0, 0);
   if (rc != SQLITE_OK) return rc;
-  rc = sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO push_inbox(message_id, conversation_id, sender_id, body, sealed, received_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = ?7) AND EXISTS (SELECT 1 FROM conversations WHERE id = ?8);", -1, &stmt, NULL);
+  rc = sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO push_inbox(message_id, conversation_id, sender_id, body, sealed, received_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = ?7) AND EXISTS (SELECT 1 FROM conversations WHERE id = ?8 AND (?9 = 0 OR json_extract(json, '$.other.id') = ?3));", -1, &stmt, NULL);
   if (rc != SQLITE_OK) {
     sqlite3_exec(db, "ROLLBACK;", 0, 0, 0);
     return rc;
@@ -199,6 +199,7 @@ static int save_once(sqlite3 *db, const char *conversation_id, const char *messa
   if (rc == SQLITE_OK) rc = sqlite3_bind_int64(stmt, 6, received_at_micros);
   if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 7, message_id, -1, SQLITE_TRANSIENT);
   if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 8, conversation_id, -1, SQLITE_TRANSIENT);
+  if (rc == SQLITE_OK) rc = sqlite3_bind_int(stmt, 9, mark);
   if (rc == SQLITE_OK) rc = sqlite3_step(stmt);
   sqlite3_finalize(stmt);
   if (rc != SQLITE_DONE) {

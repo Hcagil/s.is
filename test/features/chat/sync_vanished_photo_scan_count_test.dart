@@ -3,7 +3,7 @@ library;
 
 import 'dart:io';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
@@ -141,6 +141,106 @@ Future<(int, Duration)> syncVanished(int vanished, int kept) async {
   return (counter.scans, watch.elapsed);
 }
 
+Future<void> openChatVanished() async {
+  final h = await StoreHarness.create();
+  final key = await h.newKey();
+  final counter = ScanCounter();
+  final cacheDir = Directory('${h.dir.path}/cache')..createSync();
+  final cache = FileAttachmentCache(root: () async => cacheDir);
+  final p = Phone(
+    h.dir,
+    key,
+    [
+      sessionControllerProvider.overrideWith(Session.new),
+      attachmentCacheProvider.overrideWithValue(cache),
+      deviceFilesProvider.overrideWithValue(FlutterDeviceFiles()),
+    ],
+    (real) => DriftMessageStore(
+      ownerId: 'u1',
+      file: () async => storeFileIn(h.dir),
+      key: () async => key,
+      deleteKey: () async {},
+      interceptor: counter,
+    ),
+  );
+  addTearDown(() => quit(p.c));
+
+  final at = DateTime.now();
+  Message photo(String id, String conv, String path) => Message(
+    id: id,
+    conversationId: conv,
+    senderId: 'u2',
+    body: '',
+    createdAt: at,
+    attachmentPath: path,
+  );
+  final gone = [
+    for (var i = 0; i < 4; i++) photo('v$i', 'c1', 'c1/v$i.png'),
+    photo('v4', 'c1', 'x/shared.png'),
+  ];
+  final keeper = photo('keep', 'c1', 'x/shared.png');
+  final others = [
+    for (var i = 0; i < 20; i++) photo('b$i', 'g1', 'bystander/$i.png'),
+  ];
+  final paths = [for (var i = 0; i < 4; i++) 'c1/v$i.png'];
+  p.chat.history['c1'] = [...rows('zebrafish', 60), ...gone, keeper];
+  p.chat.history['g1'] = others;
+
+  await p.openC1();
+  await p.store.upsertAll(others);
+  await p.store.upsertAll([...gone, keeper]);
+  for (final path in [...paths, 'x/shared.png']) {
+    await cache.write(path, Uint8List.fromList([1]));
+  }
+  await quiet();
+
+  p.chat.history['c1'] = [
+    ...rows('zebrafish', 60),
+    for (final m in gone)
+      Message(
+        id: m.id,
+        conversationId: 'c1',
+        senderId: m.senderId,
+        body: '',
+        createdAt: m.createdAt,
+        deletion: MessageDeletion.vanished,
+      ),
+    keeper,
+  ];
+
+  counter.on = true;
+  p.messages.catchUp();
+  await quiet();
+  await quiet();
+  counter.on = false;
+
+  // ignore: avoid_print
+  print('open chat vanished scans: ${counter.scans}');
+
+  for (final path in paths) {
+    expect(
+      await cache.read(path),
+      isNull,
+      reason: 'file of a vanished message still on the phone',
+    );
+  }
+  expect(
+    await cache.read('x/shared.png'),
+    isNotNull,
+    reason: 'message keep still uses it',
+  );
+  expect(
+    counter.scans,
+    greaterThanOrEqualTo(1),
+    reason: 'fixture: the counter sees the scan',
+  );
+  expect(
+    counter.scans,
+    lessThanOrEqualTo(1),
+    reason: 'one scan of all stored photo rows per page',
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -162,6 +262,11 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
     if (app.existsSync()) app.deleteSync(recursive: true);
   });
+
+  test(
+    'open chat: one page with 5 vanished photo messages scans the stored photos at most once',
+    openChatVanished,
+  );
 
   test('one sync page with 5 vanished photo messages scans the stored photos at most once', () async {
     final (scans, _) = await syncVanished(5, 20);

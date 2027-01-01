@@ -108,12 +108,21 @@ class StoreSyncController {
     // Rows the notification saved that the server feed (read to its end) never confirmed: gone, hidden or never real.
     final inbox = _pushInboxOf(_ref);
     if (complete && cursor != null && !_halted(store) && inbox != null) {
-      await inbox.sweepPushInbox(began);
+      // A failed write ends only this step, never run()'s queued pass.
+      try {
+        await inbox.sweepPushInbox(began);
+      } catch (e) {
+        log('inbox sweep failed: ${e.runtimeType}', name: 'sis.store');
+      }
     }
     if (_halted(store)) return;
     final ids = await _chatIds();
     if (ids == null || _halted(store)) return;
-    await _backfill(store, ids);
+    try {
+      await _backfill(store, ids);
+    } catch (e) {
+      log('history fill failed: ${e.runtimeType}', name: 'sis.store');
+    }
   }
 
   /// A new phone: the feed starts at the newest change that exists now,

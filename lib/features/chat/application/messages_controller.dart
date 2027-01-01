@@ -1409,8 +1409,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     _ => null,
   };
 
-  /// A message deleted for everyone replaces its old self, and its photo
-  /// leaves this phone's cache.
+  /// A message deleted for everyone replaces its old self. Its files go by the
+  /// store's erase note, which keeps a photo another message uses; a phone with
+  /// no such store drops the cached photo here.
   void _deleted(Message message) {
     if (_held.containsKey(message.id)) _held[message.id] = message;
     final current = state.value;
@@ -1419,7 +1420,9 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (i < 0) return;
     final old = current[i];
     final path = old.attachmentPath;
-    if (path != null) unawaited(ref.read(attachmentCacheProvider).remove(path));
+    if (path != null && _storeOf(ref) is! LeftoverStore) {
+      unawaited(ref.read(attachmentCacheProvider).remove(path));
+    }
     // A vanishing message keeps its text for the moment it takes to animate
     // away on this screen; the server no longer has it.
     final shown = message.deletion == MessageDeletion.vanished

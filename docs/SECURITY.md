@@ -781,19 +781,22 @@ the truth (DECISIONS 2026-10-17).
     a counter, no text) until the store is erased: a page asked before the
     delete is not saved after it.
   - The same erase, also for a chat the list drops, takes the chat's read marks,
-    opened reaction emojis, downloaded files and cached photos; a file another
-    chat's message uses stays. An erase the app did not finish, or a file it
-    could not delete, is tried again at the next start. Not erased: messages
-    still waiting to be sent and their files, and what the member saved outside
-    the app's own folders.
-  - Not erased yet: files of messages removed before the chat delete (delete
-    for me, vanished, and, of one deleted for everyone, the photo copies,
-    sometimes the main photo too) stay until sign-out; so does a deleted group's
-    own picture.
+    opened reaction emojis, downloaded files and cached photos.
+  - One removed message (delete for me, delete for everyone by anyone, vanished,
+    or a row the server no longer returns) loses its downloaded files and cached
+    photos by the same note, written in the transaction that removes it.
+  - For both: a file that another stored message still uses stays. An erase the
+    app did not finish, or a file it could not delete, is tried again at the next
+    start. A photo download that ends after the removal is dropped. Not erased:
+    messages still waiting to be sent and their files, and what the member saved
+    outside the app's own folders.
+  - Not erased yet: a deleted group's own picture, and files of a message the
+    store never held, stay until sign-out.
   - If the lookup of the app folders fails once at sign-out, the paths of the
     waiting files are written to `queue_erase.json` beside the database, in
     clear text with their file names. It stays until the next sign-in, when the
-    send queue loads and deletes the files.
+    send queue loads and deletes the files. A half-written `queue_erase.json.part`
+    is deleted when the store next opens.
   - App start, resume, sign-in and a rejoin of the live connection start a
     catch-up.
   - An answer to a server read is saved only to the store that was open when it

@@ -1431,12 +1431,8 @@ final class SupabaseChatRepository
   @override
   Future<Result<void>> deleteForEveryone(Message message) async {
     try {
-      final path = await _client.rpc(
-        'delete_message',
-        params: {'message': message.id},
-      );
-      // The server's sweeper removes the storage files; the phone only drops its own cached copy.
-      if (path is String) await _cache.remove(path);
+      // The server's sweeper removes the storage files; the phone's copies go by the store's erase note, which keeps a file another message uses.
+      await _client.rpc('delete_message', params: {'message': message.id});
       return const Ok(null);
     } catch (e) {
       return Err(_asFailure(e));

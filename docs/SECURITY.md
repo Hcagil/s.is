@@ -790,8 +790,9 @@ the truth (DECISIONS 2026-10-17).
     start. A photo download that ends after the removal is dropped. Not erased:
     messages still waiting to be sent and their files, and what the member saved
     outside the app's own folders.
-  - Not erased yet: a deleted group's own picture, and files of a message the
-    store never held, stay until sign-out.
+  - Not erased yet: a deleted group's own picture, files of a message the store
+    never held, and files of messages removed by an app version without this
+    note, stay until sign-out.
   - If the lookup of the app folders fails once at sign-out, the paths of the
     waiting files are written to `queue_erase.json` beside the database, in
     clear text with their file names. It stays until the next sign-in, when the

@@ -172,4 +172,94 @@ void main() {
     );
     expect(await p.store.messageIds('c1'), containsAll(['keep', 'sb']));
   });
+  Message gone(Message m, MessageDeletion d) => Message(
+    id: m.id,
+    conversationId: m.conversationId,
+    senderId: m.senderId,
+    body: '',
+    createdAt: m.createdAt,
+    deletion: d,
+  );
+
+  void way(
+    String name,
+    Future<void> Function(Phone p, List<Message> t) remove, {
+    String senderId = 'u2',
+    Duration age = Duration.zero,
+  }) {
+    test('$name: the files of the removed messages leave the phone', () async {
+      final (p, _, _, cache) = await boot(senderId: senderId, age: age);
+      expect(await left(cache), hasLength(5), reason: 'fixture: files written');
+      await remove(p, targets(p));
+      await until('fixture: rows removed', () async {
+        final ids = [for (final m in targets(p)) m.id];
+        final now = await p.store.newest('c1', limit: 500);
+        return !now.any((m) => ids.contains(m.id) && m.deletion == null);
+      });
+      await quiet();
+      expect(
+        await left(cache),
+        isEmpty,
+        reason: 'files of removed messages still on the phone',
+      );
+    });
+
+    test('$name: control, files of the other messages stay', () async {
+      final (p, _, _, cache) = await boot(senderId: senderId, age: age);
+      expect(await left(cache), hasLength(5), reason: 'fixture: files written');
+      await remove(p, targets(p));
+      await until('fixture: rows removed', () async {
+        final ids = [for (final m in targets(p)) m.id];
+        final now = await p.store.newest('c1', limit: 500);
+        return !now.any((m) => ids.contains(m.id) && m.deletion == null);
+      });
+      await quiet();
+      expect(await cache.read('c1/keep.png'), isNotNull);
+      expect(
+        await cache.read('x/shared.png'),
+        isNotNull,
+        reason: 'message sb still uses it',
+      );
+      expect(await p.store.messageIds('c1'), containsAll(['keep', 'sb']));
+    });
+  }
+
+  way('vanished message', (p, t) async {
+    for (final m in t) {
+      p.chat.deliver(gone(m, MessageDeletion.vanished));
+    }
+  });
+  way('own delete, recent', (Phone p, List<Message> t) async {
+    for (var m in t) {
+      await p.messages.deleteForEveryone(m);
+      p.chat.deliver(gone(m, MessageDeletion.vanished));
+    }
+  }, senderId: 'u1');
+  way(
+    'own delete, grey line',
+    (Phone p, List<Message> t) async {
+      for (var m in t) {
+        await p.messages.deleteForEveryone(m);
+      }
+      for (var m in t) {
+        p.chat.deliver(gone(m, MessageDeletion.placeholder));
+      }
+    },
+    senderId: 'u1',
+    age: const Duration(hours: 1),
+  );
+  way('removed by someone else, chat closed, grey line', (p, t) async {
+    p.open('g1');
+    await quiet();
+    await p.c.read(storeSyncProvider).run();
+    p.chat.feed = [for (final m in t) gone(m, MessageDeletion.placeholder)];
+    await p.c.read(storeSyncProvider).run();
+  });
+  way('removed by someone else, chat closed, vanished', (p, t) async {
+    p.open('g1');
+    await quiet();
+    await p.c.read(storeSyncProvider).run();
+    p.chat.feed = [for (final m in t) gone(m, MessageDeletion.vanished)];
+    await p.c.read(storeSyncProvider).run();
+  });
 }

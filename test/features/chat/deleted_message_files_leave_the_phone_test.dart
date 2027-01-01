@@ -319,6 +319,40 @@ void main() {
       expect(await cache.read('g1/other.png'), isNotNull);
     },
   );
+  // PART A
+  test('one photo that cannot be deleted does not keep the other files of the same chat', () async {
+    final (p, _, _, cache) = await boot(
+      cacheWrap: (c) => FailingCache(c, 'c1/only.png'),
+    );
+    await p.deleteC1();
+    expect(
+      await cache.read('c1/only.png'),
+      isNotNull,
+      reason: 'fixture: this delete must fail',
+    );
+    expect(await left(cache), ['c1/only.png']);
+  });
+
+  test('a half-written erase note is gone after the next start', () async {
+    final (p, dir, key, cache) = await boot();
+    final part = File('${dir.path}/queue_erase.json.part')
+      ..writeAsStringSync('["c1/only.png"]');
+    await quit(p.c);
+    final q = Phone(dir, key, [
+      sessionControllerProvider.overrideWith(Session.new),
+      attachmentCacheProvider.overrideWithValue(cache),
+      deviceFilesProvider.overrideWithValue(FlutterDeviceFiles()),
+    ]);
+    addTearDown(() => quit(q.c));
+    await q.c.read(sessionControllerProvider.future);
+    await quiet();
+    await quiet();
+    expect(
+      part.existsSync(),
+      isFalse,
+      reason: 'the half-written note with clear-text paths is still there',
+    );
+  });
 }
 
 class HungCache implements AttachmentCache {
@@ -336,4 +370,26 @@ class HungCache implements AttachmentCache {
 
   @override
   Future<void> remove(String path) => Completer<void>().future;
+}
+
+// PART B
+class FailingCache implements AttachmentCache {
+  FailingCache(this.inner, this.failPath);
+  final AttachmentCache inner;
+  final String failPath;
+
+  @override
+  Future<Uint8List?> read(String path) => inner.read(path);
+
+  @override
+  Future<void> write(String path, Uint8List data) => inner.write(path, data);
+
+  @override
+  Future<void> clear() => inner.clear();
+
+  @override
+  Future<void> remove(String path) async {
+    if (path == failPath) throw const FileSystemException('cannot delete');
+    await inner.remove(path);
+  }
 }

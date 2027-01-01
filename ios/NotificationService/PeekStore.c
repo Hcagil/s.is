@@ -143,6 +143,10 @@ static int read_all(sqlite3 *db, const char *conversation_id, const char *messag
   if (rc == SQLITE_OK) rc = query_text(db, "SELECT value FROM meta WHERE key = ?1", "olm_account", NULL, &out->account);
   if (rc == SQLITE_OK) rc = query_text(db, "SELECT json_extract(json, '$.other.id') FROM conversations WHERE id = ?1", conversation_id, NULL, &out->peer_user_id);
   if (rc == SQLITE_OK) rc = query_text(db, "SELECT json_extract(json, '$.other.name') FROM conversations WHERE id = ?1", conversation_id, NULL, &out->peer_name);
+  char *chat = NULL;
+  if (rc == SQLITE_OK) rc = query_text(db, "SELECT '1' FROM conversations WHERE id = ?1", conversation_id, NULL, &chat);
+  out->has_chat_row = chat != NULL;
+  free(chat);
   if (rc == SQLITE_OK) rc = query_text(db, "SELECT body FROM messages WHERE id = ?1 AND conversation_id = ?2 AND deleted IS NULL", message_id, conversation_id, &out->stored_body);
   if (rc == SQLITE_OK) rc = query_text(db, "SELECT sender_id FROM messages WHERE id = ?1 AND conversation_id = ?2 AND deleted IS NULL", message_id, conversation_id, &out->stored_sender);
   if (rc == SQLITE_OK) rc = query_text(db, "SELECT '1' FROM messages WHERE id = ?1 AND conversation_id = ?2 AND deleted IS NULL AND (poll <> 0 OR contact <> 0 OR json_extract(extra, '$.lat') IS NOT NULL)", message_id, conversation_id, &out->stored_special);

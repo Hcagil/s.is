@@ -236,24 +236,32 @@ void main() {
 
   // --------------------------------------------------------------------------
   // L3: an older row shows day and short month
-  scene('L3 an older row shows day and short month', (tester) async {
-    await prepareInitial([
-      convItem('c3', histAt: 1),
-      msg(
-        'c1m',
-        conv: 'c3',
-        at: secs(day(10, 12, 0)),
-        sent: secs(day(10, 12, 0)),
-        itemSeq: 2,
-      ),
-    ]);
-    files = [];
-    container = make();
-    await _pump(tester, container, size: const Size(800, 1600));
-    await openTalk(tester);
-    final expected = DateFormat('d MMM', 'en').format(day(10, 12, 0));
-    expect(inTile('c3', expected), findsOneWidget);
-  });
+  // The year is written only for another year: ten days ago is last year in
+  // early January, so the second row pins the other-year form on every day.
+  for (final (name, sentAt) in [
+    ('L3 an older row shows day and short month', day(10, 12, 0)),
+    ('L3 a row from another year shows the year', day(400, 12, 0)),
+  ]) {
+    scene(name, (tester) async {
+      await prepareInitial([
+        convItem('c3', histAt: 1),
+        msg(
+          'c1m',
+          conv: 'c3',
+          at: secs(sentAt),
+          sent: secs(sentAt),
+          itemSeq: 2,
+        ),
+      ]);
+      files = [];
+      container = make();
+      await _pump(tester, container, size: const Size(800, 1600));
+      await openTalk(tester);
+      final pattern = sentAt.year == now.year ? 'd MMM' : 'd MMM yyyy';
+      final expected = DateFormat(pattern, 'en').format(sentAt);
+      expect(inTile('c3', expected), findsOneWidget);
+    });
+  }
 
   // --------------------------------------------------------------------------
   // L4: the row uses the sent time

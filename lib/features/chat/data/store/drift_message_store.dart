@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqlite3/sqlite3.dart' show Database, SqlError, SqliteException;
 
 import '../../../../core/startup_marks.dart';
+import '../../../../data/private_chat_list.dart';
 import '../../domain/encrypted_message_repository.dart';
 import '../../domain/busy_aware_store.dart';
 import '../../domain/message.dart';
@@ -794,7 +795,24 @@ final class DriftMessageStore
       await _lostToErase(file);
     }
     StartupMarks.mark('store-created');
+    _listPrivateChats(db);
     return db;
+  }
+
+  /// Every chat with a held mark, for the notification code: once now and on every change. Ends when the database closes.
+  void _listPrivateChats(StoreDatabase db) {
+    final prefix = heldMetaKey('');
+    (db.select(db.meta)..where((m) => m.key.like('$prefix%')))
+        .watch()
+        .map(
+          (rows) =>
+              [for (final r in rows) r.key.substring(prefix.length)]..sort(),
+        )
+        .distinct((a, b) => a.join() == b.join())
+        .listen(
+          (ids) => unawaited(addPrivateChats(ids)),
+          onError: (Object _) {},
+        );
   }
 
   @override

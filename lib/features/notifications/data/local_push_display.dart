@@ -11,6 +11,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../data/private_chat_list.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/app_localizations_en.dart';
 import '../domain/notification_inbox.dart';
@@ -153,6 +154,7 @@ final class LocalPushDisplay {
     await prefs.remove(_keyFor(previousOwner));
     // The drawn ids belong to the member, like the inbox.
     await prefs.remove('sis.push_drawn');
+    await wipePrivateChats();
     // The owner is stored BEFORE the shade is cleared: cancelAll can throw
     // (in release, R8 broke its Gson use), and the owner was then never
     // written, so every push was dropped as no_owner.

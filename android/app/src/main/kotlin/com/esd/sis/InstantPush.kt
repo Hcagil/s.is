@@ -485,6 +485,8 @@ object InstantPush {
             } else {
                 null
             }
+            // Really opened and no group flag: private from now on, also with the app closed.
+            if (peeked != null && chat.isNullOrEmpty()) PrivateChats.add(prefs, conversationId)
             // Still no text: the repeat changes nothing.
             if (mayBringText && peeked == null) {
                 keepSummary(context, prefs, owner, postSummaryNow)
@@ -604,11 +606,12 @@ object InstantPush {
                     val url = extras.getString("action_url")
                     val userId = extras.getString("user_id")
                     // A plain push whose token does not allow `reply` is a chat that ever held a private message: the server refuses a plain reply there, so draw the locked Reply instead (the app locks and sends it).
-                    var privateReply = locked
+                    val listed = PrivateChats.isPrivate(prefs, conversationId, !chat.isNullOrEmpty())
+                    var privateReply = locked || listed
                     // A private chat's push gets the same Mark as read (its token signs mark_read only); no token, no button.
                     if (locked && !token.isNullOrEmpty() && url != null && url.startsWith("https://")) addMarkAsRead(context, this, conversationId, id, token, url)
                     if (!locked && !token.isNullOrEmpty() && url != null && url.startsWith("https://")) {
-                        val canReply = tokenAllowsReply(token)
+                        val canReply = !listed && tokenAllowsReply(token)
                         addActions(context, this, conversationId, id, token, url, canReply)
                         privateReply = !canReply
                     }

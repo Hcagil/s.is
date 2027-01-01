@@ -30,11 +30,19 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
     if let name = peek.name { mutable.title = name }
     if let text = peek.text {
       mutable.body = PushPeek.shownBody(text: text, sender: peek.name ?? (mutable.userInfo["sender"] as? String))
+      // Really opened and no group flag: private from now on, also with the app closed.
+      if (mutable.userInfo["encrypted"] as? String) == "true", mutable.userInfo["chat"] == nil, let chat = mutable.userInfo["conversation_id"] as? String {
+        PrivateChats.add([chat], heal: false)
+      }
     } else if (mutable.userInfo["encrypted"] as? String) == "true" {
       // The one fallback text, the same words as Android's notification_fallback string (res/values/strings.xml, values-tr).
       let turkish = Locale.preferredLanguages.first?.hasPrefix("tr") ?? false
       mutable.body = turkish ? "Yeni mesaj" : "New message"
     }
+    }
+    // A listed chat gets the private Reply, whatever the push says.
+    if let chat = mutable.userInfo["conversation_id"] as? String {
+      mutable.categoryIdentifier = PrivateChats.category(mutable.categoryIdentifier, chat: chat, group: mutable.userInfo["chat"] != nil, stored: PrivateChats.stored())
     }
     // Marks the message delivered for the sender, before the content goes out; skips and errors just end it.
     PushDelivery.run(userInfo: mutable.userInfo, reader: KeychainDeliveryReader(), caller: caller) { [weak self] in self?.partDone() }

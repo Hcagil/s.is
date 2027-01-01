@@ -1,6 +1,7 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/data/file_attachment_cache.dart';
 import 'package:sis/features/chat/data/flutter_device_files.dart';
+import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
 import 'package:sis/features/chat/domain/message.dart';
 
@@ -38,6 +40,7 @@ Message msg(
 Future<(Phone, Directory, String, FileAttachmentCache)> boot({
   String senderId = 'u2',
   Duration age = Duration.zero,
+  AttachmentCache Function(AttachmentCache)? cacheWrap,
 }) async {
   final h = await StoreHarness.create();
   final key = await h.newKey();
@@ -45,7 +48,9 @@ Future<(Phone, Directory, String, FileAttachmentCache)> boot({
   final cache = FileAttachmentCache(root: () async => cacheDir);
   final p = Phone(h.dir, key, [
     sessionControllerProvider.overrideWith(Session.new),
-    attachmentCacheProvider.overrideWithValue(cache),
+    attachmentCacheProvider.overrideWithValue(
+      cacheWrap == null ? cache : cacheWrap(cache),
+    ),
     deviceFilesProvider.overrideWithValue(FlutterDeviceFiles()),
   ]);
   addTearDown(() => quit(p.c));
@@ -262,4 +267,73 @@ void main() {
     p.chat.feed = [for (final m in t) gone(m, MessageDeletion.vanished)];
     await p.c.read(storeSyncProvider).run();
   });
+  test('killed between removing the message and removing its files: they leave at the next start', () async {
+    final (p, dir, key, cache) = await boot(cacheWrap: HungCache.new);
+    for (final m in targets(p)) {
+      await p.messages.hideForMe(m);
+    }
+    await until('fixture: rows removed', () => rowsGone(p));
+    await quit(p.c);
+    final q = Phone(dir, key, [
+      sessionControllerProvider.overrideWith(Session.new),
+      attachmentCacheProvider.overrideWithValue(cache),
+      deviceFilesProvider.overrideWithValue(FlutterDeviceFiles()),
+    ]);
+    addTearDown(() => quit(q.c));
+    await q.c.read(sessionControllerProvider.future);
+    await quiet();
+    await quiet();
+    expect(
+      await left(cache),
+      isEmpty,
+      reason:
+          'files of removed messages still on the phone after the next start',
+    );
+  });
+
+  test('removed, then the whole chat deleted: the files of the removed messages leave the phone', () async {
+    final (p, _, _, cache) = await boot();
+    await cache.write('g1/other.png', Uint8List.fromList([1]));
+    for (final m in targets(p)) {
+      await p.messages.hideForMe(m);
+    }
+    await until('fixture: rows removed', () => rowsGone(p));
+    await p.deleteC1();
+    expect(
+      await left(cache),
+      isEmpty,
+      reason: 'files of removed messages still on the phone',
+    );
+  });
+
+  test(
+    'removed, then the whole chat deleted: control, another chat file stays',
+    () async {
+      final (p, _, _, cache) = await boot();
+      await cache.write('g1/other.png', Uint8List.fromList([1]));
+      for (final m in targets(p)) {
+        await p.messages.hideForMe(m);
+      }
+      await until('fixture: rows removed', () => rowsGone(p));
+      await p.deleteC1();
+      expect(await cache.read('g1/other.png'), isNotNull);
+    },
+  );
+}
+
+class HungCache implements AttachmentCache {
+  HungCache(this.inner);
+  final AttachmentCache inner;
+
+  @override
+  Future<Uint8List?> read(String path) => inner.read(path);
+
+  @override
+  Future<void> write(String path, Uint8List data) => inner.write(path, data);
+
+  @override
+  Future<void> clear() => inner.clear();
+
+  @override
+  Future<void> remove(String path) => Completer<void>().future;
 }

@@ -2,6 +2,11 @@ import 'dart:io' show sleep;
 
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../chat/data/store/drift_message_store.dart' show heldMetaKey;
+
+// DateTime.utc(9999): "private, time not known". The phone's clock must never decide which plain texts show locked; the app lowers this to the server's time (earliest stays).
+const _heldTimeUnknown = 253370764800000000;
+
 /// Saves a message the notification opened into push_inbox of the encrypted store. Returns a fixed reason code, never text, ids or keys: 'saved', 'inbox_budget' (less than 500 ms of push time left), 'inbox_old_schema' (user_version < 5: the app has not migrated yet), 'inbox_busy' (the store stayed locked until the cap), 'inbox_skip' (the message or its chat was not eligible: the real row exists, or the chat is not in the store), 'inbox_error'. Never throws, never creates a file or a table, never deletes or recreates anything.
 String writePushInbox({
   required String path,
@@ -77,6 +82,13 @@ String _write({
         ],
       );
       final saved = db.updatedRows == 1;
+      if (saved) {
+        // Same transaction as the row: both or neither. The earliest time stays.
+        db.execute(
+          r"INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value = '' OR meta.value GLOB '*[^0-9]*' OR CAST(meta.value AS INTEGER) > CAST(excluded.value AS INTEGER);",
+          [heldMetaKey(conversationId), _heldTimeUnknown.toString()],
+        );
+      }
       db.execute('COMMIT;');
       return saved ? 'saved' : 'inbox_skip';
     } catch (_) {

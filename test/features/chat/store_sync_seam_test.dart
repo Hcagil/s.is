@@ -190,13 +190,16 @@ class _Spy extends SpyStore {
   int failUpserts = 0;
 
   @override
-  Future<void> upsertAll(List<Message> messages) async {
+  Future<Set<String>> upsertAll(
+    List<Message> messages, {
+    DeleteStamp? askedAt,
+  }) async {
     if (failUpserts > 0) {
       failUpserts--;
       calls.add('upsert-failed');
       throw const StoreWriteException();
     }
-    final f = super.upsertAll(messages);
+    final f = super.upsertAll(messages, askedAt: askedAt);
     if (holdUpsert case final g?) await g.future;
     return f;
   }

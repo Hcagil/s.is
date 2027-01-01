@@ -2096,6 +2096,18 @@ abstract class AppLocalizations {
   /// **'Could not load more photos.'**
   String get attachLoadMoreFailed;
 
+  /// Talk gallery: where the send goes
+  ///
+  /// In en, this message translates to:
+  /// **'To: {name}'**
+  String adminSendTo(String name);
+
+  /// Talk gallery: the send starts a conversation
+  ///
+  /// In en, this message translates to:
+  /// **'To a new conversation'**
+  String get adminSendToNew;
+
   /// Notice when the photo limit is reached
   ///
   /// In en, this message translates to:

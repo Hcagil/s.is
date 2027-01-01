@@ -15,6 +15,7 @@ import 'package:sqlite3/sqlite3.dart' as sql;
 import '../../support/opener_fakes.dart';
 import 'data/store/store_harness.dart' show StoreHarness, at;
 import 'held_question_store_busy_test.dart' hide main;
+import 'held_sec_store_busy_test.dart' show NoSealed;
 
 /// Only the write of the "private from now on" mark meets the busy store.
 class MarkBusy implements CipherChatMemory {
@@ -131,9 +132,11 @@ void main() {
       'the private mark could not be written: the next plain text stays shut',
       timeout: timeout,
       () async {
-        final o = make(mem: MarkBusy(codes, lock));
+        final store = NoSealed(real);
+        final o = make(mem: MarkBusy(codes, lock), store: () => store);
         opens('l1', 'locked hello');
-        await real.upsertAll(await o.open([locked('l1', t: 5)]));
+        // Not saved to the store: saving the sealed row saves the mark with it.
+        await o.open([locked('l1', t: 5)]);
         expect(
           await codes.heldSince('c1'),
           isNull,

@@ -27,6 +27,8 @@ Future<({List<PickedImage> images, String caption})?> showAttachmentPreview(
   int captionMax = maxMessageLength,
   Rect? from,
   ValueChanged<String>? onCaption,
+  String? to,
+  TextStyle? toStyle,
 }) => Navigator.of(context).push<({List<PickedImage> images, String caption})>(
   fadeScaleRoute(
     from: from,
@@ -38,6 +40,8 @@ Future<({List<PickedImage> images, String caption})?> showAttachmentPreview(
       caption: caption,
       captionMax: captionMax,
       onCaption: onCaption,
+      to: to,
+      toStyle: toStyle,
     ),
   ),
 );
@@ -52,7 +56,15 @@ class AttachmentPreviewPage extends ConsumerStatefulWidget {
     this.caption = '',
     this.captionMax = maxMessageLength,
     this.onCaption,
+    this.to,
+    this.toStyle,
   });
+
+  /// One small line under the count: where the send goes. Null: no line.
+  final String? to;
+
+  /// Laid over the small text style of the line (Talk's side note size).
+  final TextStyle? toStyle;
 
   final int captionMax;
 
@@ -457,13 +469,34 @@ class _AttachmentPreviewPageState extends ConsumerState<AttachmentPreviewPage> {
     return Scaffold(
       key: const ValueKey('preview-page'),
       appBar: AppBar(
+        centerTitle: widget.to == null ? null : true,
+        toolbarHeight: widget.to == null
+            ? null
+            : MediaQuery.textScalerOf(context)
+                      .clamp(maxScaleFactor: 1.34)
+                      .scale(56) +
+                  8,
         leading: BackButton(
           key: const ValueKey('preview-back'),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: Text(
-          '${_page + 1} / ${widget.photos.length}',
-          key: const ValueKey('preview-count'),
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${_page + 1} / ${widget.photos.length}',
+              key: const ValueKey('preview-count'),
+            ),
+            if (widget.to case final to?)
+              Text(
+                to,
+                key: const ValueKey('preview-to'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.merge(widget.toStyle),
+              ),
+          ],
         ),
         actions: [_tick(), const SizedBox(width: 8)],
       ),

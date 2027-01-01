@@ -41,7 +41,8 @@ void main() {
     final end = DateTime.now().add(const Duration(minutes: 1));
     while (true) {
       try {
-        return await s.upsertAll([m]);
+        await s.upsertAll([m]);
+        return;
       } on StoreWriteException catch (e) {
         final busy = '${e.cause}'.startsWith('SqliteException(5)');
         if (!busy || DateTime.now().isAfter(end)) rethrow;
@@ -343,10 +344,10 @@ void main() {
         await s.newest('c1').timeout(const Duration(seconds: 10)),
         isEmpty,
       );
-      expect(
-        await s.cursor().timeout(const Duration(seconds: 10)),
-        isNull,
-        reason: 'a later call is bounded too',
+      await expectLater(
+        s.cursor().timeout(const Duration(seconds: 10)),
+        throwsA(isA<StoreWriteException>()),
+        reason: 'a failed read is an error, and the call still ends',
       );
     });
   });

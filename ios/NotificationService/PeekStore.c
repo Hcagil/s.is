@@ -161,8 +161,23 @@ static int valid_key_hex(const char *s) {
   return 1;
 }
 
-/* One INSERT in one BEGIN IMMEDIATE transaction; *result is 0 saved, 3 skipped, 4 other (only meaningful when SQLITE_OK is returned). */
-static int save_once(sqlite3 *db, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros, int *result) {
+/* DateTime.utc(9999) in microseconds, "private, time not known": the phone's clock must never decide which plain texts show locked; the app lowers it to the server's time. */
+#define SIS_HELD_TIME_UNKNOWN 253370764800000000LL
+
+/* The chat mark (meta 'held:<conv>', as heldMetaKey in the app); the earliest time stays. Call inside the row's transaction. */
+static int write_mark(sqlite3 *db, const char *conversation_id) {
+  sqlite3_stmt *stmt;
+  int rc = sqlite3_prepare_v2(db, "INSERT INTO meta(key, value) VALUES('held:' || ?1, CAST(?2 AS TEXT)) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value = '' OR meta.value GLOB '*[^0-9]*' OR CAST(meta.value AS INTEGER) > CAST(excluded.value AS INTEGER);", -1, &stmt, NULL);
+  if (rc != SQLITE_OK) return rc;
+  rc = sqlite3_bind_text(stmt, 1, conversation_id, -1, SQLITE_TRANSIENT);
+  if (rc == SQLITE_OK) rc = sqlite3_bind_int64(stmt, 2, SIS_HELD_TIME_UNKNOWN);
+  if (rc == SQLITE_OK) rc = sqlite3_step(stmt);
+  sqlite3_finalize(stmt);
+  return rc == SQLITE_DONE ? SQLITE_OK : rc;
+}
+
+/* One row, plus the chat mark when mark is set, in one BEGIN IMMEDIATE transaction; *result is 0 saved, 3 skipped, 4 other (only meaningful when SQLITE_OK is returned). */
+static int save_once(sqlite3 *db, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros, int mark, int *result) {
   sqlite3_stmt *stmt;
   *result = 4;
   int rc = sqlite3_exec(db, "BEGIN IMMEDIATE;", 0, 0, 0);
@@ -187,6 +202,13 @@ static int save_once(sqlite3 *db, const char *conversation_id, const char *messa
     return rc == SQLITE_OK ? SQLITE_ERROR : rc;
   }
   int saved = sqlite3_changes(db) == 1;
+  if (saved && mark) {
+    rc = write_mark(db, conversation_id);
+    if (rc != SQLITE_OK) {
+      sqlite3_exec(db, "ROLLBACK;", 0, 0, 0);
+      return rc;
+    }
+  }
   rc = sqlite3_exec(db, "COMMIT;", 0, 0, 0);
   if (rc != SQLITE_OK) {
     sqlite3_exec(db, "ROLLBACK;", 0, 0, 0);
@@ -197,7 +219,7 @@ static int save_once(sqlite3 *db, const char *conversation_id, const char *messa
 }
 
 /* Open, cipher check, schema check, then the insert; *result as in sis_peek_save. The connection is closed before this returns. */
-static int save_try(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros, int *result) {
+static int save_try(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros, int mark, int *result) {
   sqlite3 *db = NULL;
   *result = 4;
   int rc = open_keyed(path, key_hex, &db, 1);
@@ -217,19 +239,19 @@ static int save_try(const char *path, const char *key_hex, const char *conversat
       *result = 1;  /* the app has not migrated yet: never create or migrate a table here */
       return SQLITE_OK;
     }
-    rc = rc == SQLITE_ROW ? save_once(db, conversation_id, message_id, peer_user_id, body, sealed, received_at_micros, result) : rc;
+    rc = rc == SQLITE_ROW ? save_once(db, conversation_id, message_id, peer_user_id, body, sealed, received_at_micros, mark, result) : rc;
   }
   sqlite3_close(db);
   return rc;
 }
 
-int sis_peek_save(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros) {
+static int save_retry(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros, int mark) {
   struct timespec start, now;
   if (!path || !key_hex || !conversation_id || !message_id || !peer_user_id || !body || !sealed || !valid_key_hex(key_hex)) return 4;
   clock_gettime(CLOCK_MONOTONIC, &start);
   for (;;) {
     int result;
-    int rc = save_try(path, key_hex, conversation_id, message_id, peer_user_id, body, sealed, received_at_micros, &result);
+    int rc = save_try(path, key_hex, conversation_id, message_id, peer_user_id, body, sealed, received_at_micros, mark, &result);
     if (rc == SQLITE_OK) return result;
     if (rc != SQLITE_BUSY && rc != SQLITE_LOCKED) return 4;
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -237,6 +259,14 @@ int sis_peek_save(const char *path, const char *key_hex, const char *conversatio
     struct timespec nap = {0, 25000000};
     nanosleep(&nap, NULL);
   }
+}
+
+int sis_peek_save(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros) {
+  return save_retry(path, key_hex, conversation_id, message_id, peer_user_id, body, sealed, received_at_micros, 0);
+}
+
+int sis_peek_save_private(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros) {
+  return save_retry(path, key_hex, conversation_id, message_id, peer_user_id, body, sealed, received_at_micros, 1);
 }
 
 int sis_peek_read(const char *path,const char *key_hex, const char *conversation_id, const char *message_id, const char *sender_key, const char *sender_id, SisPeekRows *out) {

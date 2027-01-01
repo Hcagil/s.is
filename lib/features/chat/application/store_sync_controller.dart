@@ -77,7 +77,16 @@ class StoreSyncController {
     final start = mark.stamp();
     final began = DateTime.now();
     _lost = false;
-    final cursor = await store.cursor();
+    final ChangeCursor? cursor;
+    try {
+      cursor = await store.cursor();
+    } catch (_) {
+      // Unreadable position: behind, so the loop asks again.
+      if (!_halted(store)) {
+        _ref.read(behindProvider.notifier).report('sync', ok: false);
+      }
+      return;
+    }
     final complete = cursor == null
         ? await _startFeed(store)
         : await _applyChanges(store, cursor);
@@ -115,7 +124,24 @@ class StoreSyncController {
   /// Writes changed rows of the member's current chats; a legacy vanished row
   /// leaves the phone. The server (RLS) only returns rows of the member's own
   /// chats.
-  Future<void> _write(MessageStore store, List<Message> rows) async {
+  /// Taken before each request whose rows are saved; null when it cannot be read: nothing is asked or saved.
+  Future<DeleteStamp?> _stamp(MessageStore store) async {
+    try {
+      return await store.deleteStamp();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _after(ChangeCursor a, ChangeCursor b) =>
+      a.updatedAt.isAfter(b.updatedAt) ||
+      (a.updatedAt.isAtSameMomentAs(b.updatedAt) && a.id.compareTo(b.id) > 0);
+
+  Future<List<Message>> _write(
+    MessageStore store,
+    List<Message> rows,
+    DeleteStamp askedAt,
+  ) async {
     final keep = <Message>[];
     final gone = <Message>[];
     for (final m in rows) {
@@ -129,7 +155,13 @@ class StoreSyncController {
       _ref.read(messageOpenerProvider).forget(m.id);
       await _removeVanished(_ref, store, m);
     }
-    if (keep.isNotEmpty) await store.upsertAll(keep);
+    if (keep.isEmpty) return const [];
+    final written = await store.upsertAll(keep, askedAt: askedAt);
+    // The list gets only the rows the store kept.
+    return [
+      for (final m in keep)
+        if (written.contains(m.id)) m,
+    ];
   }
 
   /// Reads the change feed after [from] page by page and writes it; the saved
@@ -140,6 +172,10 @@ class StoreSyncController {
     // The first page starts a few seconds back (late commits).
     var at = ChangeCursor(from.updatedAt.subtract(_overlap), _nilId);
     while (!_halted(store)) {
+      final askedAt = await _stamp(store);
+      // The round ends as failed and the position stays: the loop asks again.
+      if (askedAt == null) _lost = true;
+      if (askedAt == null || _halted(store)) return false;
       final r = await _ref
           .read(chatRepositoryProvider)
           .changesSince(at, limit: _feedPage);
@@ -147,25 +183,24 @@ class StoreSyncController {
       if (r is! Ok<ChangePage> || _halted(store)) return false;
       final last = r.value.last;
       if (last == null) return true;
-      await _write(store, r.value.messages);
+      final kept = await _write(store, r.value.messages, askedAt);
       // The list shows the new previews and unread counts at once, not after its own server read.
       // The store is one per account: another account's rows never reach the list.
       if (_ref.mounted &&
           identical(_storeOf(_ref), store) &&
           _ref.exists(conversationListProvider)) {
-        _ref
-            .read(conversationListProvider.notifier)
-            .applyFromStore(r.value.messages);
+        _ref.read(conversationListProvider.notifier).applyFromStore(kept);
       }
-      final ahead =
-          last.updatedAt.isAfter(high.updatedAt) ||
-          (last.updatedAt.isAtSameMomentAs(high.updatedAt) &&
-              last.id.compareTo(high.id) > 0);
-      if (ahead && !_halted(store)) {
+      if (_after(last, high) && !_halted(store)) {
         high = last;
         await store.saveCursor(high);
       }
       if (r.value.messages.length < _feedPage) return true;
+      // A full page that ends where it was asked from would be asked forever.
+      if (!_after(last, at)) {
+        _lost = true;
+        return false;
+      }
       at = last;
     }
     return false;
@@ -203,8 +238,11 @@ class StoreSyncController {
     if (sync == null) {
       await _yieldToOpenChat();
       if (_halted(store)) return;
+      final askedAt = await _stamp(store);
+      if (askedAt == null) return;
       // Read before the request: only these may be dropped. A read that fails for good is empty, so nothing is.
       final asked = await store.messageIds(id);
+      if (_halted(store)) return;
       final r = await _ref.read(chatRepositoryProvider).messages(id);
       if (r is! Ok<List<Message>> || _halted(store)) return;
       await store.reconcilePage(
@@ -214,6 +252,7 @@ class StoreSyncController {
             if (m.deletion != MessageDeletion.vanished) m,
         ],
         asked: asked,
+        askedAt: askedAt,
         reachedStart: sentCount(r.value) < messagePageSize,
       );
       sync = await store.syncState(id);
@@ -222,14 +261,21 @@ class StoreSyncController {
       await _yieldToOpenChat();
       if (_halted(store)) return;
       final before = sync.contiguousFrom!;
+      final olderAskedAt = await _stamp(store);
+      if (olderAskedAt == null || _halted(store)) return;
       final r = await _ref
           .read(chatRepositoryProvider)
           .messagesBefore(id, before, limit: _fillPage);
       if (r is! Ok<List<Message>> || _halted(store)) return;
-      await store.extendOlder(id, [
-        for (final m in r.value)
-          if (m.deletion != MessageDeletion.vanished) m,
-      ], reachedStart: sentCount(r.value) < _fillPage);
+      await store.extendOlder(
+        id,
+        [
+          for (final m in r.value)
+            if (m.deletion != MessageDeletion.vanished) m,
+        ],
+        askedAt: olderAskedAt,
+        reachedStart: sentCount(r.value) < _fillPage,
+      );
       sync = await store.syncState(id);
       // No progress (a whole page at one instant): stop rather than loop.
       final from = sync?.contiguousFrom;

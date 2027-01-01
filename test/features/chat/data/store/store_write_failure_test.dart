@@ -7,7 +7,8 @@
 //   its toString is just 'StoreWriteException' (no SQL text, no row data);
 // - a closed, erased or owner-less store, and a write that loses the race
 //   against an erase, return normally;
-// - reads still fall back and never throw;
+// - reads still fall back and never throw, except cursor(): it throws when
+//   it could not read (a wrong start position loses deletions);
 // - run(fallback, body) without write is unchanged: a failing body gives the
 //   fallback.
 // The failure is real: another connection holds the database file in an
@@ -151,9 +152,32 @@ void main() {
       final s = await seeded();
       lockFile();
       await expectLater(s.newest('c1').timeout(_bound), completes);
-      await expectLater(s.cursor().timeout(_bound), completes);
       await expectLater(s.syncState('c1').timeout(_bound), completes);
       await expectLater(s.search('hello').timeout(_bound), completes);
+    });
+
+    test('the catch-up position under the same lock: the read fails, '
+        'never "no position"', () async {
+      final s = await seeded();
+      lockFile();
+      await expectLater(s.cursor().timeout(_bound), _throwsWrite);
+    });
+
+    test('a stored catch-up position that cannot be read as a number '
+        'is no position', () async {
+      final s = await seeded();
+      await s.saveCursor(ChangeCursor(at(20), 'w9'));
+      await s.close();
+      final raw = sql.sqlite3.open(h.file.path);
+      raw.execute("PRAGMA key = \"x'$key'\";");
+      raw.execute(
+        "UPDATE meta SET value = 'abc|w9' WHERE key = 'change_cursor'",
+      );
+      expect(raw.updatedRows, 1, reason: 'fixture');
+      raw.close();
+      final again = open();
+      expect(await again.cursor().timeout(_bound), isNull);
+      expect(await again.cursor().timeout(_bound), isNull);
     });
 
     test(

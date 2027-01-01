@@ -333,6 +333,8 @@
   "groupTabMedia": "Medya",
   "groupTabLinks": "Bağlantılar",
   "attachLoadMoreFailed": "Daha fazla fotoğraf yüklenemedi.",
+  "adminSendTo": "Sohbet: {name}",
+  "adminSendToNew": "Yeni sohbet",
   "attachLimit": "Tek seferde en fazla {count} fotoğraf gönderebilirsiniz.",
   "attachOpenFailedMany": "Bu fotoğraflar açılamadı.",
   "attachOpenFailedSome": "Bazı fotoğraflar açılamadı.",

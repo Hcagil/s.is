@@ -67,10 +67,17 @@ class MemoryMessageStore implements MessageStore {
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   @override
-  Future<void> upsertAll(List<Message> messages) async {
+  Future<DeleteStamp> deleteStamp() async => {};
+
+  @override
+  Future<Set<String>> upsertAll(
+    List<Message> messages, {
+    DeleteStamp? askedAt,
+  }) async {
     for (final m in messages) {
       rows[m.id] = m;
     }
+    return {for (final m in messages) m.id};
   }
 
   @override
@@ -84,13 +91,15 @@ class MemoryMessageStore implements MessageStore {
     List<Message> page, {
     required bool reachedStart,
     required Set<String> asked,
-  }) => upsertAll(page);
+    DeleteStamp? askedAt,
+  }) => upsertAll(page, askedAt: askedAt);
   @override
   Future<void> extendOlder(
     String conversationId,
     List<Message> page, {
     required bool reachedStart,
-  }) => upsertAll(page);
+    DeleteStamp? askedAt,
+  }) => upsertAll(page, askedAt: askedAt);
   @override
   Future<List<Message>> newest(String conversationId, {int limit = 50}) async =>
       _of(conversationId).take(limit).toList();

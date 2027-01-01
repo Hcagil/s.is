@@ -333,6 +333,12 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     );
   }
 
+  /// The server accepted the member's delete of [id]: the phone's copy goes now, by the same erase as a chat the list dropped.
+  void eraseDeleted(String id) {
+    final store = _storeOf(ref);
+    if (store != null) storeWrite(store.deleteConversation(id));
+  }
+
   /// Chats the server dropped and has not listed since.
   final _gone = <String>{};
 
@@ -776,7 +782,8 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     _live = null;
     if (old != null) unawaited(old.cancel());
     await reloadQuietly();
-    if (!ref.mounted) return;
+    // Signed out, another member or a newer pass during the read: no join goes out.
+    if (!ref.mounted || gen != _gen || !_isCurrent(account)) return;
     _joining = true;
     final Result<Stream<Message>> opened;
     try {

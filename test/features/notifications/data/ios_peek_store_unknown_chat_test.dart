@@ -257,50 +257,74 @@ void main() {
     expect(await held(), isNull);
   });
 
-  group(
-    'race (recorded behaviour): the chat row appears between read and save',
-    () {
-      Future<void> recorded(Conversation c9) async {
-        final app = open();
-        await DriftChatListSnapshotStore(app).save('bob', [
-          const Conversation(
-            id: 'g1',
-            title: 'Hikers',
-            other: Member(userId: 'alice', displayName: 'Alice'),
-          ),
-          c9,
-        ]);
-        await app.close();
-        final code = write();
-        expect(code, 0);
+  group('a chat with a row is written only when its partner is the sender', () {
+    Future<void> appSaves(Conversation c) async {
+      final app = open();
+      await DriftChatListSnapshotStore(app).save('bob', [
+        const Conversation(
+          id: 'g1',
+          title: 'Hikers',
+          other: Member(userId: 'alice', displayName: 'Alice'),
+        ),
+        c,
+      ]);
+      await app.close();
+    }
+
+    test(
+      'the row appears after the read, same sender: saved and marked',
+      () async {
+        final c9 = Conversation(
+          id: 'c9',
+          other: Member(userId: 'alice', displayName: 'Alice'),
+        );
+        await appSaves(c9);
+        expect(write(), 0);
         final row = rawRows().single;
         expect(row['conversation_id'], 'c9');
         expect(row['sender_id'], 'alice');
         expect(row['body'], 'merhaba');
         expect(await held(), far);
-      }
+      },
+    );
 
-      test('same partner', () async {
-        await recorded(
-          Conversation(
-            id: 'c9',
-            other: Member(userId: 'alice', displayName: 'Alice'),
-          ),
+    test('the row appears after the read, a group: nothing written', () async {
+      final c9 = Conversation(id: 'c9', title: 'Club');
+      await appSaves(c9);
+      expect(write(), 3);
+      expect(rawRows(), isEmpty);
+      expect(await held(), isNull);
+    });
+
+    test(
+      'the row appears after the read, another partner: nothing written',
+      () async {
+        final c9 = Conversation(
+          id: 'c9',
+          other: Member(userId: 'carol', displayName: 'Carol'),
         );
-      });
+        await appSaves(c9);
+        expect(write(), 3);
+        expect(rawRows(), isEmpty);
+        expect(await held(), isNull);
+      },
+    );
 
-      test('group', () async {
-        await recorded(Conversation(id: 'c9', title: 'Club'));
-      });
-
-      test('another partner', () async {
-        await recorded(
-          Conversation(
-            id: 'c9',
-            other: Member(userId: 'carol', displayName: 'Carol'),
-          ),
+    test(
+      'control: a known 1:1 chat of the sender gets its row and mark',
+      () async {
+        final c1 = Conversation(
+          id: 'c1',
+          other: Member(userId: 'alice', displayName: 'Alice'),
         );
-      });
-    },
-  );
+        await appSaves(c1);
+        expect(write(conv: 'c1'), 0);
+        final row = rawRows().single;
+        expect(row['conversation_id'], 'c1');
+        expect(row['sender_id'], 'alice');
+        expect(row['body'], 'merhaba');
+        expect(await held('c1'), far);
+      },
+    );
+  });
 }

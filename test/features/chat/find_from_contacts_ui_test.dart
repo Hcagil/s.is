@@ -188,6 +188,23 @@ void main() {
   });
 
   group('results', () {
+    for (final (locale, on, notOn) in const [
+      (Locale('en'), 'ON SIS', 'NOT ON SIS YET'),
+      (Locale('tr'), "SIS'TE", "HENÜZ SIS'TE DEĞİL"),
+    ]) {
+      testWidgets('the section headers in capitals ($locale)', (t) async {
+        t.platformDispatcher.localesTestValue = [locale];
+        addTearDown(t.platformDispatcher.clearLocalesTestValue);
+        final w = World(accepted: true);
+        await t.pumpWidget(w.app());
+        await steps(t);
+        await tapKey(t, 'new-chat');
+        await tapKey(t, 'find-from-contacts');
+        expect(find.text(on), findsOneWidget);
+        expect(find.text(notOn), findsOneWidget);
+      });
+    }
+
     testWidgets('Invite stays grey and there is no Select all', (t) async {
       final w = World(accepted: true);
       await openFind(t, w);

@@ -59,13 +59,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val refused = reply && Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
             (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
 
-        // A private chat, also one listed after this notification was drawn: never a direct post. The same "not sent" line as the server's refusal, and the app gets the text (memory only).
+        // A private chat, also one listed after this notification was drawn: never a direct post. Only the "not sent" line, as after the server's refusal: the text is not kept and never sent later.
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         val owner = prefs.getString("flutter.sis.push_inbox_owner", null)
         val group = PushInbox.find(PushInbox.parse(prefs.getString("flutter.sis.push_inbox.$owner", null)), conversationId)?.optBoolean("g") == true
         val private = reply && PrivateChats.isPrivate(prefs, conversationId, group)
-        if (private && !refused && owner != null) EncryptedReplyInbox.add(EncryptedReply(java.util.UUID.randomUUID().toString(), conversationId, owner, text!!))
-
         val pending = goAsync()
         Thread {
             try {

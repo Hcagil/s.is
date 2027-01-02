@@ -53,4 +53,10 @@ enum NotificationActionResult {
     if let reply = reply { return ([], (turkish ? "Gönderilemedi: " : "Not sent: ") + reply) }
     return ([], turkish ? "Okundu olarak işaretlenemedi" : "Not marked as read")
   }
+
+  /// A tap on Reply for a private chat: never posted, nothing kept; `post` is the line to show. Nil: not private, go on as before.
+  static func refusedReply(chat: String, group: Bool, stored: Any?, text: String, turkish: Bool) -> (remove: [String], post: String?)? {
+    guard PrivateChats.isPrivate(chat: chat, group: group, stored: stored) else { return nil }
+    return after(ok: false, reply: text.trimmingCharacters(in: .whitespacesAndNewlines), idsAtTap: [], turkish: turkish)
+  }
 }

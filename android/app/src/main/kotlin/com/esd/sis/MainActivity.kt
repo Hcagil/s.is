@@ -235,11 +235,6 @@ class MainActivity : FlutterFragmentActivity() {
         replyChannel?.invokeMethod("arrived", null) // a Reply may have been left in EncryptedReplyInbox just before this launch
     }
 
-    override fun onResume() {
-        super.onResume()
-        replyChannel?.invokeMethod("arrived", null) // a Reply refused its direct post waits there until the app is opened
-    }
-
     private fun takeLaunchTap(): String? {
         val launch = intent ?: return null
         if (launch.action != "SELECT_NOTIFICATION") return null

@@ -50,12 +50,9 @@ import UserNotifications
       return true
     }
     guard action == AppDelegate.markReadAction || action == AppDelegate.replyAction else { return false }
-    // A private chat, also one listed after this push was drawn: never a direct post. The text is kept for the app and the same "Not sent" line as the server's refusal shows.
-    if action == AppDelegate.replyAction, let input = response as? UNTextInputNotificationResponse, let chat = response.notification.request.content.userInfo["conversation_id"] as? String, PrivateChats.isPrivate(chat: chat, group: response.notification.request.content.userInfo["chat"] != nil, stored: PrivateChats.stored()) {
-      handleEncryptedReply(response, arrived: false)
-      let turkish = Locale.preferredLanguages.first?.hasPrefix("tr") ?? false
-      let text = input.userText.trimmingCharacters(in: .whitespacesAndNewlines)
-      if let line = NotificationActionResult.after(ok: false, reply: text, idsAtTap: [], turkish: turkish).post {
+    // A private chat, also one listed after this push was drawn: never a direct post. Only the "Not sent" line, as after the server's refusal: the text is not kept and never sent later.
+    if action == AppDelegate.replyAction, let input = response as? UNTextInputNotificationResponse, let chat = response.notification.request.content.userInfo["conversation_id"] as? String, let refused = NotificationActionResult.refusedReply(chat: chat, group: response.notification.request.content.userInfo["chat"] != nil, stored: PrivateChats.stored(), text: input.userText, turkish: Locale.preferredLanguages.first?.hasPrefix("tr") ?? false) {
+      if let line = refused.post {
         let note = UNMutableNotificationContent()
         note.title = response.notification.request.content.title
         note.body = line
@@ -131,7 +128,7 @@ import UserNotifications
   }
 
   /// Keeps a private chat's Reply for Dart: the typed text, the chat and the member the push was for, with a message id made now (tap time). Anything odd is dropped.
-  private func handleEncryptedReply(_ response: UNNotificationResponse, arrived: Bool = true) {
+  private func handleEncryptedReply(_ response: UNNotificationResponse) {
     let info = response.notification.request.content.userInfo
     guard let input = response as? UNTextInputNotificationResponse,
       let conversation = info["conversation_id"] as? String, !conversation.isEmpty,
@@ -140,7 +137,7 @@ import UserNotifications
     let text = input.userText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, text.utf16.count <= 4000 else { return }
     AppDelegate.pendingReplies.append(["id": UUID().uuidString.lowercased(), "conversation_id": conversation, "user_id": user, "text": text])
-    if arrived { replyChannel?.invokeMethod("arrived", arguments: nil) }
+    replyChannel?.invokeMethod("arrived", arguments: nil)
   }
 
   override func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
@@ -198,8 +195,6 @@ import UserNotifications
         result(taken)
       }
       replyChannel = channel
-      // A Reply refused its direct post waits until the app is opened.
-      NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in channel.invokeMethod("arrived", arguments: nil) }
     }
     // Reading a chat removes that chat's delivered pushes: the system drew
     // them (APNs), so the Flutter notifications plugin cannot see them. They

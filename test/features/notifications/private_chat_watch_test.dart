@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/crypto/data/drift_security_code_store.dart';
 import 'package:sis/features/crypto/data/olm_key_engine.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
+
 import '../chat/data/store/store_harness.dart' show StoreHarness, at;
 
 class _PickleKey implements PickleKeyStore {
@@ -29,10 +31,10 @@ void main() {
   }
 
   DriftSecurityCodeStore codes(DriftMessageStore s) => DriftSecurityCodeStore(
-        store: s,
-        sessions: OlmKeyEngine(),
-        pickleKey: _PickleKey(),
-      );
+    store: s,
+    sessions: OlmKeyEngine(),
+    pickleKey: _PickleKey(),
+  );
 
   Future<List<String>> listed() async {
     final prefs = await SharedPreferences.getInstance();
@@ -45,8 +47,12 @@ void main() {
   final calls = <String>[];
   const channel = MethodChannel('sis/notifications');
 
-  void setMockMethodCallHandler(MethodChannel c, Future<Object?> Function(MethodCall)? h) {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(c, h);
+  void setMockMethodCallHandler(
+    MethodChannel c,
+    Future<Object?> Function(MethodCall)? h,
+  ) {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(c, h);
   }
 
   setUp(() async {

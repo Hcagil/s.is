@@ -56,6 +56,18 @@ Future<SupabaseClient> _signedIn(String email) async {
   return client;
 }
 
+/// A seeded person (supabase/seed.sql). Made through the admin API first, so
+/// that only one request counts against the sign-in limit.
+Future<SupabaseClient> _newPerson(String email) async {
+  await ensureUninvitedUser(_url, email, _password);
+  final client = await _signedIn(email);
+  await client
+      .from('profiles')
+      .update({'onboarding_done': true})
+      .eq('user_id', client.auth.currentUser!.id);
+  return client;
+}
+
 T _ok<T>(Result<T> r, [String what = '']) {
   if (r case Err(:final failure)) fail('$what refused: ${failure.message}');
   return (r as Ok<T>).value;
@@ -70,31 +82,31 @@ void main() {
   late SupabaseClient ash, bea, service;
   String idOf(SupabaseClient c) => c.auth.currentUser!.id;
 
-  setUpAll(() async {
-    ash = await _signedIn('es-ana@mail.test');
-    bea = await _signedIn('es-ben@mail.test');
-    service = SupabaseClient(_url, serviceKey());
-    for (final c in [ash, bea]) {
-      await c
-          .from('profiles')
-          .update({'onboarding_done': true})
-          .eq('user_id', idOf(c));
-    }
-    try {
-      await findByTag(ash, [bea]);
-    } on PostgrestException catch (e) {
-      if (e.code != 'RLMT1') rethrow;
-    }
+  final people = <SupabaseClient>[];
+  var pairNo = 0, peerNo = 0;
+
+  /// Two new people: the server limits key claims per caller and per target.
+  Future<void> freshPair() async {
+    pairNo++;
+    ash = await _newPerson('wm-ash$pairNo@mail.test');
+    bea = await _newPerson('wm-bea$pairNo@mail.test');
+    people.addAll([ash, bea]);
+    await findByTag(ash, [bea]);
     // bea publishes keys, so that a text to her can be locked.
     final dir = await Directory.systemTemp.createTemp('wm-bea-');
     final store = driftStore(idOf(bea), dir, 'cd' * 32);
     await lockedPhone(bea, store);
     await store.close();
     await dir.delete(recursive: true);
+  }
+
+  setUpAll(() async {
+    service = SupabaseClient(_url, serviceKey());
+    await freshPair();
   });
 
   tearDownAll(() async {
-    for (final c in [ash, bea, service]) {
+    for (final c in [...people, service]) {
       await c.dispose();
     }
   });
@@ -233,6 +245,7 @@ void main() {
       '$kind: the app is killed ${deleted ? 'between the delete and the send' : 'before the send (control, no delete)'}: sent once after the next start',
       timeout: const Timeout(Duration(minutes: 3)),
       () async {
+        if (kind == 'locked text') await freshPair();
         final conv = await direct(ash, bea);
         final app = await WaitingDeleteApp.start(
           ash,
@@ -281,6 +294,7 @@ void main() {
     test(
       'control, $cause: the waiting locked text of the deleted chat is refused, nothing in plain',
       () async {
+        await freshPair();
         final conv = cause == 'the other member is gone'
             ? await direct(ash, bea)
             : _ok(
@@ -351,19 +365,13 @@ void main() {
     test(
       '${unreachable ? 'never in plain: chat deleted, the key server cannot be reached' : 'never in plain: chat deleted, the server says the other has no keys'}${restart ? ', after the app was killed and started again' : ''}',
       () async {
+        await freshPair();
+        final peerEmail = 'wm-peer${++peerNo}@mail.test';
         var peer = bea;
         if (!unreachable) {
-          peer = await _signedIn('es-cy@mail.test');
+          peer = await _newPerson(peerEmail);
           addTearDown(peer.dispose);
-          await peer
-              .from('profiles')
-              .update({'onboarding_done': true})
-              .eq('user_id', idOf(peer));
-          try {
-            await findByTag(ash, [peer]);
-          } on PostgrestException catch (e) {
-            if (e.code != 'RLMT1') rethrow;
-          }
+          await findByTag(ash, [peer]);
           final dir = await Directory.systemTemp.createTemp('wm-cat-');
           final store = driftStore(idOf(peer), dir, 'cd' * 32);
           await lockedPhone(peer, store);
@@ -397,7 +405,7 @@ void main() {
         app.delete.start([app.row(conv)]);
         await expectDeleted(conv);
         if (!unreachable) {
-          await _signedIn('es-cy@mail.test');
+          await _signedIn(peerEmail);
           app.door.onlyDeleteAndSends = false;
         }
         if (restart) {
@@ -439,17 +447,10 @@ void main() {
           ? 'never in plain: chat deleted, no private mark, the other has no keys'
           : 'control, chat still listed, no private mark, the other has no keys: sent in plain as today',
       () async {
-        final peer = await _signedIn('es-dan@mail.test');
+        await freshPair();
+        final peer = await _newPerson('wm-peer${++peerNo}@mail.test');
         addTearDown(peer.dispose);
-        await peer
-            .from('profiles')
-            .update({'onboarding_done': true})
-            .eq('user_id', idOf(peer));
-        try {
-          await findByTag(ash, [peer]);
-        } on PostgrestException catch (e) {
-          if (e.code != 'RLMT1') rethrow;
-        }
+        await findByTag(ash, [peer]);
         final conv = await direct(ash, peer);
         final app = await WaitingDeleteApp.start(ash, locked: true);
         final body = 'wm-${_nonce()}';
@@ -486,6 +487,7 @@ void main() {
     test(
       '$kind: control, no delete, only the message waits: sent once',
       () async {
+        if (kind == 'locked text') await freshPair();
         final conv = await direct(ash, bea);
         final old = await readByAsh(conv);
         final app = await WaitingDeleteApp.start(
@@ -505,6 +507,7 @@ void main() {
     );
 
     test('$kind: control, no delete, no internet at all: sent once', () async {
+      if (kind == 'locked text') await freshPair();
       final conv = await direct(ash, bea);
       final old = await readByAsh(conv);
       final app = await WaitingDeleteApp.start(
@@ -524,6 +527,7 @@ void main() {
     test(
       '$kind: the delete reaches the server first, then the waiting message is sent once',
       () async {
+        if (kind == 'locked text') await freshPair();
         final conv = await direct(ash, bea);
         final app = await WaitingDeleteApp.start(
           ash,
@@ -547,6 +551,7 @@ void main() {
     test(
       '$kind: internet is back right after the delete is confirmed, as on the phone: sent once',
       () async {
+        if (kind == 'locked text') await freshPair();
         final conv = await direct(ash, bea);
         final app = await WaitingDeleteApp.start(
           ash,
@@ -580,6 +585,7 @@ void main() {
     test(
       '$kind: the message leaves while the delete is on its way: sent once, the chat stays gone (owner Q-M-00809)',
       () async {
+        if (kind == 'locked text') await freshPair();
         final conv = await direct(ash, bea);
         final app = await WaitingDeleteApp.start(
           ash,
@@ -607,6 +613,7 @@ void main() {
     test(
       '$kind: no internet: the delete is refused, then the waiting message is sent once',
       () async {
+        if (kind == 'locked text') await freshPair();
         final conv = await direct(ash, bea);
         final old = await readByAsh(conv);
         final app = await WaitingDeleteApp.start(

@@ -920,6 +920,28 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     return rows;
   }
 
+  /// A read mark of the open chat failed: the chat is caught up first, so the server's "now" covers only what is on the screen, then marked.
+  Future<void> markAgain() async {
+    final id = ref.read(openConversationProvider);
+    bool due() {
+      if (!ref.mounted || id == null) return false;
+      final behind = ref.read(behindProvider);
+      return behind.contains('read') &&
+          !behind.contains('list') &&
+          !_jumped &&
+          !_reading &&
+          !state.isLoading &&
+          !state.hasError &&
+          chatSeen(ref, id);
+    }
+
+    if (!due()) return;
+    await _verify(id!, () => ref.mounted, markSeen: false);
+    // A gap still open: the catch-up did not come through.
+    if (!due() || _gapAfter != null) return;
+    await ref.read(conversationListProvider.notifier).markRead(id);
+  }
+
   /// The app is visible again after being backgrounded (or a notification
   /// for this chat was tapped): Realtime died meanwhile and nothing sent
   /// since was delivered, so read the chat again with a fresh subscription

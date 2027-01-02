@@ -2,7 +2,7 @@ part of 'chat_controllers.dart';
 
 final behindProvider = NotifierProvider<Behind, Set<String>>(Behind.new);
 
-/// What the server was last asked for and did not give ('list', 'live', 'chat', 'sync'); empty when the phone is up to date.
+/// What the server was last asked for and did not give ('list', 'live', 'chat', 'sync', 'read'); empty when the phone is up to date.
 class Behind extends Notifier<Set<String>> {
   @override
   Set<String> build() {
@@ -39,7 +39,14 @@ final liveCatchUpProvider = Provider<void>((ref) {
     if (ref.read(sessionControllerProvider).value is! Allowed) return;
     others();
     if (ref.exists(conversationListProvider)) {
-      unawaited(ref.read(conversationListProvider.notifier).reloadQuietly());
+      unawaited(
+        ref.read(conversationListProvider.notifier).reloadQuietly().then((_) {
+          // A mark that failed goes again once the list is through.
+          if (ref.mounted && ref.read(openConversationProvider) != null) {
+            unawaited(ref.read(messagesProvider.notifier).markAgain());
+          }
+        }),
+      );
     }
   }
 
@@ -89,6 +96,9 @@ final liveCatchUpProvider = Provider<void>((ref) {
         if (left.contains('chat')) {
           ref.read(messagesProvider.notifier).verifyNewest(force: true);
         }
+        if (left.contains('read')) {
+          await ref.read(messagesProvider.notifier).markAgain();
+        }
       } finally {
         asking = false;
         if (ref.mounted) plan();
@@ -98,10 +108,11 @@ final liveCatchUpProvider = Provider<void>((ref) {
 
   ref.listen(behindProvider, (_, _) => plan());
   // The mark belongs to the chat that was open; a chat opened now reads itself.
-  ref.listen(
-    openConversationProvider,
-    (_, _) => ref.read(behindProvider.notifier).report('chat', ok: true),
-  );
+  ref.listen(openConversationProvider, (_, _) {
+    ref.read(behindProvider.notifier)
+      ..report('chat', ok: true)
+      ..report('read', ok: true);
+  });
   ref.listen(appVisibleProvider, (_, visible) {
     timer?.cancel();
     timer = null;

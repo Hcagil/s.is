@@ -550,8 +550,17 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     final result = await ref
         .read(chatRepositoryProvider)
         .markRead(conversationId);
-    // Checked before touching state: the list can be disposed while the call
-    // is in flight, and reading state then throws.
+    // Checked before touching state: the list can be disposed, or the member changed, while the call is in flight.
+    if (!ref.mounted || ref.read(currentUserIdProvider) != ownerId) return;
+    // The open chat keeps one sign "not confirmed"; live_catch_up marks it again.
+    final failed = switch (result) {
+      Err(:final failure) => failure is! DeniedFailure,
+      _ => false,
+    };
+    if (ref.read(openConversationProvider) == conversationId &&
+        (!failed || chatSeen(ref, conversationId))) {
+      ref.read(behindProvider.notifier).report('read', ok: !failed);
+    }
     if (result is! Ok) return;
     _changeRow(ownerId, conversationId, (c) => c.read());
   }
@@ -1045,6 +1054,10 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     void mark(bool value) =>
         _changeRow(account, conversationId, (c) => c.withMarkedUnread(value));
 
+    // Marked unread by hand: a mark still owed would undo it.
+    if (ref.read(openConversationProvider) == conversationId) {
+      ref.read(behindProvider.notifier).report('read', ok: true);
+    }
     mark(true);
     final result = await ref
         .read(chatMarkRepositoryProvider)

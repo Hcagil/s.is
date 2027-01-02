@@ -780,6 +780,11 @@ the truth (DECISIONS 2026-10-17).
     server's hide time stay hidden, later ones come back. The mark `held:<chat id>` stays, and so does `chat_deleted:<chat id>` (an id and
     a counter, no text) until the store is erased: a page asked before the
     delete is not saved after it.
+  - A message still waiting to be sent stays on the waiting list through a chat
+    delete, done or refused, until the server takes or refuses it. For a
+    one-to-one chat no longer on the chat list the app asks the server for the
+    other member; the same rules then decide, and a chat marked
+    `held:<chat id>` is never sent in plain.
   - The same erase, also for a chat the list drops, takes the chat's read marks,
     opened reaction emojis, downloaded files and cached photos.
   - One removed message (delete for me, delete for everyone by anyone, vanished,

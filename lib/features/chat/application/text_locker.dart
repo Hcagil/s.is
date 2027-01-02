@@ -7,6 +7,7 @@ import '../../auth/application/session_controller.dart';
 import '../../crypto/application/key_directory_controller.dart';
 import '../../crypto/domain/key_directory.dart';
 import '../../crypto/domain/session_engine.dart';
+import '../domain/chat_repository.dart';
 import '../domain/conversation.dart';
 import '../domain/encrypted_message_repository.dart';
 import '../domain/link_preview.dart';
@@ -61,6 +62,10 @@ class TextLocker {
         final other = c.other;
         return other == null ? const Err(DeniedFailure()) : Ok(other.userId);
       }
+    }
+    // A chat deleted while a message waits is off the list: the server names the other member.
+    if (_ref.read(chatRepositoryProvider) case final DirectPeerRepository r) {
+      return r.directPeer(conversationId);
     }
     return const Err(DeniedFailure());
   }

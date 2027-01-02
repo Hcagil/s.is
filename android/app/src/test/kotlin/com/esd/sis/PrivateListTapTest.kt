@@ -211,6 +211,18 @@ class PrivateListTapTest {
     }
 
     @Test
+    fun `control - list missing at tap, 1 to 1 already on screen posts directly`() {
+        CountingServer().use { server ->
+            list("other")
+            draw("direct_full", "c-tp-8", TOK)
+            prefs.edit().remove(PRIVATE_CHATS_KEY).commit()
+            tapReply("c-tp-8", server.url, "typed words")
+            val got = outcome(server)
+            assertDirect(got, server)
+        }
+    }
+
+    @Test
     fun `control - unmarked group posts directly`() {
         CountingServer().use { server ->
             list("other")

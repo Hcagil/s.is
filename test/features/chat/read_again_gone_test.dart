@@ -14,7 +14,8 @@ import '../../support/mark_fakes.dart' show MarkFake;
 import '../../support/offline_app.dart' show hop, listStored, startApp;
 import '../../support/offline_net.dart' show Net;
 import 'read_above_rig.dart';
-import 'read_again_test.dart' show Again, phone, wait, liveFails;
+import 'read_again_test.dart'
+    show Again, phone, wait, liveFails, storeOf, endClean;
 
 class Refusing extends Again {
   Refusing(super.net, super.server);
@@ -90,13 +91,15 @@ void main() {
     expect(r, greaterThan(0));
     await wait(t, 60);
     expect(p.refusals, r);
-    await endApp(t);
+    await endClean(t);
   });
   for (final out in [false, true]) {
     testWidgets(
       out ? 'signed out: the mark is gone' : 'another member: the mark is gone',
       (WidgetTester t) async {
         await begin(t, switching: true);
+        // Signing out or switching makes another store; this one is ended too.
+        final first = storeOf(t);
         await liveFails(t);
         final s = app(t).read(sessionControllerProvider.notifier) as Switch;
         if (out) {
@@ -111,7 +114,7 @@ void main() {
         await wait(t, 40);
         expect(phone.asks, asks);
         expect(server.told, told);
-        await endApp(t);
+        await endClean(t, first);
       },
     );
   }

@@ -82,6 +82,16 @@ void main() {
       reachedStart: false,
     );
     await hold();
+    // The page that brought the locked one: the phone holds all of t2 to t5.
+    await real.reconcilePage(
+      'c1',
+      [
+        plain('p2', t: 2, body: 'kept'),
+        plain('l1', t: 5, body: 'locked hello'),
+      ],
+      asked: await real.messageIds('c1'),
+      reachedStart: false,
+    );
   }
 
   Future<void> ordinaryChat() async => real.reconcilePage(

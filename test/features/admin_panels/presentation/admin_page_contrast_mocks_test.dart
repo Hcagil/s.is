@@ -15,6 +15,8 @@ Future<void> main() async {
       await h.approvedOnComputer(t, [
         {'n': 7, 'v': 1},
       ]);
+      await t.ensureVisible(approvedChip);
+      await t.pump();
       await t.tap(approvedChip);
       await h.go(t);
       expect(mockRow('f2'), findsOneWidget);

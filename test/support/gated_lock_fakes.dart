@@ -36,9 +36,11 @@ class GatedChat extends ChatFake {
 
 class GatedQueue extends MemorySendQueueStore {
   Gate? gate;
+  bool fail = false;
   @override
   Future<QueuedCiphertext?> ciphertextOf(String userId, String id) async {
     if (gate != null) await gate!.wait();
+    if (fail) throw StateError('read failed');
     return super.ciphertextOf(userId, id);
   }
 }
@@ -72,10 +74,18 @@ class GatedDir extends FakeKeyDirectory {
   }
 }
 
-class GatedEngine extends FakeSessionEngine {
+class GatedEngine extends FakeSessionEngine implements WriteProbe {
   GatedEngine({super.queue});
   Gate? encryptGate;
   Gate? outboundGate;
+  Gate? probeGate;
+  bool writable = true;
+
+  @override
+  Future<bool> canWrite() async {
+    if (probeGate != null) await probeGate!.wait();
+    return writable;
+  }
 
   @override
   Future<Result<String>> createOutbound(

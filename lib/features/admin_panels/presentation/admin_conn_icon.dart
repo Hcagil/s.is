@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_state.dart';
 
@@ -13,29 +14,32 @@ class AdminConnIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final light = Theme.of(context).brightness == Brightness.light;
     final (key, icon, color, label) = switch (conn) {
       AdminConn.direct => (
         'direct',
         Icons.link_rounded,
-        Colors.green,
+        light ? SisConnection.connectedOnLight : SisConnection.connectedOnDark,
         l.adminConnDirect,
       ),
       AdminConn.cloud => (
         'cloud',
         Icons.cloud_rounded,
-        Colors.blue,
+        light ? SisConnection.cloudOnLight : SisConnection.cloudOnDark,
         l.adminConnCloud,
       ),
       AdminConn.connecting => (
         'connecting',
         Icons.sync_rounded,
-        Colors.orange,
+        light
+            ? SisConnection.connectingOnLight
+            : SisConnection.connectingOnDark,
         l.adminConnConnecting,
       ),
       AdminConn.offline => (
         'offline',
         Icons.cloud_off_rounded,
-        Colors.red,
+        SisConnection.offline,
         l.adminConnOffline,
       ),
     };
@@ -53,7 +57,7 @@ class AdminConnIcon extends StatelessWidget {
           // Opaque: the default box lets the page text show through.
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.inverseSurface,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(SisSizes.radiusTag),
           ),
           textStyle: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: Theme.of(context).colorScheme.onInverseSurface),

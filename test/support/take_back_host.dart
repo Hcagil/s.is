@@ -29,6 +29,8 @@ class TakeBackHost extends MockListHost {
     super.drafts,
     super.panels,
     super.brightness,
+    super.handle,
+    super.more,
   });
 
   /// Over the real repository the first page keeps loading a while, so it never settles.
@@ -76,6 +78,10 @@ class TakeBackHost extends MockListHost {
   }
 
   Future<void> press(WidgetTester t, Finder f) async {
+    if (f == toCheck || f == approvedChip) {
+      await t.ensureVisible(f);
+      await t.pump();
+    }
     await t.tap(f);
     await go(t);
   }

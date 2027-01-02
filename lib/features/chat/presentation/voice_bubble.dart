@@ -60,7 +60,9 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
 
     if (needsDownload && autoOk && progress == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(fileDownloadsProvider.notifier).auto(widget.message);
+        ref
+            .read(fileDownloadsProvider.notifier)
+            .auto(widget.message, MediaKind.audio);
       });
     }
 

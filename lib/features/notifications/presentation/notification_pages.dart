@@ -160,7 +160,7 @@ class _MutedList extends ConsumerWidget {
               MuteKind.conversation => switch (conversations
                   .where((c) => c.id == m.target)
                   .firstOrNull) {
-                final c? => conversationLabel(l, c),
+                final c? => chatName(ref, l, c),
                 null => l.notifAChat,
               },
             }),

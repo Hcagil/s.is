@@ -72,14 +72,14 @@ m("key handed to someone outside the roster", "dart", GL,
   "        roster is! Ok<GroupRoster> ||\n        !roster.value.members.any(",
   "        roster is! Ok<GroupRoster> ||\n        false && !roster.value.members.any(", ("dart", PLAYED, None))
 m("a locked group opens a private message", "dart", OP,
-  "    if (m.olmType != groupOlmType &&\n        await _memory()?.heldSince(groupHeldSlot(m.conversationId)) != null) {",
-  "    if (false &&\n        await _memory()?.heldSince(groupHeldSlot(m.conversationId)) != null) {",
+  "        if (memory != null &&\n            await _heldFrom(groupHeldSlot(m.conversationId), memory) != null) {",
+  "        if (1 == 2 &&\n            await _heldFrom(groupHeldSlot(m.conversationId), memory!) != null) {",
   ("dart", PLAYED, None))
 m("opened text kept without its chat", "dart", OP,
   "final slot = '${m.conversationId}:${m.id}:${m.senderId}:$hash';", "final slot = '${m.id}:${m.senderId}:$hash';",
   ("dart", PLAYED, None))
 m("a locked chat changes kind", "dart", TL,
-  "    if (!same) return const Err(PeerKeysMissingFailure());", "", ("dart", PLAYED, None))
+  "      if (held.group ? to.group : to.peer != null) {", "      if (to.group || to.peer != null) {", ("dart", PLAYED, None))
 m("a locked group counts a ballot over Olm", "dart", LV,
   "    if (await _isGroup(row.conversationId)) return done();", "", ("dart", PLAYED, None))
 m("a ballot counted from outside the roster", "dart", LV,
@@ -100,12 +100,10 @@ m("two group sends not taken one at a time", "dart", GL,
   "  }) => ((Future<Result<QueuedCiphertext?>> Function() f) => f())(() async {\n    switch (await locks(conversationId)) {",
   ("dart", EXPL, "twice in g1", "1"))
 m("a private send does not remember the chat as locked", "dart", TL,
-  "          ?.markHeld(sentLockedSlot(conversationId), DateTime.now());",
-  "          ?.heldSince(sentLockedSlot(conversationId));",
+  "      await markPrivate(\n        conversationId,\n        _ref.read(cipherChatMemoryProvider),", "      await markPrivate(\n        conversationId,\n        null,",
   ("dart", EXPL, "ben sends in c1/server lists c1 as the system chat/ben sends in c1", "3"))
 m("a group send does not remember the group as locked", "dart", GL,
-  "          ?.markHeld(\n            sentLockedSlot(groupHeldSlot(conversationId)),\n            DateTime.now(),\n          );",
-  "          ?.heldSince(sentLockedSlot(groupHeldSlot(conversationId)));",
+  "      await markPrivate(\n        conversationId,\n        _ref.read(cipherChatMemoryProvider),", "      await markPrivate(\n        conversationId,\n        null,",
   ("dart", EXPL, "ben sends in g1/server says the group is not locked/ben sends in g1", "3"))
 m("a new phone of a compared member not noticed without a session", "dart",
   "lib/features/crypto/data/drift_session_engine.dart",

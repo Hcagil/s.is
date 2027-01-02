@@ -89,9 +89,9 @@ enum PushPeek {
     }
 
     let opened = PeekCore.opened(push: push, data: data, pickleKey: pickleKey, decryptor: decryptor)
-    // Save only a text a STORED session or key opened, for the chat partner the store knows, or in a group for the sender whose session opened it. Runs here, before the extension hands its content to the system, so the store connection is already closed.
+    // What may be handed to the store is PeekCore.saveRow's rule; for a chat with no row the store writes only its private mark. Runs here, before the extension hands its content to the system, so the store connection is already closed.
     if let row = PeekCore.saveRow(push: push, data: data, opened: opened) {
-      _ = PeekStoreReader.save(path: store.path, keyHex: storeKeyHex, conversationId: push.conversationId, messageId: push.messageId, peerUserId: row.peerUserId, body: row.body, content: opened?.content, sealed: row.sealed, receivedAtMicros: Int64(Date().timeIntervalSince1970 * 1_000_000))
+      _ = PeekStoreReader.save(path: store.path, keyHex: storeKeyHex, conversationId: push.conversationId, messageId: push.messageId, peerUserId: row.peerUserId, body: row.body, content: opened?.content, sealed: row.sealed, receivedAtMicros: Int64(Date().timeIntervalSince1970 * 1_000_000), mark: push.olmType == 2 ? .group : .privateChat)
     }
     return (opened?.text, data.peerName, opened?.content)
   }
@@ -106,7 +106,7 @@ enum PushPeek {
           isHex64(storeKeyHex),
           let data = PeekStoreReader.read(path: store.path, keyHex: storeKeyHex, conversationId: line.conversationId, messageId: line.messageId, senderKey: nil, senderId: nil),
           data.ownerId == line.userId else { return }
-    _ = PeekStoreReader.save(path: store.path, keyHex: storeKeyHex, conversationId: line.conversationId, messageId: line.messageId, peerUserId: line.senderId, body: line.body, sealed: PeekCore.sealedHash(line.body), receivedAtMicros: Int64(Date().timeIntervalSince1970 * 1_000_000))
+    _ = PeekStoreReader.save(path: store.path, keyHex: storeKeyHex, conversationId: line.conversationId, messageId: line.messageId, peerUserId: line.senderId, body: line.body, sealed: PeekCore.sealedHash(line.body), receivedAtMicros: Int64(Date().timeIntervalSince1970 * 1_000_000), mark: .none)
   }
 
   /// Title (nil = keep the push's) and body of a reaction push (kind "reaction"); nil when the push is not a reaction.

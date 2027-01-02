@@ -32,30 +32,20 @@ void main() {
     expect(AdminFileEntry.fromJson(json)?.approved, isTrue);
   });
 
-  scene('A6a a failed send keeps Approve and says it was not sent', (
+  // Point 25 of the approved list (Mock-M-00015); before: it stayed open with
+  // a notice. The row's own words are tested in admin_mock_approve_moves.
+  scene('A6a a failed send closes the mock and approves nothing', (
     tester,
   ) async {
     final h = ViewerHost();
     await openMock(tester, h);
     h.repo.sendResult = const Err(NetworkFailure('x'));
     await tapApprove(tester, h);
-    expect(approve, findsOneWidget);
-    expect(approved, findsNothing);
-    expect(
-      find.descendant(
-        of: notice(),
-        matching: find.text(l.adminMockApproveNotSent),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('view http'),
-      findsOneWidget,
-      reason: 'it stays open',
-    );
-    h.repo.sendResult = null;
-    await tapApprove(tester, h);
     await closed(tester);
+    final e = h.container
+        .read(adminFilesProvider)
+        .firstWhere((x) => x.id == 'f1');
+    expect(e.approved, isFalse, reason: 'nothing was approved');
   });
 
   scene('A6b a second tap while sending is ignored', (tester) async {

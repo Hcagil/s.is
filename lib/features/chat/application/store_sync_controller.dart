@@ -22,10 +22,17 @@ class StoreSyncController {
   bool _running = false;
   bool _again = false;
 
+  /// The change feed could not be read in this pass (a refusal does not count).
+  bool _lost = false;
+
   /// True when work on [store] must stop: the account or store changed, or a
   /// newer [run] asked for a fresh pass (the loops resume from stored state).
   bool _halted(MessageStore store) =>
-      !_ref.mounted || _again || !identical(_storeOf(_ref), store);
+      !_ref.mounted || _again || !identical(storeOf(_ref), store);
+
+  void _note(Result<Object?> r) {
+    if (r case Err(:final failure) when failure is! DeniedFailure) _lost = true;
+  }
 
   /// Entry point for app start, resume and a Realtime reconnect. One pass at a
   /// time; a call during a pass makes it restart (catch-up first).
@@ -38,7 +45,7 @@ class StoreSyncController {
     try {
       do {
         _again = false;
-        final store = _storeOf(_ref);
+        final store = storeOf(_ref);
         if (store == null) return;
         await _once(store);
       } while (_again && _ref.mounted);
@@ -69,10 +76,33 @@ class StoreSyncController {
     final mark = _ref.read(catchUpMarkProvider);
     final start = mark.stamp();
     final began = DateTime.now();
-    final cursor = await store.cursor();
-    final complete = cursor == null
-        ? await _startFeed(store)
-        : await _applyChanges(store, cursor);
+    _lost = false;
+    final ChangeCursor? cursor;
+    try {
+      cursor = await store.cursor();
+    } catch (_) {
+      // Unreadable position: behind, so the loop asks again.
+      if (!_halted(store)) {
+        _ref.read(behindProvider.notifier).report('sync', ok: false);
+      }
+      return;
+    }
+    var complete = false;
+    try {
+      complete = cursor == null
+          ? await _startFeed(store)
+          : await _applyChanges(store, cursor);
+    } catch (e) {
+      // A write failed: as a failed read, never out of run()'s loop.
+      log('sync write failed: ${e.runtimeType}', name: 'sis.store');
+      _lost = true;
+    }
+    // Told here, not at the end of the pass, so a long history fill holds no mark.
+    // shortcut: a failed chat-id read or history fill is not told; it waits for the next pass.
+    if (!_halted(store)) {
+      _ref.read(behindProvider.notifier).report('sync', ok: !_lost);
+      if (_lost) return;
+    }
     // The feed was read to its end: locked reactions read before this pass began may now be opened (their older messages are open).
     if (complete && !_halted(store)) {
       mark.passDone(start);
@@ -82,12 +112,21 @@ class StoreSyncController {
     // Rows the notification saved that the server feed (read to its end) never confirmed: gone, hidden or never real.
     final inbox = _pushInboxOf(_ref);
     if (complete && cursor != null && !_halted(store) && inbox != null) {
-      await inbox.sweepPushInbox(began);
+      // A failed write ends only this step, never run()'s queued pass.
+      try {
+        await inbox.sweepPushInbox(began);
+      } catch (e) {
+        log('inbox sweep failed: ${e.runtimeType}', name: 'sis.store');
+      }
     }
     if (_halted(store)) return;
     final ids = await _chatIds();
     if (ids == null || _halted(store)) return;
-    await _backfill(store, ids);
+    try {
+      await _backfill(store, ids);
+    } catch (e) {
+      log('history fill failed: ${e.runtimeType}', name: 'sis.store');
+    }
   }
 
   /// A new phone: the feed starts at the newest change that exists now,
@@ -95,6 +134,7 @@ class StoreSyncController {
   /// by the next pass.
   Future<bool> _startFeed(MessageStore store) async {
     final r = await _ref.read(chatRepositoryProvider).newestChange();
+    _note(r);
     if (r is Ok<ChangeCursor?> && r.value != null && !_halted(store)) {
       await store.saveCursor(r.value!);
     }
@@ -104,7 +144,24 @@ class StoreSyncController {
   /// Writes changed rows of the member's current chats; a legacy vanished row
   /// leaves the phone. The server (RLS) only returns rows of the member's own
   /// chats.
-  Future<void> _write(MessageStore store, List<Message> rows) async {
+  /// Taken before each request whose rows are saved; null when it cannot be read: nothing is asked or saved.
+  Future<DeleteStamp?> _stamp(MessageStore store) async {
+    try {
+      return await store.deleteStamp();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _after(ChangeCursor a, ChangeCursor b) =>
+      a.updatedAt.isAfter(b.updatedAt) ||
+      (a.updatedAt.isAtSameMomentAs(b.updatedAt) && a.id.compareTo(b.id) > 0);
+
+  Future<List<Message>> _write(
+    MessageStore store,
+    List<Message> rows,
+    DeleteStamp askedAt,
+  ) async {
     final keep = <Message>[];
     final gone = <Message>[];
     for (final m in rows) {
@@ -116,10 +173,25 @@ class StoreSyncController {
     }
     for (final m in gone) {
       _ref.read(messageOpenerProvider).forget(m.id);
-      await _removeVanished(_ref, store, m);
     }
-    if (keep.isNotEmpty) await store.upsertAll(keep);
+    if (gone.isEmpty && keep.isEmpty) return const [];
+    final written = await _writePage(_ref, store, gone, keep, askedAt);
+    // The list gets only the rows the store kept.
+    return [
+      for (final m in keep)
+        if (written.contains(m.id)) m,
+    ];
   }
+
+  /// Removes the page's `vanished` rows as every road does (with the erase note).
+  Future<void> _dropVanished(
+    MessageStore store,
+    List<Message> page,
+    DeleteStamp askedAt,
+  ) => _write(store, [
+    for (final m in page)
+      if (m.deletion == MessageDeletion.vanished) m,
+  ], askedAt);
 
   /// Reads the change feed after [from] page by page and writes it; the saved
   /// cursor only moves forward, after each page is written. Returns true when
@@ -129,28 +201,35 @@ class StoreSyncController {
     // The first page starts a few seconds back (late commits).
     var at = ChangeCursor(from.updatedAt.subtract(_overlap), _nilId);
     while (!_halted(store)) {
+      final askedAt = await _stamp(store);
+      // The round ends as failed and the position stays: the loop asks again.
+      if (askedAt == null) _lost = true;
+      if (askedAt == null || _halted(store)) return false;
       final r = await _ref
           .read(chatRepositoryProvider)
           .changesSince(at, limit: _feedPage);
+      _note(r);
       if (r is! Ok<ChangePage> || _halted(store)) return false;
       final last = r.value.last;
       if (last == null) return true;
-      await _write(store, r.value.messages);
+      final kept = await _write(store, r.value.messages, askedAt);
       // The list shows the new previews and unread counts at once, not after its own server read.
-      if (_ref.mounted && _ref.exists(conversationListProvider)) {
-        _ref
-            .read(conversationListProvider.notifier)
-            .applyFromStore(r.value.messages);
+      // The store is one per account: another account's rows never reach the list.
+      if (_ref.mounted &&
+          identical(storeOf(_ref), store) &&
+          _ref.exists(conversationListProvider)) {
+        _ref.read(conversationListProvider.notifier).applyFromStore(kept);
       }
-      final ahead =
-          last.updatedAt.isAfter(high.updatedAt) ||
-          (last.updatedAt.isAtSameMomentAs(high.updatedAt) &&
-              last.id.compareTo(high.id) > 0);
-      if (ahead && !_halted(store)) {
+      if (_after(last, high) && !_halted(store)) {
         high = last;
         await store.saveCursor(high);
       }
       if (r.value.messages.length < _feedPage) return true;
+      // A full page that ends where it was asked from would be asked forever.
+      if (!_after(last, at)) {
+        _lost = true;
+        return false;
+      }
       at = last;
     }
     return false;
@@ -188,26 +267,47 @@ class StoreSyncController {
     if (sync == null) {
       await _yieldToOpenChat();
       if (_halted(store)) return;
+      final askedAt = await _stamp(store);
+      if (askedAt == null) return;
+      // Read before the request: only these may be dropped. A read that fails for good is empty, so nothing is.
+      final asked = await store.messageIds(id);
+      if (_halted(store)) return;
       final r = await _ref.read(chatRepositoryProvider).messages(id);
       if (r is! Ok<List<Message>> || _halted(store)) return;
-      await store.reconcilePage(id, [
-        for (final m in r.value)
-          if (m.deletion != MessageDeletion.vanished) m,
-      ], reachedStart: r.value.length < messagePageSize);
+      await _dropVanished(store, r.value, askedAt);
+      await store.reconcilePage(
+        id,
+        [
+          for (final m in r.value)
+            if (m.deletion != MessageDeletion.vanished) m,
+        ],
+        asked: asked,
+        askedAt: askedAt,
+        reachedStart: sentCount(r.value) < messagePageSize,
+      );
       sync = await store.syncState(id);
     }
     while (sync != null && !sync.complete && sync.contiguousFrom != null) {
       await _yieldToOpenChat();
       if (_halted(store)) return;
       final before = sync.contiguousFrom!;
+      final olderAskedAt = await _stamp(store);
+      if (olderAskedAt == null || _halted(store)) return;
       final r = await _ref
           .read(chatRepositoryProvider)
           .messagesBefore(id, before, limit: _fillPage);
       if (r is! Ok<List<Message>> || _halted(store)) return;
-      await store.extendOlder(id, [
-        for (final m in r.value)
-          if (m.deletion != MessageDeletion.vanished) m,
-      ], reachedStart: r.value.length < _fillPage);
+      // First: once contiguousFrom is lowered this page is not asked again.
+      await _dropVanished(store, r.value, olderAskedAt);
+      await store.extendOlder(
+        id,
+        [
+          for (final m in r.value)
+            if (m.deletion != MessageDeletion.vanished) m,
+        ],
+        askedAt: olderAskedAt,
+        reachedStart: sentCount(r.value) < _fillPage,
+      );
       sync = await store.syncState(id);
       // No progress (a whole page at one instant): stop rather than loop.
       final from = sync?.contiguousFrom;

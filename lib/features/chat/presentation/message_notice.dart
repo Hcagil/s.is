@@ -34,7 +34,7 @@ class MessageNoticeCard extends ConsumerWidget {
         .firstOrNull;
     // Chat data unavailable: show nothing.
     if (c == null) return const SizedBox.shrink();
-    final title = conversationLabel(l, c);
+    final title = chatName(ref, l, c);
     final reaction = data.reaction;
     final text = reaction != null
         ? reactionCardText(l, reaction)

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../../core/failure.dart';
+import '../../autodownload/domain/auto_download_settings.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/message.dart';
 import '../domain/admin_file_entry.dart';
@@ -85,5 +86,5 @@ class AdminFileDownloads extends FileDownloads {
   Future<Failure?> start(Message message) async => null;
 
   @override
-  void auto(Message message) {}
+  void auto(Message message, [MediaKind? kind]) {}
 }

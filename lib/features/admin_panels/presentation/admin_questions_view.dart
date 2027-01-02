@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
+import '../../../app/panel_look.dart';
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
+import '../../../app/floating_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_drafts.dart';
 import '../application/admin_panels_controller.dart';
@@ -315,6 +318,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
             selected: _sel[q.id] ?? -1,
             saved: _saved.contains(q.id),
             controller: _controller(q.id),
+            sent: s.latestAnswer('question', id: q.id),
             onSelected: (i) => setState(() {
               _sel[q.id] = i;
               // Tapping Other again reopens the saved text for editing.
@@ -396,7 +400,10 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               ? Center(child: Text(emptyText, textAlign: TextAlign.center))
               : SingleChildScrollView(
                   key: const PageStorageKey('admin-questions-list'),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  padding: sisUnderBar(
+                    context,
+                    const EdgeInsets.fromLTRB(16, panelCardGap, 16, 16),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -420,12 +427,13 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
   void _showDraft() => WidgetsBinding.instance.addPostFrameCallback((_) {
     final c = _draftKey.currentContext;
     if (c == null) return;
-    for (final policy in const [
-      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-    ]) {
-      unawaited(Scrollable.ensureVisible(c, alignmentPolicy: policy));
-    }
+    final box = c.findRenderObject()!;
+    final b = box.paintBounds;
+    // The page's lowest part lies behind the floating bar.
+    final under = MediaQuery.paddingOf(c).bottom;
+    box.showOnScreen(
+      rect: Rect.fromLTRB(b.left, b.top, b.right, b.bottom + under),
+    );
   });
 
   /// The Send button of one group (a sub, or the no-sub group of a topic): it
@@ -497,18 +505,27 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
         }
         children.addAll(_rows(sub.questions[i], s));
       }
-      (open.isEmpty ? done : out).add(
+      final into = open.isEmpty ? done : out;
+      // The first group is raised, the others lie flat.
+      final raised = into == out && out.isEmpty;
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      into.add(
         Container(
-          margin: const EdgeInsets.only(bottom: 16),
+          margin: const EdgeInsets.only(bottom: panelCardGap),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: t.surface,
+            color: raised ? (dark ? t.surfaceHigh : t.surface) : t.background,
             border: Border.all(color: t.line),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(SisSizes.radiusCard),
+            boxShadow: raised ? panelShadow(context) : null,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
+          child: PanelGroup(
+            raised: raised,
+            bold: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
           ),
         ),
       );
@@ -603,6 +620,7 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
               : _answerOf(q),
           onTap: () => _openPage(q),
           onOpenConv: q.conv == null ? null : () => _openConv(q.conv!),
+          refused: a?.status == AdminAnswerStatus.notSent,
         ),
       ),
       if (a != null && (a.status != AdminAnswerStatus.sending || !q.waiting))
@@ -758,9 +776,9 @@ class _AdminQuestionsViewState extends ConsumerState<AdminQuestionsView> {
       // A page above may have sent it already.
       if (ref.read(adminPanelsProvider).sentQuestions.contains(q.id)) continue;
       if (a == null) continue;
-      final f = await ref
-          .read(adminPanelsProvider.notifier)
-          .answerQuestion(q.id, a);
+      final f = adminUnshown(
+        await ref.read(adminPanelsProvider.notifier).answerQuestion(q.id, a),
+      );
       if (!mounted) return;
       if (f != null) {
         showSisNotice(

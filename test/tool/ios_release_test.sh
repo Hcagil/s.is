@@ -242,7 +242,7 @@ done
 # 3 ios: needs scope only; ships and is not quiet; IOS_RELEASE=off skips, unset runs.
 ineeds=$(key "$tmp/ios" needs | tr -d '[] ' | tr , '\n' | sort | paste -sd,)
 [ "$ineeds" = old_app,scope ] || fail "ios must need exactly scope and old_app, got [$(key "$tmp/ios" needs)]"
-[ "$(norm "$(key "$tmp/ios" if)")" = "needs.scope.outputs.ship == 'true' && vars.IOS_RELEASE != 'off' && needs.scope.outputs.quiet != 'true' && !failure() && !cancelled()" ] \
+[ "$(norm "$(key "$tmp/ios" if)")" = "needs.scope.outputs.ship == 'true' && vars.IOS_RELEASE != 'off' && needs.scope.outputs.quiet != 'true' && !failure() && !cancelled() && needs.old_app.result != 'cancelled'" ] \
   || fail "ios if is [$(key "$tmp/ios" if)]"
 [ "$(key "$tmp/ios" uses)" = ./.github/workflows/ios-ipa.yml ] || fail "ios does not call ios-ipa.yml"
 [ "$(with "$tmp/ios" upload)" = true ] || fail "the release ios job must upload"

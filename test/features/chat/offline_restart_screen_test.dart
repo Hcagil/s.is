@@ -197,6 +197,7 @@ void main() {
     // The history is never read, so nothing of the chat gets onto the phone.
     final net = Net()..noHistory = true;
     await start(t, net, history: const []);
+    await listStored(t);
     await close(t);
     await start(t, dead(), history: const []);
     await open(t);

@@ -22,6 +22,17 @@ List<int?> sentPhotos(TalkPickerHost h) => [
   for (final a in h.transfer.asks) a.bytes?.last,
 ];
 
+/// Waits until [done], in real time, at most 30 s: loading and sending take real time.
+Future<void> until(WidgetTester t, bool Function() done) async {
+  final sw = Stopwatch()..start();
+  while (!done() && sw.elapsed < const Duration(seconds: 30)) {
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await t.pump(const Duration(milliseconds: 1));
+  }
+}
+
 void main() {
   testWidgets('point 1: the paperclip sits left of the message box', (
     WidgetTester t,
@@ -117,6 +128,16 @@ void main() {
     await h.clip(t, 'attach-photo');
     await h.tap(t, 'sheet-from-app');
     await h.go(t, 20);
+    await until(
+      t,
+      () =>
+          h.fileMessages.length >= 10 &&
+          find
+              .text('Only the first 10 photos were sent.')
+              .evaluate()
+              .isNotEmpty,
+    );
+    await h.go(t, 5);
     expect(sentPhotos(h), [for (var i = 0; i < 10; i++) i]);
     expect(h.fileMessages, hasLength(10));
     expect(find.text('Only the first 10 photos were sent.'), findsOneWidget);
@@ -166,6 +187,13 @@ void main() {
       await h.clip(t, 'attach-photo');
       await tick(t, ['p0', 'p1', 'p2']);
       await h.tap(t, 'sheet-send');
+      await until(
+        t,
+        () =>
+            h.fileMessages.length >= 2 &&
+            find.text('Some photos could not be opened.').evaluate().isNotEmpty,
+      );
+      await h.go(t, 5);
       expect(sentPhotos(h), [0, 2]);
       expect(find.text('Some photos could not be opened.'), findsOneWidget);
       await h.close(t);

@@ -43,7 +43,8 @@ void main() {
         t.getRect(k('admin-bottom-bar')).overlaps(bar.deflate(0.5)),
         isFalse,
       );
-      expect(t.getRect(k('admin-panel-5')).overlaps(bar.deflate(0.5)), isFalse);
+      // the page may run behind both bars; the undo bar itself can be tapped
+      expect(undoButton.hitTestable(), findsOneWidget);
       await h.close(t);
     },
   );

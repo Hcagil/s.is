@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../autodownload/application/auto_download_controller.dart';
 import '../../autodownload/domain/auto_download_settings.dart';
@@ -56,6 +57,19 @@ class VideoCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The new look's empty picture is the copper of my bubbles.
+    final look = SisBrand.of(context);
+    final blank = look.newLook
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [look.bubbleStart!, look.bubbleEnd!],
+              ),
+            ),
+          )
+        : _dark;
     final file = message.file;
     if (file == null) return const SizedBox.shrink();
     final l = AppLocalizations.of(context);
@@ -81,7 +95,9 @@ class VideoCard extends ConsumerWidget {
         !message.sending;
     if (needsDownload && autoOk && downloadFraction == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(fileDownloadsProvider.notifier).auto(message);
+        ref
+            .read(fileDownloadsProvider.notifier)
+            .auto(message, MediaKind.videos);
       });
     }
     final downloading = downloadFraction != null;
@@ -93,7 +109,7 @@ class VideoCard extends ConsumerWidget {
         File(localThumb),
         fit: BoxFit.cover,
         gaplessPlayback: true,
-        errorBuilder: (_, _, _) => _dark,
+        errorBuilder: (_, _, _) => blank,
       );
     } else if (message.attachmentPath != null) {
       thumb = switch (ref.watch(
@@ -107,10 +123,10 @@ class VideoCard extends ConsumerWidget {
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => _dark,
         ),
-        _ => _dark,
+        _ => blank,
       };
     } else {
-      thumb = _dark;
+      thumb = blank;
     }
 
     Widget ring(double? v) => SizedBox(

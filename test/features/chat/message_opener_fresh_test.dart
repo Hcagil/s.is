@@ -21,6 +21,7 @@ import 'package:sis/features/crypto/domain/security_code_store.dart';
 import '../../support/opener_fakes.dart';
 import '../../support/security_code_fakes.dart';
 import 'data/store/store_harness.dart' show StoreHarness, at;
+import '../../support/store_asked.dart';
 
 Message locked(String id, {int t = 0, String sender = 'bob'}) => Message(
   id: id,
@@ -119,9 +120,12 @@ void main() {
 
     test('2b: a stored readable row inside the held range stays plain on a '
         'history path', () async {
-      await real.reconcilePage('c1', [
-        plain('s2', t: 2, body: 'kept'),
-      ], reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        [plain('s2', t: 2, body: 'kept')],
+        asked: await real.heldIds('c1'),
+        reachedStart: false,
+      );
       await hold();
       final res = await make().open([plain('s2', t: 2, body: 'kept')]);
       expect(res.single.body, 'kept');
@@ -187,7 +191,12 @@ void main() {
       // Next chat open: the first page (not fresh), reconciled to the store.
       final page = await make().open([plain('g2', t: 1, body: 'forged')]);
       expect(page.single.body, lockedBodyPlaceholder);
-      await real.reconcilePage('c1', page, reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        page,
+        asked: await real.heldIds('c1'),
+        reachedStart: false,
+      );
       final stored = await real.newest('c1');
       expect(
         stored.firstWhere((m) => m.id == 'g2').body,
@@ -196,7 +205,7 @@ void main() {
     });
   });
 
-  group('6 store missing or failing: date rule only', () {
+  group('6 store missing: date rule only; store failing: shut', () {
     test('store null', () async {
       memory.held['c1'] = at(5);
       final o = make(store: () => null);
@@ -216,7 +225,7 @@ void main() {
       final before = await o.open([
         plain('r1', t: 1, body: 'kept'),
       ], fresh: true);
-      expect(before.single.body, 'kept');
+      expect(before.single.body, lockedBodyPlaceholder, reason: 'reads fail');
       final after = await o.open([
         plain('r2', t: 6, body: 'late'),
       ], fresh: true);
@@ -224,13 +233,16 @@ void main() {
     });
 
     test('syncState throws on a history path inside the range', () async {
-      await real.reconcilePage('c1', [
-        plain('p2', t: 2, body: 'kept'),
-      ], reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        [plain('p2', t: 2, body: 'kept'), plain('p4', t: 4, body: 'kept')],
+        asked: await real.heldIds('c1'),
+        reachedStart: false,
+      );
       await hold();
       final res = await make(store: () => _ReadThrows(real))
           .open([plain('r3', t: 3, body: 'kept 3')]);
-      expect(res.single.body, 'kept 3');
+      expect(res.single.body, lockedBodyPlaceholder);
     });
   });
 
@@ -317,9 +329,12 @@ void main() {
     for (final fresh in [true, false]) {
       kinds.forEach((kind, msg) {
         test('$kind, fresh=$fresh, inside the held range', () async {
-          await real.reconcilePage('c1', [
-            plain('p2', t: 2, body: 'kept'),
-          ], reachedStart: false);
+          await real.reconcilePage(
+            'c1',
+            [plain('p2', t: 2, body: 'kept')],
+            asked: await real.heldIds('c1'),
+            reachedStart: false,
+          );
           await hold();
           final res = await make().open([msg], fresh: fresh);
           expect(res.single.body, msg.body);
@@ -345,9 +360,12 @@ void main() {
     });
 
     test('and also when it comes after it, newer than what is held', () async {
-      await real.reconcilePage('c1', [
-        plain('p2', t: 2, body: 'kept'),
-      ], reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        [plain('p2', t: 2, body: 'kept')],
+        reachedStart: false,
+        asked: const {},
+      );
       await hold();
       final res = await make().open([
         plain('n1', t: 4, body: 'before'),
@@ -356,12 +374,20 @@ void main() {
     });
 
     test('and when the phone was away and reads the newest page first', () async {
-      await real.reconcilePage('c1', [
-        plain('p2', t: 2, body: 'kept'),
-      ], reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        [plain('p2', t: 2, body: 'kept')],
+        reachedStart: false,
+        asked: const {},
+      );
       await hold();
       // The page of the newest messages: from here on the phone holds up to t5.
-      await real.reconcilePage('c1', [locked('l1', t: 5)], reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        [locked('l1', t: 5)],
+        reachedStart: false,
+        asked: const {},
+      );
       final o = make();
       Future<String> shown(String id, int t) async => (await o.open([
         plain(id, t: t, body: 'before'),
@@ -395,10 +421,12 @@ void main() {
       expect(await shown('n1', 2), 'before');
       expect(await shown('n2', 6), lockedBodyPlaceholder);
       // From now on the phone holds the chat from t3: nothing new gets in there.
-      await real.reconcilePage('c1', [
-        plain('n3', t: 3, body: 'before'),
-        locked('g5', t: 5),
-      ], reachedStart: false);
+      await real.reconcilePage(
+        'c1',
+        [plain('n3', t: 3, body: 'before'), locked('g5', t: 5)],
+        reachedStart: false,
+        asked: const {},
+      );
       expect(await shown('n4', 4), lockedBodyPlaceholder);
       expect(await shown('n5', 1), 'before');
     });

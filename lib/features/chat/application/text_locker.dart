@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
 import '../../crypto/application/key_directory_controller.dart';
+import '../../crypto/domain/group_engine.dart';
 import '../../crypto/domain/key_directory.dart';
 import '../../crypto/domain/security_code_store.dart';
 import '../../crypto/domain/session_engine.dart';
@@ -12,6 +13,7 @@ import '../domain/conversation.dart';
 import '../domain/encrypted_message_repository.dart';
 import '../domain/link_preview.dart';
 import '../domain/message_envelope.dart';
+import '../domain/message_opener.dart';
 import '../domain/poll_ballot.dart';
 import '../domain/reaction_envelope.dart';
 import '../domain/send_queue_store.dart';
@@ -68,26 +70,60 @@ class TextLocker {
 
   final Ref _ref;
 
-  /// [_listed], held against what this phone remembers of the chat: once locked it is never one that is not, and a private chat never becomes a group or a group a private chat, whatever the server's list says.
-  Future<Result<_Readers>> _readersOf(String conversationId) async {
-    final listed = await _listed(conversationId);
-    if (listed is! Ok<_Readers>) return listed;
-    final memory = _ref.read(cipherChatMemoryProvider);
-    if (memory == null) return listed;
-    final to = listed.value;
-    final group = groupHeldSlot(conversationId);
+  /// [_listed], held against what this phone remembers of the chat: once locked it is never one that is not, and a private chat never becomes a group or a group a private chat, whatever the server's list says. A memory that cannot be read waits.
+  Future<Result<_Readers>> _readersOf(
+    String conversationId,
+    bool Function() gone,
+  ) async {
+    for (var again = false; ; again = true) {
+      final listed = await _listed(conversationId);
+      if (gone()) return const Err(DeniedFailure());
+      if (listed is! Ok<_Readers>) return listed;
+      final memory = _ref.read(cipherChatMemoryProvider);
+      if (memory == null) return listed;
+      final to = listed.value;
+      final ({bool any, bool group}) held;
+      try {
+        held = await _held(conversationId, memory);
+      } catch (_) {
+        return _memoryBusy;
+      }
+      if (gone()) return const Err(DeniedFailure());
+      if (!held.any) return listed;
+      if (held.group ? to.group : to.peer != null) {
+        final other = await _isWith(conversationId, to.peer);
+        return gone() ? const Err(DeniedFailure()) : other ?? listed;
+      }
+      if (again) return const Err(PeerKeysMissingFailure());
+      // A chat that was locked now reads as something else: the list is read again once, so a wrong answer does not stay.
+      await _ref.read(conversationListProvider.notifier).reloadQuietly();
+      if (gone()) return const Err(DeniedFailure());
+    }
+  }
+
+  static Err<Never> get _memoryBusy => Err(
+    NetworkFailure.localized((s) => s.failEncryptionSetup, retryable: true),
+  );
+
+  /// Whether [conversationId] ever held a locked message on this phone ([any]), and whether it did as a group. Throws when that cannot be read.
+  Future<({bool any, bool group})> _held(
+    String conversationId,
+    CipherChatMemory memory,
+  ) async {
+    final slot = groupHeldSlot(conversationId);
+    final Object opener = _ref.read(messageOpenerProvider);
+    bool unwritten(String id) =>
+        opener is UnwrittenMarks && opener.unwritten(id);
+    // The opener is asked before and after the store: a mark written during the wait leaves it.
+    final before = (any: unwritten(conversationId), group: unwritten(slot));
     // The group mark is written first and read last: a group's first locked message coming in now is never taken for a private chat.
-    final any =
-        await memory.heldSince(conversationId) ??
-        await memory.heldSince(sentLockedSlot(conversationId));
-    final asGroup =
-        await memory.heldSince(group) ??
-        await memory.heldSince(sentLockedSlot(group));
-    final held = asGroup ?? any;
-    if (held == null) return listed;
-    final same = asGroup != null ? to.group : to.peer != null;
-    if (!same) return const Err(PeerKeysMissingFailure());
-    return await _isWith(conversationId, to.peer) ?? listed;
+    final any = await memory.heldSince(conversationId) != null;
+    final group = await memory.heldSince(slot) != null;
+    final asGroup = before.group || group || unwritten(slot);
+    return (
+      any: asGroup || before.any || any || unwritten(conversationId),
+      group: asGroup,
+    );
   }
 
   /// The failure when the private chat [conversationId] is known to be with someone other than [peer]; null when it is not.
@@ -146,7 +182,9 @@ class TextLocker {
   /// False: a chat whose messages are never locked (a system, admin or bot chat, a group that is not locked, or locking is not wired), so a send there needs nothing from here. True says only that it may be locked: [lock] decides.
   Future<Result<bool>> mayLock(String conversationId) async {
     if (_ref.read(sessionEngineProvider) == null) return const Ok(false);
-    return switch (await _readersOf(conversationId)) {
+    final me = _ref.read(currentUserIdProvider);
+    bool gone() => !_ref.mounted || _ref.read(currentUserIdProvider) != me;
+    return switch (await _readersOf(conversationId, gone)) {
       Ok(value: (peer: _, group: true)) =>
         await _ref.read(groupLockerProvider).locks(conversationId),
       Ok(:final value) => Ok(value.peer != null),
@@ -193,8 +231,32 @@ class TextLocker {
         encodeContent(messageId, content, chat: conversationId, edit: edit),
   );
 
-  /// The shared body of [lock] and [lockReaction]: [envelope] builds the JSON that is locked.
+  /// Every answer leaves here: another member may have signed in during any wait of [_roads].
   Future<Result<QueuedCiphertext?>> _seal({
+    required String conversationId,
+    required String messageId,
+    required String Function() envelope,
+    bool queued = false,
+    QueuedCiphertext? kept,
+    GroupKeysStaleFailure? after,
+    int level = lockLevelTexts,
+  }) async {
+    final me = _ref.read(currentUserIdProvider);
+    final answer = await _roads(
+      conversationId: conversationId,
+      messageId: messageId,
+      envelope: envelope,
+      queued: queued,
+      kept: kept,
+      after: after,
+      level: level,
+    );
+    final same = _ref.mounted && _ref.read(currentUserIdProvider) == me;
+    return same ? answer : const Err(DeniedFailure());
+  }
+
+  /// The shared body of every lock: [envelope] builds the JSON that is locked.
+  Future<Result<QueuedCiphertext?>> _roads({
     required String conversationId,
     required String messageId,
     required String Function() envelope,
@@ -209,25 +271,53 @@ class TextLocker {
     if (me == null) return const Err(DeniedFailure());
     // somebody else signed in during one of the waits below: their keys must not be touched.
     bool gone() => !_ref.mounted || _ref.read(currentUserIdProvider) != me;
-    final readers = await _readersOf(conversationId);
+    // From now on nothing readable goes there, whatever the server lists it as. The account is checked again after the write.
+    Future<Result<QueuedCiphertext?>> sealed(
+      QueuedCiphertext value, {
+      bool group = false,
+    }) async {
+      await markPrivate(
+        conversationId,
+        _ref.read(cipherChatMemoryProvider),
+        storeOf(_ref),
+        group: group,
+      );
+      return gone() ? const Err(DeniedFailure()) : Ok(value);
+    }
+
+    // Bytes saved by an earlier attempt: wherever the chat cannot be looked up, or reads as one that is not locked, the same bytes go out again.
+    var saved = after == null ? kept : null;
+    if (saved == null && queued && after == null) {
+      try {
+        saved = await _ref
+            .read(queuedCiphertextsProvider)
+            ?.ciphertextOf(me, messageId);
+      } catch (_) {
+        // Not "none saved": the text waits, so it goes out with the same bytes.
+        return Err(
+          NetworkFailure.localized((s) => s.failMessageSave, retryable: true),
+        );
+      }
+      if (gone()) return const Err(DeniedFailure());
+    }
+    if (saved != null && saved.olmType == groupOlmType) {
+      return sealed(saved, group: true);
+    }
+    final readers = await _readersOf(conversationId, gone);
     if (gone()) return const Err(DeniedFailure());
     final _Readers to;
     switch (readers) {
       case Err(:final failure):
-        return Err(failure);
+        return saved == null ? Err(failure) : sealed(saved);
       case Ok(:final value):
         to = value;
     }
-    if (to.peer == null && !to.group) return const Ok(null);
-    var saved = after == null ? kept : null;
-    if (saved == null && queued && after == null) {
-      saved = await _ref
-          .read(queuedCiphertextsProvider)
-          ?.ciphertextOf(me, messageId);
-      if (gone()) return const Err(DeniedFailure());
+    if (to.peer == null && !to.group) {
+      return saved == null ? const Ok(null) : sealed(saved);
     }
     if (to.group) {
-      if (saved != null) return Ok(saved);
+      // Locked for one person: this reads as a group only now.
+      if (saved != null) return sealed(saved);
       final groups = _ref.read(groupLockerProvider);
       if (after != null) groups.stale(conversationId);
       return groups.seal(
@@ -245,9 +335,12 @@ class TextLocker {
     if (gone()) return const Err(DeniedFailure());
     final ClaimedKeys known;
     switch (identity) {
+      case Err(failure: NetworkFailure(retryable: true)) when saved != null:
+        return sealed(saved);
       case Err(:final failure):
         return Err(failure);
       case Ok(value: null):
+        if (saved != null) return sealed(saved);
         // The server's word alone never opens a locked chat.
         final ever = await _everLocked(engine, peer, conversationId);
         if (gone()) return const Err(DeniedFailure());
@@ -280,7 +373,7 @@ class TextLocker {
     // Only that phone can open it: for a new one it is locked again.
     if (saved != null &&
         (saved.lockedFor == null || saved.lockedFor == known.identityKey)) {
-      return Ok(saved);
+      return sealed(saved);
     }
     final other = await _isWith(conversationId, peer, remember: true);
     if (gone()) return const Err(DeniedFailure());
@@ -293,15 +386,8 @@ class TextLocker {
       queue: queued ? QueueTarget(me, messageId) : null,
       gone: gone,
     );
-    // From now on nothing readable goes there, whatever the server lists it as.
-    if (locked is Ok<LockedText>) {
-      await _ref
-          .read(cipherChatMemoryProvider)
-          ?.markHeld(sentLockedSlot(conversationId), DateTime.now());
-      if (gone()) return const Err(DeniedFailure());
-    }
     return switch (locked) {
-      Ok(:final value) => Ok(
+      Ok(:final value) => await sealed(
         QueuedCiphertext(
           value.ciphertext,
           value.olmType,
@@ -388,6 +474,7 @@ class TextLocker {
         peerIdentityKey: known.identityKey,
         queue: queue,
       );
+      if (gone()) return const Err(DeniedFailure());
     }
     return locked;
   }
@@ -397,6 +484,19 @@ class TextLocker {
     String peer,
     String conversationId,
   ) async {
+    final Object opener = _ref.read(messageOpenerProvider);
+    bool unwritten() =>
+        opener is UnwrittenMarks && opener.unwritten(conversationId);
+    final before = unwritten();
+    try {
+      final memory = _ref.read(cipherChatMemoryProvider);
+      if (await memory?.heldSince(conversationId) != null) {
+        return const Ok(true);
+      }
+    } catch (_) {
+      return _memoryBusy;
+    }
+    if (before || unwritten()) return const Ok(true);
     final guard = _ref.read(sendGuardProvider);
     if (guard != null) return guard.everLocked(peer, conversationId);
     return Ok(await engine.hasSession(peer));

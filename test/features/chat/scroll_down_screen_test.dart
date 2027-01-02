@@ -170,18 +170,15 @@ void main() {
     expect(hidden(t), isTrue);
   });
 
-  testWidgets('scrolled up a little (within a viewport) it stays hidden; '
-      'more than a viewport away it shows', (t) async {
+  testWidgets('within 100 px of the newest the button stays hidden; '
+      'further up it shows', (t) async {
     await open(t);
-    final viewport = position(t).viewportDimension;
-    await t.drag(list(), Offset(0, viewport / 3));
+    position(t).jumpTo(99);
     await frames(t, 5);
-    expect(position(t).extentBefore, lessThan(viewport), reason: 'fixture');
-    expect(hidden(t), isTrue);
-    await scrollUpBy(t, viewport * 1.5);
+    expect(hidden(t), isTrue, reason: '99 px is at the newest');
+    position(t).jumpTo(101);
     await frames(t, 5);
-    expect(position(t).extentBefore, greaterThan(viewport));
-    expect(shown(t), isTrue);
+    expect(shown(t), isTrue, reason: '101 px is further up');
   });
 
   testWidgets('tap, not jumped: the list moves within one pump and ends at '
@@ -304,8 +301,8 @@ void main() {
       await frames(t, 3);
       expect(
         c.read(messagesProvider).requireValue.last.id,
-        'c1-new',
-        reason: 'at the bottom already, before any scroll re-check',
+        isNot('c1-new'),
+        reason: 'the list stands still while the person reads further up',
       );
       await scrollDownToEnd(t);
       expect(_text('fresh one'), findsOneWidget);

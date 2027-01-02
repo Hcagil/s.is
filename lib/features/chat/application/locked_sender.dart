@@ -13,6 +13,7 @@ import '../domain/file_attachment.dart';
 import '../domain/locked_files.dart';
 import '../domain/message.dart';
 import '../domain/message_envelope.dart';
+import '../domain/message_store.dart';
 import '../domain/send_queue_store.dart';
 import '../domain/sticker.dart';
 import '../../auth/application/session_controller.dart';
@@ -178,6 +179,14 @@ class LockedSender {
     String body = '',
     String? replyTo,
   }) async {
+    final store = storeOf(_ref);
+    // A chat deleted on this phone while it goes out keeps nothing of it.
+    DeleteStamp? asked;
+    try {
+      asked = await store?.deleteStamp();
+    } catch (_) {
+      // Not known: this phone holds the only readable copy, so it is kept.
+    }
     final sent = await send(
       Message(
         id: image.id ?? randomMessageId(),
@@ -194,7 +203,7 @@ class LockedSender {
     );
     // Only this phone can read it again.
     if (sent case Ok(:final value)) {
-      await _ref.read(messageStoreProvider).upsertAll([value]);
+      await store?.upsertAll([value], askedAt: asked);
     }
     return sent;
   }

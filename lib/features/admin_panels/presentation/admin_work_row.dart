@@ -53,7 +53,11 @@ class AdminWorkRow extends StatelessWidget {
               child: entry.parent == null
                   ? null
                   : ColoredBox(
-                      color: adminThreadColor(family, entry.depth),
+                      color: adminThreadColor(
+                        family,
+                        entry.depth,
+                        dark: Theme.of(context).brightness == Brightness.dark,
+                      ),
                       key: ValueKey(
                         'admin-work-line-${entry.id ?? entry.title}',
                       ),
@@ -71,6 +75,8 @@ class AdminWorkRow extends StatelessWidget {
             Expanded(
               child: SisSettingsRow(
                 icon: Icons.play_circle_outline_rounded,
+                // Not a button: grey, not the tappable rows' colour.
+                iconColor: t.muted,
                 title: adminPlainTitle(entry.title),
                 showArrow: false,
               ),

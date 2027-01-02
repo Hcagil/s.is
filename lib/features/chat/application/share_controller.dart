@@ -70,6 +70,8 @@ class PendingShare extends Notifier<SharedContent?> {
   Future<void> _fetch() async {
     final got = await ref.read(shareIntakeProvider).take();
     if (got == null || !ref.mounted) return;
+    // A share that failed entirely never pushes aside one still waiting.
+    if (got.isEmpty && state != null) return;
     // shortcut: a share replaced before its page ever opened leaves its cache
     // files to the system's cache cleaning; one still open is cleaned by finish.
     state = got;

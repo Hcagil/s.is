@@ -55,7 +55,9 @@ class FileCard extends ConsumerWidget {
 
     if (needsDownload && autoOk && progress == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(fileDownloadsProvider.notifier).auto(message);
+        ref
+            .read(fileDownloadsProvider.notifier)
+            .auto(message, MediaKind.documents);
       });
     }
 

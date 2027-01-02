@@ -8,6 +8,7 @@
 // Real UpdateController over the shared FakeUpdate repository.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,13 +25,18 @@ const _failed =
 const _hint = 'The TestFlight app opens. Tap Update next to SIS.';
 const _note = 'Version 0.31\n- Chats load faster';
 
-Future<void> _mount(WidgetTester t, FakeUpdate repo, Widget child) async {
+Future<void> _mount(
+  WidgetTester t,
+  FakeUpdate repo,
+  Widget child, [
+  Locale locale = const Locale('en'),
+]) async {
   await t.pumpWidget(
     ProviderScope(
       overrides: [updateRepositoryProvider.overrideWithValue(repo)],
       child: MaterialApp(
         theme: sisTheme(Brightness.light),
-        locale: const Locale('en'),
+        locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: child is UpdateRequiredScreen
@@ -56,6 +62,46 @@ final _updateNow = find.text('Update now');
 
 void main() {
   group('WhatsNewCard store button', () {
+    group('the failure notice names the right store', () {
+      const places = <String, Widget>{
+        'card': _card,
+        'blocked page': UpdateRequiredScreen(installed: 1, minimum: 5),
+      };
+      for (final place in places.entries) {
+        for (final lang in ['en', 'tr']) {
+          testWidgets(
+            '${place.key} $lang',
+            (t) async {
+              final repo = FakeUpdate(version: '0.30.17')
+                ..failImmediate = true
+                ..storeOpens = false;
+              await _mount(t, repo, place.value, Locale(lang));
+              Set<String> texts() => t
+                  .widgetList<Text>(find.byType(Text))
+                  .map((w) => w.data ?? '')
+                  .toSet();
+              final before = texts();
+              await t.tap(
+                find.text(lang == 'en' ? 'Update now' : 'Şimdi güncelle'),
+              );
+              await _settle(t);
+              final added = texts().difference(before).join(' ');
+              final ios = defaultTargetPlatform == TargetPlatform.iOS;
+              expect(added, contains(ios ? 'TestFlight' : 'Play'));
+              expect(
+                added,
+                isNot(contains(ios ? 'Google Play' : 'TestFlight')),
+              );
+              await _expire(t);
+            },
+            variant: const TargetPlatformVariant({
+              TargetPlatform.android,
+              TargetPlatform.iOS,
+            }),
+          );
+        }
+      }
+    });
     testWidgets('launch fails -> the failure notice shows', (t) async {
       final repo = FakeUpdate(version: '0.30.17')..storeOpens = false;
       await _mount(t, repo, _card);
@@ -64,7 +110,25 @@ void main() {
       expect(repo.calls, ['store']);
       expect(find.text(_failed), findsOneWidget);
       await _expire(t);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('Android: launch fails -> the notice names Google Play', (
+      t,
+    ) async {
+      final repo = FakeUpdate(version: '0.30.17')..storeOpens = false;
+      await _mount(t, repo, _card);
+      Set<String> texts() => t
+          .widgetList<Text>(find.byType(Text))
+          .map((w) => w.data ?? '')
+          .toSet();
+      final before = texts();
+      await t.tap(_updateNow);
+      await _settle(t);
+      final added = texts().difference(before).join(' ');
+      expect(added, contains('Play'));
+      expect(added, isNot(contains('TestFlight')));
+      await _expire(t);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
     testWidgets('launch succeeds -> no notice', (t) async {
       final repo = FakeUpdate(version: '0.30.17');
@@ -130,7 +194,7 @@ void main() {
       expect(repo.calls, ['immediate', 'store']);
       expect(find.text(_failed), findsOneWidget);
       await _expire(t);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('immediate update fails, the store opens -> no notice', (
       t,

@@ -130,6 +130,17 @@ Future<void> open(WidgetTester t) async {
   await hop(t);
 }
 
+/// The text leaves by itself, some time after the list came.
+Future<void> gone(WidgetTester t, String chat) {
+  final store = ProviderScope.containerOf(t.element(find.byType(SisApp)))
+      .read(draftStoreProvider);
+  return until(
+    t,
+    'the removal of the text in $chat',
+    () async => await store.load('u1', chat) == null,
+  );
+}
+
 late Directory dir;
 late String key;
 
@@ -146,6 +157,7 @@ void main() {
     WidgetTester t,
   ) async {
     await start(t, Net());
+    await listStored(t);
     await save(t, 'c9');
     await close(t);
     await start(t, Net(), hidden: {'c9'});
@@ -157,11 +169,11 @@ void main() {
     'a chat gone for good (off the list, not hidden: left, removed, blocked) loses its text',
     (WidgetTester t) async {
       await start(t, Net());
+      await listStored(t);
       await save(t, 'c9');
       await close(t);
       await start(t, Net());
-      await wait(t, 5);
-      expect(await stored(t, 'c9'), isNull);
+      await gone(t, 'c9');
     },
   );
 
@@ -169,8 +181,10 @@ void main() {
     'a list that fails drops nothing; when it comes late the gone chat loses its text and the hidden one keeps it',
     (WidgetTester t) async {
       await start(t, Net());
+      await listStored(t);
       await save(t, 'c8');
       await save(t, 'c9');
+      expect(await stored(t, 'c8'), 'words', reason: 'setup: saved');
       await close(t);
       final net = Net()
         ..up = false
@@ -181,8 +195,7 @@ void main() {
       net.restore();
       final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
       c.read(conversationListProvider.notifier).refresh();
-      await wait(t, 90);
-      expect(await stored(t, 'c8'), isNull);
+      await gone(t, 'c8');
       expect(await stored(t, 'c9'), 'words');
     },
   );
@@ -191,6 +204,7 @@ void main() {
     WidgetTester t,
   ) async {
     await start(t, Net());
+    await listStored(t);
     await save(t, 'c1');
     await wait(t, 2);
     final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
@@ -199,8 +213,7 @@ void main() {
         .value!
         .firstWhere((x) => x.id == 'c1');
     c.read(chatDeleteProvider.notifier).start([row]);
-    await wait(t, 10);
-    expect(await stored(t, 'c1'), isNull);
+    await gone(t, 'c1');
     await close(t);
     await start(t, Net(), hidden: {'c1'}, listed: false);
     await wait(t, 5);

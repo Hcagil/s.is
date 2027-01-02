@@ -106,11 +106,12 @@ class ChatDelete extends Notifier<ChatDeleteState> {
     _pending = null;
     _timer?.cancel();
     state = const ChatDeleteState();
+    final account = ref.read(currentUserIdProvider);
     Failure? first;
     for (final c in job.chats) {
       final result = await _run(c);
       if (result case Err(:final failure)) first ??= failure;
-      if (!ref.mounted) return;
+      if (!ref.mounted || ref.read(currentUserIdProvider) != account) return;
     }
     final list = ref.read(conversationListProvider.notifier)
       ..forget([for (final c in job.chats) c.id]);
@@ -132,6 +133,9 @@ class ChatDelete extends Notifier<ChatDeleteState> {
       final left = await ref.read(groupControllerProvider).leave(c.id);
       if (left case Err(:final failure)) return Err(failure);
     }
+    if (!ref.mounted || ref.read(currentUserIdProvider) != owner) {
+      return const Ok(null);
+    }
     final hidden = await repo.hideChat(c.id);
     // A deleted chat's unsent text goes with it.
     // An account change during the call clears nothing of the new account.
@@ -139,6 +143,11 @@ class ChatDelete extends Notifier<ChatDeleteState> {
         ref.mounted &&
         ref.read(currentUserIdProvider) == owner) {
       ref.read(draftsProvider.notifier).forget(c.id);
+      // The server accepted: the phone's copy and this run's memory of the chat go now, not with the next list.
+      ref.read(conversationListProvider.notifier).eraseDeleted(c.id);
+      if (ref.exists(messagesProvider)) {
+        ref.read(messagesProvider.notifier).forgetChat(c.id);
+      }
     }
     return hidden;
   }

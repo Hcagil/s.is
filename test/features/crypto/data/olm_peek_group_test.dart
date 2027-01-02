@@ -153,9 +153,26 @@ void main() {
       return {
         for (final t in ['meta', 'olm_sessions'])
           t: jsonEncode([
-            for (final r in db.select('SELECT * FROM $t ORDER BY 1')) r.values,
+            for (final r in db.select('SELECT * FROM $t ORDER BY 1'))
+              if (!'${r.values.first}'.startsWith('held:')) r.values,
           ]),
       };
+    } finally {
+      db.close();
+    }
+  }
+
+  /// The chats the peek marked as locked.
+  List<String> marks() {
+    final db = sqlite3.open(b.h.file.path, mode: OpenMode.readOnly);
+    try {
+      db.execute('PRAGMA key = "x\'${b.keyHex}\'";');
+      return [
+        for (final r in db.select(
+          "SELECT key FROM meta WHERE key LIKE 'held:%' ORDER BY 1",
+        ))
+          r.values.first! as String,
+      ];
     } finally {
       db.close();
     }
@@ -181,6 +198,10 @@ void main() {
       'Fotoğraf',
     );
     expect(tables(), before, reason: 'the peek changes no session');
+    expect(marks(), [
+      'held:$group',
+      'held:every:$group',
+    ], reason: 'locked, and as a group');
 
     b.reopen();
     final saved = await (b.store as PushInboxStore).pushInbox();

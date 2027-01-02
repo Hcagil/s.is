@@ -134,7 +134,13 @@ class KeyDirectoryController extends Notifier<KeyDirectoryState> {
       return;
     }
     _storageFails = 0;
-    final saved = await pickles.load();
+    final String? saved;
+    try {
+      saved = await pickles.load();
+    } catch (_) {
+      if (alive()) _scheduleRetry(userId, rev);
+      return;
+    }
     if (!alive()) return;
     if (saved == null) {
       // No pickle: first run, a lost one, or a new sign-in. A server row bound to this same session means the key is lost; never create silently over it.

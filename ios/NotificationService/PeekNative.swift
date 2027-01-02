@@ -84,9 +84,16 @@ final class RustPeekDecryptor: PeekDecryptor {
 
 /// Reads what a push needs from the app's encrypted store (PeekStore.c): read-only, small cache, nil when it cannot be read.
 enum PeekStoreReader {
-  /// Saves an opened message into push_inbox through PeekStore.c (read-write, one short transaction, connection closed before it returns). Returns the C code: 0 saved, 1 old schema, 2 busy, 3 skipped, 4 other error. Never throws, never creates a file or table.
-  static func save(path: String, keyHex: String, conversationId: String, messageId: String, peerUserId: String, body: String, content: String? = nil, sealed: String, receivedAtMicros: Int64) -> Int32 {
-    sis_peek_save(path, keyHex, conversationId, messageId, peerUserId, body, content, sealed, receivedAtMicros)
+  /// How a save marks the chat: not at all (a readable push), as a private one-to-one chat, or as a locked group.
+  enum Mark { case none, privateChat, group }
+
+  /// Saves an opened message into push_inbox through PeekStore.c (read-write, one short transaction, connection closed before it returns; [mark] also marks the chat). Returns the C code: 0 saved, 1 old schema, 2 busy, 3 skipped, 4 other error. Never throws, never creates a file or table.
+  static func save(path: String, keyHex: String, conversationId: String, messageId: String, peerUserId: String, body: String, content: String? = nil, sealed: String, receivedAtMicros: Int64, mark: Mark) -> Int32 {
+    switch mark {
+    case .none: return sis_peek_save(path, keyHex, conversationId, messageId, peerUserId, body, content, sealed, receivedAtMicros)
+    case .privateChat: return sis_peek_save_private(path, keyHex, conversationId, messageId, peerUserId, body, content, sealed, receivedAtMicros)
+    case .group: return sis_peek_save_group(path, keyHex, conversationId, messageId, peerUserId, body, content, sealed, receivedAtMicros)
+    }
   }
 
   static func read(path: String, keyHex: String, conversationId: String, messageId: String, senderKey: String?, senderId: String?, groupSession: String? = nil) -> PeekData? {
@@ -102,7 +109,7 @@ enum PeekStoreReader {
             let pickle = text(rows.session_pickles?[i]) else { continue }
       sessions.append(PeekSessionRow(sessionId: id, peerUserId: peer, identityKey: key, pickle: pickle))
     }
-    return PeekData(ownerId: text(rows.owner_id), peerUserId: text(rows.peer_user_id), storedBody: text(rows.stored_body), account: text(rows.account), sessions: sessions, keyElsewhere: rows.key_elsewhere != nil, peerName: text(rows.peer_name), storedSenderId: text(rows.stored_sender), storedSpecial: rows.stored_special != nil, storedContent: text(rows.stored_content), groupHeld: text(rows.group_held), isGroup: rows.group_chat != nil)
+    return PeekData(ownerId: text(rows.owner_id), peerUserId: text(rows.peer_user_id), storedBody: text(rows.stored_body), account: text(rows.account), sessions: sessions, keyElsewhere: rows.key_elsewhere != nil, peerName: text(rows.peer_name), storedSenderId: text(rows.stored_sender), storedSpecial: rows.stored_special != nil, storedContent: text(rows.stored_content), groupHeld: text(rows.group_held), isGroup: rows.group_chat != nil, hasChatRow: rows.has_chat_row != 0)
   }
 
   private static func text(_ p: UnsafeMutablePointer<CChar>?) -> String? {

@@ -326,6 +326,7 @@ class GroupController {
     bool? membersCanAdd,
     bool? newMembersSeeHistory,
   }) async {
+    final account = ref.read(currentUserIdProvider);
     final list = ref.read(conversationListProvider.notifier);
     final before = list.settingsOf(conversationId);
     if (before == null) return const Err(DeniedFailure());
@@ -336,6 +337,7 @@ class GroupController {
         membersCanAdd: membersCanAdd,
         newMembersSeeHistory: newMembersSeeHistory,
       ),
+      account: account,
     );
     final result = await ref
         .read(groupSettingsRepositoryProvider)
@@ -357,6 +359,7 @@ class GroupController {
               ? null
               : before.newMembersSeeHistory,
         ),
+        account: account,
       );
     }
     return result;

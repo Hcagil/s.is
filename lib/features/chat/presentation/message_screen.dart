@@ -13,6 +13,7 @@ import '../../../app/brand.dart';
 import '../../../app/delivery_tick.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
+import '../../../app/route_stack.dart';
 import '../../../app/theme.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
@@ -132,8 +133,11 @@ Future<void> openConversation(
   final list = ref.read(conversationListProvider.notifier);
   // A conversation can be opened from inside another (a group member's page
   // -> Message); leaving it must hand the screen back to that one.
-  final previous = ref.read(openConversationProvider);
-  ref.read(openConversationProvider.notifier).open(conversationId);
+  final chats = ref.read(openConversationProvider.notifier);
+  final under = chats.onScreen;
+  // Opening starts at the newest again; other chats keep their reading place.
+  ref.read(readingUpProvider.notifier).remove(conversationId);
+  final opening = chats.open(conversationId);
   // The count the chat had when it opened, taken before it is marked read (the unread line needs it).
   final unread = _unreadCountAtOpen(ref, conversationId);
   // Opening is reading. Not awaited: the screen must not wait on it.
@@ -142,6 +146,7 @@ Future<void> openConversation(
   unawaited(ref.read(pushSourceProvider).clearConversation(conversationId));
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
+      settings: chatPage,
       builder: (_) => MessageScreen(
         title: title,
         otherUserId: otherUserId,
@@ -152,19 +157,18 @@ Future<void> openConversation(
       ),
     ),
   );
+  chats.left(opening);
+  // False when this screen was closed by something else (a notification tap): nobody was leaving it.
+  final leftByHim = chats.isCurrent(opening);
+  // A chat underneath is handed back at once, so it never stands there with
+  // this chat's messages. Only while this chat is still the open one.
+  if (under != null && chats.isCurrent(opening)) chats.handBack(under);
   // Again on leaving, so a message that landed while the screen was open is
-  // read before the list below re-reads the counts.
-  await list.markRead(conversationId);
-  // Only while this chat is still the open one: the member may already have
-  // opened another during the markRead above, and closing (or restoring
-  // `previous`) then would pull that chat's messages out from under it.
-  if (container.read(openConversationProvider) == conversationId) {
-    if (previous == null) {
-      container.read(openConversationProvider.notifier).close();
-    } else {
-      container.read(openConversationProvider.notifier).open(previous);
-    }
-  }
+  // read before the list below re-reads the counts. Not what waits below a
+  // reader who left from further up.
+  if (leftByHim) await list.markReadIfSeen(conversationId);
+  // Back to the list: closed only now, so this screen does not slide away empty.
+  if (under == null) chats.closeOpening(opening);
   // The list is also kept live by Realtime; this re-read is the fallback when
   // that subscription could not be established.
   await container.read(conversationListProvider.notifier).reloadQuietly();
@@ -287,6 +291,17 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
   /// Most rows paged in to find the first unread one: 200 (4 pages of 50). Past it the line goes on the oldest unread row that is loaded.
   static const _unreadLoadCap = 200;
 
+  /// Runs again when this screen is on top again: its own position then says
+  /// whether he reads further up.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybeLoadOlder();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -309,16 +324,25 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
   void _maybeLoadOlder() {
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
-    final far = position.extentBefore > position.viewportDimension;
+    // Up to this far up counts as standing at the newest message.
+    final far = position.extentBefore > _atNewest;
     final messages = ref.read(messagesProvider.notifier);
-    // Back at the newest message after being away: check nothing was missed.
-    if (_far.value && !far) messages.verifyNewest();
-    _far.value = far;
+    // Only the screen on top speaks for the open chat: one covered or closing
+    // still hears its messages, and its scroll position says nothing of them.
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      // Above the newest message the list stands still (nothing moves under the eyes); back there, what came meanwhile is read in.
+      far ? messages.holdStill() : messages.release();
+      // Back at the newest message after being away: check nothing was missed.
+      if (_far.value && !far) messages.verifyNewest();
+      _far.value = far;
+    }
     if (position.extentAfter < 600) unawaited(messages.loadOlder());
     if (position.extentBefore < 600) unawaited(messages.loadNewer());
   }
 
-  /// True while the list is more than a screen above its newest message.
+  static const _atNewest = 100.0;
+
+  /// True while the list is above [_atNewest]: it stands still and the button to the newest shows.
   final _far = ValueNotifier<bool>(false);
 
   /// Jump to the newest message. Nothing waits on the network: a jumped
@@ -685,17 +709,13 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
       ),
     );
     final registry = ref.watch(staffRegistryProvider);
-    final title =
-        widget.title ??
-        (listed == null
-            ? null
-            : listed.staffKey != null
-            ? registry.titleFor(
-                    listed.staffKey,
-                    Localizations.localeOf(context).languageCode,
-                  ) ??
-                  AppLocalizations.of(context).staffChatTitleFallback
-            : conversationLabel(AppLocalizations.of(context), listed));
+    final title = listed?.staffKey != null
+        // Live: the server's name can arrive while the chat is open.
+        ? chatName(ref, AppLocalizations.of(context), listed!)
+        : widget.title ??
+              (listed == null
+                  ? null
+                  : chatName(ref, AppLocalizations.of(context), listed));
     final isGroup = widget.group || (listed?.isGroup ?? false);
     final isSystem = listed?.isSystem ?? false;
     final isAdminChat = listed?.isAdminChat ?? false;
@@ -787,7 +807,9 @@ class _MessageScreenState extends ConsumerState<MessageScreen> {
       final appended =
           now.last.id != was.last.id && now.any((m) => m.id == was.last.id);
       final live = !ref.read(messagesProvider.notifier).isJumped;
-      if (live && appended && now.last.isFrom(me ?? '')) {
+      // Near the newest, the page goes to whatever comes in, as at the very bottom.
+      final near = _scroll.hasClients && _scroll.position.pixels <= _atNewest;
+      if (live && appended && (now.last.isFrom(me ?? '') || near)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !_scroll.hasClients) return;
           _generation++; // stops a scroll to the unread line still running

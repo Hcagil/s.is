@@ -155,6 +155,7 @@ final class LockedContent {
     linkPreview: card,
     sending: row.sending,
     sealed: sealed,
+    sentHash: row.sentHash,
   );
 }
 

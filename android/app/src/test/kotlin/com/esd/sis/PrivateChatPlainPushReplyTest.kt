@@ -55,7 +55,9 @@ class PrivateChatPlainPushReplyTest {
                 },
             ),
         )
-        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", OWNER).commit()
+        // The app has started once: a full list, no private chat.
+        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", OWNER)
+            .putString(PRIVATE_CHATS_KEY, "[]").commit()
         val keyguard = shadowOf(app.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
         keyguard.setIsDeviceSecure(false)
         keyguard.setIsDeviceLocked(false)

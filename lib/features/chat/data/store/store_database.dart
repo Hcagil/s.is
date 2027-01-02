@@ -4,7 +4,7 @@ import 'tables.dart';
 
 part 'store_database.g.dart';
 
-/// The on-phone message database (see MessageStore). Schema version 6.
+/// The on-phone message database (see MessageStore). Schema version 7.
 @DriftDatabase(
   tables: [
     Messages,
@@ -17,6 +17,9 @@ part 'store_database.g.dart';
     ReactionPlains,
     PushInbox,
     Drafts,
+    BackupSent,
+    BackupSaved,
+    BackupSkipped,
     PollBallots,
   ],
 )
@@ -24,7 +27,7 @@ class StoreDatabase extends _$StoreDatabase {
   StoreDatabase(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -34,6 +37,9 @@ class StoreDatabase extends _$StoreDatabase {
         await customStatement(sql);
       }
       for (final sql in [..._pushInboxTriggers, ..._pollBallotTriggers]) {
+        await customStatement(sql);
+      }
+      for (final sql in _backupTriggers) {
         await customStatement(sql);
       }
     },
@@ -56,15 +62,22 @@ class StoreDatabase extends _$StoreDatabase {
       }
       // v6 added drafts (the unsent text and reply target of one chat of one account).
       if (from < 6) await m.createTable(drafts);
-      // v7 added poll_ballots (what each member said about a locked poll) and the triggers that remove it with its message.
+      // v7 added backup_sent and backup_saved (message backup) and the trigger that empties them.
       if (from < 7) {
+        await m.createTable(backupSent);
+        await m.createTable(backupSaved);
+        await m.createTable(backupSkipped);
+        for (final sql in _backupTriggers) {
+          await customStatement(sql);
+        }
+      }
+      // v8 added poll_ballots (what each member said about a locked poll) and the triggers that remove it with its message.
+      if (from < 8) {
         await m.createTable(pollBallots);
         for (final sql in _pollBallotTriggers) {
           await customStatement(sql);
         }
-      }
-      // v7 added push_inbox.content (an opened photo, file, place...) and send_queue.locked_for. A table made just above has them already.
-      if (from < 7) {
+        // And push_inbox.content (an opened photo, file, place...) and send_queue.locked_for. A table made just above has them already.
         for (final (table, column) in <(TableInfo, GeneratedColumn)>[
           (pushInbox, pushInbox.content),
           (sendQueueRows, sendQueueRows.lockedFor),
@@ -90,6 +103,12 @@ const _pushInboxTriggers = <String>[
 const _pollBallotTriggers = <String>[
   'CREATE TRIGGER IF NOT EXISTS poll_ballots_ad AFTER DELETE ON messages BEGIN DELETE FROM poll_ballots WHERE message_id = old.id; END',
   'CREATE TRIGGER IF NOT EXISTS poll_ballots_au AFTER UPDATE ON messages WHEN new.deleted IS NOT NULL BEGIN DELETE FROM poll_ballots WHERE message_id = new.id; END',
+];
+
+/// A message removed from the phone takes its backup rows with it, whichever
+/// Dart path removed it.
+const _backupTriggers = <String>[
+  'CREATE TRIGGER IF NOT EXISTS messages_backup_delete AFTER DELETE ON messages BEGIN DELETE FROM backup_sent WHERE message_id = old.id; DELETE FROM backup_saved WHERE message_id = old.id; DELETE FROM backup_skipped WHERE message_id = old.id; END',
 ];
 
 /// Full-text index over the folded body: FTS5 with the trigram tokenizer, so a

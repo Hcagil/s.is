@@ -5,7 +5,7 @@
 // tables.dart must break these tests. Mirrors the Android writer tests
 // (test/features/crypto/data/push_inbox_writer_test.dart).
 // Written from the header and the contract (t_176cbd956f), never from the
-// implementation. Codes: 0 saved, 1 user_version < 5, or < 7 with a content (nothing written),
+// implementation. Codes: 0 saved, 1 user_version < 5, or < 8 with a content (nothing written),
 // 2 busy after about 500 ms, 3 skipped (messages row exists or no
 // conversations row), 4 any other error / not readable. Never creates a file
 // or table; the connection is closed before it returns.
@@ -237,19 +237,19 @@ void main() {
   });
 
   test('a photo is saved with its whole envelope and read back as a photo; '
-      'before schema 7 it is not saved (1) and a text still is', () async {
+      'before schema 8 it is not saved (1) and a text still is', () async {
     const id = '44444444-4444-4444-8444-444444444444';
     final key = 'A' * 43;
     final content = '{"v":2,"i":"$id","t":"","k":"$key="}';
     final s = open();
     await s.run<void>(null, (db) async {
       await db.customStatement('ALTER TABLE push_inbox DROP COLUMN content');
-      await db.customStatement('PRAGMA user_version = 6');
+      await db.customStatement('PRAGMA user_version = 7');
     }, write: true);
     await s.close();
     expect(write(id: id, body: 'Photo', content: content), 1);
     expect(write(), 0);
-    final app = open(); // the app opens: schema 7
+    final app = open(); // the app opens: schema 8
     expect(ids(await (app as PushInboxStore).pushInbox()), ['n1']);
     await app.close();
     expect(write(id: id, body: 'Photo', content: content), 0);

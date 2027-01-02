@@ -207,8 +207,8 @@ select is(pg_get_function_result('public.read_marks(uuid)'::regprocedure),
 select set_eq($$select schemaname || '.' || tablename from pg_publication_tables where pubname = 'supabase_realtime'$$,
               array['public.messages', 'public.message_reactions',
                     'public.polls', 'public.poll_options', 'public.locked_poll_votes'],
-              'delivery marks added no table to the Realtime publication');
-select policies_are('realtime', 'messages', array['admin_view_receive', 'realtime_receive', 'realtime_send'],
+              'no table was added to the Realtime publication');
+select policies_are('realtime', 'messages', array['admin_view_receive', 'panel_receive', 'realtime_receive', 'realtime_send'],
                     'realtime.messages still has exactly the receive and send policies');
 select as_('01');
 select throws_ok($$select delivered_at from public.conversation_members$$, '42501', null,

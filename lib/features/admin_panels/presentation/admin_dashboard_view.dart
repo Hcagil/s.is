@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/floating_bar.dart';
 import '../../../app/loading.dart';
 import '../../../app/notice.dart';
+import '../../../app/panel_look.dart';
 import '../../../app/settings_row.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_dashboard.dart';
+import 'admin_pc_box.dart';
 import 'admin_talk_time.dart';
 import 'admin_work_colors.dart';
 import 'admin_work_row.dart';
@@ -23,9 +26,8 @@ class AdminDashboardView extends ConsumerWidget {
     final t = SisBrand.of(context);
 
     if (!s.hasSnapshot) {
-      return const Align(
-        alignment: Alignment.topCenter,
-        child: SisProgressLine(),
+      return const SafeArea(
+        child: Align(alignment: Alignment.topCenter, child: SisProgressLine()),
       );
     }
 
@@ -42,18 +44,34 @@ class AdminDashboardView extends ConsumerWidget {
         ),
       );
     }
+    final pc = s.snapshot.pc;
     if (d == null ||
         (d.working.isEmpty &&
             d.sessions.isEmpty &&
             d.usage.isEmpty &&
             d.ecoOn == null &&
             d.focusMode == null)) {
-      return Center(child: Text(l.adminDashEmpty));
+      return ListView(
+        padding: sisUnderBar(
+          context,
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        ),
+        children: [
+          if (pc == null) Center(child: Text(l.adminDashEmpty)),
+          PanelGroup(
+            raised: false,
+            child: AdminPcBox(pc: pc, nowSec: nowSec),
+          ),
+        ],
+      );
     }
 
     final families = adminWorkFamilies(d.working);
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: sisUnderBar(
+        context,
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      ),
       children: [
         if (d.ecoOn != null || d.focusMode != null)
           Row(
@@ -89,68 +107,107 @@ class AdminDashboardView extends ConsumerWidget {
           ),
         if (d.working.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            padding: EdgeInsets.fromLTRB(
+              0,
+              d.ecoOn != null || d.focusMode != null ? 24 : 0,
+              0,
+              8,
+            ),
             child: Text(
               l.adminDashWorking,
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          for (var i = 0; i < d.working.length; i++)
-            AdminWorkRow(
-              key: ValueKey('admin-dash-work-$i'),
-              entry: d.working[i],
-              entries: d.working,
-              family: families[i],
-            ),
+          // The thread lines stand inside the card, not on its edge.
+          PanelGroup(
+            raised: true,
+            child: _rows(inset: 8, [
+              for (var i = 0; i < d.working.length; i++)
+                AdminWorkRow(
+                  key: ValueKey('admin-dash-work-$i'),
+                  entry: d.working[i],
+                  entries: d.working,
+                  family: families[i],
+                ),
+            ]),
+          ),
         ],
         if (d.usage.any((u) => _usageKinds.contains(u.kind))) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            padding: panelHeadingPadding,
             child: Text(
               l.adminDashUsage,
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          for (final u in d.usage.where((u) => _usageKinds.contains(u.kind)))
-            Semantics(
-              label: _usageA11y(l, u),
-              excludeSemantics: true,
-              child: SisSettingsRow(
-                key: ValueKey('admin-dash-usage-${u.kind}'),
-                icon: Icons.speed_outlined,
-                title: _usageTitle(l, u.kind),
-                showArrow: false,
-                subtitle: _usageLine(l, u),
-                iconColor: u.percentUsed >= 90 ? t.danger : null,
-              ),
-            ),
+          PanelGroup(
+            raised: false,
+            child: _rows([
+              for (final u in d.usage.where(
+                (u) => _usageKinds.contains(u.kind),
+              ))
+                Semantics(
+                  label: _usageA11y(l, u),
+                  excludeSemantics: true,
+                  child: SisSettingsRow(
+                    key: ValueKey('admin-dash-usage-${u.kind}'),
+                    icon: Icons.speed_outlined,
+                    title: _usageTitle(l, u.kind),
+                    showArrow: false,
+                    subtitle: _usageLine(l, u),
+                    iconColor: u.percentUsed >= 90 ? t.danger : null,
+                  ),
+                ),
+            ]),
+          ),
         ],
         if (d.sessions.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+            padding: panelHeadingPadding,
             child: Text(
               l.adminDashContext,
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          for (final session in d.sessions)
-            SisSettingsRow(
-              key: ValueKey('admin-dash-ctx-${session.name}'),
-              icon: Icons.insights_outlined,
-              title: session.name,
-              showArrow: false,
-              subtitle: session.contextK == null
-                  ? null
-                  : '${session.contextK!.round()}k',
-              iconColor: (session.contextK != null && session.contextK! >= 230)
-                  ? t.danger
-                  : null,
-            ),
+          PanelGroup(
+            raised: false,
+            child: _rows([
+              for (final session in d.sessions)
+                SisSettingsRow(
+                  key: ValueKey('admin-dash-ctx-${session.name}'),
+                  icon: Icons.insights_outlined,
+                  title: session.name,
+                  showArrow: false,
+                  subtitle: session.contextK == null
+                      ? null
+                      : '${session.contextK!.round()}k',
+                  iconColor:
+                      (session.contextK != null && session.contextK! >= 230)
+                      ? t.danger
+                      : null,
+                ),
+            ]),
+          ),
         ],
+        PanelGroup(
+          raised: false,
+          child: AdminPcBox(pc: pc, nowSec: nowSec),
+        ),
       ],
     );
   }
 }
+
+/// One group's rows, in the card under its heading.
+Widget _rows(List<Widget> rows, {double inset = 0}) => Card(
+  margin: EdgeInsets.zero,
+  clipBehavior: Clip.antiAlias,
+  semanticContainer: false,
+  child: Padding(
+    padding: EdgeInsets.fromLTRB(inset, inset / 2, 0, inset / 2),
+    child: Column(children: rows),
+  ),
+);
 
 const _usageKinds = {'five_hour', 'seven_day', 'spend_limit'};
 

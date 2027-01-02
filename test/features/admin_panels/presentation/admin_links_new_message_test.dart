@@ -3,16 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../support/question_links_reading.dart';
 import '../../../support/question_links_rig.dart';
 import '../../../support/question_links_scene.dart';
+import 'admin_talk_sending_line_test.dart' show clock;
 
 void main() {
   final r = LinksRig();
   final p = LinksReading(r);
   setUp(r.setUp);
 
-  /// The page says at once that the message is on its way; the message itself
-  /// is in view as soon as the computer has it. Both above the box.
+  /// The message stands in the chat at once, with the small clock
+  /// (Q-M-00695, m-2737); the computer's row takes its place. Both above the box.
   Future<void> sentIsSeen(WidgetTester t) async {
-    final sending = find.text('Sending').hitTestable();
+    final sending = clock.hitTestable();
+    final aid = r.q.repo.sent.lastWhere(
+      (m) => m['kind'] == 'talk',
+    )['answer_id'];
     expect(sending, findsOneWidget);
     expect(t.getRect(sending).bottom, lessThanOrEqualTo(p.boxTop(t)));
     expect(r.box(t), isEmpty);
@@ -20,11 +24,20 @@ void main() {
     await r.change(
       t,
       items: [
-        says('c1', 'o1', 'my new words', from: 'owner', at: 9000, seq: 9000),
+        says(
+          'c1',
+          'o1',
+          'my new words',
+          from: 'owner',
+          at: 9000,
+          seq: 9000,
+          aid: aid,
+        ),
       ],
     );
-    expect(p.wholly(t, 'o1'), isTrue, reason: 'my message is in view');
-    expect(p.ids(t).last, 'o1');
+    expect(clock, findsNothing, reason: 'the computer has it');
+    expect(p.wholly(t, '$aid'), isTrue, reason: 'my message is in view');
+    expect(p.ids(t).last, '$aid');
   }
 
   linksScene(

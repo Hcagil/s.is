@@ -242,6 +242,8 @@ void main() {
     final h = _Host();
     await mount(tester, h);
     await tapTab(tester, l.adminMockTab);
+    await tester.tap(find.byKey(const ValueKey('admin-mock-filter-open')));
+    await tester.pumpAndSettle();
     expect(find.text('Nothing to check'), findsOneWidget);
   });
 
@@ -259,7 +261,7 @@ void main() {
     expect(
       find.descendant(
         of: row('f2'),
-        matching: find.textContaining('Mock-M-00007'),
+        matching: find.textContaining('Mock\u2011M\u201100007'),
       ),
       findsOneWidget,
     );
@@ -268,11 +270,17 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: row('f2'), matching: find.textContaining('18 Dec')),
+      find.descendant(
+        of: row('f2'),
+        matching: find.textContaining('18\u00a0Dec'),
+      ),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: row('f1'), matching: find.textContaining('17 Dec')),
+      find.descendant(
+        of: row('f1'),
+        matching: find.textContaining('17\u00a0Dec'),
+      ),
       findsOneWidget,
     );
     expect(find.text(l.adminMockEmpty), findsNothing);
@@ -297,7 +305,7 @@ void main() {
       tester.getTopLeft(row('f3')).dy < tester.getTopLeft(row('f2')).dy,
       isTrue,
     );
-    expect(find.textContaining('Mock-M-00005'), findsOneWidget);
+    expect(find.textContaining('Mock\u2011M\u201100005'), findsOneWidget);
   });
 
   testWidgets('tapping a row opens it full screen', (tester) async {
@@ -374,7 +382,7 @@ void main() {
     expect(
       find.descendant(
         of: mockRow,
-        matching: find.textContaining('Mock-M-00012'),
+        matching: find.textContaining('Mock\u2011M\u201100012'),
       ),
       findsOneWidget,
     );

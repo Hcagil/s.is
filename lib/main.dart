@@ -45,11 +45,17 @@ import 'features/admin_panels/data/supabase_admin_push.dart';
 import 'features/admin_panels/data/switching_admin_file_transfer.dart';
 import 'features/admin_panels/data/switching_admin_panels_repository.dart';
 import 'features/admin_panels/data/webview_preview.dart';
+import 'features/admin_panels/presentation/admin_design_preview.dart';
 import 'features/admin_panels/presentation/admin_preview_page.dart';
 import 'features/auth/application/session_controller.dart';
+import 'features/backup/application/backup_providers.dart';
+import 'features/backup/data/rust_backup_cipher.dart';
+import 'features/backup/data/secure_backup_key_store.dart';
+import 'features/backup/data/supabase_backup_repository.dart';
 import 'features/auth/data/file_last_session_store.dart';
 import 'features/auth/data/secure_session_storage.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
+import 'features/chat/application/back_swipe_exclusion.dart';
 import 'features/chat/application/chat_controllers.dart';
 import 'features/chat/application/chat_drafts.dart';
 import 'features/chat/application/invite_link_controller.dart';
@@ -67,11 +73,13 @@ import 'features/chat/data/supabase_locked_file_repository.dart';
 import 'features/chat/application/group_locker.dart';
 import 'features/chat/data/supabase_locked_vote_repository.dart';
 import 'features/chat/application/text_locker.dart';
+import 'features/chat/data/method_channel_back_swipe.dart';
 import 'features/chat/data/external_picker_channel.dart';
 import 'features/chat/data/file_video_importer.dart';
 import 'features/chat/data/method_channel_encrypted_reply.dart';
 import 'features/chat/data/method_channel_share_intake.dart';
 import 'features/chat/data/file_attachment_cache.dart';
+import 'features/chat/data/store/drift_backup_source.dart';
 import 'features/chat/data/store/drift_chat_list_snapshot_store.dart';
 import 'features/chat/data/store/drift_draft_store.dart';
 import 'features/chat/data/store/drift_message_store.dart';
@@ -157,6 +165,8 @@ import 'features/notifications/data/platform_app_badge.dart';
 import 'features/notifications/data/reaction_opener.dart';
 import 'features/notifications/data/shared_prefs_alert_store.dart';
 import 'features/notifications/data/shared_prefs_notification_explainer_store.dart';
+import 'features/profile/application/share_wish.dart';
+import 'features/profile/data/shared_prefs_share_wish_store.dart';
 import 'features/notifications/data/supabase_alert_remote.dart';
 import 'features/notifications/data/supabase_notification_settings_repository.dart';
 import 'features/notifications/data/supabase_push_receipts.dart';
@@ -353,9 +363,13 @@ Future<void> main() async {
     // A missing pickle key is never replaced while pickles are stored (a new key would lock them for good).
     final pickleKey = PickleKey.inGroup(
       keychainGroup,
-      hasPickles: () async =>
-          builtStore != null &&
-          await DriftOlmPickleStore(builtStore!).load() != null,
+      // Not known (no store yet, busy, broken) throws: never "no", asked again
+      // later.
+      hasPickles: () async {
+        final store = builtStore;
+        if (store == null) throw StateError('stored keys not known');
+        return store.holdsKeys();
+      },
     );
     final adminKeyStore = AdminKeyStore();
     // The direct (private tunnel) way to the computer: tried first, the cloud way stays as the fallback.
@@ -369,6 +383,9 @@ Future<void> main() async {
           ...appearanceOverrides,
           ...autoDownloadOverrides,
           runtimeConfigProvider.overrideWithValue(config),
+          shareWishStoreProvider.overrideWithValue(
+            const SharedPrefsShareWishStore(),
+          ),
           // A waiting message met an expired sign-in: the SDK shares one renewal between callers.
           renewSignInProvider.overrideWithValue(
             () => client.auth.refreshSession(),
@@ -514,6 +531,9 @@ Future<void> main() async {
                 sweepUntrackedInbox(tracked: tracked, before: before),
           ),
           previewViewProvider.overrideWithValue(webViewPreview),
+          previewMarksViewProvider.overrideWithValue(
+            (uri, onMarks) => webViewPreview(uri, onMarks: onMarks),
+          ),
           locationShareRepositoryProvider.overrideWithValue(
             SupabaseLocationShareRepository(client),
           ),
@@ -547,6 +567,16 @@ Future<void> main() async {
             ref.onDispose(store.close);
             builtStore = store;
             return store;
+          }),
+          backupSetupProvider.overrideWith((ref) {
+            ref.watch(messageStoreProvider);
+            final cipher = RustBackupCipher();
+            return (
+              remote: SupabaseBackupRepository(client),
+              source: DriftBackupSource(builtStore!),
+              keys: SecureBackupKeyStore(cipher),
+              cipher: cipher,
+            );
           }),
           draftStoreProvider.overrideWith((ref) {
             ref.watch(messageStoreProvider);
@@ -657,6 +687,7 @@ Future<void> main() async {
           sharedVideoImporterProvider.overrideWithValue(
             FileVideoImporter(deviceFiles),
           ),
+          backSwipeExclusionProvider.overrideWithValue(keepFromBackSwipe),
           pictureCropperProvider.overrideWithValue(
             const NativePictureCropper(),
           ),

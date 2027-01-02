@@ -12,6 +12,7 @@ class UploadAsk {
   final String srcPath;
   final String name;
   final String mime;
+  final String? conv;
   final List<int>? bytes;
   final void Function(double fraction)? onProgress;
   final Completer<Result<AdminFilePointer>> answer =
@@ -21,6 +22,7 @@ class UploadAsk {
     required this.srcPath,
     required this.name,
     required this.mime,
+    this.conv,
     this.bytes,
     this.onProgress,
   });
@@ -33,7 +35,7 @@ class TalkTransfer extends FakeAdminFileTransfer {
   int failNext = 0;
 
   Result<AdminFilePointer> ok(UploadAsk a) => Ok(
-    testPointer(dir: AdminFileDir.up, name: a.name, mime: a.mime, conv: 'c1'),
+    testPointer(dir: AdminFileDir.up, name: a.name, mime: a.mime, conv: a.conv),
   );
 
   void finish(int i) => asks[i].answer.complete(ok(asks[i]));
@@ -53,6 +55,7 @@ class TalkTransfer extends FakeAdminFileTransfer {
       srcPath: srcPath,
       name: name,
       mime: mime,
+      conv: conv,
       bytes: f.existsSync() ? f.readAsBytesSync() : null,
       onProgress: onProgress,
     );

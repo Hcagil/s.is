@@ -7,6 +7,7 @@ import '../domain/chat_pin_repository.dart';
 import '../domain/encrypted_message_repository.dart';
 import '../domain/group_event.dart';
 import '../domain/message.dart';
+import 'chat_rows.dart';
 
 /// [ChatPinRepository] backed by the `chat_pins` table (own rows only; the
 /// 5-pin limit is enforced by the database) and the functions
@@ -125,10 +126,11 @@ final class SupabaseChatPinRepository implements ChatPinRepository {
           .eq('id', messageId)
           .eq('conversation_id', conversationId)
           .retriedOnce();
-      if (rows.isEmpty || rows.first['deleted'] != null) {
+      final mine = rowsOfChat(conversationId, rows);
+      if (mine.isEmpty || mine.first['deleted'] != null) {
         return const Ok(null);
       }
-      final row = rows.first;
+      final row = mine.first;
       return Ok(
         Message(
           id: row['id'] as String,

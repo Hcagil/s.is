@@ -73,7 +73,9 @@ class EncryptedReplyTest {
                 },
             ),
         )
-        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", OWNER).commit()
+        // The app has started once: a full list, no private chat.
+        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", OWNER)
+            .putString(PRIVATE_CHATS_KEY, "[]").commit()
         secureLock(false)
         locked(false)
         InstantPush.resetPacing()
@@ -154,6 +156,32 @@ class EncryptedReplyTest {
     }
 
     // ---- the button ----
+
+    @Test
+    @Config(sdk = [30])
+    fun `API 30 locked - the Reply screen returns while a draw holds the lock, Not sent follows`() {
+        val chat = "c-er-lock"
+        val n = draw(chat)
+        locked(true)
+        val intent = replyIntent(n, "typed on the lock screen")
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = kotlin.concurrent.thread {
+            InstantPush.exclusive {
+                held.countDown()
+                release.await(8, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        try {
+            assertTrue(held.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            launch(intent)
+            assertTrue("create() waited for the draw lock", holder.isAlive)
+        } finally {
+            release.countDown()
+            holder.join()
+        }
+        waitForLines(chat) { lines -> lines.any { it.contains("Not sent") } }
+    }
 
     @Test
     fun `an encrypted push has Mark as read then a Reply that goes to EncryptedReplyActivity`() {

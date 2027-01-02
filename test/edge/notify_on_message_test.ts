@@ -64,6 +64,8 @@ const realFetch = globalThis.fetch;
 let oldSchema = false;
 // When set, the push_alerts lookup (per-chat sound/vibration) answers HTTP 500, as a database without the function, or one that is down, would.
 let alertsFail = false;
+// When set, reading the message row itself answers HTTP 500.
+let messageFail = false;
 // 0.30.12: what Google's token endpoint and FCM saw, and how they answer.
 let mints = 0; // access tokens minted
 let mintGate: Promise<void> | null = null; // holds the token endpoint's answer
@@ -77,6 +79,9 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const res = await realFetch(input, init);
     const rows = (await res.json()) as Record<string, unknown>[];
     return Response.json(rows.map(({ sender: _s, chat: _c, badge: _b, ...rest }) => rest), { status: res.status });
+  }
+  if (messageFail && url.includes('/rest/v1/messages')) {
+    return Response.json({ message: 'edge test: messages is down' }, { status: 500 });
   }
   if (alertsFail && url.includes('/rest/v1/rpc/push_alerts')) {
     return Response.json({ message: 'edge test: push_alerts is down' }, { status: 500 });
@@ -173,6 +178,12 @@ const sql = postgres(dbUrl, { max: 1, onnotice: () => {} });
 async function unreadOf(uid: string): Promise<number> {
   const [{ n }] = await sql`select app_private.unread_total(${uid}::uuid)::int as n`;
   return n as number;
+}
+
+/** The send time a push of message [id] must carry: created_at in whole milliseconds, as text. */
+async function sentAtOf(id: string): Promise<string> {
+  const [{ ms }] = await sql`select floor(extract(epoch from created_at) * 1000)::bigint::text as ms from public.messages where id = ${id}::uuid`;
+  return ms as string;
 }
 
 /** Runs [body] as [uid] on [session], the way a signed-in client reaches SQL. */
@@ -282,6 +293,7 @@ Deno.test({
           // The message itself, so the phone's push receipt can be matched
           // to it on the server.
           message_id: messageId,
+          sent_at: await sentAtOf(messageId),
           // Who wrote it, so the phone can save the line as a message.
           sender_id: sender.id,
           // 0.30.6: a group message names its sender and the group apart,
@@ -434,6 +446,7 @@ Deno.test({
       };
       const badges: Record<string, number> = {};
       for (const x of delivered) badges[x.id] = await unreadOf(x.id);
+      const sentAt = await sentAtOf(messageId);
       const dataFor = (x: typeof sender) => {
         const t = target(x);
         return {
@@ -442,6 +455,7 @@ Deno.test({
           alert_vibration: '1',
           user_id: x.id,
           message_id: messageId,
+          sent_at: sentAt,
           // Only with the real text (preview full): nothing wrong can be saved.
           ...(x === p.iossender || x === p.iosnone ? {} : { sender_id: sender.id }),
           conversation_id: conversationId,
@@ -485,7 +499,7 @@ Deno.test({
         // ride along only with the server's own values.
         const data = m.data as Record<string, unknown>;
         const base = dataFor(x) as Record<string, unknown>;
-        for (const k of ['user_id', 'message_id', 'conversation_id', 'title', 'body', 'badge']) {
+        for (const k of ['user_id', 'message_id', 'sent_at', 'conversation_id', 'title', 'body', 'badge']) {
           assertEquals(data[k], base[k], `${x.name}: data.${k}`);
         }
         for (const k of Object.keys(data)) {
@@ -575,17 +589,19 @@ Deno.test({
         tx`select public.start_group_conversation('Edge Team', ${[p.gfull.id, p.gsender.id, p.gnone.id]}::uuid[]) as id`);
       const [{ id: direct }] = await asP(p.ann, (tx) =>
         tx`select public.start_direct_conversation(${p.dfull.id}) as id`);
+      const times: Record<string, string> = {}; // message id -> its send time
       const send = async (conversation: string, body: string) => {
         const [{ id }] = await asP(p.ann, (tx) =>
           tx`insert into public.messages(conversation_id, sender_id, body)
              values (${conversation}, ${p.ann.id}, ${body}) returning id`);
         assertEquals(await deliver(id), { status: 204, text: '' });
+        times[id as string] = await sentAtOf(id as string);
         return { id: id as string, sent: [...sent] };
       };
-      // The ids are the only run-specific values: put the placeholders back.
+      // The ids and the send time are the only run-specific values: put the placeholders back.
       const placeholders = (m: Record<string, unknown>, ids: Record<string, string>) => {
         const data = { ...(m.data as Record<string, string>) };
-        for (const [k, v] of Object.entries(ids)) {
+        for (const [k, v] of Object.entries({ ...ids, sent_at: times[data.message_id] })) {
           assertEquals(data[k], v, `data.${k}`);
           data[k] = `<${k.replace('_id', '')}>`;
         }
@@ -610,8 +626,8 @@ Deno.test({
         'group, preview none: no sender, no chat');
       const direct1 = placeholders(onlyTo(d.sent, p.dfull), ids(p.dfull, direct, d.id));
       assertEquals(direct1, fixture.direct_full, '1:1: the five keys it always had, plus the badge');
-      // As before 0.30.6, plus only 0.30.8's badge: no sender, no chat.
-      assertEquals(Object.keys(direct1).sort(), ['alert_sound', 'alert_vibration', 'badge', 'body', 'conversation_id', 'message_id', 'sender_id', 'title', 'user_id']);
+      // As before 0.30.6, plus 0.30.8's badge and the send time: no sender, no chat.
+      assertEquals(Object.keys(direct1).sort(), ['alert_sound', 'alert_vibration', 'badge', 'body', 'conversation_id', 'message_id', 'sender_id', 'sent_at', 'title', 'user_id']);
     } finally {
       await sql.begin(async (tx) => {
         await tx`delete from app_private.tag_finds where finder in ${sql(people.map((x) => x.id))}`;
@@ -761,9 +777,11 @@ Deno.test({
       }
       assertEquals(sent.length, 3, JSON.stringify(sent));
       const to = (x: typeof p.ann) => sent.find((s) => s.message.token === x.token)!.message;
+      const sentAt = await sentAtOf(messageId);
       const data = (x: typeof p.ann) => ({
         user_id: x.id,
         message_id: messageId,
+        sent_at: sentAt,
         sender_id: p.ann.id,
         conversation_id: group,
         title: t(x).title,
@@ -1538,7 +1556,7 @@ Deno.test({
         assertEquals(mine.length, 1, `exactly one send to ${x.name}: ${JSON.stringify(sent)}`);
         return mine[0].message;
       };
-      const baseKeys = ['alert_sound', 'alert_vibration', 'badge', 'body', 'conversation_id', 'message_id', 'sender_id', 'title', 'user_id'];
+      const baseKeys = ['alert_sound', 'alert_vibration', 'badge', 'body', 'conversation_id', 'message_id', 'sender_id', 'sent_at', 'title', 'user_id'];
 
       // iPhone 1:1 plain
       const id1 = await send(toIos, 'dt plain words');
@@ -1755,6 +1773,51 @@ Deno.test({
     } finally {
       if (saved === undefined) Deno.env.delete('ACTION_TOKEN_SECRET');
       else Deno.env.set('ACTION_TOKEN_SECRET', saved);
+      await g.cleanup();
+    }
+  },
+});
+
+Deno.test({
+  name: 'sent_at is when the message was written, not when the push goes out',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const g = await groupOf(1);
+    try {
+      const id = await g.message();
+      await sql`update public.messages set created_at = now() - interval '90 seconds' where id = ${id}::uuid`;
+      assertEquals((await deliver(id)).status, 204);
+      assertEquals(sent.length, 1);
+      const at = (sent[0].message.data as Record<string, unknown>).sent_at;
+      assertEquals(at, await sentAtOf(id));
+      const age = Date.now() - Number(at);
+      assert(age > 85_000 && age < 110_000, `about 90 s old, got ${age} ms`);
+    } finally {
+      await g.cleanup();
+    }
+  },
+});
+
+Deno.test({
+  name: 'the message row cannot be read: the push still goes, without sent_at',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const g = await groupOf(1);
+    try {
+      const id = await g.message();
+      messageFail = true;
+      try {
+        assertEquals((await deliver(id)).status, 204);
+      } finally {
+        messageFail = false;
+      }
+      assertEquals(sent.length, 1);
+      const data = sent[0].message.data as Record<string, unknown>;
+      assertEquals(data.message_id, id);
+      assert(!('sent_at' in data), JSON.stringify(data));
+    } finally {
       await g.cleanup();
     }
   },

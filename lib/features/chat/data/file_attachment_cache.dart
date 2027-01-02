@@ -20,10 +20,19 @@ final class FileAttachmentCache implements AttachmentCache {
   Future<Directory> _dir() async =>
       Directory('${(await _root()).path}/attachments');
 
+  // Removed in this run: a download that ends late must not bring one back.
+  final _removed = <String>{};
+
   // One flat file per storage path; encodeComponent keeps '/' out of the name. A locked file's key is no part of it.
-  Future<File> _file(String path) async => File(
-    '${(await _dir()).path}/${Uri.encodeComponent(AttachmentRef.parse(path).path)}',
-  );
+  Future<File> _file(String path) async =>
+      File('${(await _dir()).path}/${Uri.encodeComponent(_plain(path))}');
+
+  static String _plain(String path) => AttachmentRef.parse(path).path;
+
+  bool _isRemoved(String plain) =>
+      _removed.contains(plain) ||
+      ((plain.endsWith('.s') || plain.endsWith('.t')) &&
+          _removed.contains(plain.substring(0, plain.length - 2)));
 
   @override
   Future<Uint8List?> read(String path) async {
@@ -45,6 +54,8 @@ final class FileAttachmentCache implements AttachmentCache {
       final part = File('${file.path}.part');
       await part.writeAsBytes(bytes);
       await part.rename(file.path);
+      // Asked after the rename: a remove() before this line is seen here, a later one deletes the file itself.
+      if (_isRemoved(_plain(path))) await file.delete();
     } on FileSystemException {
       // A full disk only costs the cache.
     }
@@ -52,11 +63,12 @@ final class FileAttachmentCache implements AttachmentCache {
 
   @override
   Future<void> remove(String path) async {
+    _removed.add(_plain(path));
     final file = await _file(path);
-    // With its small copy and its notification picture or video cover.
-    for (final part in ['', '.s', '.t']) {
+    // With its small copy and its notification picture or video cover, and the .part a kill in the middle of a write left.
+    for (final end in ['', '.s', '.t', '.part', '.s.part', '.t.part']) {
       try {
-        await File('${file.path}$part').delete();
+        await File('${file.path}$end').delete();
       } on FileSystemException {
         // Not cached here: nothing to forget.
       }
@@ -65,6 +77,7 @@ final class FileAttachmentCache implements AttachmentCache {
 
   @override
   Future<void> clear() async {
+    _removed.clear();
     try {
       final d = await _dir();
       if (await d.exists()) await d.delete(recursive: true);

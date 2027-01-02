@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/data/store/drift_ballot_store.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/chat/domain/message_store.dart';
 import 'package:sis/features/chat/domain/poll_ballot.dart';
 
 import 'store_harness.dart';
@@ -86,21 +87,21 @@ void main() {
   });
 
   test('they go with their message: deleted for everyone or hidden', () async {
-    final store = open();
-    final s = DriftBallotStore(store);
-    for (final gone in [
-      () => store.upsertAll([
+    for (final gone in <Future<void> Function(DriftMessageStore store)>[
+      (store) => store.upsertAll([
         msg('m1', body: '', deletion: MessageDeletion.placeholder),
       ]),
-      () => store.remove('m1'),
+      (store) => store.remove('m1'),
     ]) {
-      await store.remove('m1');
+      final store = open();
+      final s = DriftBallotStore(store);
       await store.upsertAll([msg('m1', body: 'Lunch?')]);
       await put(s, ballot(1, {0}));
       await store.upsertAll([msg('m1', body: 'Lunch?')]);
       expect(await chosen(s), {0}, reason: 'an ordinary write keeps them');
-      await gone();
+      await gone(store);
       expect(await chosen(s), isNull);
+      await store.close();
     }
   });
 
@@ -112,31 +113,46 @@ void main() {
     expect(await s.takenUntil(), at);
   });
 
-  test('a version 6 file is upgraded and keeps its messages', () async {
-    final v6 = open();
-    await v6.upsertAll([msg('m1', body: 'Lunch?')]);
-    await v6.run<void>(null, (db) async {
-      await db.customStatement('DROP TRIGGER poll_ballots_ad');
-      await db.customStatement('DROP TRIGGER poll_ballots_au');
-      await db.customStatement('DROP TABLE poll_ballots');
-      await db.customStatement('PRAGMA user_version = 6');
-    });
-    await v6.close();
-    final store = open();
-    expect([for (final m in await store.newest('c1')) m.id], ['m1']);
-    final s = DriftBallotStore(store);
-    await put(s, ballot(1, {0}));
-    expect(await chosen(s), {0});
-    await store.remove('m1');
-    expect(await chosen(s), isNull, reason: 'the triggers came with it');
-  });
+  for (final version in [6, 7]) {
+    test(
+      'a version $version file is upgraded and keeps its messages',
+      () async {
+        final before = open();
+        await before.upsertAll([msg('m1', body: 'Lunch?')]);
+        await before.run<void>(null, (db) async {
+          await db.customStatement('DROP TRIGGER poll_ballots_ad');
+          await db.customStatement('DROP TRIGGER poll_ballots_au');
+          await db.customStatement('DROP TABLE poll_ballots');
+          await db.customStatement(
+            'ALTER TABLE push_inbox DROP COLUMN content',
+          );
+          await db.customStatement(
+            'ALTER TABLE send_queue DROP COLUMN locked_for',
+          );
+          await db.customStatement('PRAGMA user_version = $version');
+        });
+        await before.close();
+        final store = open();
+        expect([for (final m in await store.newest('c1')) m.id], ['m1']);
+        final s = DriftBallotStore(store);
+        await put(s, ballot(1, {0}));
+        expect(await chosen(s), {0});
+        await store.remove('m1');
+        expect(await chosen(s), isNull, reason: 'the triggers came with it');
+      },
+    );
+  }
 
-  test('a closed store: reads are empty, nothing throws', () async {
-    final store = open();
-    final s = DriftBallotStore(store);
-    await store.close();
-    await put(s, ballot(1, {0}));
-    expect(await s.ofChat('c1'), isEmpty);
-    expect(await s.accept('m1', 'bob', 'h1'), isFalse);
-  });
+  test(
+    'a closed store: reads are empty, a write says that it failed',
+    () async {
+      final store = open();
+      final s = DriftBallotStore(store);
+      await store.close();
+      final failed = throwsA(isA<StoreWriteException>());
+      await expectLater(put(s, ballot(1, {0})), failed);
+      await expectLater(s.accept('m1', 'bob', 'h1'), failed);
+      expect(await s.ofChat('c1'), isEmpty);
+    },
+  );
 }

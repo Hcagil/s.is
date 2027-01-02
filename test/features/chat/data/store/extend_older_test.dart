@@ -9,6 +9,7 @@ import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 List<Message> _rows(List<int> ts) => [for (final t in ts) msg('m$t', t: t)];
 
@@ -22,8 +23,12 @@ void main() {
   });
 
   /// The chat's newest page is stored first, as the fill does: rows 10..12.
-  Future<void> seeded() =>
-      store.reconcilePage('c1', _rows([10, 11, 12]), reachedStart: false);
+  Future<void> seeded() async => store.reconcilePage(
+    'c1',
+    _rows([10, 11, 12]),
+    asked: await store.heldIds('c1'),
+    reachedStart: false,
+  );
 
   test('a chat with no sync row: nothing is stored', () async {
     await store.extendOlder('c1', _rows([1, 2]), reachedStart: true);
@@ -106,9 +111,12 @@ void main() {
 
   test('another chat is not touched', () async {
     await seeded();
-    await store.reconcilePage('c2', [
-      msg('x9', conv: 'c2', t: 9),
-    ], reachedStart: false);
+    await store.reconcilePage(
+      'c2',
+      [msg('x9', conv: 'c2', t: 9)],
+      asked: await store.heldIds('c2'),
+      reachedStart: false,
+    );
     await store.extendOlder('c1', _rows([1]), reachedStart: true);
     final s2 = (await store.syncState('c2'))!;
     expect(s2.contiguousFrom?.toUtc(), at(9));

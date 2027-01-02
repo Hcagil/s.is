@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/new_theme.dart';
 import '../../../app/route_stack.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/presentation/photo_viewer.dart';
@@ -25,14 +26,16 @@ final adminPhotoBytesProvider = FutureProvider.autoDispose
     .family<Uint8List, String>((ref, path) => File(path).readAsBytes());
 
 /// Opens a single local photo in the full-screen viewer.
-Future<void> showAdminPhoto(BuildContext context, String path) =>
-    Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        settings: fullScreenMedia,
-        opaque: false,
-        transitionDuration: const Duration(milliseconds: 200),
-        reverseTransitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (_, _, _) => ProviderScope(
+Future<void> showAdminPhoto(BuildContext context, String path) {
+  final keep = sisKeepLook(context);
+  return Navigator.of(context).push(
+    PageRouteBuilder<void>(
+      settings: fullScreenMedia,
+      opaque: false,
+      transitionDuration: const Duration(milliseconds: 200),
+      reverseTransitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (_, _, _) => keep(
+        ProviderScope(
           overrides: [
             attachmentBytesProvider.overrideWith(
               (ref, p) => ref.watch(adminPhotoBytesProvider(p).future),
@@ -41,7 +44,9 @@ Future<void> showAdminPhoto(BuildContext context, String path) =>
           // A computer's photo can be huge: decoded at most this wide.
           child: PhotoViewer(paths: [path], cacheWidth: 1600),
         ),
-        transitionsBuilder: (_, animation, _, child) =>
-            FadeTransition(opacity: animation, child: child),
       ),
-    );
+      transitionsBuilder: (_, animation, _, child) =>
+          FadeTransition(opacity: animation, child: child),
+    ),
+  );
+}

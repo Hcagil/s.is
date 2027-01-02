@@ -90,6 +90,8 @@ object AdminNoteNotifier {
                 .setColor(ContextCompat.getColor(context, R.color.notification_accent))
                 .setContentTitle(context.getString(PUBLIC_TITLE))
                 .setContentText(context.getString(PUBLIC_BODY))
+                .setWhen(InstantPush.sentAt(extras))
+                .setShowWhen(true)
                 .build()
 
             val notification = NotificationCompat.Builder(context, CHANNEL)
@@ -101,7 +103,8 @@ object AdminNoteNotifier {
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setWhen(System.currentTimeMillis())
+                .setWhen(InstantPush.sentAt(extras))
+                .setShowWhen(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicVersion)
                 .build()

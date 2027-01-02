@@ -230,7 +230,7 @@ void main() {
     final (p, dir, key, cache) = await boot();
     final m = p.chat.history['c1']!.firstWhere((m) => m.id == 'ph');
     await hideOne(p, m, close: true);
-    final q = await restart(p, dir, key, cache);
+    await restart(p, dir, key, cache);
     expect(await cache.read('c1/only.png'), isNull);
     expect(await cache.read('c1/keep.png'), isNotNull);
   });

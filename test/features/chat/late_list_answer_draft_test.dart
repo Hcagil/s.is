@@ -35,6 +35,7 @@ ProviderContainer scope(ChatFake chat, DraftStore drafts) =>
         pushSourceProvider.overrideWithValue(PushSourceFake()),
         draftStoreProvider.overrideWithValue(drafts),
         messageStoreProvider.overrideWithValue(MemoryMessageStore()),
+        authRepositoryProvider.overrideWithValue(CheckingAuth(session: true)),
       ],
     );
 

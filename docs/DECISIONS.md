@@ -376,7 +376,9 @@ attachment sheet shows the phone's own photos" choice ("Photos only": no video
 permission) and, for the video picker, the entry above ("Video uses the system
 picker"). On Android the grid needs `READ_MEDIA_VIDEO`. Play is likely to
 refuse that declaration for a chat app, because the system picker already
-covers the need, and a declaration that is pending blocks all publishing.
+covers the need. While a needed declaration is missing, no change to the app can
+be published, and while it is under review the update waits (Play Console Help,
+answer 9214102, read 2027-01-02).
 
 **Decision.**
 - iPhone: the grid is on now. It lists videos through `photo_manager` (already

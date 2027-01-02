@@ -14,6 +14,7 @@ import '../../../../core/startup_marks.dart';
 import '../../../../data/private_chat_list.dart';
 import '../../domain/encrypted_message_repository.dart';
 import '../../domain/busy_aware_store.dart';
+import '../../domain/encrypted_reply.dart';
 import '../../domain/message.dart';
 import '../../domain/message_store.dart';
 import '../../domain/push_inbox_store.dart';
@@ -29,6 +30,7 @@ final class DriftMessageStore
         BusyAwareStore,
         RowRangeStore,
         PushInboxStore,
+        ListedPrivateChats,
         VanishedStore,
         LeftoverStore {
   DriftMessageStore({
@@ -802,18 +804,34 @@ final class DriftMessageStore
   /// Every chat with a held mark, for the notification code: once now and on every change. Ends when the database closes.
   void _listPrivateChats(StoreDatabase db) {
     final prefix = heldMetaKey('');
-    (db.select(db.meta)..where((m) => m.key.like('$prefix%')))
+    final marks = db.select(db.meta)..where((m) => m.key.like('$prefix%'));
+    List<String> idsOf(List<StoredMetaRow> rows) =>
+        [for (final r in rows) r.key.substring(prefix.length)]..sort();
+    // A wipe that came after this store opened: its marks are written again.
+    final wiped = privateChatsWiped
+        .where((next) => next == ownerId)
+        .listen(
+          (_) => unawaited(
+            marks
+                .get()
+                .then((r) => addPrivateChats(idsOf(r)))
+                .catchError((_) {}),
+          ),
+        );
+    marks
         .watch()
-        .map(
-          (rows) =>
-              [for (final r in rows) r.key.substring(prefix.length)]..sort(),
-        )
+        .map(idsOf)
         .distinct((a, b) => a.join() == b.join())
         .listen(
           (ids) => unawaited(addPrivateChats(ids)),
           onError: (Object _) {},
+          onDone: () => unawaited(wiped.cancel()),
         );
   }
+
+  @override
+  Future<bool> isListedPrivate(String conversationId) =>
+      isPrivateChatListed(conversationId);
 
   @override
   Future<void> reconcilePage(

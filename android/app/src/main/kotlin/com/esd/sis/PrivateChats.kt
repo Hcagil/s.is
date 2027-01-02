@@ -23,7 +23,13 @@ object PrivateChats {
         }
     }
 
+    /** A tap on a notification already drawn: a missing list changes nothing. */
+    fun refuses(prefs: SharedPreferences, chat: String, group: Boolean): Boolean =
+        prefs.contains(KEY) && isPrivate(prefs, chat, group)
+
+    /** At draw time: a missing list counts every one-to-one chat as private. */
     fun isPrivate(prefs: SharedPreferences, chat: String, group: Boolean): Boolean {
+        if (!prefs.contains(KEY)) return !group
         val list = ids(prefs)
         return if (list != null) {
             chat in list

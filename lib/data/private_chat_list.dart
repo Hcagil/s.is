@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart'
@@ -40,10 +41,28 @@ Future<void> addPrivateChats(Iterable<String> ids) {
   });
 }
 
-Future<void> wipePrivateChats() => _run(() async {
+final _wiped = StreamController<String?>.broadcast();
+
+/// Fires after a wipe with the next member, whose open store writes its marks again.
+Stream<String?> get privateChatsWiped => _wiped.stream;
+
+// shortcut: a missing or unreadable list answers false (a wrong true would mark a group); the app rewrites it at store open.
+Future<bool> isPrivateChatListed(String id) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return (jsonDecode(prefs.getString(privateChatsKey) ?? '[]') as List)
+        .contains(id);
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> wipePrivateChats([String? nextOwner]) => _run(() async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove(privateChatsKey);
   if (defaultTargetPlatform == TargetPlatform.iOS) {
     await _channel.invokeMethod<void>('wipePrivateChats');
   }
+  _wiped.add(nextOwner);
 });

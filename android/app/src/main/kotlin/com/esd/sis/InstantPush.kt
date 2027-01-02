@@ -485,8 +485,8 @@ object InstantPush {
             } else {
                 null
             }
-            // Really opened and no group flag: private from now on, also with the app closed.
-            if (peeked != null && chat.isNullOrEmpty()) PrivateChats.add(prefs, conversationId)
+            // Really opened: private from now on, also with the app closed, whatever the push says about a group.
+            if (peeked != null) PrivateChats.add(prefs, conversationId)
             // Still no text: the repeat changes nothing.
             if (mayBringText && peeked == null) {
                 keepSummary(context, prefs, owner, postSummaryNow)

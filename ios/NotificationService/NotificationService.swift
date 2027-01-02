@@ -30,9 +30,9 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
     if let name = peek.name { mutable.title = name }
     if let text = peek.text {
       mutable.body = PushPeek.shownBody(text: text, sender: peek.name ?? (mutable.userInfo["sender"] as? String))
-      // Really opened and no group flag: private from now on, also with the app closed.
-      if (mutable.userInfo["encrypted"] as? String) == "true", mutable.userInfo["chat"] == nil, let chat = mutable.userInfo["conversation_id"] as? String {
-        PrivateChats.add([chat], heal: false)
+      // Really opened: private from now on, also with the app closed, whatever the push says about a group.
+      if let chat = mutable.userInfo["conversation_id"] as? String, let list = PrivateChats.adding(chat: chat, opened: (mutable.userInfo["encrypted"] as? String) == "true", stored: PrivateChats.stored()) {
+        PrivateChats.save(list)
       }
     } else if (mutable.userInfo["encrypted"] as? String) == "true" {
       // The one fallback text, the same words as Android's notification_fallback string (res/values/strings.xml, values-tr).

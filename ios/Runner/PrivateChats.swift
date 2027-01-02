@@ -12,9 +12,18 @@ enum PrivateChats {
     return (try? JSONSerialization.jsonObject(with: data)) as? [String]
   }
 
-  /// Missing list: as before. Unreadable: private for a one-to-one chat.
+  /// The new list once `chat` had a locked text really opened; nil: no change (also an unreadable list).
+  static func adding(chat: String, opened: Bool, stored: Any?) -> String? {
+    let known = ids(stored)
+    if !opened || (stored != nil && known == nil) || known?.contains(chat) == true { return nil }
+    guard let data = try? JSONSerialization.data(withJSONObject: (known ?? []) + [chat]) else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+
+  static func save(_ list: String) { defaults?.set(list, forKey: key) }
+
+  /// At draw time. Missing or unreadable list: private for a one-to-one chat.
   static func isPrivate(chat: String, group: Bool, stored: Any?) -> Bool {
-    if stored == nil { return false }
     guard let list = ids(stored) else { return !group }
     return list.contains(chat)
   }

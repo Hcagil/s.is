@@ -63,7 +63,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         val owner = prefs.getString("flutter.sis.push_inbox_owner", null)
         val group = PushInbox.find(PushInbox.parse(prefs.getString("flutter.sis.push_inbox.$owner", null)), conversationId)?.optBoolean("g") == true
-        val private = reply && PrivateChats.isPrivate(prefs, conversationId, group)
+        val private = reply && PrivateChats.refuses(prefs, conversationId, group)
         val pending = goAsync()
         Thread {
             try {

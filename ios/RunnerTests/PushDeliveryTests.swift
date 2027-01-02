@@ -383,6 +383,50 @@ class PrivateChatsTests: XCTestCase {
     }
 }
 
+/// A list the notification code begins is incomplete: the mark comes first. nil = no change.
+class PrivateChatsAddingTests: XCTestCase {
+    private func added(_ chat: String, _ stored: Any?) throws -> [String] {
+        let text = try XCTUnwrap(PrivateChats.adding(chat: chat, opened: true, stored: stored))
+        return try JSONDecoder().decode([String].self, from: Data(text.utf8))
+    }
+
+    func testMissingListBeginsIncomplete() throws {
+        XCTAssertEqual(try added("c1", nil), ["*", "c1"])
+    }
+
+    func testSecondIdKeepsTheMark() throws {
+        XCTAssertEqual(try added("c2", listText(["*", "c1"])), ["*", "c1", "c2"])
+    }
+
+    func testOrdinaryAddHasNoMark() throws {
+        XCTAssertEqual(try added("c2", listText(["c1"])), ["c1", "c2"])
+        XCTAssertEqual(try added("c1", listText([])), ["c1"])
+    }
+
+    func testNotOpenedChangesNothing() {
+        XCTAssertNil(PrivateChats.adding(chat: "c2", opened: false, stored: nil))
+        XCTAssertNil(PrivateChats.adding(chat: "c2", opened: false, stored: listText(["c1"])))
+    }
+
+    func testAlreadyListedChangesNothing() {
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: listText(["c1"])))
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: listText(["*", "c1"])))
+    }
+
+    func testUnreadableListChangesNothing() {
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: "not json"))
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: "{}"))
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: 7))
+    }
+
+    func testIncompleteListAtTheTap() {
+        let stored = listText(["*", "other"])
+        XCTAssertFalse(PrivateChats.refuses(chat: "c1", group: false, stored: stored))
+        XCTAssertTrue(PrivateChats.refuses(chat: "other", group: false, stored: stored))
+        XCTAssertFalse(PrivateChats.refuses(chat: "*", group: false, stored: stored))
+    }
+}
+
 /// A reply typed in a notification already on screen, when its chat is private: never sent, one line says so.
 class RefusedReplyTests: XCTestCase {
     private func refused(_ stored: Any?, group: Bool = false, text: String = "on my way", turkish: Bool = false) -> (remove: [String], post: String?)? {

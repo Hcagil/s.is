@@ -335,16 +335,29 @@ void main() {
         // Only what can really leave: tries before this were stopped at the door.
         app.door.bodies.clear();
         app.door.online = true;
-        await wait(() async => app.waiting(conv).isEmpty, 40);
+        await wait(
+          () async =>
+              app.waiting(conv).isEmpty &&
+              (app.state.failure != null || await hidden(conv)),
+          40,
+        );
         await Future<void>.delayed(const Duration(seconds: 6));
-        // Today's words on the screen: only the left group shows the refusal.
+        // Today's words on the screen: a refused delete (left or deleted group)
+        // keeps them; an accepted delete (the other member is gone) leaves none.
         expect(
           app.c.read(draftsProvider.notifier).consumeFailure(conv)?.message,
-          cause == 'he left the group'
-              ? "You don't have permission to do that."
-              : null,
+          cause == 'the other member is gone'
+              ? null
+              : "You don't have permission to do that.",
           reason: 'the words on the screen changed',
         );
+        if (cause == 'the group is deleted') {
+          expect(
+            app.draft(conv),
+            body,
+            reason: 'the typed text is not in the message box',
+          );
+        }
         expect(app.waiting(conv), isEmpty, reason: await app.trace(conv));
         expect(await arrived(conv), 0, reason: 'sent although refused');
         expect(

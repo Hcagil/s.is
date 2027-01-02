@@ -521,12 +521,49 @@ Future<void> failedSweepWrite() async {
   expect(await inbox(), isEmpty, reason: 'the queued run swept it');
 }
 
-Future<void> failedFillWrite() async {
+class FillFail extends QueryInterceptor {
+  bool on = false;
+  int failed = 0;
+  void Function()? onFail;
+  void _check(String s, List<Object?> args) {
+    if (on &&
+        failed == 0 &&
+        s.startsWith('DELETE') &&
+        s.contains('messages') &&
+        args.contains('v0')) {
+      failed++;
+      onFail?.call();
+      throw StateError('fill write failed');
+    }
+  }
+
+  @override
+  Future<int> runDelete(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) async {
+    _check(statement, args);
+    return super.runDelete(executor, statement, args);
+  }
+
+  @override
+  Future<void> runCustom(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) async {
+    _check(statement, args);
+    return super.runCustom(executor, statement, args);
+  }
+}
+
+Future<void> fillVanished({required bool failFirst}) async {
   final h = await StoreHarness.create();
   final key = await h.newKey();
-  final counter = ScanCounter();
   final cacheDir = Directory('${h.dir.path}/cache')..createSync();
   final cache = FileAttachmentCache(root: () async => cacheDir);
+  final fail = FillFail();
   final p = Phone(
     h.dir,
     key,
@@ -540,7 +577,7 @@ Future<void> failedFillWrite() async {
       file: () async => storeFileIn(h.dir),
       key: () async => key,
       deleteKey: () async {},
-      interceptor: counter,
+      interceptor: fail,
     ),
   );
   addTearDown(() => quit(p.c));
@@ -553,61 +590,49 @@ Future<void> failedFillWrite() async {
     attachmentPath: 'c1/v0.png',
   );
   p.chat.conversationsResult = const Ok([chatC1]);
-  p.chat.history['c1'] = rows('zebrafish', 120);
-  await p.openC1();
-  await p.store.upsertAll([photo]);
-  await cache.write('c1/v0.png', Uint8List.fromList([1]));
-  await quiet();
-  final gate1 = Completer<void>();
-  final gate2 = Completer<void>();
-  p.chat.holdBefore = gate1;
-  final sync = p.c.read(storeSyncProvider);
-  final first = sync.run();
-  await until('fill asked', () => p.chat.beforeAsked == 1);
-  final second = sync.run();
-  await quiet();
-  counter.failWrites = true;
-  p.chat.holdBefore = gate2;
-  gate1.complete();
-  for (var i = 0; i < 500 && p.chat.beforeAsked < 2; i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-  }
-  expect(p.chat.beforeAsked, 2, reason: 'the queued run still ran');
-  expect(
-    (await p.store.syncState('c1'))!.contiguousFrom?.toUtc(),
-    isNot(DateTime.utc(2026, 1, 1)),
-    reason: 'fixture: the history page write failed',
-  );
-  counter.failWrites = false;
-  gate2.complete();
-  await first;
-  await second;
-  await quiet();
-  expect(
-    (await p.store.syncState('c1'))!.contiguousFrom?.toUtc(),
-    DateTime.utc(2026, 1, 1),
-    reason: 'the queued run filled the history',
-  );
-  // The next start still cleans up a deleted message.
-  p.chat.feed = [
+  p.chat.history['c1'] = [
     Message(
-      id: photo.id,
+      id: 'v0',
       conversationId: 'c1',
       senderId: 'u2',
       body: '',
       createdAt: photo.createdAt,
       deletion: MessageDeletion.vanished,
     ),
+    ...rows('zebrafish', 120),
   ];
-  await sync.run();
+  await p.openC1();
+  await p.store.upsertAll([photo]);
+  await cache.write('c1/v0.png', Uint8List.fromList([1]));
   await quiet();
-  expect(await p.store.messageIds('c1'), isNot(contains('v0')));
-  expect(await cache.read('c1/v0.png'), isNull);
   expect(
-    (await p.store.syncState('c1'))!.contiguousFrom?.toUtc(),
-    DateTime.utc(2026, 1, 1),
-    reason: 'the queued run filled the history',
+    await p.store.messageIds('c1'),
+    isNot(contains('zebrafish0')),
+    reason: 'fixture: not yet filled',
   );
+  final sync = p.c.read(storeSyncProvider);
+  Future<void>? second;
+  if (failFirst) {
+    fail.on = true;
+    fail.onFail = () => second = sync.run();
+    await sync.run();
+    await until('the queued run asked', () => p.chat.beforeAsked >= 2);
+    await second;
+  } else {
+    await sync.run();
+  }
+  await quiet();
+  if (failFirst) {
+    expect(fail.failed, 1, reason: 'fixture: the removal failed');
+    expect(
+      p.chat.beforeAsked,
+      greaterThanOrEqualTo(2),
+      reason: 'the queued run filled on',
+    );
+  }
+  expect(await p.store.messageIds('c1'), isNot(contains('v0')));
+  expect(await p.store.messageIds('c1'), contains('zebrafish0'));
+  expect(await cache.read('c1/v0.png'), isNull);
 }
 
 void main() {
@@ -638,8 +663,12 @@ void main() {
   );
 
   test(
-    'history fill: a failed write ends that step only, the queued run cleans up',
-    failedFillWrite,
+    'history fill: a vanished row from an older page leaves with its file',
+    () => fillVanished(failFirst: false),
+  );
+  test(
+    'history fill: a failed removal ends that step only, the next run fills on',
+    () => fillVanished(failFirst: true),
   );
   test(
     'inbox sweep: a failed write ends that step only, the queued run cleans up',

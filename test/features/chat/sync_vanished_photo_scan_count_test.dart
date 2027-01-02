@@ -1,6 +1,7 @@
 @Timeout(Duration(minutes: 10))
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -13,6 +14,9 @@ import 'package:sis/features/chat/data/file_attachment_cache.dart';
 import 'package:sis/features/chat/data/flutter_device_files.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/chat/domain/chat_repository.dart';
+import 'package:sis/features/chat/domain/message_store.dart';
+import 'package:sis/features/chat/domain/push_inbox_store.dart';
 
 import '../../support/deleted_chat_rig.dart';
 import '../../support/drift_stores.dart';
@@ -425,6 +429,189 @@ Future<void> olderPageVanished({required bool failFirst}) async {
   }
 }
 
+class SweepFail extends QueryInterceptor {
+  void Function()? onFail;
+  int failed = 0;
+  void _check(String s) {
+    if (failed == 0 &&
+        onFail != null &&
+        s.contains('push_inbox') &&
+        s.contains('received_at')) {
+      failed++;
+      onFail!();
+      throw StateError('sweep write failed');
+    }
+  }
+
+  @override
+  Future<int> runDelete(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) {
+    _check(statement);
+    return super.runDelete(executor, statement, args);
+  }
+
+  @override
+  Future<void> runCustom(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) {
+    _check(statement);
+    return super.runCustom(executor, statement, args);
+  }
+}
+
+Future<void> failedSweepWrite() async {
+  final h = await StoreHarness.create();
+  final key = await h.newKey();
+  final fail = SweepFail();
+  final cacheDir = Directory('${h.dir.path}/cache')..createSync();
+  final cache = FileAttachmentCache(root: () async => cacheDir);
+  final p = Phone(
+    h.dir,
+    key,
+    [
+      sessionControllerProvider.overrideWith(Session.new),
+      attachmentCacheProvider.overrideWithValue(cache),
+      deviceFilesProvider.overrideWithValue(FlutterDeviceFiles()),
+    ],
+    (real) => DriftMessageStore(
+      ownerId: 'u1',
+      file: () async => storeFileIn(h.dir),
+      key: () async => key,
+      deleteKey: () async {},
+      interceptor: fail,
+    ),
+  );
+  addTearDown(() => quit(p.c));
+  p.chat.conversationsResult = const Ok([chatC1]);
+  await p.openC1();
+  await quiet();
+  await p.store.saveCursor(ChangeCursor(DateTime.utc(2026), 'old1'));
+  await p.store.run<void>(null, (db) async {
+    await db.customStatement(
+      'INSERT INTO push_inbox(message_id, conversation_id, sender_id, body, sealed, received_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        'old',
+        'c1',
+        'u2',
+        'push text',
+        'ab' * 32,
+        DateTime.utc(2026).microsecondsSinceEpoch,
+      ],
+    );
+  }, write: true);
+  Future<List<String>> inbox() async => [
+    for (final m in await (p.store as PushInboxStore).pushInbox()) m.id,
+  ];
+  expect(await inbox(), ['old'], reason: 'fixture');
+  final sync = p.c.read(storeSyncProvider);
+  Future<void>? second;
+  fail.onFail = () => second = sync.run();
+  await sync.run();
+  for (var i = 0; i < 500 && p.chat.changesAsked < 2; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(fail.failed, 1, reason: 'fixture: the sweep write failed');
+  expect(p.chat.changesAsked, 2, reason: 'the queued run still ran');
+  await second;
+  await quiet();
+  expect(await inbox(), isEmpty, reason: 'the queued run swept it');
+}
+
+Future<void> failedFillWrite() async {
+  final h = await StoreHarness.create();
+  final key = await h.newKey();
+  final counter = ScanCounter();
+  final cacheDir = Directory('${h.dir.path}/cache')..createSync();
+  final cache = FileAttachmentCache(root: () async => cacheDir);
+  final p = Phone(
+    h.dir,
+    key,
+    [
+      sessionControllerProvider.overrideWith(Session.new),
+      attachmentCacheProvider.overrideWithValue(cache),
+      deviceFilesProvider.overrideWithValue(FlutterDeviceFiles()),
+    ],
+    (real) => DriftMessageStore(
+      ownerId: 'u1',
+      file: () async => storeFileIn(h.dir),
+      key: () async => key,
+      deleteKey: () async {},
+      interceptor: counter,
+    ),
+  );
+  addTearDown(() => quit(p.c));
+  final at = DateTime.utc(2025, 6, 1);
+  final photo = Message(
+    id: 'v0',
+    conversationId: 'c1',
+    senderId: 'u2',
+    body: '',
+    createdAt: DateTime.utc(2025, 6, 1),
+    attachmentPath: 'c1/v0.png',
+  );
+  p.chat.conversationsResult = const Ok([chatC1]);
+  p.chat.history['c1'] = rows('zebrafish', 120);
+  await p.openC1();
+  await p.store.upsertAll([photo]);
+  await cache.write('c1/v0.png', Uint8List.fromList([1]));
+  await quiet();
+  final gate1 = Completer<void>();
+  final gate2 = Completer<void>();
+  p.chat.holdBefore = gate1;
+  final sync = p.c.read(storeSyncProvider);
+  final first = sync.run();
+  await until('fill asked', () => p.chat.beforeAsked == 1);
+  final second = sync.run();
+  await quiet();
+  counter.failWrites = true;
+  p.chat.holdBefore = gate2;
+  gate1.complete();
+  for (var i = 0; i < 500 && p.chat.beforeAsked < 2; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(p.chat.beforeAsked, 2, reason: 'the queued run still ran');
+  expect(
+    (await p.store.syncState('c1'))!.contiguousFrom?.toUtc(),
+    isNot(DateTime.utc(2026, 1, 1)),
+    reason: 'fixture: the history page write failed',
+  );
+  counter.failWrites = false;
+  gate2.complete();
+  await first;
+  await second;
+  await quiet();
+  expect(
+    (await p.store.syncState('c1'))!.contiguousFrom?.toUtc(),
+    DateTime.utc(2026, 1, 1),
+    reason: 'the queued run filled the history',
+  );
+  // The next start still cleans up a deleted message.
+  p.chat.feed = [
+    Message(
+      id: photo.id,
+      conversationId: 'c1',
+      senderId: 'u2',
+      body: '',
+      createdAt: photo.createdAt,
+      deletion: MessageDeletion.vanished,
+    ),
+  ];
+  await sync.run();
+  await quiet();
+  expect(await p.store.messageIds('c1'), isNot(contains('v0')));
+  expect(await cache.read('c1/v0.png'), isNull);
+  expect(
+    (await p.store.syncState('c1'))!.contiguousFrom?.toUtc(),
+    DateTime.utc(2026, 1, 1),
+    reason: 'the queued run filled the history',
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -450,6 +637,15 @@ void main() {
   test(
     'open chat: one page with 5 vanished photo messages scans the stored photos at most once',
     openChatVanished,
+  );
+
+  test(
+    'history fill: a failed write ends that step only, the queued run cleans up',
+    failedFillWrite,
+  );
+  test(
+    'inbox sweep: a failed write ends that step only, the queued run cleans up',
+    failedSweepWrite,
   );
 
   test(

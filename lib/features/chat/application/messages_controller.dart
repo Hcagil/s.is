@@ -242,7 +242,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   bool Function(Message) _ownAnswer(String chat) {
     final member = ref.read(currentUserIdProvider);
     final deletes = _deletes[chat] ?? 0;
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     final asked = store == null ? null : _stamp(store);
     return (row) {
       if (!ref.mounted ||
@@ -425,7 +425,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // The stored newest page shows first (only when this chat shows nothing
     // yet), so a cold open is not blank; the server read follows it.
     var stored = const <Message>[];
-    final store = shownBefore.isEmpty ? storeOf(ref) : null;
+    final store = shownBefore.isEmpty ? phoneStoreOf(ref) : null;
     final asker = store is BusyAwareStore ? store as BusyAwareStore : null;
     var busy = false;
     // [rows] plus the lines a notification saved for this chat; read again once a busy store answers.
@@ -482,7 +482,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       }
     }
     // The read alone decides the first paint: a join still out (a cold start, up to its 15 s timeout) must not hold the newest rows back. It is handled after the paint, below.
-    final askStore = storeOf(ref);
+    final askStore = phoneStoreOf(ref);
     // Read after the stored page is up (it never waits for this) and before the request goes out: only these rows may be dropped by its answer. A busy read retries inside the store first; one that fails for good answers empty, so nothing is dropped.
     // The delete stamp is read beside it, not after: on a busy store that never opened, each read in a row pays a whole failed open before the request can leave.
     // Without a store nothing here is awaited: a row about to be sent must be on screen no later than before.
@@ -793,7 +793,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
         }
       }
     }
-    final store = ticket?.store ?? storeOf(ref);
+    final store = ticket?.store ?? phoneStoreOf(ref);
     if (store == null) return;
     final keep = <Message>[];
     final gone = <Message>[];
@@ -821,7 +821,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     // The member these rows belong to: an answer that arrives after a switch is dropped.
     if (!ref.mounted) return;
     final owner = ref.read(currentUserIdProvider);
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     final ticket = store == null ? null : await _stamp(store);
     if (!ref.mounted || ref.read(currentUserIdProvider) != owner) return;
     while (marked.isNotEmpty && ref.mounted) {
@@ -874,7 +874,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     String conversationId,
     Message oldest,
   ) async {
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     if (store == null) return null;
     final sync = await store.syncState(conversationId);
     final from = sync?.contiguousFrom;
@@ -900,7 +900,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     String conversationId,
     Message anchor,
   ) async {
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     if (store == null) return null;
     final sync = await store.syncState(conversationId);
     final from = sync?.contiguousFrom;
@@ -1047,7 +1047,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     ref.read(olderLoadingProvider.notifier).set(true);
     // The phone answers when it provably holds the page (no gap); else the
     // server. The stamp is read beside it, for that case.
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     final stamp = store == null ? null : _stamp(store);
     final local = await _storedOlder(conversationId, oldest);
     if (local != null) {
@@ -1291,7 +1291,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final List<Message> answer;
     final _Ticket? ticket;
     try {
-      final store = storeOf(ref);
+      final store = phoneStoreOf(ref);
       ticket = store == null ? null : await _stamp(store);
       if (stale()) return;
       final result = await ref
@@ -1448,7 +1448,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     if (i < 0) return;
     final old = current[i];
     final path = old.attachmentPath;
-    if (path != null && storeOf(ref) is! LeftoverStore) {
+    if (path != null && phoneStoreOf(ref) is! LeftoverStore) {
       unawaited(ref.read(attachmentCacheProvider).remove(path));
     }
     // A vanishing message keeps its text for the moment it takes to animate
@@ -1523,7 +1523,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
   Future<void> _closeAlbum(Message card) async {
     final album = card.albumId;
     if (album == null || card.senderId != _me) return;
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     final repository = ref.read(stickerRepositoryProvider);
     // shortcut: reads the whole stored chat; deleting an album card is rare.
     final stored = store == null
@@ -1554,7 +1554,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     }
     final result = await ref.read(chatRepositoryProvider).hideForMe(message);
     if (result is Ok && ref.mounted) {
-      final store = storeOf(ref);
+      final store = phoneStoreOf(ref);
       // The opener must not bring the hidden row back from its waiting list.
       ref.read(messageOpenerProvider).forget(message.id);
       if (store != null) storeWrite(store.remove(message.id));
@@ -2177,7 +2177,7 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final opened = _opened;
     final deletes = _deletes[conversationId] ?? 0;
     // From the phone when it provably holds the whole window, else the server.
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     final stamp = store == null ? null : _stamp(store);
     final local = await _storedAround(conversationId, anchor);
     if (local != null) {

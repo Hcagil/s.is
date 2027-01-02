@@ -289,7 +289,7 @@ final messageStoreProvider = Provider<MessageStore>(
 
 /// The message store, or null when none is configured (most tests, where the
 /// provider is not overridden). Never throws.
-MessageStore? storeOf(Ref ref) {
+MessageStore? phoneStoreOf(Ref ref) {
   try {
     return ref.read(messageStoreProvider);
   } catch (_) {
@@ -311,7 +311,7 @@ Future<List<Message>> _pendingLines(
         .read(pendingPushMessagesProvider)
         .pendingPushMessages(ownerId);
     // A message deleted for everyone stays gone: its tombstone beats a saved line.
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     final vanished = <String>{
       if (store is VanishedStore)
         for (final c in {for (final m in all) m.conversationId})
@@ -333,7 +333,7 @@ Future<List<Message>> _pendingLines(
 
 /// The push_inbox read side of the message store, or null (no store, or a store without it, such as a test fake). Never throws.
 PushInboxStore? _pushInboxOf(Ref ref) {
-  final store = storeOf(ref);
+  final store = phoneStoreOf(ref);
   return store is PushInboxStore ? store as PushInboxStore : null;
 }
 
@@ -387,7 +387,7 @@ Future<Set<String>> _writePage(
 /// Ids of the vanished messages of a chat, for a reply quote that points at one. Empty when no store is configured or it keeps no tombstones.
 final vanishedIdsProvider = FutureProvider.autoDispose
     .family<Set<String>, String>((ref, conversationId) async {
-      final store = storeOf(ref);
+      final store = phoneStoreOf(ref);
       return store is VanishedStore
           ? (store as VanishedStore).vanishedIds(conversationId)
           : const <String>{};
@@ -397,7 +397,7 @@ final vanishedIdsProvider = FutureProvider.autoDispose
 /// upsert on the old instance would re-create rows under the old owner, so the
 /// provider is invalidated and the next read builds a fresh store.
 Future<void> _eraseMessageStore(Ref ref) async {
-  final store = storeOf(ref);
+  final store = phoneStoreOf(ref);
   if (store == null) return;
   await store.clear();
   // Again, after the store closed and before a fresh one is built: a list
@@ -480,7 +480,7 @@ final sharedLinksProvider = FutureProvider.autoDispose
     .family<List<SharedLink>, String>((ref, id) async {
       ref.watch(currentUserIdProvider);
       // The server cannot search a locked text for a link: those come from this phone.
-      final store = storeOf(ref);
+      final store = phoneStoreOf(ref);
       final local = <Message>[
         if (store != null)
           for (final mark in ['http', 'www'])

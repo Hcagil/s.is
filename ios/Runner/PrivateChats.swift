@@ -53,5 +53,15 @@ enum PrivateChats {
     defaults?.set(s, forKey: key)
   }
 
+  /// The app's answer to `privateChats`: nil = nothing stored; not text = "", which the app reads as unreadable.
+  static func answer(_ stored: Any?) -> String? {
+    stored.map { $0 as? String ?? "" }
+  }
+
+  /// A reaction text other than the generic words was really opened on this phone.
+  static func openedReaction(body: String, generic: String) -> Bool {
+    body != generic
+  }
+
   static func wipe() { defaults?.removeObject(forKey: key) }
 }

@@ -206,7 +206,7 @@ import UserNotifications
         if call.method == "addPrivateChats" { PrivateChats.add((call.arguments as? [String]) ?? [], heal: true); result(nil); return }
         if call.method == "wipePrivateChats" { PrivateChats.wipe(); result(nil); return }
         // The app asks the list the notification side writes; anything not text reads as unreadable, never as empty.
-        if call.method == "privateChats" { result(PrivateChats.stored().map { $0 as? String ?? "" }); return }
+        if call.method == "privateChats" { result(PrivateChats.answer(PrivateChats.stored())); return }
         // The app-icon number, set from Dart (unread total) whenever it changes.
         if call.method == "setBadge" {
           let count = (call.arguments as? Int) ?? 0

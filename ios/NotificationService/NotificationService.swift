@@ -23,7 +23,7 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
       mutable.body = reaction.body
       // Not the generic words: really opened, so the chat is private from now on, as on Android.
       let generic = PeekCore.reactionText(emoji: nil, quote: nil, quoteKind: nil, turkish: Locale.preferredLanguages.first?.hasPrefix("tr") ?? false)
-      if reaction.body != generic, let chat = mutable.userInfo["conversation_id"] as? String, let list = PrivateChats.adding(chat: chat, opened: (mutable.userInfo["encrypted"] as? String) == "true", stored: PrivateChats.stored()) {
+      if PrivateChats.openedReaction(body: reaction.body, generic: generic), let chat = mutable.userInfo["conversation_id"] as? String, let list = PrivateChats.adding(chat: chat, opened: (mutable.userInfo["encrypted"] as? String) == "true", stored: PrivateChats.stored()) {
         PrivateChats.save(list)
       }
     } else {

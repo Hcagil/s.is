@@ -73,7 +73,9 @@ class EncryptedReplyTest {
                 },
             ),
         )
-        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", OWNER).commit()
+        // The app has started once: a full list, no private chat.
+        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", OWNER)
+            .putString(PRIVATE_CHATS_KEY, "[]").commit()
         secureLock(false)
         locked(false)
         InstantPush.resetPacing()

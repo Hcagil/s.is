@@ -105,17 +105,29 @@ class WaitingDeleteApp {
   static Future<WaitingDeleteApp> start(
     SupabaseClient live, {
     bool locked = false,
+    WaitingDeleteApp? restartOf,
   }) async {
     final door = DoorHost();
     final app = WaitingDeleteApp._(
       live.auth.currentUser!.id,
-      await Directory.systemTemp.createTemp('wm-'),
+      restartOf?.dir ?? await Directory.systemTemp.createTemp('wm-'),
       door,
       await doorSignedIn(live, door),
     );
     final store = driftStore(app.me, app.dir, 'ab' * 32);
     final queue = DriftSendQueueStore(store);
-    final engine = locked ? await lockedPhone(live, store) : null;
+    final olm = OlmKeyEngine();
+    // A new start keeps the phone identity: nothing is published again.
+    final engine = !locked
+        ? null
+        : restartOf == null
+        ? await lockedPhone(live, store)
+        : DriftSessionEngine(
+            store: store,
+            keys: olm,
+            sessions: olm,
+            pickleKey: FakePickleKeys(),
+          );
     app.c = ProviderContainer(
       overrides: [
         ...videoOverrides(store: queue),
@@ -162,7 +174,7 @@ class WaitingDeleteApp {
     addTearDown(() async {
       await quit(app.c);
       await app.client.dispose();
-      await app.dir.delete(recursive: true);
+      if (await app.dir.exists()) await app.dir.delete(recursive: true);
     });
     app.c.listen(sessionControllerProvider, (_, _) {});
     app.c.listen(currentUserIdProvider, (_, _) {});
@@ -173,6 +185,12 @@ class WaitingDeleteApp {
     await app.c.read(sessionControllerProvider.future);
     await app.c.read(conversationListProvider.future);
     return app;
+  }
+
+  /// The app dies: nothing more leaves, the folder stays for a new start.
+  Future<void> kill() async {
+    door.online = false;
+    await quit(c);
   }
 
   List<Conversation> get rows =>

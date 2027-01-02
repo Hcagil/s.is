@@ -21,6 +21,16 @@ import '../support/waiting_delete_app.dart';
 import '../support/fakes.dart';
 import '../support/drift_stores.dart';
 
+import 'package:sis/features/crypto/data/drift_security_code_store.dart';
+import 'package:sis/features/chat/data/store/drift_message_store.dart';
+import 'package:sis/features/crypto/data/olm_key_engine.dart';
+
+import '../support/key_directory_fakes.dart';
+
+import 'package:sis/features/chat/data/store/drift_send_queue_store.dart';
+
+import 'package:sis/features/chat/application/chat_controllers.dart';
+
 const _url = String.fromEnvironment(
   'SUPABASE_TEST_URL',
   defaultValue: 'http://host.docker.internal:54321',
@@ -186,6 +196,19 @@ void main() {
     expect(await readByAsh(conv), hasLength(bodies.length));
   }
 
+  // Owner Q-M-00809: sent before the delete reached the server, so the chat stays gone.
+  Future<void> expectStaysGone(WaitingDeleteApp app, String conv) async {
+    await wait(() => hidden(conv), 25);
+    expect(
+      await hidden(conv),
+      isTrue,
+      reason: 'rig: the delete never reached the server',
+    );
+    await app.c.read(conversationListProvider.notifier).refresh();
+    expect(app.lists(conv), isFalse, reason: await app.trace(conv));
+    expect(await readByAsh(conv), isEmpty, reason: await app.trace(conv));
+  }
+
   Future<void> expectDeleted(String conv) async {
     await wait(() => hidden(conv), 25);
     expect(
@@ -200,6 +223,196 @@ void main() {
       kind == 'photo'
       ? queue.enqueuePhotos(conv, [pickedPng()], body: body)
       : queue.enqueue(conv, body: body);
+
+  for (final (kind, deleted) in [
+    ('text', true),
+    ('locked text', true),
+    ('locked text', false),
+  ]) {
+    test(
+      '$kind: the app is killed ${deleted ? 'between the delete and the send' : 'before the send (control, no delete)'}: sent once after the next start',
+      timeout: const Timeout(Duration(minutes: 3)),
+      () async {
+        final conv = await direct(ash, bea);
+        final app = await WaitingDeleteApp.start(
+          ash,
+          locked: kind == 'locked text',
+        );
+        final body = 'wm-${_nonce()}';
+        await app.write(conv, (q) {
+          app.door.online = false;
+          q.enqueue(conv, body: body);
+        });
+        if (deleted) {
+          app.door.sendsOnline = false;
+          app.door.onlyDeleteAndSends = true;
+          app.door.online = true;
+          app.delete.start([app.row(conv)]);
+          await expectDeleted(conv);
+        }
+        expect(
+          await arrived(conv),
+          0,
+          reason: 'rig: nothing may leave before the kill',
+        );
+        // The phone writes the waiting list a moment later: let it reach the disk.
+        await wait(
+          () async => (await DriftSendQueueStore(
+            app.c.read(messageStoreProvider) as DriftMessageStore,
+          ).load(idOf(ash))).any((r) => r.body == body),
+          10,
+        );
+        await app.kill();
+        final next = await WaitingDeleteApp.start(
+          ash,
+          locked: kind == 'locked text',
+          restartOf: app,
+        );
+        await expectSentOnce(next, conv, body);
+      },
+    );
+  }
+
+  for (final cause in [
+    'he left the group',
+    'the group is deleted',
+    'the other member is gone',
+  ]) {
+    test(
+      'control, $cause: the waiting locked text of the deleted chat is refused, nothing in plain',
+      () async {
+        final conv = cause == 'the other member is gone'
+            ? await direct(ash, bea)
+            : _ok(
+                await SupabaseChatRepository(ash).startGroupConversation(
+                  title: 'wm ${_nonce()}',
+                  memberIds: [idOf(bea)],
+                ),
+              );
+        for (final c in [ash, bea]) {
+          _ok(
+            await SupabaseChatRepository(c).send(
+              id: randomMessageId(),
+              conversationId: conv,
+              body: 'dc ${_nonce()}',
+            ),
+          );
+        }
+        before = await allIds(conv);
+        final app = await WaitingDeleteApp.start(ash, locked: true);
+        final body = 'wm-${_nonce()}';
+        await app.write(conv, (q) {
+          app.door.online = false;
+          q.enqueue(conv, body: body);
+        });
+        if (cause == 'he left the group') {
+          _ok(await SupabaseChatRepository(ash).leaveGroup(conv));
+        } else if (cause == 'the group is deleted') {
+          await service.from('conversations').delete().eq('id', conv);
+        } else {
+          await service
+              .from('conversation_members')
+              .delete()
+              .eq('conversation_id', conv)
+              .eq('user_id', idOf(bea));
+        }
+        app.delete.start([app.row(conv)]);
+        await Future<void>.delayed(const Duration(seconds: 1));
+        app.door.online = true;
+        await wait(() async => app.waiting(conv).isEmpty, 40);
+        await Future<void>.delayed(const Duration(seconds: 6));
+        // Today's words on the screen: only the left group shows the refusal.
+        expect(
+          app.c.read(draftsProvider.notifier).consumeFailure(conv)?.message,
+          cause == 'he left the group'
+              ? "You don't have permission to do that."
+              : null,
+          reason: 'the words on the screen changed',
+        );
+        expect(app.waiting(conv), isEmpty, reason: await app.trace(conv));
+        expect(await arrived(conv), 0, reason: 'sent although refused');
+        expect(
+          app.door.carried(body),
+          isFalse,
+          reason: 'the text left the phone in plain',
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+  }
+
+  for (final unreachable in [true, false]) {
+    test(
+      unreachable
+          ? 'never in plain: chat deleted, the key server cannot be reached'
+          : 'never in plain: chat deleted, the server says the other has no keys',
+      () async {
+        var peer = bea;
+        if (!unreachable) {
+          peer = await _signedIn('es-cy@mail.test');
+          addTearDown(peer.dispose);
+          await peer
+              .from('profiles')
+              .update({'onboarding_done': true})
+              .eq('user_id', idOf(peer));
+          try {
+            await findByTag(ash, [peer]);
+          } on PostgrestException catch (e) {
+            if (e.code != 'RLMT1') rethrow;
+          }
+          final dir = await Directory.systemTemp.createTemp('wm-cat-');
+          final store = driftStore(idOf(peer), dir, 'cd' * 32);
+          await lockedPhone(peer, store);
+          await store.close();
+          await dir.delete(recursive: true);
+        }
+        final conv = await direct(ash, peer);
+        final app = await WaitingDeleteApp.start(ash, locked: true);
+        Future<DateTime?> mark() => DriftSecurityCodeStore(
+          store: app.c.read(messageStoreProvider) as DriftMessageStore,
+          sessions: OlmKeyEngine(),
+          pickleKey: FakePickleKeys(),
+        ).heldSince(conv);
+        app.open(conv);
+        await wait(() async => app.shown().isNotEmpty, 40);
+        app.c
+            .read(sendQueueProvider.notifier)
+            .enqueue(conv, body: 'first-${_nonce()}');
+        await wait(() async => await arrived(conv) == 1, 40);
+        await wait(() async => await mark() != null, 10);
+        expect(await mark(), isNotNull, reason: 'setup: private mark');
+        before = await allIds(conv);
+        final body = 'wm-${_nonce()}';
+        await app.write(conv, (q) {
+          app.door.online = false;
+          q.enqueue(conv, body: body);
+        });
+        app.door.sendsOnline = false;
+        app.door.onlyDeleteAndSends = true;
+        app.door.online = true;
+        app.delete.start([app.row(conv)]);
+        await expectDeleted(conv);
+        if (!unreachable) {
+          await _signedIn('es-cy@mail.test');
+          app.door.onlyDeleteAndSends = false;
+        }
+        app.door.sendsOnline = true;
+        await Future<void>.delayed(const Duration(seconds: 20));
+        expect(
+          app.door.carried(body),
+          isFalse,
+          reason: 'left in plain ${await app.trace(conv)}',
+        );
+        expect(await arrived(conv), 0, reason: await app.trace(conv));
+        expect(
+          await mark(),
+          isNotNull,
+          reason: 'the delete erased the private mark',
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+  }
 
   for (final kind in ['text', 'locked text', 'photo']) {
     test(
@@ -281,13 +494,17 @@ void main() {
         app.door.online = true;
         await expectDeleted(conv);
         await expectSentOnce(app, conv, body);
-        await expectShows(app, conv, [body]);
+        if (kind == 'locked text') {
+          await expectShows(app, conv, [body]);
+        } else {
+          await expectStaysGone(app, conv);
+        }
       },
       timeout: const Timeout(Duration(minutes: 3)),
     );
 
     test(
-      '$kind: the message may leave while the delete is on its way: sent once, the chat shows only it',
+      '$kind: the message leaves while the delete is on its way: sent once, the chat stays gone (owner Q-M-00809)',
       () async {
         final conv = await direct(ash, bea);
         final app = await WaitingDeleteApp.start(
@@ -308,7 +525,7 @@ void main() {
         gate.complete();
         await expectDeleted(conv);
         await expectSentOnce(app, conv, body);
-        await expectShows(app, conv, [body]);
+        await expectStaysGone(app, conv);
       },
       timeout: const Timeout(Duration(minutes: 3)),
     );

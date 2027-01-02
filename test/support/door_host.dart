@@ -35,6 +35,12 @@ class DoorHost extends http.BaseClient {
   /// One line per write (method not GET and not HEAD), in the order the answers came.
   final log = <String>[];
 
+  /// Only requests that carry a message and hide_chat get through
+  bool onlyDeleteAndSends = false;
+
+  /// Every request body the app tried to send, also refused ones
+  final bodies = <String>[];
+
   bool _carriesMessage(http.BaseRequest r) {
     if (r.method == 'GET' || r.method == 'HEAD') return false;
     if (r.method == 'POST' && r.url.path == '/rest/v1/messages') return true;
@@ -53,7 +59,13 @@ class DoorHost extends http.BaseClient {
 
     if (path.endsWith('/rpc/hide_chat')) await holdHide;
 
-    if (!online || (message && !sendsOnline)) {
+    // The app's client streams its requests: read the bytes, then send a copy.
+    final sent = await request.finalize().toBytes();
+    if (sent.isNotEmpty) bodies.add(utf8.decode(sent, allowMalformed: true));
+
+    if (!online ||
+        (message && !sendsOnline) ||
+        (onlyDeleteAndSends && !message && !path.endsWith('/rpc/hide_chat'))) {
       refused++;
       if (write) {
         log.add(
@@ -63,7 +75,12 @@ class DoorHost extends http.BaseClient {
       throw const SocketException('offline (test)');
     }
 
-    final answer = await _inner.send(request);
+    final answer = await _inner.send(
+      http.Request(request.method, request.url)
+        ..headers.addAll(request.headers)
+        ..followRedirects = request.followRedirects
+        ..bodyBytes = sent,
+    );
     if (!write) return answer;
 
     final bytes = await answer.stream.toBytes();
@@ -92,6 +109,9 @@ class DoorHost extends http.BaseClient {
   /// Lines that contain a message.
   List<String> get messageLog =>
       log.where((l) => l.contains('[message]')).toList();
+
+  /// Whether any recorded body contains the given text.
+  bool carried(String text) => bodies.any((b) => b.contains(text));
 }
 
 /// A client signed in as [live] whose requests all go through [host].

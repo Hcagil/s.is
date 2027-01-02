@@ -341,11 +341,13 @@ void main() {
     );
   }
 
-  for (final unreachable in [true, false]) {
+  for (final (unreachable, restart) in [
+    (true, false),
+    (false, false),
+    (false, true),
+  ]) {
     test(
-      unreachable
-          ? 'never in plain: chat deleted, the key server cannot be reached'
-          : 'never in plain: chat deleted, the server says the other has no keys',
+      '${unreachable ? 'never in plain: chat deleted, the key server cannot be reached' : 'never in plain: chat deleted, the server says the other has no keys'}${restart ? ', after the app was killed and started again' : ''}',
       () async {
         var peer = bea;
         if (!unreachable) {
@@ -367,7 +369,7 @@ void main() {
           await dir.delete(recursive: true);
         }
         final conv = await direct(ash, peer);
-        final app = await WaitingDeleteApp.start(ash, locked: true);
+        var app = await WaitingDeleteApp.start(ash, locked: true);
         Future<DateTime?> mark() => DriftSecurityCodeStore(
           store: app.c.read(messageStoreProvider) as DriftMessageStore,
           sessions: OlmKeyEngine(),
@@ -396,6 +398,21 @@ void main() {
           await _signedIn('es-cy@mail.test');
           app.door.onlyDeleteAndSends = false;
         }
+        if (restart) {
+          await wait(
+            () async => (await DriftSendQueueStore(
+              app.c.read(messageStoreProvider) as DriftMessageStore,
+            ).load(idOf(ash))).any((r) => r.body == body),
+            10,
+          );
+          await app.kill();
+          expect(
+            app.door.carried(body),
+            isFalse,
+            reason: 'left in plain before the kill',
+          );
+          app = await WaitingDeleteApp.start(ash, locked: true, restartOf: app);
+        }
         app.door.sendsOnline = true;
         await Future<void>.delayed(const Duration(seconds: 20));
         expect(
@@ -409,6 +426,55 @@ void main() {
           isNotNull,
           reason: 'the delete erased the private mark',
         );
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+  }
+
+  for (final deleted in [true, false]) {
+    test(
+      deleted
+          ? 'never in plain: chat deleted, no private mark, the other has no keys'
+          : 'control, chat still listed, no private mark, the other has no keys: sent in plain as today',
+      () async {
+        final peer = await _signedIn('es-dan@mail.test');
+        addTearDown(peer.dispose);
+        await peer
+            .from('profiles')
+            .update({'onboarding_done': true})
+            .eq('user_id', idOf(peer));
+        try {
+          await findByTag(ash, [peer]);
+        } on PostgrestException catch (e) {
+          if (e.code != 'RLMT1') rethrow;
+        }
+        final conv = await direct(ash, peer);
+        final app = await WaitingDeleteApp.start(ash, locked: true);
+        final body = 'wm-${_nonce()}';
+        await app.write(conv, (q) {
+          app.door.online = false;
+          q.enqueue(conv, body: body);
+        });
+        if (deleted) {
+          app.door.sendsOnline = false;
+          app.door.onlyDeleteAndSends = true;
+          app.door.online = true;
+          app.delete.start([app.row(conv)]);
+          await expectDeleted(conv);
+          app.door.onlyDeleteAndSends = false;
+          app.door.sendsOnline = true;
+          await Future<void>.delayed(const Duration(seconds: 20));
+          expect(
+            app.door.carried(body),
+            isFalse,
+            reason: 'left in plain ${await app.trace(conv)}',
+          );
+          expect(await arrived(conv), 0, reason: await app.trace(conv));
+        } else {
+          app.door.online = true;
+          await expectSentOnce(app, conv, body);
+          expect(app.door.carried(body), isTrue, reason: await app.trace(conv));
+        }
       },
       timeout: const Timeout(Duration(minutes: 3)),
     );

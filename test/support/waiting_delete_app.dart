@@ -29,6 +29,8 @@ import 'package:sis/features/crypto/data/supabase_key_directory.dart';
 import 'package:sis/features/crypto/domain/key_directory.dart';
 import 'package:sis/features/crypto/application/key_directory_controller.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
+import 'package:sis/features/chat/application/security_code_controller.dart';
+import 'package:sis/features/crypto/data/drift_security_code_store.dart';
 import 'package:sis/features/chat/data/supabase_encrypted_message_repository.dart';
 import 'package:sis/core/failure.dart';
 
@@ -132,6 +134,13 @@ class WaitingDeleteApp {
       overrides: [
         ...videoOverrides(store: queue),
         messageStoreProvider.overrideWithValue(store),
+        cipherChatMemoryProvider.overrideWithValue(
+          DriftSecurityCodeStore(
+            store: store,
+            sessions: OlmKeyEngine(),
+            pickleKey: FakePickleKeys(),
+          ),
+        ),
         sessionControllerProvider.overrideWith(
           () => _SignedIn(Member(userId: app.me, displayName: app.me)),
         ),

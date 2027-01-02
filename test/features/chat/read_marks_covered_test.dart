@@ -4,11 +4,16 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide runApp;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
+import 'package:sis/features/chat/application/chat_controllers.dart'
+    show messageStoreProvider;
 import 'package:sis/features/chat/domain/chat_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_store.dart' show ChangeCursor;
 import 'package:sis/features/chat/presentation/profile_pages.dart';
 import 'package:sis/features/chat/presentation/message_screen.dart';
+
+import 'package:sis/features/notifications/application/push_controller.dart'
+    show foregroundPushProvider;
 
 import '../../support/offline_app.dart' show hop, listStored, startApp;
 import '../../support/offline_net.dart' show Net;
@@ -16,15 +21,53 @@ import 'read_above_rig.dart';
 
 class FeedChat extends ReadChat {
   FeedChat(super.net, super.server);
+
+  /// How long the chat's own page takes.
+  Duration pageDelay = Duration.zero;
+
+  /// How long the change feed takes.
+  Duration feedDelay = Duration.zero;
+
+  /// The next marks that are lost on the way.
+  int failMarks = 0;
+
+  /// The next page reads that fail although the network is back.
+  int failPages = 0;
+  int lostMarks = 0;
+  @override
+  Future<Result<List<Message>>> messages(String conversationId) async {
+    await Future<void>.delayed(pageDelay);
+    if (net.up && failPages > 0) {
+      failPages--;
+      return const Err(NetworkFailure('lost', retryable: true));
+    }
+    return super.messages(conversationId);
+  }
+
+  @override
+  Future<Result<void>> markRead(String conversationId) async {
+    if (net.up && failMarks > 0) {
+      failMarks--;
+      lostMarks++;
+      return const Err(NetworkFailure('lost', retryable: true));
+    }
+    return super.markRead(conversationId);
+  }
+
   final missed = <Message>[];
   @override
-  Future<Result<ChangeCursor?>> newestChange() async =>
-      Ok(ChangeCursor(DateTime.utc(2020), 'seed'));
+  Future<Result<ChangeCursor?>> newestChange() async {
+    if (await net.gate() case final failure?) return Err(failure);
+    return Ok(ChangeCursor(DateTime.utc(2020), 'seed'));
+  }
+
   @override
   Future<Result<ChangePage>> changesSince(
     ChangeCursor cursor, {
     int limit = 500,
   }) async {
+    if (await net.gate() case final failure?) return Err(failure);
+    await Future<void>.delayed(feedDelay);
     final rows = [
       for (final m in missed)
         if (m.createdAt.isAfter(cursor.updatedAt)) m,
@@ -37,6 +80,9 @@ class FeedChat extends ReadChat {
     );
   }
 }
+
+/// A notification that reaches the app in front: the chat's id.
+late StreamController<String> pushed;
 
 void main() {
   setUp(setUpPhone);
@@ -102,6 +148,8 @@ void main() {
   /// Helper that starts the app and re-joins the chat after a missed message.
   Future<StreamController<void>> inChatWithRejoin(WidgetTester t) async {
     final rejoined = StreamController<void>.broadcast();
+    pushed = StreamController<String>.broadcast();
+    addTearDown(pushed.close);
     addTearDown(rejoined.close);
     await startApp(
       t,
@@ -112,6 +160,7 @@ void main() {
       history: const [],
       chatOf: (net) => chat = FeedChat(net, server),
       rejoined: rejoined.stream,
+      extra: [foregroundPushProvider.overrideWithValue(pushed.stream)],
     );
     t.view.physicalSize = const Size(800, 1200);
     await listStored(t);
@@ -145,6 +194,59 @@ void main() {
       loaded(t),
       contains('c1-missed'),
       reason: 'fixture: the catch-up brought it',
+    );
+  }
+
+  Future<void> awayAndBack(
+    WidgetTester t,
+    StreamController<void> rejoined, {
+    bool httpFirst = true,
+    Future<void> Function()? returns,
+    bool drawn = true,
+  }) async {
+    chat.net.up = false;
+    final m = Message(
+      id: 'c1-missed',
+      conversationId: 'c1',
+      senderId: 'u2',
+      body: 'missed',
+      createdAt: DateTime.now().toUtc(),
+    );
+    server.rows.add(m);
+    (chat as FeedChat).missed.add(m);
+    await within3s(t);
+    expect(
+      loaded(t),
+      isNot(contains('c1-missed')),
+      reason: 'fixture: no network',
+    );
+    chat.calls.clear();
+    if (returns != null) {
+      await returns();
+    } else if (httpFirst) {
+      chat.net.restore();
+      await within3s(t);
+      rejoined.add(null);
+    } else {
+      rejoined.add(null);
+      await within3s(t);
+      chat.net.restore();
+    }
+    for (var i = 0; i < 45 && !loaded(t).contains('c1-missed'); i++) {
+      await t.pump(const Duration(seconds: 1));
+      await hop(t);
+    }
+    // Further up the list stands still: the row comes when he is back down.
+    if (!drawn) return;
+    expect(
+      loaded(t),
+      contains('c1-missed'),
+      reason: 'fixture: on the phone after the return',
+    );
+    expect(
+      find.textContaining('missed', findRichText: true),
+      findsWidgets,
+      reason: 'fixture: drawn',
     );
   }
 
@@ -201,6 +303,231 @@ void main() {
       await within3s(t);
       expect(server.unread, 0, reason: 'still unread after the sheet closed');
       expect(server.told, greaterThan(toldBefore));
+      await endApp(t);
+    },
+  );
+
+  for (final httpFirst in [true, false]) {
+    testWidgets(
+      'internet gone and back, ${httpFirst ? 'HTTP first' : 'live connection first'}: the message on the screen is read, once',
+      (t) async {
+        final r = await inChatWithRejoin(t);
+        final before = server.told;
+        await awayAndBack(t, r, httpFirst: httpFirst);
+        await within3s(t);
+        await within3s(t);
+        expect(
+          server.unread,
+          0,
+          reason: 'still unread; asked since the cut: ${chat.calls}',
+        );
+        expect(
+          server.told,
+          before + 1,
+          reason: 'asked since the cut: ${chat.calls}',
+        );
+        await endApp(t);
+      },
+    );
+  }
+
+  for (final (name, page, feed, lost) in [
+    ('the change feed answers before the page', 2000, 0, 0),
+    ('the page answers before the change feed', 0, 2000, 0),
+    ('the first mark is lost on the way', 0, 0, 1),
+  ]) {
+    for (final httpFirst in [true, false]) {
+      testWidgets(
+        'internet back (${httpFirst ? 'HTTP first' : 'live connection first'}), $name: the message on the screen is read, once',
+        (t) async {
+          final r = await inChatWithRejoin(t);
+          final before = server.told;
+          final phone = chat as FeedChat;
+          phone.pageDelay = Duration(milliseconds: page);
+          phone.feedDelay = Duration(milliseconds: feed);
+          phone.failMarks = lost;
+          await awayAndBack(t, r, httpFirst: httpFirst);
+          for (var i = 0; i < 5; i++) {
+            await within3s(t);
+          }
+          expect(
+            phone.lostMarks,
+            lost,
+            reason: 'fixture: marks lost on the way',
+          );
+          expect(
+            server.unread,
+            0,
+            reason: 'still unread; asked since the cut: ${chat.calls}',
+          );
+          expect(
+            server.told,
+            before + 1,
+            reason: 'asked since the cut: ${chat.calls}',
+          );
+          await endApp(t);
+        },
+      );
+    }
+  }
+
+  for (final road in [
+    'a push while the network is gone, then the return',
+    'the return, a push, the join later',
+    'the return and a push, no join',
+    'the return, two joins one second apart',
+    'the return, the page read fails once',
+    'the live connection brings it before HTTP is back',
+    'the live connection brings it before HTTP is back, a join later',
+    'a push saved it on the phone before the return',
+  ]) {
+    testWidgets('$road: the message on the screen is read, once', (t) async {
+      final r = await inChatWithRejoin(t);
+      final before = server.told;
+      await awayAndBack(
+        t,
+        r,
+        returns: () async {
+          switch (road) {
+            case 'a push while the network is gone, then the return':
+              pushed.add('c1');
+              await within3s(t);
+              chat.net.restore();
+              await within3s(t);
+              r.add(null);
+            case 'a push saved it on the phone before the return':
+              unawaited(
+                app(t).read(messageStoreProvider).upsertAll([server.rows.last]),
+              );
+              await hop(t);
+              await within3s(t);
+              chat.net.restore();
+              r.add(null);
+            case 'the live connection brings it before HTTP is back':
+            case 'the live connection brings it before HTTP is back, a join later':
+              // deliver() puts the row on the server too: once only.
+              server.rows.removeLast();
+              chat.deliver((chat as FeedChat).missed.last);
+              await within3s(t);
+              chat.net.restore();
+              if (road.endsWith('a join later')) {
+                await within3s(t);
+                r.add(null);
+              }
+            case 'the return, a push, the join later':
+              chat.net.restore();
+              pushed.add('c1');
+              await within3s(t);
+              r.add(null);
+            case 'the return and a push, no join':
+              chat.net.restore();
+              pushed.add('c1');
+            case 'the return, two joins one second apart':
+              chat.net.restore();
+              r.add(null);
+              await t.pump(const Duration(seconds: 1));
+              r.add(null);
+            case 'the return, the page read fails once':
+              (chat as FeedChat).failPages = 1;
+              chat.net.restore();
+              r.add(null);
+          }
+        },
+      );
+      for (var i = 0; i < 5; i++) {
+        await within3s(t);
+      }
+      expect(
+        (chat as FeedChat).failPages,
+        0,
+        reason: 'fixture: the page read failed',
+      );
+      expect(
+        server.unread,
+        0,
+        reason: 'still unread; asked since the cut: ${chat.calls}',
+      );
+      expect(
+        server.told,
+        before + 1,
+        reason: 'asked since the cut: ${chat.calls}',
+      );
+      await endApp(t);
+    });
+  }
+
+  for (final where in [
+    'scrolled up',
+    'person page over the chat',
+    'SIS behind',
+  ]) {
+    testWidgets(
+      'control: internet gone and back, $where: not read, then seen: read once',
+      (t) async {
+        final r = await inChatWithRejoin(t);
+        if (where == 'scrolled up') await readUp(t);
+        if (where == 'person page over the chat') await openPersonPage(t);
+        if (where == 'SIS behind') {
+          await lifecycle(t, const [
+            AppLifecycleState.inactive,
+            AppLifecycleState.hidden,
+            AppLifecycleState.paused,
+          ]);
+        }
+        final before = server.told;
+        await awayAndBack(t, r, drawn: false);
+        await within3s(t);
+        await within3s(t);
+        expect(server.told, before, reason: 'read while nobody saw it');
+        expect(server.unread, 1);
+        if (where == 'scrolled up') await goDown(t);
+        if (where == 'person page over the chat') await back(t);
+        if (where == 'SIS behind') {
+          await lifecycle(t, const [
+            AppLifecycleState.hidden,
+            AppLifecycleState.inactive,
+            AppLifecycleState.resumed,
+          ]);
+        }
+        await within3s(t);
+        await within3s(t);
+        expect(loaded(t), contains('c1-missed'), reason: 'fixture: seen');
+        expect(server.unread, 0, reason: 'seen, but still unread');
+        expect(server.told, before + 1);
+        await endApp(t);
+      },
+    );
+  }
+
+  testWidgets(
+    'control: the live connection brings it before HTTP is back, then SIS is left and opened: read once',
+    (t) async {
+      final r = await inChatWithRejoin(t);
+      final before = server.told;
+      await awayAndBack(
+        t,
+        r,
+        returns: () async {
+          server.rows.removeLast();
+          chat.deliver((chat as FeedChat).missed.last);
+          await within3s(t);
+          chat.net.restore();
+        },
+      );
+      await within3s(t);
+      await lifecycle(t, const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]);
+      await lifecycle(t, const [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]);
+      await within3s(t);
+      expect(server.unread, 0);
+      expect(server.told, before + 1);
       await endApp(t);
     },
   );

@@ -793,8 +793,10 @@ the truth (DECISIONS 2026-10-17).
   - Not erased yet: a deleted group's own picture, files of a message the store
     never held, and files of messages removed by an app version without this
     note, stay until sign-out. The small picture of an Android photo or video
-    notification stays until a later picture notification cleans it, or until
-    sign-out. A download that ends at the moment of a sign-out, or a document
+    notification goes with its message by the same note; after a delete that
+    comes while SIS is closed it stays until SIS runs and learns of it, and for
+    a message the store never held, until a later picture notification cleans
+    it, or until sign-out. A download that ends at the moment of a sign-out, or a document
     download that starts after the delete, can leave its file until the next
     sign-out.
   - If the lookup of the app folders fails once at sign-out, the paths of the

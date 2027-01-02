@@ -160,10 +160,10 @@ class PrivateListDrawTest {
     }
 
     @Test
-    fun `control - putString(KEY,"not json"), group_full, TOK gives plain Reply`() {
+    fun `unreadable list, group_full, TOK gives private Reply`() {
         prefs.edit().putString(PRIVATE_CHATS_KEY, "not json").commit()
         val n = draw("group_full", "c-pl-9", fixtureActionToken("mark_read", "reply"))
-        assertPlain(n)
+        assertPrivate(n)
     }
 
     @Test
@@ -182,11 +182,25 @@ class PrivateListDrawTest {
     }
 
     @Test
-    fun `control - missing list, group_full, TOK gives plain Reply`() {
+    fun `missing list, group_full, TOK gives private Reply`() {
         prefs.edit().remove(PRIVATE_CHATS_KEY).commit()
         assertTrue(!prefs.contains(PRIVATE_CHATS_KEY))
         val n = draw("group_full", "c-pl-21", fixtureActionToken("mark_read", "reply"))
-        assertPlain(n)
+        assertPrivate(n)
+    }
+
+    @Test
+    fun `incomplete list, direct_full, TOK gives private Reply`() {
+        list("*", "other")
+        val n = draw("direct_full", "c-pl-22", fixtureActionToken("mark_read", "reply"))
+        assertPrivate(n)
+    }
+
+    @Test
+    fun `incomplete list, group_full, TOK gives private Reply`() {
+        list("*", "other")
+        val n = draw("group_full", "c-pl-23", fixtureActionToken("mark_read", "reply"))
+        assertPrivate(n)
     }
 
     @Test

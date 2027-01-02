@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
@@ -53,6 +55,7 @@ class DiskMark extends Mark {
 
 Future<(Rig, DiskMark)> start({
   required String list,
+  String chat = 'c1',
   void Function(Rig)? answer,
   bool markFails = false,
   void Function(Rig)? onMark,
@@ -74,9 +77,9 @@ Future<(Rig, DiskMark)> start({
   expect(await mark.heldSince('c1'), isNull, reason: 'setup: no mark');
   final intake = Intake()
     ..waiting.add(
-      const PendingReply(
+      PendingReply(
         id: replyId,
-        conversationId: 'c1',
+        conversationId: chat,
         userId: 'u1',
         text: 'on my way',
       ),
@@ -95,8 +98,8 @@ Future<(Rig, DiskMark)> start({
     () =>
         a.plain.isNotEmpty ||
         a.enc.sends.isNotEmpty ||
-        a.draft('c1') == 'on my way',
-    () => 'neither sent nor handed back: queued ${a.queued('c1')}',
+        a.draft(chat) == 'on my way',
+    () => 'neither sent nor handed back: queued ${a.queued(chat)}',
   );
   await pumpEventQueue();
   return (a, mark);
@@ -149,6 +152,19 @@ void main() {
       expect(a.chat.sent.single.body, 'on my way');
       expect(a.enc.sends, isEmpty);
       expect(await mark.heldSince('c1'), isNull);
+    });
+  }
+
+  for (final ids in [
+    <String>[],
+    ['*', 'other'],
+  ]) {
+    test('control: a group without a mark, list $ids: sent normally', () async {
+      final (a, mark) = await start(list: jsonEncode(ids), chat: 'g1');
+      expect(a.chat.sent.single.conversationId, 'g1');
+      expect(a.chat.sent.single.body, 'on my way');
+      expect(a.enc.sends, isEmpty);
+      expect(await mark.heldSince('g1'), isNull);
     });
   }
 

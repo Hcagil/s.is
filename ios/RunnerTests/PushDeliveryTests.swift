@@ -291,6 +291,11 @@ extension URLSessionConfiguration {
   }
 }
 
+/// The stored list as the app writes it: a JSON array text.
+private func listText(_ ids: [String]) -> String {
+    String(data: try! JSONEncoder().encode(ids), encoding: .utf8)!
+}
+
 /// Contract (red until built): the list is the app group value sis.private_chats, a JSON array string.
 class PrivateChatsTests: XCTestCase {
     
@@ -319,9 +324,9 @@ class PrivateChatsTests: XCTestCase {
         XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: 7))
     }
     
-    // "not json" group false
-    func testIsPrivateNotJsonGroupFalse() {
-        XCTAssertFalse(PrivateChats.isPrivate(chat: "c1", group: true, stored: "not json"))
+    // "not json" group true: the push itself says what is a group, so it is not trusted here
+    func testIsPrivateNotJsonGroup() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: true, stored: "not json"))
     }
     
     // control stored "[\"other\"]" 1:1 false
@@ -354,7 +359,7 @@ class PrivateChatsTests: XCTestCase {
     }
 
     func testIsPrivateMissingListGroup() {
-        XCTAssertFalse(PrivateChats.isPrivate(chat: "c1", group: true, stored: nil))
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: true, stored: nil))
     }
 
     func testCategoryMissingListOneToOne() {
@@ -362,7 +367,19 @@ class PrivateChatsTests: XCTestCase {
     }
 
     func testCategoryMissingListGroup() {
-        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: true, stored: nil), "SIS_MESSAGE")
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: true, stored: nil), "SIS_MESSAGE_LOCKED")
+    }
+
+    func testCategoryIncompleteOrUnreadableLocksBoth() {
+        for stored in [listText(["*", "other"]), "not json", "{}"] {
+            for group in [false, true] {
+                XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: group, stored: stored), "SIS_MESSAGE_LOCKED", stored)
+            }
+        }
+    }
+
+    func testCategoryFullListGroupStays() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: true, stored: listText(["other"])), "SIS_MESSAGE")
     }
 }
 

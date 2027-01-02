@@ -127,6 +127,18 @@ final class SupabaseGroupSettingsRepository implements GroupSettingsRepository {
         }
       },
     );
+    // Group keys travel between phones: one waits for this one, or is asked of it.
+    for (final event in const ['group_keys', 'group_key_wanted']) {
+      channel.onBroadcast(
+        event: event,
+        callback: (payload) {
+          final body = payload['payload'];
+          if (body is! Map || controller.isClosed) return;
+          final id = body['conversation_id'];
+          if (id is String) controller.add((conversationId: id, what: 'keys'));
+        },
+      );
+    }
     controller.onCancel = () => leaveChannel(_client, channel);
     try {
       await joinChannel(channel);

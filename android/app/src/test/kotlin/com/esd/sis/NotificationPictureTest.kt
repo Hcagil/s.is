@@ -27,6 +27,7 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import org.json.JSONArray
+import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -386,6 +387,60 @@ class NotificationPictureTest {
         InstantPush.show(app, e, paced = false, redraw = true)
         assertNull(posted("gone"))
         assertNull(inboxLines("gone"))
+    }
+
+    // ---- a locked photo: the bytes at the link open only with the key the peek found ----
+
+    private val lockedKey = "A".repeat(43) + "="
+
+    /** Stands for the locking: every bit turned. */
+    private fun turned(b: ByteArray) = ByteArray(b.size) { (b[it].toInt() xor 0xff).toByte() }
+
+    private fun locked(chat: String, id: String, path: String, picture: PeekRunner.Picture?): Bundle {
+        bodies[path] = turned(jpeg())
+        PeekRunner.override = { if (picture != null) PeekRunner.pictures[id] = picture; "Photo" }
+        PictureOpener.override = { key, sealed -> if (key == lockedKey) turned(sealed) else null }
+        return extras(chat, id, thumb = httpsUrl(path)).apply {
+            putString("encrypted", "true")
+            putString("ct", "AwogQmFzZTY0Q2lwaGVydGV4dA==")
+            putString("ot", "1")
+        }
+    }
+
+    @After
+    fun forgetSeams() {
+        PeekRunner.override = null
+        PictureOpener.override = null
+    }
+
+    @Test
+    fun `a locked photo is opened with its key and attached like any photo`() {
+        val id = nextId()
+        val e = locked("lp", id, "/locked", PeekRunner.Picture(lockedKey, false))
+        assertTrue(InstantPush.show(app, e, paced = false))
+        InstantPush.attachPicture(app, e)
+        assertTrue(showsPicture(posted("lp")!!))
+        assertEquals(160, BitmapFactory.decodeFile(File(dir, "$id.jpg").path).width)
+        assertFalse("the key is nowhere on disk", prefs.all.values.any { it.toString().contains(lockedKey) })
+    }
+
+    @Test
+    fun `a locked photo that does not open keeps its words, without a picture`() {
+        val e = locked("lx", nextId(), "/lockedx", PeekRunner.Picture("B".repeat(43) + "=", false))
+        assertTrue(InstantPush.show(app, e, paced = false))
+        InstantPush.attachPicture(app, e)
+        assertNotNull(posted("lx"))
+        assertFalse(showsPicture(posted("lx")!!))
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `without a key from the peek a locked picture is not even fetched`() {
+        val e = locked("ln", nextId(), "/lockedn", null)
+        assertTrue(InstantPush.show(app, e, paced = false))
+        InstantPush.attachPicture(app, e)
+        assertEquals(0, hits("/lockedn"))
+        assertFalse(showsPicture(posted("ln")!!))
     }
 
     // ---- the receiver: the text never waits for a picture ----

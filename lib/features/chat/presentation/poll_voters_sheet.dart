@@ -35,7 +35,8 @@ class _Voters extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final votes = ref.watch(pollVotesProvider(poll.messageId)).value;
+    final votes =
+        poll.votes ?? ref.watch(pollVotesProvider(poll.messageId)).value;
     final members =
         ref.watch(conversationMembersProvider(conversationId)).value ??
         const <Member>[];

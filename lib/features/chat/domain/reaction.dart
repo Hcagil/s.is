@@ -8,6 +8,7 @@ final class Reaction {
     this.olmType,
     this.updatedAt,
     this.locked = false,
+    this.conversationId,
   });
 
   final String messageId;
@@ -19,7 +20,7 @@ final class Reaction {
   /// The locked emoji as read from the server (base64 Olm message); null once opened or when the reaction is plain.
   final String? ciphertext;
 
-  /// Olm message type of [ciphertext]: 0 pre-key, 1 normal.
+  /// Olm message type of [ciphertext]: 0 pre-key, 1 normal, 2 a group's.
   final int? olmType;
 
   /// Server time of the last change; locked rows are opened oldest first.
@@ -27,6 +28,9 @@ final class Reaction {
 
   /// True when the emoji was opened from a locked row on this phone or saved from the caller's own locked send; false for a plain row. Only plain rows of the caller are re-locked.
   final bool locked;
+
+  /// Set on a locked row from the server: a group's reaction only opens in its own group.
+  final String? conversationId;
 }
 
 /// The ten emojis the reactions bar offers a member who has not used any yet.

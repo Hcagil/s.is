@@ -5,7 +5,8 @@ select plan(31);
 -- identity, so a phone can verify who it talks to, WITHOUT claiming a key.
 --
 -- Contract (written from the contract, not the function body):
---   Returns (identity_key, signing_key, device_signature) of X's published
+--   Returns (identity_key, signing_key, device_signature, lock_level: what its
+--   app can open, see locked_kinds_test) of X's published
 --   device when X has a live session and a device bound to it: exactly the
 --   published row, and no one-time key is consumed (claimed_at, olm_claims
 --   and fallback_used unchanged). A bot caller, no app access, X = self, X not
@@ -127,7 +128,7 @@ reset role;
 -- 2 the published row, and nothing consumed ---------------------------------------
 select test_as(u('ann'));
 select is(oi(u('bob')),
-  jsonb_build_array(jsonb_build_object('identity_key', k('bob-I'), 'signing_key', k('bob-S'), 'device_signature', sig('bob'))),
+  jsonb_build_array(jsonb_build_object('identity_key', k('bob-I'), 'signing_key', k('bob-S'), 'device_signature', sig('bob'), 'lock_level', 1)),
   'ann reads bob''s identity: one row with his published keys');
 reset role;
 select is((select jsonb_build_array(jsonb_build_object('identity_key', identity_key, 'signing_key', signing_key,

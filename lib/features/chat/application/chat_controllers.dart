@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:developer';
+import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/failure.dart';
@@ -17,6 +19,7 @@ import '../../notifications/application/push_controller.dart';
 import '../../profile/application/profile_controller.dart';
 import '../domain/admin_chat_repository.dart';
 import '../domain/attachment.dart';
+import '../domain/attachment_ref.dart';
 import '../domain/busy_aware_store.dart';
 import '../domain/chat_archive_repository.dart';
 import '../domain/chat_delete_repository.dart';
@@ -40,6 +43,7 @@ import '../domain/links.dart';
 import '../domain/location_services.dart';
 import '../domain/location_share_repository.dart';
 import '../domain/message.dart';
+import '../domain/message_envelope.dart';
 import '../domain/message_store.dart';
 import '../../notifications/domain/notification_inbox.dart' show isUuidShape;
 import '../domain/pending_push_messages.dart';
@@ -69,9 +73,13 @@ import '../domain/video_gallery.dart';
 import '../domain/voice.dart';
 import 'catch_up_mark.dart';
 import 'chat_drafts.dart';
+import 'group_locker.dart';
+import 'locked_sender.dart';
+import 'locked_votes.dart';
 import 'message_notice_controller.dart';
 import 'message_opener.dart';
 import 'reaction_opener.dart';
+import 'security_code_controller.dart';
 import 'store_write.dart';
 import 'text_locker.dart';
 
@@ -281,7 +289,7 @@ final messageStoreProvider = Provider<MessageStore>(
 
 /// The message store, or null when none is configured (most tests, where the
 /// provider is not overridden). Never throws.
-MessageStore? _storeOf(Ref ref) {
+MessageStore? phoneStoreOf(Ref ref) {
   try {
     return ref.read(messageStoreProvider);
   } catch (_) {
@@ -303,7 +311,7 @@ Future<List<Message>> _pendingLines(
         .read(pendingPushMessagesProvider)
         .pendingPushMessages(ownerId);
     // A message deleted for everyone stays gone: its tombstone beats a saved line.
-    final store = _storeOf(ref);
+    final store = phoneStoreOf(ref);
     final vanished = <String>{
       if (store is VanishedStore)
         for (final c in {for (final m in all) m.conversationId})
@@ -325,7 +333,7 @@ Future<List<Message>> _pendingLines(
 
 /// The push_inbox read side of the message store, or null (no store, or a store without it, such as a test fake). Never throws.
 PushInboxStore? _pushInboxOf(Ref ref) {
-  final store = _storeOf(ref);
+  final store = phoneStoreOf(ref);
   return store is PushInboxStore ? store as PushInboxStore : null;
 }
 
@@ -379,7 +387,7 @@ Future<Set<String>> _writePage(
 /// Ids of the vanished messages of a chat, for a reply quote that points at one. Empty when no store is configured or it keeps no tombstones.
 final vanishedIdsProvider = FutureProvider.autoDispose
     .family<Set<String>, String>((ref, conversationId) async {
-      final store = _storeOf(ref);
+      final store = phoneStoreOf(ref);
       return store is VanishedStore
           ? (store as VanishedStore).vanishedIds(conversationId)
           : const <String>{};
@@ -389,7 +397,7 @@ final vanishedIdsProvider = FutureProvider.autoDispose
 /// upsert on the old instance would re-create rows under the old owner, so the
 /// provider is invalidated and the next read builds a fresh store.
 Future<void> _eraseMessageStore(Ref ref) async {
-  final store = _storeOf(ref);
+  final store = phoneStoreOf(ref);
   if (store == null) return;
   await store.clear();
   // Again, after the store closed and before a fresh one is built: a list
@@ -471,7 +479,23 @@ final sharedMediaProvider = FutureProvider.autoDispose
 final sharedLinksProvider = FutureProvider.autoDispose
     .family<List<SharedLink>, String>((ref, id) async {
       ref.watch(currentUserIdProvider);
+      // The server cannot search a locked text for a link: those come from this phone.
+      final store = phoneStoreOf(ref);
+      final local = <Message>[
+        if (store != null)
+          for (final mark in ['http', 'www'])
+            ...await store.search(mark, conversationId: id, limit: 500),
+      ];
+      if (!ref.mounted) return const [];
+      final asked = await ref.read(chatRepositoryProvider).sharedLinks(id);
+      final byId = {
+        for (final m in local) m.id: m,
+        if (asked case Ok(:final value))
+          for (final m in value) m.id: m,
+      };
+      if (asked case Err(:final failure) when byId.isEmpty) throw failure;
       return sharedLinksIn(
-        await _value(ref.read(chatRepositoryProvider).sharedLinks(id)),
+        byId.values.toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
       );
     }, retry: _never);

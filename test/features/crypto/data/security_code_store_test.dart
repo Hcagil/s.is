@@ -271,6 +271,25 @@ void main() {
       },
     );
 
+    test('inbound: a phone other than the compared one, with no session left, '
+        'clears the mark and waits for the decision', () async {
+      await bob.codes.markVerified(aliceId, keysOf(alice));
+      final alice2 = await Phone.make(aliceId);
+      final m = await alice2.sendFirst(bob);
+      ok(await bob.open(m, from: aliceId, identityKey: alice2.identityKey));
+      expect(await bob.codes.verified(aliceId), isNull);
+      expect((await bob.codes.keyChange(aliceId))?.wasVerified, isTrue);
+      expect(await bob.codes.waitsForDecision(aliceId), isTrue);
+    });
+
+    test('inbound: the compared phone itself keeps the mark', () async {
+      await bob.codes.markVerified(aliceId, keysOf(alice));
+      final m = await alice.sendFirst(bob);
+      ok(await bob.open(m, from: aliceId, identityKey: alice.identityKey));
+      expect(await bob.codes.verified(aliceId), keysOf(alice));
+      expect(await bob.codes.keyChange(aliceId), isNull);
+    });
+
     test('inbound, never verified: a change with wasVerified false', () async {
       await established();
       final alice2 = await Phone.make(aliceId);

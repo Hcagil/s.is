@@ -8,6 +8,7 @@ import '../../../app/route_stack.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/chat_controllers.dart';
+import '../domain/attachment_ref.dart';
 
 /// Opens [paths] full-screen at [index]: swipe between them, pinch to zoom.
 Future<void> openPhotoViewer(
@@ -388,7 +389,7 @@ class _PhotoState extends ConsumerState<_Photo>
             child: Center(
               child: Image.memory(
                 value,
-                key: ValueKey('viewer-image-$path'),
+                key: ValueKey('viewer-image-${AttachmentRef.parse(path).path}'),
                 cacheWidth: widget.cacheWidth,
                 fit: BoxFit.contain,
                 errorBuilder: (_, _, _) => Text(

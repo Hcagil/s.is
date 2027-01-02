@@ -1,5 +1,11 @@
 import '../../../core/failure.dart';
 
+/// What this app can open, as published with its keys (server: lock_level). 1: texts and reactions. 2: every kind of message. 3: groups too.
+const int lockLevelTexts = 1;
+const int lockLevelEveryKind = 2;
+const int lockLevelGroups = 3;
+const int myLockLevel = lockLevelGroups;
+
 /// The text a phone signs to bind its two public keys to its member id. Both phones must build it the same way.
 String deviceStatement(String userId, String identityKey, String signingKey) =>
     'sis-olm-v1|$userId|$identityKey|$signingKey';
@@ -12,6 +18,7 @@ final class ClaimedKeys {
     required this.deviceSignature,
     required this.oneTimeKey,
     required this.isFallback,
+    this.lockLevel = 1,
   });
   final String identityKey;
   final String signingKey;
@@ -20,6 +27,9 @@ final class ClaimedKeys {
   /// A one-time key, or the fallback key when [isFallback].
   final String oneTimeKey;
   final bool isFallback;
+
+  /// What that phone's app can open: 1 texts and reactions, 2 every kind of message, 3 groups too. Only the server's word (no key signs it): a wrong one can stop a send, never open one.
+  final int lockLevel;
 }
 
 /// What the server holds for the signed-in member's own phone.
@@ -60,6 +70,9 @@ abstract interface class KeyDirectory {
 
   /// The keys of [userId]'s phone WITHOUT claiming a one-time key (RPC olm_identity: same gates as claim, no rate-limit use, nothing consumed). The result has an empty [ClaimedKeys.oneTimeKey] and isFallback false; it is good for checking the signature and for encrypting on an existing session, never for opening a new one (use claim for that). Ok(null) when that member has no live published phone or is a bot. Err(DeniedFailure) when not allowed to chat with them (42501).
   Future<Result<ClaimedKeys?>> identity(String userId);
+
+  /// Tells the server what this phone's app can open (RPC set_lock_level); needed after every publish that bound new keys or a new session. Err(DeniedFailure) when this session has no published keys.
+  Future<Result<void>> setLockLevel(int level);
 
   /// This member's own row; Ok(null) when nothing is published yet.
   Future<Result<PublishedStatus?>> status();

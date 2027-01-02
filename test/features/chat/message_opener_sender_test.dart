@@ -154,29 +154,32 @@ void main() {
     );
 
     test(
-      'own plain text, deleted row, empty body, other chat: normal',
+      'own plain text: locked placeholder too, this phone never sent it so',
       () async {
         final out = await afterLocked(
           plain('p2', t: 2, sender: 'me', body: 'mine'),
         );
-        expect(out[1].body, 'mine');
-        final other = await make().open([
-          plain('o2', t: 3, conv: 'c2', body: 'other chat'),
-          plain('e2', t: 3, body: ''),
-          Message(
-            id: 'd2',
-            conversationId: 'c1',
-            senderId: 'bob',
-            body: '',
-            createdAt: at(3),
-            deletion: MessageDeletion.placeholder,
-          ),
-        ]);
-        expect(other[0].body, 'other chat');
-        expect(other[1].body, '');
-        expect(other[2].isDeleted, isTrue);
+        expect(out[1].body, lockedBodyPlaceholder);
       },
     );
+
+    test('deleted row, empty body, other chat: normal', () async {
+      final other = await make().open([
+        plain('o2', t: 3, conv: 'c2', body: 'other chat'),
+        plain('e2', t: 3, body: ''),
+        Message(
+          id: 'd2',
+          conversationId: 'c1',
+          senderId: 'bob',
+          body: '',
+          createdAt: at(3),
+          deletion: MessageDeletion.placeholder,
+        ),
+      ]);
+      expect(other[0].body, 'other chat');
+      expect(other[1].body, '');
+      expect(other[2].isDeleted, isTrue);
+    });
 
     test('as built (known gap R1): an attachment with a caption is not '
         'flagged', () async {

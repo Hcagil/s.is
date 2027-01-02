@@ -229,7 +229,7 @@ void main() {
   );
 
   testWidgets(
-    'a refused text, then a photo in the same chat: the photo is not blocked',
+    'a refused text, then a photo in the same chat: the photo is refused too, never plain and never stuck behind it',
     (WidgetTester t) async {
       final dir = Directory.systemTemp.createTempSync();
       addTearDown(() => dir.deleteSync(recursive: true));
@@ -251,19 +251,17 @@ void main() {
           extension: 'png',
         ),
       ]);
-      // waits for the photo itself; the expect below names what is missing
-      for (var i = 0; i < 200 && a.chat.sentImages.isEmpty; i++) {
+      for (var i = 0; i < 20 && a.queued('c1').isNotEmpty; i++) {
         await t.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );
         await hop(t);
       }
       expect(a.plain, isEmpty, reason: 'sent in plain: ${a.plain}');
-      expect(
-        a.chat.sentImages,
-        hasLength(1),
-        reason: 'the photo is blocked behind the text',
-      );
+      expect(a.chat.sentImages, isEmpty, reason: 'a photo went out readable');
+      expect(a.queued('c1'), isEmpty, reason: 'the line is stuck');
+      expect(a.draft('c1'), 'secret plan');
+      expect(a.notice('c1'), isNotNull);
       await settle(t, a);
     },
   );

@@ -47,6 +47,7 @@ typedef _SessionC = Int32 Function(
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
+  Pointer<Uint8>,
   Int32,
   Pointer<Uint8>,
   Size,
@@ -55,6 +56,7 @@ typedef _SessionC = Int32 Function(
 typedef _Session = int Function(
   Pointer<Uint8>,
   int,
+  Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
@@ -70,6 +72,7 @@ typedef _InboundC = Int32 Function(
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
+  Pointer<Uint8>,
   Int32,
   Pointer<Uint8>,
   Size,
@@ -78,6 +81,7 @@ typedef _InboundC = Int32 Function(
 typedef _Inbound = int Function(
   Pointer<Uint8>,
   int,
+  Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
@@ -215,6 +219,7 @@ Out session({
       k.length,
       m.str(pickle),
       m.str(messageId),
+      nullptr,
       m.str(ct),
       type,
       out,
@@ -247,6 +252,7 @@ Out inbound({
       m.str(accountPickle),
       m.str(identityKey),
       m.str(messageId),
+      nullptr,
       m.str(ct),
       type,
       out,
@@ -499,6 +505,7 @@ void main() {
         acc,
         m.str(f.a.identityKey()),
         m.str(f.firstId),
+        nullptr,
         m.str(b64(f.first)),
         preKeyType,
         out,
@@ -510,6 +517,7 @@ void main() {
         32,
         ses,
         m.str('msg-2'),
+        nullptr,
         m.str(b64(f.reply)),
         normalType,
         out,
@@ -578,26 +586,26 @@ void main() {
         for (var i = 0; i < s.length; i++) {
           final a = [...s]..[i] = n;
           expect(
-            _session(a[0], 32, a[1], a[2], a[3], 1, a[4], 4096, len),
+            _session(a[0], 32, a[1], a[2], n, a[3], 1, a[4], 4096, len),
             1,
             reason: 'session arg $i null',
           );
         }
-        expect(_session(k, 32, ses, mid2, ctR, 1, out, 4096, nl), 1);
+        expect(_session(k, 32, ses, mid2, n, ctR, 1, out, 4096, nl), 1);
 
         final ib = [k, acc, idk, mid, ct, out];
         for (var i = 0; i < ib.length; i++) {
           final a = [...ib]..[i] = n;
           expect(
-            _inbound(a[0], 32, a[1], a[2], a[3], a[4], 0, a[5], 4096, len),
+            _inbound(a[0], 32, a[1], a[2], a[3], n, a[4], 0, a[5], 4096, len),
             1,
             reason: 'inbound arg $i null',
           );
         }
-        expect(_inbound(k, 32, acc, idk, mid, ct, 0, out, 4096, nl), 1);
+        expect(_inbound(k, 32, acc, idk, mid, n, ct, 0, out, 4096, nl), 1);
 
         // The same buffers still work: nothing above was a crash.
-        expect(_session(k, 32, ses, mid2, ctR, 1, out, 4096, len), 0);
+        expect(_session(k, 32, ses, mid2, n, ctR, 1, out, 4096, len), 0);
       } finally {
         m.free();
       }
@@ -616,6 +624,7 @@ void main() {
             32,
             m.str(f.aSessionPickle),
             bad,
+            nullptr,
             m.str(b64(f.reply)),
             1,
             out,

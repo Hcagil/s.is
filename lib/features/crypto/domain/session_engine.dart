@@ -1,6 +1,11 @@
 import '../../../core/failure.dart';
 import 'key_directory.dart';
 
+/// Thrown by a [PlaintextSave.write] writer when the opened text does not belong where it was delivered: the step is rolled back, so the text still opens where it does belong. The engine answers Err(UnreadableMessageFailure).
+final class MisplacedPlaintext implements Exception {
+  const MisplacedPlaintext();
+}
+
 /// Plaintext that is written to the stored message row [messageId] (body and search copy) in the same transaction as the session. If no such row is stored, nothing is written for it.
 final class PlaintextSave {
   const PlaintextSave(this.messageId, this.plaintext) : writer = null;

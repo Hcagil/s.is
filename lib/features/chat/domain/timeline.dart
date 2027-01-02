@@ -67,7 +67,7 @@ List<TimelineEntry> buildTimeline(
   final folded = <MessageEntry>[];
   while (i < messages.length) {
     final m = messages[i];
-    if (m.photoGroup == null || m.isDeleted || !m.hasAttachment) {
+    if (m.photoGroup == null || m.isDeleted || !m.isPhoto) {
       folded.add(MessageEntry(m));
       i++;
       continue;
@@ -77,7 +77,7 @@ List<TimelineEntry> buildTimeline(
         messages[j].photoGroup == m.photoGroup &&
         messages[j].senderId == m.senderId &&
         !messages[j].isDeleted &&
-        messages[j].hasAttachment) {
+        messages[j].isPhoto) {
       j++;
     }
     final run = messages.sublist(i, j);
@@ -104,7 +104,7 @@ List<Message> albumOf(List<Message> messages, Message m) {
       if (x.photoGroup == group &&
           x.senderId == m.senderId &&
           !x.isDeleted &&
-          x.hasAttachment)
+          x.isPhoto)
         x,
   ];
   return run.length >= 2 ? run : [m];

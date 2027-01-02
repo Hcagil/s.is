@@ -77,7 +77,7 @@ class Flaky extends SlowStore implements RowRangeStore {
   }
 
   @override
-  Future<({Message? row, DateTime? from})?> rowAndRange(
+  Future<({Message? row, DateTime? from, DateTime? to})?> rowAndRange(
     String conversationId,
     String messageId,
   ) async {

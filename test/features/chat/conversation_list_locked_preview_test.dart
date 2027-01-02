@@ -18,16 +18,19 @@ import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/chat/application/security_code_controller.dart';
 import 'package:sis/features/chat/data/store/drift_chat_list_snapshot_store.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_store.dart';
+import 'package:sis/features/crypto/domain/security_code_store.dart';
 import 'package:sis/features/notifications/application/push_controller.dart';
 import 'package:sis/features/presence/application/presence_controllers.dart';
 
 import '../../support/fakes.dart';
+import '../../support/security_code_fakes.dart';
 import '../../support/store_spy.dart';
 import '../../support/video_fakes.dart';
 import 'data/store/store_harness.dart';
@@ -73,10 +76,15 @@ void main() {
   Future<void> settle([int ms = 150]) =>
       Future<void>.delayed(Duration(milliseconds: ms));
 
-  ProviderContainer boot({MessageStore? withStore, bool noStore = false}) {
+  ProviderContainer boot({
+    MessageStore? withStore,
+    bool noStore = false,
+    CipherChatMemory? memory,
+  }) {
     final container = ProviderContainer.test(
       overrides: [
         ...videoOverrides(),
+        if (memory != null) cipherChatMemoryProvider.overrideWithValue(memory),
         chatRepositoryProvider.overrideWithValue(chat),
         presenceRepositoryProvider.overrideWithValue(PresenceFake()),
         sessionControllerProvider.overrideWith(_SignedIn.new),
@@ -119,6 +127,29 @@ void main() {
   Conversation shown(String id) =>
       c.read(conversationListProvider).value!.firstWhere((x) => x.id == id);
   int listReads() => chat.calls.where((x) => x == 'conversations').length;
+
+  test('a locked chat shows what this phone opened, not what the server '
+      'says', () async {
+    final memory = FakeSecurityCodeStore();
+    for (final id in ['c1', 'c2', 'c3']) {
+      memory.held[id] = at(3);
+    }
+    await real.upsertAll([
+      msg('m2', conv: 'c2', t: 5, sender: 'u2', body: 'the real words'),
+    ]);
+    chat.conversationsResult = Ok([
+      _chat('c1', 'made up', 5),
+      _chat('c2', 'made up too', 5),
+      _chat('c3', 'from before', 2),
+      _chat('c4', 'never locked', 5),
+    ]);
+    c = boot(memory: memory);
+    await load();
+    expect(shown('c1').lastMessage, _lock);
+    expect(shown('c2').lastMessage, 'the real words');
+    expect(shown('c3').lastMessage, 'from before');
+    expect(shown('c4').lastMessage, 'never locked');
+  });
 
   group('(2) received and opened on this phone', () {
     test('the list load shows the stored text, unread kept', () async {

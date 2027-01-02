@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/backup/domain/backup.dart';
 import 'package:sis/features/backup/domain/backup_server.dart';
 import 'package:sis/features/chat/data/store/drift_backup_source.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
+import 'package:sis/features/chat/domain/message_envelope.dart';
 
 import 'store_harness.dart';
 
@@ -59,6 +62,44 @@ void main() {
     expect(ids.toSet(), equals({'m1', 'm2', 'm3', 'm4'}));
     final broken = r.where((i) => i.broken).map((i) => i.message).toSet();
     expect(broken, equals({'m2', 'm3'}));
+  });
+
+  test('a photo is saved with its key, an edited text under its plain hash, '
+      'and neither comes back once the backup has it', () async {
+    final hash = 'c' * 64;
+    final photo = LockedContent(text: 'look', fileKey: '${'A' * 43}=');
+    await store.upsertAll([
+      photo.on(received('m1', 1), sealed: 'b' * 64),
+      Message(
+        id: 'm2',
+        conversationId: 'c1',
+        senderId: 'u2',
+        body: 'corrected',
+        createdAt: at(2),
+        editedAt: at(3),
+        sealed: '$hash.1790000000000',
+      ),
+    ]);
+    final r = await list();
+    expect([for (final i in r) i.hash], ['b' * 64, hash]);
+    final saved = decodeEnvelope(
+      utf8.decode(r.first.content),
+      'm1',
+      chat: 'c1',
+    )!;
+    expect((saved.text, saved.fileKey), ('look', photo.fileKey));
+    expect(
+      decodeEnvelope(utf8.decode(r.last.content), 'm2', chat: 'c1')!.text,
+      'corrected',
+    );
+    final source = DriftBackupSource(store);
+    await source.markSaved(1, [
+      for (final i in r) (message: i.message, actor: i.actor, hash: i.hash!),
+    ]);
+    expect(
+      await source.pending(BackupRowKind.message, me: 'owner-1', version: 1),
+      isEmpty,
+    );
   });
 
   test('pagination with limit 1', () async {

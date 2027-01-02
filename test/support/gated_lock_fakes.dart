@@ -120,6 +120,9 @@ class GatedOpener implements MessageOpener {
   int calls = 0;
 
   @override
+  Future<void> openGroups() async {}
+
+  @override
   Future<void> openWaiting(String peerUserId) async {
     calls++;
     if (gate != null) await gate!.wait();

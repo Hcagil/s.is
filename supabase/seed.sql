@@ -336,12 +336,23 @@ insert into app_private.allowlist(email) values
   ('es-ben@mail.test'),
   ('es-cy@mail.test'),
   ('es-dan@mail.test'),
+  -- locked groups (test/integration/locked_group_seam_test.dart)
+  ('gs-ana@mail.test'),
+  ('gs-ben@mail.test'),
+  ('gs-cem@mail.test'),
+  ('gs-dan@mail.test'),
   -- locked reactions (test/integration/locked_reaction_repository_test.dart):
   -- ana and ben publish keys and react locked; cy never publishes, so ana's
   -- chat with her stays plain
   ('lr-ana@mail.test'),
   ('lr-ben@mail.test'),
   ('lr-cy@mail.test'),
+  -- locked polls (test/integration/locked_polls_seam_test.dart): ana asks, ben
+  -- answers; cem is with them in the group, dan joins it later
+  ('lpo-ana@mail.test'),
+  ('lpo-ben@mail.test'),
+  ('lpo-cem@mail.test'),
+  ('lpo-dan@mail.test'),
   -- close group (test/integration/close_group_seam_test.dart): boss starts the
   -- groups, mate and other are members
   ('clo-boss@mail.test'),

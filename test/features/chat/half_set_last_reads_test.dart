@@ -127,8 +127,14 @@ void main() {
     for (final (name, cipher, olm) in halfSet) {
       test('$path, $name: placeholder, never plain text', () async {
         served = _row(cipher: cipher, olm: olm);
+        if (path == 'sharedMedia') served['attachment_path'] = 'c1/m1.png';
         final r = await call();
         expect(r, isA<Ok<List<Message>>>());
+        if (path == 'sharedMedia') {
+          // Nothing to open: a page of pictures leaves it out.
+          expect((r as Ok<List<Message>>).value, isEmpty);
+          return;
+        }
         expect(
           (r as Ok<List<Message>>).value.single.body,
           lockedBodyPlaceholder,
@@ -137,11 +143,17 @@ void main() {
     }
     test('control: $path with a plain row keeps its text', () async {
       served = _row();
+      if (path == 'sharedMedia') served['attachment_path'] = 'c1/m1.png';
       final r = await call();
       expect((r as Ok<List<Message>>).value.single.body, _forged);
     });
     test('control: $path with a locked row stays locked', () async {
       served = _row(cipher: 'Y3Q=', olm: 1, body: lockedBodyPlaceholder);
+      if (path == 'sharedMedia') {
+        served['attachment_path'] = 'c1/m1.bin';
+        expect((await call() as Ok<List<Message>>).value, isEmpty);
+        return;
+      }
       final r = await call();
       expect((r as Ok<List<Message>>).value.single.body, lockedBodyPlaceholder);
     });

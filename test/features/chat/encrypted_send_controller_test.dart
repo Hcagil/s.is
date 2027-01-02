@@ -8,9 +8,11 @@
 // testWidgets for its fake clock (the retry ladder).
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sis/core/failure.dart';
@@ -19,9 +21,13 @@ import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/application/chat_drafts.dart';
+import 'package:sis/features/chat/application/locked_sender.dart';
 import 'package:sis/features/chat/application/text_locker.dart';
+import 'package:sis/features/chat/domain/attachment_ref.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/encrypted_message_repository.dart';
+import 'package:sis/features/chat/domain/file_attachment.dart';
+import 'package:sis/features/chat/domain/locked_files.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/message_store.dart'
     show StoreWriteException;
@@ -34,6 +40,7 @@ import 'package:sis/features/presence/application/presence_controllers.dart';
 import '../../support/encrypted_send_fakes.dart';
 import '../../support/fakes.dart';
 import '../../support/key_directory_fakes.dart';
+import '../../support/locked_file_fakes.dart';
 import '../../support/memory_send_queue_store.dart';
 import '../../support/video_fakes.dart';
 
@@ -47,6 +54,7 @@ ClaimedKeys keysOf(String identity, {String otk = ''}) => ClaimedKeys(
   deviceSignature: 'sig-$identity',
   oneTimeKey: otk,
   isFallback: false,
+  lockLevel: myLockLevel,
 );
 
 class _SignedIn extends SessionController {
@@ -109,7 +117,7 @@ class HeldListChat extends ChatFake {
 
 /// One run of the app. [queue] outlives it, as the on-phone store does.
 class App {
-  App(this.queue, {this.engine}) {
+  App(this.queue, {this.engine, List<Override> extra = const []}) {
     engine ??= FakeSessionEngine(queue: queue)..sessions['u2'] = {'idk-bob'};
     chat.conversationsResult = const Ok([
       Conversation(id: 'c1', other: bob),
@@ -130,6 +138,8 @@ class App {
         queuedCiphertextsProvider.overrideWithValue(queue),
         sessionEngineProvider.overrideWithValue(engine),
         encryptedMessageRepositoryProvider.overrideWithValue(enc),
+        lockedFileRepositoryProvider.overrideWithValue(files),
+        ...extra,
       ],
     );
     c.listen(sessionControllerProvider, (_, _) {});
@@ -144,6 +154,7 @@ class App {
   late final dir = FakeKeyDirectory(log);
   late final keys = FakeEngine(log);
   final enc = FakeEncryptedMessageRepository(self: me.userId);
+  final files = FakeLockedFiles();
   late final ProviderContainer c;
 
   SendQueueController get q => c.read(sendQueueProvider.notifier);
@@ -951,16 +962,41 @@ void main() {
       await t.pump(const Duration(seconds: 30));
     });
 
-    testWidgets('a photo with a caption: the old forward, even into a locked '
-        'chat', (t) async {
+    testWidgets('a photo with a caption: locked anew into a locked chat, the '
+        'old forward for the group', (t) async {
       final a = await ready(t);
-      await a.c.read(messagesProvider.notifier).forward(
+      a.chat.storedObjects.add('g1/p.jpg');
+      final r = await a.c.read(messagesProvider.notifier).forward(
+        theirs(body: 'look', attachmentPath: 'g1/p.jpg'),
+        ['c1', 'g1'],
+      );
+      await hop(t);
+      expect(r, isA<Ok<void>>());
+      final s = a.enc.sends.single;
+      final (ref, file) = a.files.uploads.single;
+      expect((s.conversationId, s.forwarded), ('c1', true));
+      expect(s.attachmentPath, 'c1/${s.id}.bin');
+      expect(ref.path, s.attachmentPath);
+      expect((file as LockedPhoto).bytes, pngBytes);
+      final e = envelopeOf(a.engine!.encrypts.single);
+      expect((e['v'], e['t'], e['k']), (2, 'look', ref.key));
+      expect(a.chat.forwarded.single.conversationIds, ['g1']);
+      await t.pump(const Duration(seconds: 30));
+    });
+
+    testWidgets('a photo that cannot be stored locked: the forward stops, '
+        'nothing plain', (t) async {
+      final a = await ready(t);
+      a.chat.storedObjects.add('g1/p.jpg');
+      a.files.answer = const Err(DeniedFailure());
+      final r = await a.c.read(messagesProvider.notifier).forward(
         theirs(body: 'look', attachmentPath: 'g1/p.jpg'),
         ['c1'],
       );
       await hop(t);
+      expect(r, isA<Err<void>>());
       expect(a.enc.sends, isEmpty);
-      expect(a.chat.forwarded.single.conversationIds, ['c1']);
+      expect(a.chat.forwarded, isEmpty);
       await t.pump(const Duration(seconds: 30));
     });
 
@@ -979,6 +1015,107 @@ void main() {
       }, isA<DeniedFailure>());
       expect(a.enc.sends, isEmpty);
       expect(a.chat.forwarded, isEmpty);
+      await t.pump(const Duration(seconds: 30));
+    });
+  });
+
+  group('a file from the queue', () {
+    late Directory dir;
+    late PickedFile file;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('sis_locked_');
+      final f = File('${dir.path}/plan.pdf')..writeAsStringSync('the plan');
+      file = PickedFile(
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        path: f.path,
+        name: 'plan.pdf',
+        mime: 'application/pdf',
+        size: 8,
+      );
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    const lost = NetworkFailure('lost', retryable: true);
+
+    testWidgets('locked first, then stored, then sent: the server gets a path '
+        'that says nothing', (t) async {
+      final a = App(MemorySendQueueStore());
+      await hop(t);
+      a.q.enqueueFile('c1', file);
+      await hop(t);
+      final s = a.enc.sends.single;
+      final (ref, sent) = a.files.uploads.single;
+      expect(s.attachmentPath, 'c1/${file.id}.bin');
+      expect(
+        (ref.path, AttachmentRef.isKey(ref.key!)),
+        (s.attachmentPath, true),
+      );
+      expect((sent as LockedDocument).path, file.path);
+      final e = envelopeOf(a.engine!.encrypts.single);
+      expect((e['v'], e['k']), (2, ref.key));
+      expect((e['f']! as Map)['n'], 'plan.pdf');
+      expect(a.queued('c1'), isEmpty);
+      await t.pump(const Duration(seconds: 30));
+    });
+
+    testWidgets('the answer is lost and the app starts again: the same locked '
+        'message and the same key', (t) async {
+      final queue = MemorySendQueueStore();
+      final a = App(queue);
+      await hop(t);
+      a.enc.sendAnswers.add(const Err(lost));
+      a.q.enqueueFile('c1', file);
+      await hop(t);
+      expect(a.enc.sends, hasLength(1));
+      a.c.dispose();
+      await t.pump(const Duration(seconds: 30));
+      final b = App(queue);
+      await hop(t);
+      await t.pump(const Duration(seconds: 1));
+      await hop(t);
+      expect(b.enc.sends.single.ciphertext, a.enc.sends.first.ciphertext);
+      expect(b.enc.sends.single.id, file.id);
+      expect(b.engine!.encrypts, isEmpty, reason: 'locked once only');
+      expect(b.files.uploads.single.$1.key, a.files.uploads.first.$1.key);
+      expect(b.queued('c1'), isEmpty);
+      await t.pump(const Duration(seconds: 30));
+    });
+
+    testWidgets('the file cannot be stored: no message without it', (t) async {
+      final a = App(MemorySendQueueStore());
+      await hop(t);
+      a.files.answer = const Err(lost);
+      a.q.enqueueFile('c1', file);
+      await hop(t);
+      expect(a.files.uploads, isNotEmpty);
+      expect(a.enc.sends, isEmpty);
+      expect(a.queued('c1'), [file.id], reason: 'it waits');
+      a.c.dispose();
+    });
+
+    testWidgets('the other app is too old: nothing is locked or stored', (
+      t,
+    ) async {
+      final a = App(MemorySendQueueStore());
+      a.dir.identityAnswer = const Ok(
+        ClaimedKeys(
+          identityKey: 'idk-bob',
+          signingKey: 'sign-idk-bob',
+          deviceSignature: 'sig-idk-bob',
+          oneTimeKey: '',
+          isFallback: false,
+        ),
+      );
+      await hop(t);
+      a.q.enqueueFile('c1', file);
+      await hop(t);
+      expect(a.engine!.encrypts, isEmpty);
+      expect(a.files.uploads, isEmpty);
+      expect(a.enc.sends, isEmpty);
+      expect(
+        a.c.read(draftsProvider.notifier).consumeFailure('c1'),
+        isA<PeerAppOldFailure>(),
+      );
       await t.pump(const Duration(seconds: 30));
     });
   });

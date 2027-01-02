@@ -80,6 +80,7 @@ void main() {
       engine: () => engineWired ? engine : null,
       store: () => store,
       peerKey: peerKeys.call,
+      maxWaiting: 200,
     );
     addTearDown(o.dispose);
     return o;
@@ -370,7 +371,7 @@ void main() {
       },
     );
 
-    test('the waiting list keeps at most 200 rows', () async {
+    test('the waiting list keeps at most so many rows', () async {
       var session = false;
       for (var i = 0; i < 205; i++) {
         engine.answer[ct('w$i')] = () => session

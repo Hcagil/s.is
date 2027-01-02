@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../../../backup/domain/backup.dart';
 import '../../../backup/domain/backup_server.dart';
 import '../../domain/encrypted_message_repository.dart';
+import '../../domain/message.dart';
 import '../../domain/message_envelope.dart';
 import '../../domain/reaction_envelope.dart';
 import 'drift_message_store.dart';
@@ -12,8 +13,12 @@ import 'message_row_mapper.dart';
 import 'store_database.dart';
 
 // Invalid JSON in one row must not fail the whole query.
-const _sh =
+const _seal =
     "CASE WHEN json_valid(m.extra) THEN json_extract(m.extra, '\$.sh') END";
+
+// The hash alone, without the time of an edit (see readSealed).
+const _sh =
+    "CASE WHEN instr($_seal, '.') > 0 THEN substr($_seal, 1, instr($_seal, '.') - 1) ELSE $_seal END";
 
 /// What the phone's encrypted store holds that the backup does not yet have.
 final class DriftBackupSource implements BackupSource {
@@ -96,17 +101,18 @@ LIMIT ?6
             kind: BackupRowKind.message,
             order: stored.createdAt,
             // Own: the hash noted when it was sent, never one read back.
-            hash: own ? r.readNullable<String>('b_cipher') : m.sealed,
+            hash: own
+                ? r.readNullable<String>('b_cipher')
+                : switch (m.sealed) {
+                    final sealed? => readSealed(sealed).hash,
+                    null => null,
+                  },
             changed:
                 isLockedPlaceholder(m.body) ||
                 (own && noted != null && noted != backupContentHash(m)),
             editedHere: m.editedAt != null,
             judged: r.read<String>('b_judged'),
-            content: Uint8List.fromList(
-              utf8.encode(
-                encodeEnvelope(id: m.id, text: m.body, card: m.linkPreview),
-              ),
-            ),
+            content: Uint8List.fromList(utf8.encode(_envelopeOf(m))),
           ),
         );
       } catch (_) {
@@ -129,6 +135,19 @@ LIMIT ?6
       }
     }
     return items;
+  }
+
+  /// A text as ever; any other kind with everything its envelope held.
+  static String _envelopeOf(Message m) {
+    final content = LockedContent.of(m);
+    return content.rich
+        ? encodeContent(
+            m.id,
+            content,
+            chat: m.conversationId,
+            edit: readSealed(m.sealed ?? '').edit,
+          )
+        : encodeEnvelope(id: m.id, text: m.body, card: m.linkPreview);
   }
 
   Future<List<BackupItem>> _reactions(

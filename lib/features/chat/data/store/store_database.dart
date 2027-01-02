@@ -20,13 +20,14 @@ part 'store_database.g.dart';
     BackupSent,
     BackupSaved,
     BackupSkipped,
+    PollBallots,
   ],
 )
 class StoreDatabase extends _$StoreDatabase {
   StoreDatabase(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -35,7 +36,7 @@ class StoreDatabase extends _$StoreDatabase {
       for (final sql in _ftsStatements) {
         await customStatement(sql);
       }
-      for (final sql in _pushInboxTriggers) {
+      for (final sql in [..._pushInboxTriggers, ..._pollBallotTriggers]) {
         await customStatement(sql);
       }
       for (final sql in _backupTriggers) {
@@ -70,6 +71,24 @@ class StoreDatabase extends _$StoreDatabase {
           await customStatement(sql);
         }
       }
+      // v8 added poll_ballots (what each member said about a locked poll) and the triggers that remove it with its message.
+      if (from < 8) {
+        await m.createTable(pollBallots);
+        for (final sql in _pollBallotTriggers) {
+          await customStatement(sql);
+        }
+        // And push_inbox.content (an opened photo, file, place...) and send_queue.locked_for. A table made just above has them already.
+        for (final (table, column) in <(TableInfo, GeneratedColumn)>[
+          (pushInbox, pushInbox.content),
+          (sendQueueRows, sendQueueRows.lockedFor),
+        ]) {
+          final has = await customSelect(
+            'SELECT 1 FROM pragma_table_info(?) WHERE name = ?',
+            variables: [Variable(table.actualTableName), Variable(column.name)],
+          ).get();
+          if (has.isEmpty) await m.addColumn(table, column);
+        }
+      }
     },
   );
 }
@@ -78,6 +97,12 @@ class StoreDatabase extends _$StoreDatabase {
 const _pushInboxTriggers = <String>[
   'CREATE TRIGGER IF NOT EXISTS push_inbox_ai AFTER INSERT ON messages BEGIN DELETE FROM push_inbox WHERE message_id = new.id; END',
   'CREATE TRIGGER IF NOT EXISTS push_inbox_au AFTER UPDATE ON messages BEGIN DELETE FROM push_inbox WHERE message_id = new.id; END',
+];
+
+/// A ballot goes with its message: removed from the phone, or deleted for everyone.
+const _pollBallotTriggers = <String>[
+  'CREATE TRIGGER IF NOT EXISTS poll_ballots_ad AFTER DELETE ON messages BEGIN DELETE FROM poll_ballots WHERE message_id = old.id; END',
+  'CREATE TRIGGER IF NOT EXISTS poll_ballots_au AFTER UPDATE ON messages WHEN new.deleted IS NOT NULL BEGIN DELETE FROM poll_ballots WHERE message_id = new.id; END',
 ];
 
 /// A message removed from the phone takes its backup rows with it, whichever

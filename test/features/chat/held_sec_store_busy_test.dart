@@ -117,7 +117,7 @@ class EditAfterLook extends SlowStore implements RowRangeStore {
   Future<void> Function()? between;
 
   @override
-  Future<({Message? row, DateTime? from})?> rowAndRange(
+  Future<({Message? row, DateTime? from, DateTime? to})?> rowAndRange(
     String conversationId,
     String messageId,
   ) async {

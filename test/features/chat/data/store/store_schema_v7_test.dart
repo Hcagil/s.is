@@ -92,19 +92,19 @@ void main() {
     const ReadMark(userId: 'u3', shares: false),
   ];
 
-  test('A. new store has user_version 7 and both tables', () async {
+  test('A. new store has user_version 8 and both tables', () async {
     final s = messages();
     final version = await s.run<int>(-1, (db) async {
       final r = await db.customSelect('PRAGMA user_version').getSingle();
       return r.read<int>('user_version');
     });
-    expect(version, 7);
+    expect(version, 8);
     final tableSet = await tables(s);
     expect(tableSet.contains('backup_sent'), isTrue);
     expect(tableSet.contains('backup_saved'), isTrue);
   });
 
-  test('B. upgrade 6 to 7 keeps data', () async {
+  test('B. upgrade from 6 keeps data', () async {
     final s = messages();
     await s.reconcilePage(
       'c1',
@@ -143,7 +143,7 @@ void main() {
       final r = await db.customSelect('PRAGMA user_version').getSingle();
       return r.read<int>('user_version');
     });
-    expect(version, 7);
+    expect(version, 8);
     expect(before, equals(after));
     expect(
       await tables(s3),
@@ -164,7 +164,7 @@ void main() {
       final r = await db.customSelect('PRAGMA user_version').getSingle();
       return r.read<int>('user_version');
     });
-    expect(version, 7);
+    expect(version, 8);
     final backup = await q(s2, 'SELECT * FROM backup_sent');
     expect(backup.length, 1);
     final newest = await s2.newest('c1');
@@ -195,7 +195,7 @@ void main() {
       final r = await db.customSelect('PRAGMA user_version').getSingle();
       return r.read<int>('user_version');
     });
-    expect(version, 7);
+    expect(version, 8);
     final tableSet = await tables(s2);
     expect(tableSet.contains('backup_sent'), isTrue);
     expect(tableSet.contains('backup_saved'), isTrue);

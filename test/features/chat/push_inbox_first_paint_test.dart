@@ -76,7 +76,13 @@ void main() {
   });
 
   /// The notification saves [id] with the app closed (or not reading).
-  void push(String id, String body, {String conv = 'c1', int minutes = 1}) {
+  void push(
+    String id,
+    String body, {
+    String conv = 'c1',
+    int minutes = 1,
+    String? content,
+  }) {
     final code = writePushInbox(
       path: storeFileIn(h.dir).path,
       keyHex: key,
@@ -84,6 +90,7 @@ void main() {
       messageId: id,
       peerUserId: conv == 'c1' ? 'alice' : 'carol',
       body: body,
+      content: content,
       sealed: 'ab' * 32,
       receivedAtMicros: _t0
           .add(Duration(minutes: minutes))
@@ -183,6 +190,35 @@ void main() {
       expect((n1.body, n1.senderId), ('first', 'alice'));
       chat.releaseMessages();
     });
+
+    test(
+      'a photo and a place are a photo and a place, not their words',
+      () async {
+        const photo = '00000000-0000-4000-8000-000000000001';
+        const place = '00000000-0000-4000-8000-000000000002';
+        final key = '${'A' * 43}=';
+        push(
+          photo,
+          'Photo',
+          content: '{"v":2,"i":"$photo","t":"","k":"$key","pv":"iVBORw=="}',
+        );
+        push(
+          place,
+          'Location',
+          minutes: 2,
+          content: '{"v":2,"i":"$place","t":"Quay","loc":[41.5,29.5]}',
+        );
+        final c = await app();
+        expect(await firstPaint(c, 'c1'), ['m1', photo, place]);
+        final shown = c.read(messagesProvider).value!;
+        expect(shown[1].body, isEmpty);
+        expect(shown[1].attachmentPath, 'c1/$photo.bin#k=$key');
+        expect(shown[1].attachmentPreview, isNotNull);
+        expect(shown[2].body, 'Quay');
+        expect(shown[2].location?.lat, 41.5);
+        chat.releaseMessages();
+      },
+    );
 
     test('a chat with only a push row shows it', () async {
       push('x1', 'carol push', conv: 'c2');

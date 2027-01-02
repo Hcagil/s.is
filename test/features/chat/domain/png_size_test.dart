@@ -107,4 +107,30 @@ void main() {
       expect(pngDimensions(header), equals((width: 24, height: 12)));
     });
   });
+
+  group('webpDimensions', () {
+    Uint8List webp(String chunk, List<int> size, {int at = 26}) => Uint8List(30)
+      ..setAll(0, 'RIFF'.codeUnits)
+      ..setAll(8, 'WEBP'.codeUnits)
+      ..setAll(12, chunk.codeUnits)
+      ..setAll(at, size);
+
+    test('reads a lossy picture and one with transparency', () {
+      expect(webpDimensions(webp('VP8 ', [24, 0, 32, 0])), (
+        width: 24,
+        height: 32,
+      ));
+      expect(webpDimensions(webp('VP8X', [23, 0, 0, 31, 0, 0], at: 24)), (
+        width: 24,
+        height: 32,
+      ));
+    });
+
+    test('null for anything else', () {
+      expect(webpDimensions(null), isNull);
+      expect(webpDimensions(buildHeader(24, 12)), isNull);
+      expect(webpDimensions(webp('VP8 ', [0, 0, 0, 0])), isNull);
+      expect(webpDimensions(webp('XXXX', [24, 0, 32, 0])), isNull);
+    });
+  });
 }

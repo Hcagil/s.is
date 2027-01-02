@@ -1,7 +1,8 @@
 import 'voice.dart';
 
 /// The maximum a file message may weigh (the server bucket enforces the same).
-const int maxFileBytes = 50 * 1024 * 1024;
+/// 64 KB less than the server's 50 MB, so a file still fits after it was locked.
+const int maxFileBytes = 50 * 1024 * 1024 - 64 * 1024;
 
 /// The file a stored message carries: its original name, MIME type and size in bytes.
 final class AttachedFile {
@@ -58,6 +59,7 @@ final class PickedFile {
     this.thumbPath,
     this.waveform,
     this.transcript,
+    this.forwarded = false,
   });
 
   /// The ID of the message that will carry this file.
@@ -86,6 +88,9 @@ final class PickedFile {
 
   /// Voice messages: the words, made on the sender's phone, or null.
   final String? transcript;
+
+  /// A copy of a file from another conversation.
+  final bool forwarded;
 
   /// Returns an attached file representation of this picked file.
   AttachedFile get attached => AttachedFile(

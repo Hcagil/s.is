@@ -78,7 +78,10 @@ class Rig {
     olmPickleStoreProvider.overrideWithValue(FakePickleStore(log)),
     pickleKeyStoreProvider.overrideWithValue(FakePickleKeys()),
     securityCodeStoreProvider.overrideWithValue(store),
+    sendGuardProvider.overrideWithValue(guard),
   ];
+
+  final guard = FakeSendGuard();
 
   /// The peer's phone was replaced: a new session on the new key (the store
   /// clears the mark and records the change) and the directory follows.
@@ -211,6 +214,33 @@ void main() {
         expect(find.text(l.securityCodeMatches), findsNothing);
       });
 
+      testWidgets('new keys wait: their code, the reason and Send without '
+          'checking, which lifts the wait and marks nothing', (t) async {
+        final r = Rig()
+          ..guard.waiting.add(peerId)
+          ..dir.identityAnswer = Ok(dirKeys(cSeq));
+        await pumpPage(t, r, locale: locale);
+        expect(find.textContaining(seqLastLine), findsOneWidget);
+        expect(find.text(l.securityCodeMatches), findsOneWidget);
+        expect(find.text(l.securityCodeWaits('Bob')), findsOneWidget);
+        final accept = find.text(l.securityCodeAccept);
+        await t.ensureVisible(accept);
+        await go(t);
+        await t.tap(accept);
+        await go(t);
+        expect(r.guard.waiting, isEmpty);
+        expect(r.store.marks, isEmpty);
+        expect(find.text(l.securityCodeWaits('Bob')), findsNothing);
+      });
+
+      testWidgets('nothing waits: no reason and no Send without checking', (
+        t,
+      ) async {
+        await pumpPage(t, Rig(), locale: locale);
+        expect(find.text(l.securityCodeWaits('Bob')), findsNothing);
+        expect(find.text(l.securityCodeAccept), findsNothing);
+      });
+
       testWidgets('key mismatch: no code and no buttons', (t) async {
         final r = Rig()..dir.identityAnswer = Ok(dirKeys(cSeq));
         await pumpPage(t, r, locale: locale);
@@ -255,8 +285,8 @@ void main() {
         expect(
           find.text(
             lang == 'tr'
-                ? 'Yazılı mesajlar uçtan uca şifrelidir. Doğrulamak için dokunun.'
-                : 'Text messages are end-to-end encrypted. Tap to verify.',
+                ? 'Mesajlar uçtan uca şifrelidir. Doğrulamak için dokunun.'
+                : 'Messages are end-to-end encrypted. Tap to verify.',
           ),
           findsOneWidget,
         );

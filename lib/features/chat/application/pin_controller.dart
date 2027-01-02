@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/failure.dart';
 import '../../auth/application/session_controller.dart';
 import '../domain/conversation.dart';
+import '../domain/encrypted_message_repository.dart';
 import '../domain/message.dart';
 import 'chat_controllers.dart';
 import 'group_controller.dart';
@@ -27,10 +28,21 @@ final pinnedMessageProvider = FutureProvider.autoDispose
       final r = await ref
           .read(chatPinRepositoryProvider)
           .pinnedMessage(conversationId, id);
-      return switch (r) {
+      final found = switch (r) {
         Ok(:final value) => value,
         Err() => null,
       };
+      if (found == null || !isLockedPlaceholder(found.body)) return found;
+      // The server holds a locked message only: its words are on this phone.
+      try {
+        final near = await ref
+            .read(messageStoreProvider)
+            .around(conversationId, id, each: 0);
+        final own = near.where((m) => m.id == id).firstOrNull;
+        return own == null || own.isDeleted ? found : own;
+      } catch (_) {
+        return found;
+      }
     });
 
 /// Whether the signed-in member may pin a message here: never in the SIS

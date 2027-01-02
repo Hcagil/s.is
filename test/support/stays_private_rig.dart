@@ -92,7 +92,11 @@ final plainAnswers = <(String, void Function(Rig))>[
   ),
   (
     'the answer says the partner has no keys',
-    (a) => a.dir.identityAnswer = const Ok(null),
+    (a) {
+      a.dir.identityAnswer = const Ok(null);
+      // A session would say that this phone locked for them before.
+      a.engine.sessions.clear();
+    },
   ),
 ];
 

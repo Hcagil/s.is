@@ -62,6 +62,8 @@ class _HeldAnswer extends FakeEncryptedMessageRepository {
     required int olmType,
     String? replyTo,
     bool forwarded = false,
+    String? attachmentPath,
+    String? earlier,
   }) async {
     final r = await super.send(
       id: id,
@@ -70,6 +72,7 @@ class _HeldAnswer extends FakeEncryptedMessageRepository {
       olmType: olmType,
       replyTo: replyTo,
       forwarded: forwarded,
+      attachmentPath: attachmentPath,
     );
     if (gate != null) await gate!.future;
     return r;

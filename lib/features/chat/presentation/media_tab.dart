@@ -27,7 +27,7 @@ class _MediaTab extends ConsumerWidget {
           ),
           itemCount: paths.length,
           itemBuilder: (context, i) => GestureDetector(
-            key: ValueKey('media-${paths[i]}'),
+            key: ValueKey('media-${AttachmentRef.parse(paths[i]).path}'),
             onTap: () => openPhotoViewer(context, paths, i),
             child: _Thumb(paths[i]),
           ),

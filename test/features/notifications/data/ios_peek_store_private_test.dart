@@ -31,9 +31,11 @@ typedef _SaveC = Int32 Function(
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
+  Pointer<Uint8>,
   Int64,
 );
 typedef _Save = int Function(
+  Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
@@ -76,6 +78,7 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late _Save save;
   late _Save plain;
+  late _Save groupSave;
   late String lockTool;
   late StoreHarness h;
   late String key;
@@ -86,6 +89,7 @@ void main() {
     final lib = DynamicLibrary.open(so);
     save = lib.lookupFunction<_SaveC, _Save>('sis_peek_save_private');
     plain = lib.lookupFunction<_SaveC, _Save>('sis_peek_save');
+    groupSave = lib.lookupFunction<_SaveC, _Save>('sis_peek_save_group');
     File(so).deleteSync();
     lockTool = await buildLockTool();
   });
@@ -119,6 +123,7 @@ void main() {
       _c(n(id)),
       _c(n(peer)),
       _c(n(body)),
+      nullptr, // a text
       _c(n(sealed ?? _sealed)),
     ];
     try {
@@ -130,6 +135,7 @@ void main() {
         args[4],
         args[5],
         args[6],
+        args[7],
         at(t).microsecondsSinceEpoch,
       );
     } finally {
@@ -265,6 +271,39 @@ void main() {
     expect(await held(), isNull);
   });
 
+  test('a group save marks the chat and that it is a group, and only a chat '
+      'with no partner takes the row', () async {
+    String? every(String chat) {
+      final db = raw();
+      try {
+        return db
+            .select('SELECT value FROM meta WHERE key = ?', [
+              'held:every:$chat',
+            ])
+            .map((r) => r.values.first as String)
+            .firstOrNull;
+      } finally {
+        db.close();
+      }
+    }
+
+    // c1 is a private chat here: nothing of a group gets in.
+    expect(write(fn: groupSave), 3);
+    expect(rawRows(), isEmpty);
+    expect(await held(), isNull);
+    expect(every('c1'), isNull);
+    final db = raw();
+    db.execute("UPDATE conversations SET json = '{}' WHERE id = 'c1'");
+    db.close();
+    expect(write(fn: groupSave), 0);
+    expect(rawRows(), hasLength(1));
+    expect(await held(), far);
+    expect(every('c1'), '$far');
+    // A group this phone does not know yet: no row, both marks.
+    expect(write(fn: groupSave, conv: 'g9', id: 'n9'), 3);
+    expect(every('g9'), isNotNull);
+  });
+
   test('plain save (sis_peek_save): row, no mark', () async {
     expect(write(fn: plain), 0);
     expect(rawRows(), hasLength(1));
@@ -301,7 +340,7 @@ void main() {
         .where((l) => l.contains('PeekStoreReader.save('))
         .toList();
     expect(calls, hasLength(2));
-    expect(calls[0], contains('privateText: true'));
-    expect(calls[1], contains('privateText: false'));
+    expect(calls[0], contains('? .group : .privateChat'));
+    expect(calls[1], contains('mark: .none'));
   });
 }

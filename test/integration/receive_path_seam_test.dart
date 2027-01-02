@@ -153,6 +153,9 @@ class _Recording implements MessageOpener {
   void forget(String id) => forgotten.add(id);
 
   @override
+  Future<void> openGroups() async {}
+
+  @override
   Future<void> openWaiting(String peerUserId) async {}
 }
 
@@ -184,6 +187,9 @@ class _Scripted implements MessageOpener {
   final forgotten = <String>[];
   @override
   void forget(String id) => forgotten.add(id);
+
+  @override
+  Future<void> openGroups() async {}
 
   @override
   Future<void> openWaiting(String peerUserId) async {}

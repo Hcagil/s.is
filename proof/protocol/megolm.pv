@@ -1,0 +1,191 @@
+(* Group locking: Megolm (vodozemac) sessions announced with the maker's
+   signature, keys handed out over Olm by the maker's own phone, a key asked
+   for by a member, a member who leaves or joins, and a stolen session key.
+
+   Abstraction of Megolm (see README): a session is a ratchet r0 -> r1 -> r2
+   (one-way, h) and an Ed25519 signing key whose public half is the session
+   id. Message j is locked with a key derived from r_j and signed with the
+   session's signing key. A key exported at index j is (r_j, j, session id):
+   it opens messages j and later, never earlier, and it cannot sign. Three
+   indices stand for the whole chain.
+
+   Olm between two phones is an authenticated encryption from one phone's
+   identity key to the other's (proved for the Olm handshake in olm.pv, with
+   the directory switch on). The directory is honest here.
+
+   Parties: A makes sessions, B reads them; M is a member the attacker holds
+   (one who is in a session, removed before a later one, or joins later).
+
+   Switches (the server is the attacker in every run):
+   ROSTER  a key goes only to a phone in the roster the server gives, and
+           that roster is true;
+   HIST    the first message the server names for a member who asks is the
+           first one that member may read. *)
+
+free c: channel.
+
+type principal.
+type skey.
+type pkey.
+type idx.
+
+free A, B, M: principal.
+const i0, i1, i2: idx [data].
+
+fun spk(skey): pkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; checksign(sign(m, k), spk(k)) = m.
+
+(* Olm from one phone to another *)
+fun opk(skey): pkey.
+fun oenc(bitstring, skey, pkey): bitstring.
+reduc forall m: bitstring, x: skey, y: skey; odec(oenc(m, x, opk(y)), y, opk(x)) = m.
+
+(* Megolm ratchet and message keys *)
+type key.
+fun h(key): key.
+fun mk(key): key.
+fun aenc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; adec(aenc(m, k), k) = m.
+
+(* The ratchet value at index j from the one at index f, for j >= f only *)
+reduc forall r: key; adv(r, i0, i0) = r;
+      forall r: key; adv(r, i0, i1) = h(r);
+      forall r: key; adv(r, i0, i2) = h(h(r));
+      forall r: key; adv(r, i1, i1) = r;
+      forall r: key; adv(r, i1, i2) = h(r);
+      forall r: key; adv(r, i2, i2) = r.
+
+fun idk(principal): skey [private].
+fun sk(principal): skey [private].
+
+const tGroup, tShare: bitstring [data].
+
+table directory(principal, pkey, pkey).
+table roster(pkey, principal, idx).
+table inbound(principal, pkey, bitstring, principal, key, idx).
+
+event SentG(principal, bitstring, bitstring, bitstring).
+event AcceptG(principal, principal, bitstring, bitstring, bitstring).
+event Kept(principal, pkey, principal).
+event Corrupt(principal).
+
+free sec0, sec1, sec2: bitstring [private].
+
+(*@IF FULL*)
+(* Sender authenticity, bound to chat and message id: what B shows in chat g
+   under p's name for message id i, p locked for chat g with id i. *)
+query p: principal, g: bitstring, i: bitstring, m: bitstring;
+  event(AcceptG(B, p, g, i, m)) ==> event(SentG(p, g, i, m)) || event(Corrupt(p)).
+(*@END*)
+
+(* sec0: message 0 of a session not made for M; M may have joined later
+   without the history, and index 1 may be stolen.
+   sec1: message 1 of such a session whose index 1 was not stolen.
+   sec2: message 2 of a session M was never handed and that was not stolen
+   (a member removed before the session was made is such an M). *)
+query attacker(sec0).
+query attacker(sec1).
+query attacker(sec2).
+
+(*@IF FULL*)
+(* Sanity: honest runs get through (ProVerif must answer "false") *)
+query g: bitstring, i: bitstring, m: bitstring; event(AcceptG(B, A, g, i, m)).
+query s: pkey; event(Kept(B, s, A)).
+(*@END*)
+
+let Maker =
+  !(
+    in(c, (g: bitstring, withM: bool, joinM: bool, stolen: bool));
+    new sgk: skey;
+    new r0: key;
+    let sid = spk(sgk) in
+    let r1 = h(r0) in
+    let r2 = h(r1) in
+    (* the announcement: this phone's signature over user, chat and session *)
+    out(c, (sid, g, A, sign((A, g, sid), sk(A))));
+    insert roster(sid, B, i0);
+    out(c, oenc((tShare, sid, g, A, spk(sk(A)), r0, i0, sid), idk(A), opk(idk(B))));
+    (
+      if withM then (
+        insert roster(sid, M, i0);
+        out(c, oenc((tShare, sid, g, A, spk(sk(A)), r0, i0, sid), idk(A), opk(idk(M))))
+      )
+    ) | (
+      new n0: bitstring; new n1: bitstring; new n2: bitstring;
+      new id0: bitstring; new id1: bitstring; new id2: bitstring;
+      let t0 = (if withM then n0 else sec0) in
+      let t1 = (if withM then n1 else if stolen then n1 else sec1) in
+      let t2 = (if withM then n2 else if stolen then n2 else if joinM then n2 else sec2) in
+      let c0 = aenc((tGroup, id0, g, t0), mk(r0)) in
+      let c1 = aenc((tGroup, id1, g, t1), mk(r1)) in
+      let c2 = aenc((tGroup, id2, g, t2), mk(r2)) in
+      event SentG(A, g, id0, t0);
+      out(c, (sid, i0, c0, sign((i0, c0), sgk)));
+      event SentG(A, g, id1, t1);
+      out(c, (sid, i1, c1, sign((i1, c1), sgk)));
+      (
+        (* M joins without the history: its key starts at the next message *)
+        if joinM then (
+          insert roster(sid, M, i2);
+          out(c, oenc((tShare, sid, g, A, spk(sk(A)), r2, i2, sid), idk(A), opk(idk(M))))
+        )
+      ) | (
+        event SentG(A, g, id2, t2);
+        out(c, (sid, i2, c2, sign((i2, c2), sgk)))
+      ) | (
+        if stolen then out(c, r1)
+      )
+    ) | (
+      (* a phone asks for this session's key from message [first] on *)
+      !(
+        in(c, (=sid, who: principal, first: idx));
+        get directory(=who, whoKey, whoSign) in
+(*@IF ROSTER*)
+(*@IF HIST*)
+        get roster(=sid, =who, =first) in
+(*@END*)
+(*@END*)
+(*@IF ROSTER*)
+(*@IF NOHIST*)
+        get roster(=sid, =who, from) in
+(*@END*)
+(*@END*)
+        out(c, oenc((tShare, sid, g, A, spk(sk(A)), adv(r0, i0, first), first, sid), idk(A), whoKey))
+      )
+    )
+  ).
+
+(* B takes in a key the server says [from] handed out for [maker]'s session. *)
+let TakeKey =
+  !(
+    in(c, (sid: pkey, g: bitstring, maker: principal, signing: pkey, sig: bitstring, from: principal, ct: bitstring));
+    (* only the maker's own phone hands out its key, signed with its own key *)
+    if from = maker then
+    get directory(=from, fromKey, fromSign) in
+    if signing = fromSign then
+    let (=tShare, =sid, =g, =maker, =signing, r: key, first: idx, sessionKey: pkey) = odec(ct, idk(B), fromKey) in
+    if sessionKey = sid then
+    if checksign(sig, signing) = (maker, g, sid) then
+    event Kept(B, sid, maker);
+    insert inbound(B, sid, g, maker, r, first)
+  ).
+
+(* B opens a row of chat [g] the server says [sender] wrote with id [i]. *)
+let Open =
+  !(
+    in(c, (g: bitstring, sender: principal, i: bitstring, sid: pkey, j: idx, ct: bitstring, msig: bitstring));
+    get inbound(=B, =sid, =g, =sender, r, first) in
+    if checksign(msig, sid) = (j, ct) then
+    let (=tGroup, =i, =g, t: bitstring) = adec(ct, mk(adv(r, first, j))) in
+    event AcceptG(B, sender, g, i, t)
+  ).
+
+process
+  insert directory(A, opk(idk(A)), spk(sk(A)));
+  insert directory(B, opk(idk(B)), spk(sk(B)));
+  insert directory(M, opk(idk(M)), spk(sk(M)));
+  event Corrupt(M);
+  out(c, (idk(M), sk(M)));
+  out(c, (opk(idk(A)), spk(sk(A)), opk(idk(B)), spk(sk(B))));
+  (Maker | TakeKey | Open)

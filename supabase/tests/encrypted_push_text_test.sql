@@ -105,8 +105,8 @@ reset role;
 
 -- 1 the shape ----------------------------------------------------------------
 select ok(pg_get_function_result('public.push_targets(uuid)'::regprocedure)
-            like '%, ciphertext text, olm_type smallint, sender_key text, sender_id uuid, encrypted boolean)',
-  'push_targets ends with ciphertext text, olm_type smallint, sender_key text, sender_id uuid, encrypted boolean');
+            like '%, ciphertext text, olm_type smallint, sender_key text, sender_id uuid, encrypted boolean, key_ciphertext text, key_olm_type smallint)',
+  'push_targets ends with ciphertext text, olm_type smallint, sender_key text, sender_id uuid, encrypted boolean and the two of a group key');
 select ok(pg_get_function_result('public.push_targets(uuid)'::regprocedure) like
   'TABLE(user_id uuid, token text, platform text, conversation_id uuid, title text, body text, shows_itself boolean, sender text, chat text, badge integer, thumb_path text, thumb_video boolean, %',
   'the earlier columns are unchanged and in order');

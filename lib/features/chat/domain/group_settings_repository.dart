@@ -2,7 +2,7 @@ import '../../../core/failure.dart';
 import 'group_event.dart';
 
 /// A nudge from the server: something about one group changed. [what] is
-/// 'settings', 'picture', 'members' or 'deleted'.
+/// 'settings', 'picture', 'members' or 'deleted'; 'keys' when a phone has a group key for this one or asks it for one.
 typedef GroupChange = ({String conversationId, String what});
 
 /// Group settings boundary; the only way the app reaches group settings. A repository never throws: a refusal arrives as [Err] with a typed [Failure]. Row-level security decides what is returned.

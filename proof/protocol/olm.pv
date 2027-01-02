@@ -1,0 +1,191 @@
+(* One-to-one locking: Olm (vodozemac) at the level of its key agreement,
+   the envelope bound to the message id, files with their key inside the
+   envelope, and reactions bound to message and reactor.
+
+   Abstraction of Olm (see README): the session key is the KDF of the three
+   Diffie-Hellman values of Olm's 3DH handshake (identity key and one-time key
+   of the receiver, identity key and base key of the sender). The double
+   ratchet that follows is one authenticated-encryption key per direction:
+   what it adds (forward secrecy and healing after a compromise) is not
+   claimed here. The receiver opens a message only with the identity key the
+   directory gives for the row's sender, and vodozemac refuses a pre-key
+   message whose identity key differs from it.
+
+   Parties: A and B are honest phones; C is a member whose keys the attacker
+   holds. The server and the network are the attacker.
+
+   Switches:
+   DIR      the identity key a phone uses for a person is that person's own
+            (the server's directory is honest, or the security code was
+            compared). Without it the server can give its own keys for a
+            person.
+   OLDAPPS  some senders run an app from before the chat id was written
+            into the envelope: such a message is bound to its id only. *)
+
+free c: channel.
+
+type principal.
+type skey.
+type pkey.
+
+free A, B, C: principal.
+
+(* Diffie-Hellman *)
+const g: pkey [data].
+fun exp(pkey, skey): pkey.
+equation forall x: skey, y: skey; exp(exp(g, x), y) = exp(exp(g, y), x).
+
+(* Ed25519 *)
+fun spk(skey): pkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; checksign(sign(m, k), spk(k)) = m.
+
+(* Authenticated encryption with associated data, and a KDF *)
+type key.
+fun aenc(bitstring, key, bitstring): bitstring.
+reduc forall m: bitstring, k: key, ad: bitstring; adec(aenc(m, k, ad), k, ad) = m.
+fun kdf3(pkey, pkey, pkey): key.
+fun dirkey(key, principal): key.   (* the chain of one sending direction *)
+
+(* Long-term keys of each phone *)
+fun ik(principal): skey [private].
+fun sk(principal): skey [private].
+
+(* Envelope tags and fixed texts *)
+const tText, tOld, tRich, tReact, tShare: bitstring [data].
+const partMain, partSmall: bitstring [data].
+const nothing: bitstring [data].
+
+table directory(principal, pkey, pkey).
+table onetime(principal, skey).
+
+event Sent(principal, principal, bitstring, bitstring, bitstring).
+event Accept(principal, principal, bitstring, bitstring, bitstring).
+event SentFile(principal, principal, bitstring, bitstring, bitstring).
+event AcceptFile(principal, principal, bitstring, bitstring, bitstring).
+event SentReaction(principal, principal, bitstring, bitstring).
+event AcceptReaction(principal, principal, bitstring, bitstring).
+event Corrupt(principal).
+
+(* Secrets made only for honest peers *)
+free secretText, secretFile, secretEmoji: bitstring [private].
+
+(*@IF FULL*)
+(* Authenticity, bound to chat and message id: what B shows in chat ch under
+   A's name for message id i, A locked for B in chat ch with id i. A copy
+   replayed into another message's row or another chat is not shown. *)
+query a: principal, b: principal, ch: bitstring, i: bitstring, m: bitstring;
+  event(Accept(b, a, ch, i, m)) ==> event(Sent(a, b, ch, i, m)) || event(Corrupt(a)).
+(* A file opens only as the part of the message it was locked as. *)
+query a: principal, b: principal, i: bitstring, p: bitstring, d: bitstring;
+  event(AcceptFile(b, a, i, p, d)) ==> event(SentFile(a, b, i, p, d)) || event(Corrupt(a)).
+(* A reaction opens only on its message and under its reactor. *)
+query a: principal, b: principal, i: bitstring, e: bitstring;
+  event(AcceptReaction(b, a, i, e)) ==> event(SentReaction(a, b, i, e)) || event(Corrupt(a)).
+(*@END*)
+
+(* Secrecy of a text, a file and an emoji sent between honest phones *)
+query attacker(secretText).
+(*@IF FULL*)
+query attacker(secretFile).
+query attacker(secretEmoji).
+
+(* Sanity: honest runs reach the end (ProVerif must answer "false") *)
+query ch: bitstring, i: bitstring, m: bitstring; event(Accept(B, A, ch, i, m)).
+query i: bitstring, d: bitstring; event(AcceptFile(B, A, i, partMain, d)).
+query i: bitstring, e: bitstring; event(AcceptReaction(B, A, i, e)).
+(*@END*)
+
+(* A phone publishes one-time keys; the server hands them out. *)
+let Publish(me: principal) =
+  !(new o: skey; insert onetime(me, o); out(c, exp(g, o))).
+
+(* [me] locks for [peer]. The envelope kind is chosen by the attacker. *)
+let Send(me: principal) =
+  !(
+    in(c, (peer: principal, ikP: pkey, skP: pkey, selfsig: bitstring, otk: pkey, ch: bitstring, i: bitstring, kind: bitstring));
+    if peer <> me then
+    (* the phone's self-signature, checked before any session is opened *)
+    if checksign(selfsig, skP) = (peer, ikP, skP) then
+(*@IF DIR*)
+    get directory(=peer, =ikP, =skP) in
+(*@END*)
+    new e: skey;
+    let k = dirkey(kdf3(exp(otk, ik(me)), exp(ikP, e), exp(otk, e)), me) in
+    (* the content: a secret when the peer is honest, a fresh value otherwise *)
+    new t: bitstring; new d: bitstring; new em: bitstring;
+    let body = (if peer = C then t else secretText) in
+    let file = (if peer = C then d else secretFile) in
+    let emoji = (if peer = C then em else secretEmoji) in
+    if kind = tText then (
+      event Sent(me, peer, ch, i, body);
+      out(c, (exp(g, ik(me)), exp(g, e), otk, aenc((tText, i, ch, body), k, nothing)))
+    )
+(*@IF OLDAPPS*)
+    else if kind = tOld then (
+      (* an app from before the chat id was written *)
+      event Sent(me, peer, ch, i, body);
+      out(c, (exp(g, ik(me)), exp(g, e), otk, aenc((tOld, i, body), k, nothing)))
+    )
+(*@END*)
+    else if kind = tRich then (
+      (* a new file key for this message; the file goes up locked with it *)
+      new fk: key;
+      new caption: bitstring;
+      event Sent(me, peer, ch, i, caption);
+      event SentFile(me, peer, i, partMain, file);
+      event SentFile(me, peer, i, partSmall, (file, partSmall));
+      out(c, aenc(file, fk, partMain));
+      out(c, aenc((file, partSmall), fk, partSmall));
+      out(c, (exp(g, ik(me)), exp(g, e), otk, aenc((tRich, i, ch, caption, fk), k, nothing)))
+    ) else if kind = tReact then (
+      event SentReaction(me, peer, i, emoji);
+      out(c, (exp(g, ik(me)), exp(g, e), otk, aenc((tReact, i, me, emoji), k, nothing)))
+    )
+  ).
+
+(* [me] opens a row the server says [from] wrote with id [i]. *)
+let Receive(me: principal) =
+  !(
+    in(c, (from: principal, ch: bitstring, i: bitstring, ikM: pkey, base: pkey, otk: pkey, ct: bitstring, blob: bitstring));
+    if from <> me then
+    (* the identity key comes from the directory, never from the message *)
+(*@IF DIR*)
+    get directory(=from, ikF, skF) in
+(*@ELSE*)
+    in(c, ikF: pkey);
+(*@END*)
+    if ikM = ikF then
+    get onetime(=me, o) suchthat exp(g, o) = otk in
+    let k = dirkey(kdf3(exp(ikF, o), exp(base, ik(me)), exp(base, o)), from) in
+    let env = adec(ct, k, nothing) in
+    (
+      let (=tText, =i, =ch, body: bitstring) = env in event Accept(me, from, ch, i, body)
+    ) | (
+      (* no chat id inside: the row's chat is taken as it is *)
+      let (=tOld, =i, body: bitstring) = env in event Accept(me, from, ch, i, body)
+    ) | (
+      let (=tRich, =i, =ch, caption: bitstring, fk: key) = env in
+      event Accept(me, from, ch, i, caption);
+      (let file = adec(blob, fk, partMain) in event AcceptFile(me, from, i, partMain, file))
+      | (let small = adec(blob, fk, partSmall) in event AcceptFile(me, from, i, partSmall, small))
+    ) | (
+      (* the reaction names the message and the reactor; both are checked *)
+      let (=tReact, =i, =from, emoji: bitstring) = env in event AcceptReaction(me, from, i, emoji)
+    )
+  ).
+
+process
+  insert directory(A, exp(g, ik(A)), spk(sk(A)));
+  insert directory(B, exp(g, ik(B)), spk(sk(B)));
+  insert directory(C, exp(g, ik(C)), spk(sk(C)));
+  event Corrupt(C);
+  out(c, (ik(C), sk(C)));
+  out(c, (exp(g, ik(A)), spk(sk(A)), exp(g, ik(B)), spk(sk(B))));
+  out(c, sign((A, exp(g, ik(A)), spk(sk(A))), sk(A)));
+  out(c, sign((B, exp(g, ik(B)), spk(sk(B))), sk(B)));
+(*@IF FULL*)
+  (Publish(A) | Publish(B) | Send(A) | Send(B) | Receive(A) | Receive(B))
+(*@ELSE*)
+  (Publish(B) | Send(A))
+(*@END*)

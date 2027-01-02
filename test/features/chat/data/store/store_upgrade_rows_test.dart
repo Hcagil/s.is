@@ -87,7 +87,7 @@ void main() {
     return s;
   }
 
-  test('upgrade 6 to 7 keeps a row of every kind', () async {
+  test('upgrade from 6 keeps a row of every kind', () async {
     final s = messages();
     await s.reconcilePage(
       'c1',
@@ -115,7 +115,7 @@ void main() {
       await tables(s2),
       containsAll(['backup_sent', 'backup_saved', 'backup_skipped']),
     );
-    expect(await q(s2, 'PRAGMA user_version'), ['{user_version: 7}']);
+    expect(await q(s2, 'PRAGMA user_version'), ['{user_version: 8}']);
   });
 
   test('upgrade 3 to 7', () async {
@@ -156,6 +156,6 @@ void main() {
       expect(await q(s2, 'SELECT * FROM "$n"'), before[n], reason: n);
     }
     expect(await tables(s2), containsAll(['push_inbox', 'reaction_plains']));
-    expect(await q(s2, 'PRAGMA user_version'), ['{user_version: 7}']);
+    expect(await q(s2, 'PRAGMA user_version'), ['{user_version: 8}']);
   });
 }

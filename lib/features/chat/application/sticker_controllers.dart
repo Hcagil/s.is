@@ -67,9 +67,13 @@ final stickerLibraryProvider =
 /// Holds the sticker library; every change method returns the [Failure], or
 /// null when it worked.
 class StickerLibraryController extends Notifier<StickerLibrary> {
+  /// The member's own copies made since the app started: hash of the picture -> the new sticker.
+  final _copies = <String, Future<Result<String>>>{};
+
   @override
   StickerLibrary build() {
     ref.watch(currentUserIdProvider);
+    _copies.clear();
     unawaited(refresh());
     return const StickerLibrary();
   }
@@ -105,6 +109,88 @@ class StickerLibraryController extends Notifier<StickerLibrary> {
       ].take(30).toList(),
     );
     await ref.read(recentStickerStoreProvider).use(stickerId);
+  }
+
+  /// The sticker of [message] as one this member may keep. A locked message's sticker is not theirs to read on the server, which was not told which one it is: its picture, from the message's own file, becomes a new sticker of theirs. Any other is kept by its own id.
+  Future<Result<String>> ownSticker(Message message) async {
+    final open = _openId(message);
+    if (open != null) return Ok(open);
+    final id = message.stickerId;
+    final path = message.attachmentPath;
+    if (id == null || path == null) return const Err(StickerMakeFailure());
+    if (!state.loaded) await refresh();
+    if (!ref.mounted) return const Err(DeniedFailure());
+    final kept =
+        state.favourites.contains(id) ||
+        state.albums.any((a) => a.stickerIds.contains(id));
+    final repository = ref.read(stickerRepositoryProvider);
+    final read = await ref.read(chatRepositoryProvider).attachmentBytes(path);
+    if (!ref.mounted) return const Err(DeniedFailure());
+    switch (read) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(:final value):
+        if (!_isSticker(value)) return const Err(StickerMakeFailure());
+        final hash = '${sha256.convert(value)}';
+        // Already kept, and really this picture: the message only claims the id.
+        if (kept) {
+          final own = await repository.image(id);
+          if (own case Ok(value: final bytes)
+              when '${sha256.convert(bytes)}' == hash) {
+            return Ok(id);
+          }
+        }
+        final made = await (_copies[hash] ??= repository.create(value));
+        if (made is Err) unawaited(_copies.remove(hash));
+        return made;
+    }
+  }
+
+  /// The id of a sticker the server may be asked for: one of the app, or of a message that is not locked.
+  static String? _openId(Message message) {
+    final id = message.stickerId;
+    if (id == null || isStarterSticker(id)) return id;
+    return message.attachmentPath == null && message.sealed == null ? id : null;
+  }
+
+  /// A WebP the sticker store takes: what comes in a message is only another phone's word.
+  static bool _isSticker(Uint8List b) =>
+      b.length > 12 &&
+      b.length <= 102400 &&
+      String.fromCharCodes(b, 0, 4) == 'RIFF' &&
+      String.fromCharCodes(b, 8, 12) == 'WEBP';
+
+  /// Adds the sticker of [message] to the favourites (see [ownSticker]).
+  Future<Failure?> addFavouriteOf(Message message) async {
+    if (_openId(message) case final id?) return addFavourite(id);
+    if (!state.loaded) await refresh();
+    if (!ref.mounted) return const DeniedFailure();
+    // Asked before a copy is made: it would stay behind unused.
+    if (state.favourites.length >= maxFavouriteStickers &&
+        !state.favourites.contains(message.stickerId)) {
+      return const StickerLimitFailure('STKF1');
+    }
+    return switch (await ownSticker(message)) {
+      Ok(:final value) => await addFavourite(value),
+      Err(:final failure) => failure,
+    };
+  }
+
+  /// Puts the sticker of [message] into the album [albumId] (see [ownSticker]).
+  Future<Failure?> addToAlbumOf(String albumId, Message message) async {
+    if (_openId(message) case final id?) return addToAlbum(albumId, id);
+    if (!state.loaded) await refresh();
+    if (!ref.mounted) return const DeniedFailure();
+    final album = state.albums.where((a) => a.id == albumId).firstOrNull;
+    if (album != null &&
+        album.stickerIds.length >= maxAlbumStickers &&
+        !album.stickerIds.contains(message.stickerId)) {
+      return const StickerLimitFailure('STKA2');
+    }
+    return switch (await ownSticker(message)) {
+      Ok(:final value) => await addToAlbum(albumId, value),
+      Err(:final failure) => failure,
+    };
   }
 
   /// Adds a sticker to the favourites.

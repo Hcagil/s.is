@@ -16,6 +16,7 @@ import '../../domain/encrypted_message_repository.dart';
 import '../../domain/busy_aware_store.dart';
 import '../../domain/encrypted_reply.dart';
 import '../../domain/message.dart';
+import '../../domain/message_envelope.dart';
 import '../../domain/message_store.dart';
 import '../../domain/push_inbox_store.dart';
 import '../../domain/vanished_store.dart';
@@ -364,10 +365,10 @@ final class DriftMessageStore
   }
 
   @override
-  Future<({Message? row, DateTime? from})?> rowAndRange(
+  Future<({Message? row, DateTime? from, DateTime? to})?> rowAndRange(
     String conversationId,
     String id,
-  ) => _run<({Message? row, DateTime? from})?>(
+  ) => _run<({Message? row, DateTime? from, DateTime? to})?>(
     null,
     (db) => db.transaction(() async {
       final row =
@@ -381,9 +382,11 @@ final class DriftMessageStore
                 ..where((t) => t.conversationId.equals(conversationId)))
               .getSingleOrNull();
       final from = held?.contiguousFrom;
+      final to = held?.newestAt;
       return (
         row: row == null ? null : messageFromRow(row),
         from: from == null ? null : DateTime.fromMicrosecondsSinceEpoch(from),
+        to: to == null ? null : DateTime.fromMicrosecondsSinceEpoch(to),
       );
     }),
   );
@@ -832,7 +835,9 @@ final class DriftMessageStore
   /// Every chat with a held mark, for the notification code: once now and on every change. Ends when the database closes.
   void _listPrivateChats(StoreDatabase db) {
     final prefix = heldMetaKey('');
-    final marks = db.select(db.meta)..where((m) => m.key.like('$prefix%'));
+    // The chats only: a slot of a chat (groupHeldSlot and its like) has a second colon.
+    final marks = db.select(db.meta)
+      ..where((m) => m.key.like('$prefix%') & m.key.like('$prefix%:%').not());
     List<String> idsOf(List<StoredMetaRow> rows) =>
         [for (final r in rows) r.key.substring(prefix.length)]..sort();
     // A wipe that came after this store opened: its marks are written again.
@@ -1543,6 +1548,19 @@ bool _unusable(Object e) {
           e.resultCode == SqlError.SQLITE_CORRUPT);
 }
 
+/// The message a notification saved; null when its content cannot be read (the app opens the message itself then).
+Message? _savedMessage(StoredPushInboxRow r) {
+  final row = Message(
+    id: r.messageId,
+    conversationId: r.conversationId,
+    senderId: r.senderId,
+    body: r.body,
+    createdAt: DateTime.fromMicrosecondsSinceEpoch(r.receivedAt),
+  );
+  if (r.content == null) return row;
+  return decodeEnvelope(r.content!, r.messageId)?.on(row);
+}
+
 /// SQLITE_BUSY (5) or SQLITE_LOCKED (6): another holds the file for now; it passes.
 bool _busy(Object e) {
   if (e is DriftRemoteException) return _busy(e.remoteCause);
@@ -1557,16 +1575,7 @@ Future<List<Message>> readPushInbox(StoreDatabase db) async {
   final rows = await (db.select(
     db.pushInbox,
   )..orderBy([(t) => OrderingTerm.asc(t.receivedAt)])).get();
-  return [
-    for (final r in rows)
-      Message(
-        id: r.messageId,
-        conversationId: r.conversationId,
-        senderId: r.senderId,
-        body: r.body,
-        createdAt: DateTime.fromMicrosecondsSinceEpoch(r.receivedAt),
-      ),
-  ];
+  return [for (final r in rows) ?_savedMessage(r)];
 }
 
 /// An erase since an open began won against it (see [DriftMessageStore._lostToErase]).

@@ -1,0 +1,318 @@
+[
+ {
+  "name": "a photo",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "pv": "AAAA"
+  },
+  "en": "Photo",
+  "tr": "Fotoğraf",
+  "picture": "photo"
+ },
+ {
+  "name": "a photo of an album",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "pg": "44444444-4444-4444-8444-444444444444"
+  },
+  "en": "Photo",
+  "tr": "Fotoğraf",
+  "picture": "photo"
+ },
+ {
+  "name": "a photo with a caption",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "  Akşam yemeği 🍲 ",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+  },
+  "en": "Akşam yemeği 🍲",
+  "tr": "Akşam yemeği 🍲",
+  "picture": "photo"
+ },
+ {
+  "name": "a caption of 160 characters",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+  },
+  "en": "ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ…",
+  "tr": "ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ🍬ğ…",
+  "picture": "photo"
+ },
+ {
+  "name": "a caption of exactly 120",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+  },
+  "en": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "tr": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "picture": "photo"
+ },
+ {
+  "name": "a video",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "f": {
+    "n": "clip.mp4",
+    "m": "video/mp4",
+    "s": 1234,
+    "d": 41000
+   }
+  },
+  "en": "Video",
+  "tr": "Video",
+  "picture": "video"
+ },
+ {
+  "name": "a video with a caption",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "Look",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "f": {
+    "n": "clip.mp4",
+    "m": "video/mp4",
+    "s": 1234,
+    "d": 41000
+   }
+  },
+  "en": "Look",
+  "tr": "Look",
+  "picture": "video"
+ },
+ {
+  "name": "a video file sent as a document",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "f": {
+    "n": "clip.mp4",
+    "m": "video/mp4",
+    "s": 1234
+   }
+  },
+  "en": "File: clip.mp4",
+  "tr": "Dosya: clip.mp4"
+ },
+ {
+  "name": "a voice note",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "f": {
+    "n": "voice.m4a",
+    "m": "audio/mp4",
+    "s": 1234,
+    "d": 7000,
+    "w": "AAEC",
+    "x": "merhaba"
+   }
+  },
+  "en": "Voice message",
+  "tr": "Sesli mesaj"
+ },
+ {
+  "name": "a document",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "f": {
+    "n": "Teklif şubat.pdf",
+    "m": "application/pdf",
+    "s": 1234
+   }
+  },
+  "en": "File: Teklif şubat.pdf",
+  "tr": "Dosya: Teklif şubat.pdf"
+ },
+ {
+  "name": "a document with a long name",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "f": {
+    "n": "şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş",
+    "m": "application/pdf",
+    "s": 1234
+   }
+  },
+  "en": "File: şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş…",
+  "tr": "Dosya: şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş…"
+ },
+ {
+  "name": "a document with a caption",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "See page 2",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "f": {
+    "n": "a.pdf",
+    "m": "application/pdf",
+    "s": 1234
+   }
+  },
+  "en": "See page 2",
+  "tr": "See page 2"
+ },
+ {
+  "name": "a place",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "Pier\nIskele Sk. 1",
+   "lp": null,
+   "loc": [
+    41.0,
+    29.0
+   ]
+  },
+  "en": "Location",
+  "tr": "Konum"
+ },
+ {
+  "name": "a contact",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "Ayşe Kaya\n+90 555 000 00 00",
+   "lp": null,
+   "c": true
+  },
+  "en": "Contact: Ayşe Kaya",
+  "tr": "Kişi: Ayşe Kaya"
+ },
+ {
+  "name": "a contact with a long name",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "çççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççç\n+90 555 000 00 00",
+   "lp": null,
+   "c": true
+  },
+  "en": "Contact: çççççççççççççççççççççççççççççççççççççççççççççççççççççççççççç",
+  "tr": "Kişi: çççççççççççççççççççççççççççççççççççççççççççççççççççççççççççç"
+ },
+ {
+  "name": "a sticker",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "",
+   "lp": null,
+   "k": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+   "st": "44444444-4444-4444-8444-444444444444"
+  },
+  "en": "Sticker",
+  "tr": "Çıkartma"
+ },
+ {
+  "name": "a sticker that comes with the app",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "",
+   "lp": null,
+   "st": "44444444-4444-4444-8444-444444444444"
+  },
+  "en": "Sticker",
+  "tr": "Çıkartma"
+ },
+ {
+  "name": "an album card",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "Cats",
+   "lp": null,
+   "al": "44444444-4444-4444-8444-444444444444"
+  },
+  "en": "Sticker album",
+  "tr": "Çıkartma albümü"
+ },
+ {
+  "name": "an album card without an album",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "Cats",
+   "lp": null,
+   "al": ""
+  },
+  "en": "Sticker album",
+  "tr": "Çıkartma albümü"
+ },
+ {
+  "name": "a poll",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "Nereye gidelim?",
+   "lp": null,
+   "p": {
+    "o": [
+     "Deniz",
+     "Dağ"
+    ]
+   }
+  },
+  "en": "Poll: Nereye gidelim?",
+  "tr": "Anket: Nereye gidelim?"
+ },
+ {
+  "name": "a poll with a long question",
+  "envelope": {
+   "v": 2,
+   "i": "33333333-3333-4333-8333-333333333333",
+   "t": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+   "lp": null,
+   "p": {
+    "o": [
+     "a",
+     "b"
+    ],
+    "m": true
+   }
+  },
+  "en": "Poll: qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq…",
+  "tr": "Anket: qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq…"
+ }
+]

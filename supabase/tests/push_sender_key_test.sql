@@ -183,7 +183,7 @@ select is((select count(*) from public.a5c_snap where user_id <> u('bob') and m 
 
 -- 5 the shape, and the inner function returns the same columns ---------------
 select ok(pg_get_function_result('public.push_targets(uuid)'::regprocedure)
-            like '%, olm_type smallint, sender_key text, sender_id uuid, encrypted boolean)',
+            like '%, olm_type smallint, sender_key text, sender_id uuid, encrypted boolean, key_ciphertext text, key_olm_type smallint)',
   'push_targets: sender_key text, sender_id uuid right before encrypted');
 select is(pg_get_function_result('app_private.push_targets_for_message(uuid)'::regprocedure),
           pg_get_function_result('public.push_targets(uuid)'::regprocedure),

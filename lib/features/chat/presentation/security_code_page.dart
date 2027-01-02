@@ -83,6 +83,22 @@ class SecurityCodePage extends ConsumerWidget {
                     name: name,
                     digits: state.digits,
                   ),
+                if (state.waits) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    l.securityCodeWaits(name),
+                    key: const ValueKey('security-code-waits'),
+                    textAlign: TextAlign.center,
+                    style: text.bodyMedium?.copyWith(color: t.text),
+                  ),
+                  TextButton(
+                    key: const ValueKey('security-code-accept'),
+                    onPressed: () => ref
+                        .read(securityCodeActionsProvider)
+                        .acceptNewKeys(peerUserId),
+                    child: Text(l.securityCodeAccept),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 Text(
                   l.securityCodeIntro(name),

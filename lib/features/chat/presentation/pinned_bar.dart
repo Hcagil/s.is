@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/pin_controller.dart';
 import '../domain/message.dart';
+import 'conversation_tile.dart' show chatPreviewLine;
 
 /// The bar under the chat header that shows the conversation's pinned
 /// message (its text, "Sticker", or "Photo"). A tap hands the message to [onTap], which
@@ -55,8 +56,9 @@ class PinnedBar extends ConsumerWidget {
                         Text(
                           message.body.isNotEmpty
                               ? message.body
-                              : message.stickerId != null
-                              ? l.stickerPreviewLine
+                              : message.stickerId != null ||
+                                    message.file != null
+                              ? chatPreviewLine(l, previewText(message))
                               : l.pinnedBarPhoto,
                           key: const ValueKey('pinned-bar-text'),
                           maxLines: 1,

@@ -6,6 +6,7 @@ import '../../../app/theme.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/chat_controllers.dart';
+import '../domain/message.dart';
 import '../domain/sticker.dart';
 import 'message_menu_card.dart';
 
@@ -146,11 +147,11 @@ class _AlbumNameFormState extends State<_AlbumNameForm> {
   }
 }
 
-/// Adds a sticker to an album, asking which one (or to make a new one).
+/// Adds the sticker of [message] to an album, asking which one (or to make a new one).
 Future<void> addStickerToAlbumFlow(
   BuildContext context,
   WidgetRef ref,
-  String stickerId,
+  Message message,
 ) async {
   final l = AppLocalizations.of(context);
   if (!ref.read(stickerLibraryProvider).loaded) {
@@ -209,7 +210,7 @@ Future<void> addStickerToAlbumFlow(
 
   final failure = await ref
       .read(stickerLibraryProvider.notifier)
-      .addToAlbum(albumId, stickerId);
+      .addToAlbumOf(albumId, message);
   if (!context.mounted) return;
   showSisNotice(
     context,

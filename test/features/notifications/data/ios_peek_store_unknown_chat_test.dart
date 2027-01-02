@@ -30,9 +30,11 @@ typedef _SaveC = Int32 Function(
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
+  Pointer<Uint8>,
   Int64,
 );
 typedef _Save = int Function(
+  Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
   Pointer<Uint8>,
@@ -118,6 +120,7 @@ void main() {
       _c(n(id)),
       _c(n(peer)),
       _c(n(body)),
+      nullptr, // a text
       _c(n(sealed ?? _sealed)),
     ];
     try {
@@ -129,6 +132,7 @@ void main() {
         args[4],
         args[5],
         args[6],
+        args[7],
         at(t).microsecondsSinceEpoch,
       );
     } finally {

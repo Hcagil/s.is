@@ -52,8 +52,8 @@ object NotificationPicture {
         return out
     }
 
-    /** Downloads the small picture at the https link [url] (the signed link the push carried: never logged), draws a play mark on a video's poster, and stores it as "<messageId>.jpg" in the notification picture folder. Returns the file name, or null on any problem (offline, expired link, not a picture, bigger than 256 KiB, slower than 4 s per step). Blocks: call it off the main thread. */
-    fun fetch(context: Context, url: String, video: Boolean, messageId: String): String? {
+    /** Downloads the small picture at the https link [url] (the signed link the push carried: never logged), draws a play mark on a video's poster, and stores it as "<messageId>.jpg" in the notification picture folder. Returns the file name, or null on any problem (offline, expired link, not a picture, bigger than 256 KiB, slower than 4 s per step). [open] turns the bytes of a locked picture into the picture, in memory; null when they do not open. Blocks: call it off the main thread. */
+    fun fetch(context: Context, url: String, video: Boolean, messageId: String, open: ((ByteArray) -> ByteArray?)? = null): String? {
         if (!url.startsWith("https://")) return null
         val name = "$messageId.jpg"
         val target = file(context, name) ?: return null
@@ -75,7 +75,7 @@ object NotificationPicture {
                     if (bytes.size() > limit) return null
                 }
             }
-            val raw = bytes.toByteArray()
+            val raw = bytes.toByteArray().let { if (open == null) it else open(it) } ?: return null
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null

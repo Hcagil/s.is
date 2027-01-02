@@ -109,6 +109,32 @@ class StickerRepoFake implements StickerRepository {
     return s.answer.future;
   }
 
+  /// 'chat album' pairs opened to the other member of a private chat.
+  final opened = <String>{};
+
+  @override
+  Future<Result<void>> openAlbumTo(
+    String conversationId,
+    String albumId,
+  ) async {
+    final g = _gate<void>('openAlbumTo $conversationId $albumId');
+    if (g != null) return g;
+    if (_albumIndex(albumId) < 0) return const Err(DeniedFailure());
+    opened.add('$conversationId $albumId');
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void>> closeAlbumTo(
+    String conversationId,
+    String albumId,
+  ) async {
+    final g = _gate<void>('closeAlbumTo $conversationId $albumId');
+    if (g != null) return g;
+    opened.remove('$conversationId $albumId');
+    return const Ok(null);
+  }
+
   void ok(int i) => sends[i].answer.complete(const Ok(null));
   void fail(int i, Failure f) => sends[i].answer.complete(Err(f));
 

@@ -62,8 +62,14 @@ class Drafts implements DraftStore {
 void main() {
   ft.group('GROUP A "exact words"', () {
     for (final pair in [
-      ('en', 'Something went wrong on our side. Try again.'),
-      ('tr', 'Bizden kaynaklı bir sorun oluştu. Tekrar deneyin.'),
+      (
+        'en',
+        "Not sent. This person can't receive locked messages right now. Try again after they open SIS.",
+      ),
+      (
+        'tr',
+        "Gönderilmedi. Bu kişi şu an kilitli mesaj alamıyor. SIS'i açtıktan sonra tekrar deneyin.",
+      ),
     ]) {
       final lang = pair.$1;
       final words = pair.$2;

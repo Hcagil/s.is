@@ -22,7 +22,7 @@ bool isNotKnownSeal(String? seal) =>
 /// A store that reads one row and the held range of its chat together, and says when that read did not run. Separate from MessageStore so existing fakes keep working.
 abstract interface class RowRangeStore {
   /// The stored row [id] (null: none) and the oldest time of the unbroken range held for the chat (null: none), read in one transaction. Null as a whole when the read did not run (closed, damaged, busy or any fault). Never throws.
-  Future<({Message? row, DateTime? from})?> rowAndRange(
+  Future<({Message? row, DateTime? from, DateTime? to})?> rowAndRange(
     String conversationId,
     String id,
   );
@@ -33,7 +33,7 @@ bool isLockedPlaceholder(String body) => body == lockedBodyPlaceholder;
 
 /// Stores and edits locked (Olm-encrypted) text messages. The caller locks the text first; this only moves the ciphertext to the server.
 abstract interface class EncryptedMessageRepository {
-  /// Inserts the locked message [id] into [conversationId] as the signed-in member: body = [lockedBodyPlaceholder], [ciphertext] (base64) and [olmType] (0 pre-key, 1 normal). Returns the stored row (its body is the placeholder; the caller keeps its own plaintext). [replyTo] answers a message of that chat; [forwarded] marks a forward. A retried call with the same [id] after a lost answer reads the stored row back as Ok only when it is ours: same sender, same conversation and the SAME ciphertext (and reply target when given); any other row with that id is Err(DeniedFailure). Err(DeniedFailure) when the server refuses (not a member, a member without live keys, a bot or group chat); a retryable NetworkFailure when offline.
+  /// Inserts the locked message [id] into [conversationId] as the signed-in member: body = [lockedBodyPlaceholder], [ciphertext] (base64) and [olmType] (0 pre-key, 1 normal). Returns the stored row (its body is the placeholder; the caller keeps its own plaintext). [replyTo] answers a message of that chat; [forwarded] marks a forward. [attachmentPath] is where the message's locked file lies (path only, no key); it is in the returned row. A retried call with the same [id] after a lost answer reads the stored row back as Ok only when it is ours: same sender, same conversation and the SAME ciphertext (and reply target when given); any other row with that id is Err(DeniedFailure). Err(DeniedFailure) when the server refuses (not a member, a member without live keys, a bot or group chat); a retryable NetworkFailure when offline.
   Future<Result<Message>> send({
     required String id,
     required String conversationId,
@@ -41,6 +41,8 @@ abstract interface class EncryptedMessageRepository {
     required int olmType,
     String? replyTo,
     bool forwarded = false,
+    String? attachmentPath,
+    String? earlier,
   });
 
   /// Replaces the ciphertext of the member's own locked message [id] with a fresh one (RPC edit_message_encrypted). Returns the updated row (body still the placeholder, editedAt set). Err(DeniedFailure) when the server refuses: not theirs, not a locked row, deleted, forwarded, older than 6 hours, or a member has no live keys.

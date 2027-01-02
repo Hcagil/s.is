@@ -92,6 +92,8 @@ class _HashingRepository extends FakeEncryptedMessageRepository {
     required int olmType,
     String? replyTo,
     bool forwarded = false,
+    String? attachmentPath,
+    String? earlier,
   }) async {
     final r = await super.send(
       id: id,
@@ -100,6 +102,8 @@ class _HashingRepository extends FakeEncryptedMessageRepository {
       olmType: olmType,
       replyTo: replyTo,
       forwarded: forwarded,
+      attachmentPath: attachmentPath,
+      earlier: earlier,
     );
     if (r case Ok(:final value)) {
       (server!.history[conversationId] ??= <Message>[]).add(

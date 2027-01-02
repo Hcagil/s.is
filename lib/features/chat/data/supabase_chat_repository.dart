@@ -40,7 +40,11 @@ import 'link_image_shrink.dart';
 /// filters for authorisation. A refusal arrives as a [PostgrestException] with
 /// SQLSTATE 42501 and is reported as [DeniedFailure].
 final class SupabaseChatRepository
-    implements ChatRepository, JoinCancellable, HiddenChatRepository {
+    implements
+        ChatRepository,
+        JoinCancellable,
+        HiddenChatRepository,
+        DirectPeerRepository {
   @override
   Set<String> hiddenChats = const {};
 
@@ -399,6 +403,41 @@ final class SupabaseChatRepository
   /// along, so a photo's bubble has its final size at the first paint (a few
   /// hundred bytes, and only photo rows have one).
   static const _pageColumns = _messageColumns;
+
+  // The other member of a one-to-one chat the list no longer shows: a message still waiting for it needs them.
+  @override
+  Future<Result<String>> directPeer(String conversationId) async {
+    final me = _uid;
+    if (me == null) return const Err(DeniedFailure());
+    try {
+      final chats = await _client
+          .from('conversations')
+          .select('title, system, admin_chat')
+          .eq('id', conversationId)
+          .retriedOnce();
+      if (chats.isEmpty ||
+          chats.first['title'] != null ||
+          chats.first['system'] == true ||
+          chats.first['admin_chat'] == true) {
+        return const Err(DeniedFailure());
+      }
+      final members = await _client
+          .from('conversation_members')
+          .select('user_id, left_at')
+          .eq('conversation_id', conversationId)
+          .retriedOnce();
+      final current = <String>{
+        for (final row in members)
+          if (row['left_at'] == null) row['user_id'] as String,
+      };
+      if (!current.remove(me) || current.length != 1) {
+        return const Err(DeniedFailure());
+      }
+      return Ok(current.single);
+    } catch (e) {
+      return Err(_sendFailure(e));
+    }
+  }
 
   @override
   Future<Result<List<Member>>> conversationMembers(

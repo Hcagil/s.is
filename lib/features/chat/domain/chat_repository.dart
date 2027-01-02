@@ -38,6 +38,13 @@ abstract interface class HiddenChatRepository {
   Set<String> get hiddenChats;
 }
 
+/// Names the other member of a one-to-one chat the list no longer shows.
+abstract interface class DirectPeerRepository {
+  /// The one other current member of the caller's one-to-one chat. A retryable
+  /// [NetworkFailure] offline; [DeniedFailure] for a refusal.
+  Future<Result<String>> directPeer(String conversationId);
+}
+
 /// Chat boundary; the only way the app reaches conversations and messages.
 ///
 /// Every call is subject to row-level security: the caller sees a conversation

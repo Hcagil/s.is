@@ -7,6 +7,7 @@ import '../../auth/application/session_controller.dart';
 import '../../crypto/application/key_directory_controller.dart';
 import '../../crypto/domain/key_directory.dart';
 import '../../crypto/domain/session_engine.dart';
+import '../domain/chat_repository.dart';
 import '../domain/conversation.dart';
 import '../domain/encrypted_message_repository.dart';
 import '../domain/link_preview.dart';
@@ -61,6 +62,10 @@ class TextLocker {
         final other = c.other;
         return other == null ? const Err(DeniedFailure()) : Ok(other.userId);
       }
+    }
+    // A chat deleted while a message waits is off the list: the server names the other member.
+    if (_ref.read(chatRepositoryProvider) case final DirectPeerRepository r) {
+      return r.directPeer(conversationId);
     }
     return const Err(DeniedFailure());
   }
@@ -202,7 +207,16 @@ class TextLocker {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: null):
-        return _plain(conversationId, gone);
+        final plain = await _plain(conversationId, gone);
+        // A one-to-one chat off the list never sends plain: no keys there is a refusal, mark or no mark.
+        final listed =
+            !gone() &&
+            (_ref
+                    .read(conversationListProvider)
+                    .value
+                    ?.any((c) => c.id == conversationId) ??
+                false);
+        return plain is Ok && !listed ? const Err(DeniedFailure()) : plain;
       case Ok(:final value?):
         known = value;
     }

@@ -34,16 +34,22 @@ final class StoreWriteException implements Exception {
   String toString() => 'StoreWriteException';
 }
 
-/// What one deleted chat still has outside the database: the kept files of [messageIds] and the cached copies at [cachePaths].
+/// What removed messages or one deleted chat still have outside the database: the kept files of [messageIds] and the cached copies at [cachePaths].
 typedef ChatLeftover = ({List<String> messageIds, List<String> cachePaths});
 
-/// A [MessageStore] that notes, in the same write that deletes a chat, what of it is still to be erased, so an app killed in between finishes later.
+/// A [MessageStore] that notes, in the same write that removes a message or deletes a chat, what of it is still to be erased, so an app killed in between finishes later.
 abstract interface class LeftoverStore {
   /// The open notes by key; empty when the read fails.
   Future<Map<String, ChatLeftover>> leftovers();
 
   /// The note [key] is done with.
   Future<void> leftoverErased(String key);
+
+  /// Keeps the note [key] with only what is [left].
+  Future<void> leftoverKept(String key, ChatLeftover left);
+
+  /// Called after a write that left a new note.
+  set onLeftover(void Function()? run);
 }
 
 /// The messages kept on the phone (encrypted at rest), so a chat can show at

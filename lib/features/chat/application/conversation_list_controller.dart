@@ -36,6 +36,11 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     // An erase the app was killed in the middle of is finished now.
     final opened = ownerId == null ? null : _storeOf(ref);
     if (opened != null) unawaited(_eraseLeftovers(ref, opened));
+    // And at once after any removal that leaves a note.
+    if (opened is LeftoverStore) {
+      (opened as LeftoverStore).onLeftover = () =>
+          unawaited(_eraseLeftovers(ref, opened!));
+    }
     _hidden
         .clear(); // a new build is a new owner: nothing of theirs stays hidden
     _pushCounted.clear();
@@ -380,8 +385,17 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       ..addAll(dropped)
       ..removeAll(now);
     // Stored chats too: one deleted on the server while the app was closed was never in memory.
+    // An empty list also comes from a session that lost access: erase only when the server still knows this same member. Asked only then.
+    final auth = now.isEmpty ? ref.read(authRepositoryProvider) : null;
     unawaited(
-      stored.then((ids) {
+      stored.then((ids) async {
+        if (auth != null) {
+          final mine = switch (await auth.currentMember()) {
+            Ok(:final value) => value.userId == account,
+            _ => false,
+          };
+          if (!mine || !_isCurrent(account)) return;
+        }
         for (final id in {...listed, ...kept, ...ids}.difference(now)) {
           // A newer answer, landed since, holds it.
           if (_answeredIds.contains(id)) continue;
@@ -1068,7 +1082,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   }) => _changeRow(account, conversationId, (c) => c.withSettings(next));
 }
 
-/// Erases what deleted chats still have outside the database (the notes of [LeftoverStore]); a note stays until its files are gone.
+/// Erases what removed messages and deleted chats still have outside the database (the notes of [LeftoverStore]); a note keeps what could not be erased.
 Future<void> _eraseLeftovers(Ref ref, MessageStore store) async {
   if (store is! LeftoverStore) return;
   final notes = store as LeftoverStore;
@@ -1076,22 +1090,32 @@ Future<void> _eraseLeftovers(Ref ref, MessageStore store) async {
     final files = ref.read(deviceFilesProvider);
     final cache = ref.read(attachmentCacheProvider);
     for (final e in (await notes.leftovers()).entries) {
-      try {
-        for (final path in e.value.cachePaths) {
+      final paths = <String>[];
+      final ids = <String>[];
+      for (final path in e.value.cachePaths) {
+        try {
           await cache.remove(path);
-          if (await cache.read(path) != null) {
-            throw StateError('cached file not erased');
-          }
+          if (await cache.read(path) != null) paths.add(path);
+        } catch (_) {
+          paths.add(path);
         }
-        if (files is ErasableFiles) {
-          for (final id in e.value.messageIds) {
-            await (files as ErasableFiles).remove(id);
-          }
-        }
-        await notes.leftoverErased(e.key);
-      } catch (_) {
-        // not erased: the note stays for the next start
       }
+      if (files is ErasableFiles) {
+        for (final id in e.value.messageIds) {
+          try {
+            await (files as ErasableFiles).remove(id);
+          } catch (_) {
+            ids.add(id);
+          }
+        }
+      }
+      try {
+        if (paths.isEmpty && ids.isEmpty) {
+          await notes.leftoverErased(e.key);
+        } else {
+          await notes.leftoverKept(e.key, (messageIds: ids, cachePaths: paths));
+        }
+      } catch (_) {} // the note stays whole for the next start
     }
   } catch (_) {} // not erased: the note stays for the next start
 }

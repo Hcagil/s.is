@@ -311,6 +311,8 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
     final st = await ref.read(adminPanelsRepositoryProvider).status();
     if (!ref.mounted || _lockCount != lockedAt) return;
+    // After the status call, so the first round below is the one new direct try.
+    _endRest();
     await _apply(st, lockedAt);
   }
 
@@ -369,6 +371,11 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     _screen = on;
     _foreground = _screen || _bg;
+    // Back on screen: a resting direct road is tried again at once.
+    // Locked panels are left to the unlock, which ends the rest itself.
+    final shown = on && state.gate == AdminGate.ready;
+    final resting = shown && directMiss?.why == AdminDirectWhy.resting;
+    if (shown) _endRest();
     // _bg is false once disposed, so state is read only while alive.
     if (!on && _bg) {
       final g = state.gate;
@@ -384,7 +391,7 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
     }
     if (_foreground) {
       _schedule();
-      if (on && state.gate == AdminGate.ready && _conn.stale) {
+      if (on && state.gate == AdminGate.ready && (_conn.stale || resting)) {
         scheduleMicrotask(() {
           if (ref.mounted && _foreground) unawaited(_readNow());
         });
@@ -2205,9 +2212,14 @@ class AdminPanelsController extends Notifier<AdminPanelsState> {
 
   /// The owner tapped the connection icon: the running try ends, the direct road's rest too, and one round starts.
   Future<void> reconnect() async {
+    _endRest();
+    await _readNow();
+  }
+
+  /// The one place that ends the direct road's rest.
+  void _endRest() {
     final repo = ref.read(adminPanelsRepositoryProvider);
     if (repo case final AdminRestable r) r.endRest();
-    await _readNow();
   }
 
   /// One round now, in place of one that is still waiting. One that already applies its rows is left to finish.

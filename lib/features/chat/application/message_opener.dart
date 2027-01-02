@@ -362,7 +362,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
       m.albumCard ||
       m.stickerId != null;
 
-  /// Remembers per chat when it first held a locked text. Returns the chats of [rows] that did before.
+  /// Remembers per chat when it first held a locked text. Returns the chats of [rows] that did before. One that got no locked text here counts as such: whether it is held is asked when its rows are judged.
   Future<Set<String>> _markHeld(
     List<Message> rows,
     CipherChatMemory? memory,
@@ -370,7 +370,18 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
     final before = <String>{};
     if (memory == null) return before;
     final me = _me();
+    // What did not answer or take a mark in this call: each such wait can be seconds, so it is not repeated per row.
+    final busy = <String>{};
+    final marking = {
+      for (final m in rows)
+        if (_locked(m)) m.conversationId,
+    };
     for (final chat in {for (final m in rows) m.conversationId}) {
+      // Nothing locked came for it: the mark that stands decides, and a busy store is not asked twice.
+      if (!marking.contains(chat)) {
+        before.add(chat);
+        continue;
+      }
       // Marked by an earlier page, only not written yet.
       if (unwritten(chat)) before.add(chat);
       try {
@@ -380,10 +391,11 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
         if (since.isBefore(heldTimeUnknown)) continue;
         // Marked before its time was known: how far was read is still to be kept.
         if (_me() != me) return before;
-        if (rows.any((m) => m.conversationId == chat && _locked(m))) {
-          await keepReadUpTo(chat, memory, _store());
-        }
-      } catch (_) {}
+        await keepReadUpTo(chat, memory, _store());
+      } catch (_) {
+        // Not known is not "not held before".
+        before.add(chat);
+      }
     }
     for (final m in rows) {
       // Another member signed in: neither written nor kept for them.
@@ -401,21 +413,26 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
         if (m.olmType == groupOlmType) groupHeldSlot(chat),
         chat,
       ]) {
-        try {
-          await memory.markHeld(slot, m.createdAt);
-        } catch (_) {
-          if (_me() != me) return before;
-          // Not written: the chat counts as held from memory and the write is tried again.
-          _claim();
-          final at = _unmarked[slot];
-          if (at == null || m.createdAt.isBefore(at)) {
-            _unmarked[slot] = m.createdAt;
-            // A new unwritten mark is tried again soon, whatever pause was reached.
-            _askPause = _firstAsk;
-            _askTimer?.cancel();
-            _askTimer = null;
-            _askLater();
+        final refused = 'mark:$slot';
+        if (!busy.contains(refused)) {
+          try {
+            await memory.markHeld(slot, m.createdAt);
+            continue;
+          } catch (_) {
+            busy.add(refused);
           }
+          if (_me() != me) return before;
+        }
+        // Not written: the chat counts as held from memory and the write is tried again.
+        _claim();
+        final at = _unmarked[slot];
+        if (at == null || m.createdAt.isBefore(at)) {
+          _unmarked[slot] = m.createdAt;
+          // A new unwritten mark is tried again soon, whatever pause was reached.
+          _askPause = _firstAsk;
+          _askTimer?.cancel();
+          _askTimer = null;
+          _askLater();
         }
       }
     }

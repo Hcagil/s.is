@@ -185,6 +185,24 @@ void main() {
     expect(t.getTopLeft(header1).dy, lessThan(t.getTopLeft(c1).dy));
   });
 
+  for (final (locale, pinned, chats) in const [
+    (Locale('en'), 'PINNED', 'CHATS'),
+    (Locale('tr'), 'SABİTLENENLER', 'SOHBETLER'),
+  ]) {
+    testWidgets('the headers in capitals ($locale)', (WidgetTester t) async {
+      t.platformDispatcher.localesTestValue = [locale];
+      addTearDown(t.platformDispatcher.clearLocalesTestValue);
+      await pumpList(
+        t,
+        chat: ChatFake()..conversationsResult = Ok(list(pinned: {'c2'})),
+      );
+      Finder header(String key, String text) =>
+          find.descendant(of: byKey(key), matching: find.text(text));
+      expect(header('list-header-0', pinned), findsOneWidget);
+      expect(header('list-header-2', chats), findsOneWidget);
+    });
+  }
+
   testWidgets('pinning is optimistic', (WidgetTester t) async {
     final pins = ChatPinFake()..hold = Completer<void>();
     await pumpList(t, pins: pins);

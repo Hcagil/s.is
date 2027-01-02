@@ -50,6 +50,19 @@ import UserNotifications
       return true
     }
     guard action == AppDelegate.markReadAction || action == AppDelegate.replyAction else { return false }
+    // A private chat, also one listed after this push was drawn: never a direct post. Only the "Not sent" line, as after the server's refusal: the text is not kept and never sent later.
+    if action == AppDelegate.replyAction, let input = response as? UNTextInputNotificationResponse, let chat = response.notification.request.content.userInfo["conversation_id"] as? String, let refused = NotificationActionResult.refusedReply(chat: chat, group: response.notification.request.content.userInfo["chat"] != nil, stored: PrivateChats.stored(), text: input.userText, turkish: Locale.preferredLanguages.first?.hasPrefix("tr") ?? false) {
+      if let line = refused.post {
+        let note = UNMutableNotificationContent()
+        note.title = response.notification.request.content.title
+        note.body = line
+        note.threadIdentifier = chat
+        note.userInfo = ["conversation_id": chat]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: note, trigger: nil))
+      }
+      completion()
+      return true
+    }
     let content = response.notification.request.content
     let info = content.userInfo
     guard let token = info["action_token"] as? String, !token.isEmpty,
@@ -190,6 +203,10 @@ import UserNotifications
       let channel = FlutterMethodChannel(
         name: "sis/notifications", binaryMessenger: registrar.messenger())
       channel.setMethodCallHandler { call, result in
+        if call.method == "addPrivateChats" { PrivateChats.add((call.arguments as? [String]) ?? [], heal: true); result(nil); return }
+        if call.method == "wipePrivateChats" { PrivateChats.wipe(); result(nil); return }
+        // The app asks the list the notification side writes; anything not text reads as unreadable, never as empty.
+        if call.method == "privateChats" { result(PrivateChats.answer(PrivateChats.stored())); return }
         // The app-icon number, set from Dart (unread total) whenever it changes.
         if call.method == "setBadge" {
           let count = (call.arguments as? Int) ?? 0

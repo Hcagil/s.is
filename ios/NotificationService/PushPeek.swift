@@ -89,7 +89,7 @@ enum PushPeek {
     }
 
     let opened = PeekCore.opened(push: push, data: data, pickleKey: pickleKey, decryptor: decryptor)
-    // Save only a text a STORED session or key opened, for the chat partner the store knows (never the push's own sender key or id). Runs here, before the extension hands its content to the system, so the store connection is already closed.
+    // What may be handed to the store is PeekCore.saveRow's rule; for a chat with no row the store writes only its private mark. Runs here, before the extension hands its content to the system, so the store connection is already closed.
     if let row = PeekCore.saveRow(push: push, data: data, opened: opened) {
       _ = PeekStoreReader.save(path: store.path, keyHex: storeKeyHex, conversationId: push.conversationId, messageId: push.messageId, peerUserId: row.peerUserId, body: row.body, sealed: row.sealed, receivedAtMicros: Int64(Date().timeIntervalSince1970 * 1_000_000), privateText: true)
     }

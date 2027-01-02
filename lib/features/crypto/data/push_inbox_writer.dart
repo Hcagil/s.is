@@ -8,6 +8,8 @@ import '../../chat/data/store/drift_message_store.dart' show heldMetaKey;
 const _heldTimeUnknown = 253370764800000000;
 
 /// Saves a message the notification opened into push_inbox of the encrypted store. Returns a fixed reason code, never text, ids or keys: 'saved', 'inbox_budget' (less than 500 ms of push time left), 'inbox_old_schema' (user_version < 5: the app has not migrated yet), 'inbox_busy' (the store stayed locked until the cap), 'inbox_skip' (the message or its chat was not eligible: the real row exists, or the chat is not in the store), 'inbox_error'. Never throws, never creates a file or a table, never deletes or recreates anything.
+///
+/// With peerKnown false (the caller found no partner in the store) no row is ever saved; only a chat that has no row gets the private mark, asked inside the same transaction.
 String writePushInbox({
   required String path,
   required String keyHex,
@@ -18,6 +20,7 @@ String writePushInbox({
   required String sealed,
   required int receivedAtMicros,
   required int budgetMs,
+  bool peerKnown = true,
 }) {
   if (budgetMs < 500) return 'inbox_budget';
 
@@ -35,6 +38,7 @@ String writePushInbox({
         body: body,
         sealed: sealed,
         receivedAtMicros: receivedAtMicros,
+        peerKnown: peerKnown,
       );
     } on SqliteException catch (e) {
       // PRAGMA busy_timeout alone fails at once on this build, hence the manual retry.
@@ -57,6 +61,7 @@ String _write({
   required String body,
   required String sealed,
   required int receivedAtMicros,
+  required bool peerKnown,
 }) {
   final db = sqlite3.open(path, mode: OpenMode.readWrite); // never creates
   try {
@@ -67,23 +72,30 @@ String _write({
     if (version < 5) return 'inbox_old_schema';
     db.execute('BEGIN IMMEDIATE;');
     try {
-      db.execute(
-        'INSERT OR IGNORE INTO push_inbox(message_id, conversation_id, sender_id, body, sealed, received_at) SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = ?) AND EXISTS (SELECT 1 FROM conversations WHERE id = ?) AND NOT EXISTS (SELECT 1 FROM meta WHERE key = ?);',
-        [
-          messageId,
-          conversationId,
-          peerUserId,
-          body,
-          sealed,
-          receivedAtMicros,
-          messageId,
-          conversationId,
-          'vanished:$conversationId:$messageId',
-        ],
-      );
-      final saved = db.updatedRows == 1;
-      if (saved) {
-        // Same transaction as the row: both or neither. The earliest time stays.
+      if (peerKnown) {
+        db.execute(
+          'INSERT OR IGNORE INTO push_inbox(message_id, conversation_id, sender_id, body, sealed, received_at) SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM messages WHERE id = ?) AND EXISTS (SELECT 1 FROM conversations WHERE id = ?) AND NOT EXISTS (SELECT 1 FROM meta WHERE key = ?);',
+          [
+            messageId,
+            conversationId,
+            peerUserId,
+            body,
+            sealed,
+            receivedAtMicros,
+            messageId,
+            conversationId,
+            'vanished:$conversationId:$messageId',
+          ],
+        );
+      }
+      final saved = peerKnown && db.updatedRows == 1;
+      final mark =
+          saved ||
+          db.select('SELECT 1 FROM conversations WHERE id = ?;', [
+            conversationId,
+          ]).isEmpty;
+      if (mark) {
+        // Same transaction as the row. A chat the phone does not know yet is marked without a row (fail closed). The earliest time stays.
         db.execute(
           r"INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value = '' OR meta.value GLOB '*[^0-9]*' OR CAST(meta.value AS INTEGER) > CAST(excluded.value AS INTEGER);",
           [heldMetaKey(conversationId), _heldTimeUnknown.toString()],

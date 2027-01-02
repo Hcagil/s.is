@@ -35,11 +35,14 @@ final class SisPeekRows extends Struct {
   external Pointer<Uint8> keyElsewhere;
   @Int32()
   external int sessionCount;
+  @Int32()
+  external int hasChatRow;
   external Pointer<Pointer<Uint8>> sessionIds;
   external Pointer<Pointer<Uint8>> sessionPeerIds;
   external Pointer<Pointer<Uint8>> sessionIdentityKeys;
   external Pointer<Pointer<Uint8>> sessionPickles;
   external Pointer<Uint8> storedSender;
+  external Pointer<Uint8> storedSpecial;
 }
 
 typedef _ReadC = Int32 Function(
@@ -99,6 +102,8 @@ class Rows {
       account = _s(r.account),
       keyElsewhere = _s(r.keyElsewhere),
       storedSender = _s(r.storedSender),
+      storedSpecial = _s(r.storedSpecial),
+      hasChatRow = r.hasChatRow,
       sessionPeers = [
         for (var i = 0; i < r.sessionCount; i++) _s(r.sessionPeerIds[i]),
       ],
@@ -107,7 +112,8 @@ class Rows {
       ];
   final int rc;
   final String? ownerId, peerUserId, peerName, storedBody, account;
-  final String? keyElsewhere, storedSender;
+  final String? keyElsewhere, storedSender, storedSpecial;
+  final int hasChatRow;
   final List<String?> sessionPeers, sessionKeys;
 }
 
@@ -147,6 +153,7 @@ void main() {
         id: 'c2',
         other: Member(userId: 'carol', displayName: 'Carol'),
       ),
+      Conversation(id: 'g1', title: 'Club'),
     ]);
     ok(await alice.engine.createOutbound('bob', bob.keys()));
     final m1 = ok(
@@ -342,6 +349,39 @@ void main() {
       expect(r.rc, 0);
       expect(r.peerUserId, isNull);
       expect(r.sessionPeers, isEmpty);
+    });
+  });
+
+  group('has_chat_row', () {
+    test('chat not in store', () {
+      final r = peek(conv: 'c9', id: 'none');
+      expect(r.rc, 0);
+      expect(r.hasChatRow, 0);
+    });
+
+    test('group row', () {
+      final r = peek(conv: 'g1', id: 'none');
+      expect(r.rc, 0);
+      expect(r.hasChatRow, 1);
+      expect(r.peerUserId, isNull);
+    });
+
+    test('chat with partner', () {
+      final r = peek(conv: 'c1');
+      expect(r.rc, 0);
+      expect(r.hasChatRow, 1);
+      expect(r.peerUserId, 'alice');
+    });
+
+    test('deleted chat', () async {
+      final r1 = peek(conv: 'c2', id: 'none');
+      expect(r1.hasChatRow, 1);
+      bob.reopen();
+      await bob.store.deleteConversation('c2');
+      await bob.store.close();
+      final r2 = peek(conv: 'c2', id: 'none');
+      expect(r2.hasChatRow, 0);
+      expect(r2.rc, 0);
     });
   });
 

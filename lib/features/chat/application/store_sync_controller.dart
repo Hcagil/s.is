@@ -108,12 +108,21 @@ class StoreSyncController {
     // Rows the notification saved that the server feed (read to its end) never confirmed: gone, hidden or never real.
     final inbox = _pushInboxOf(_ref);
     if (complete && cursor != null && !_halted(store) && inbox != null) {
-      await inbox.sweepPushInbox(began);
+      // A failed write ends only this step, never run()'s queued pass.
+      try {
+        await inbox.sweepPushInbox(began);
+      } catch (e) {
+        log('inbox sweep failed: ${e.runtimeType}', name: 'sis.store');
+      }
     }
     if (_halted(store)) return;
     final ids = await _chatIds();
     if (ids == null || _halted(store)) return;
-    await _backfill(store, ids);
+    try {
+      await _backfill(store, ids);
+    } catch (e) {
+      log('history fill failed: ${e.runtimeType}', name: 'sis.store');
+    }
   }
 
   /// A new phone: the feed starts at the newest change that exists now,
@@ -160,16 +169,25 @@ class StoreSyncController {
     }
     for (final m in gone) {
       _ref.read(messageOpenerProvider).forget(m.id);
-      await _removeVanished(_ref, store, m);
     }
-    if (keep.isEmpty) return const [];
-    final written = await store.upsertAll(keep, askedAt: askedAt);
+    if (gone.isEmpty && keep.isEmpty) return const [];
+    final written = await _writePage(_ref, store, gone, keep, askedAt);
     // The list gets only the rows the store kept.
     return [
       for (final m in keep)
         if (written.contains(m.id)) m,
     ];
   }
+
+  /// Removes the page's `vanished` rows as every road does (with the erase note).
+  Future<void> _dropVanished(
+    MessageStore store,
+    List<Message> page,
+    DeleteStamp askedAt,
+  ) => _write(store, [
+    for (final m in page)
+      if (m.deletion == MessageDeletion.vanished) m,
+  ], askedAt);
 
   /// Reads the change feed after [from] page by page and writes it; the saved
   /// cursor only moves forward, after each page is written. Returns true when
@@ -252,6 +270,7 @@ class StoreSyncController {
       if (_halted(store)) return;
       final r = await _ref.read(chatRepositoryProvider).messages(id);
       if (r is! Ok<List<Message>> || _halted(store)) return;
+      await _dropVanished(store, r.value, askedAt);
       await store.reconcilePage(
         id,
         [
@@ -274,6 +293,8 @@ class StoreSyncController {
           .read(chatRepositoryProvider)
           .messagesBefore(id, before, limit: _fillPage);
       if (r is! Ok<List<Message>> || _halted(store)) return;
+      // First: once contiguousFrom is lowered this page is not asked again.
+      await _dropVanished(store, r.value, olderAskedAt);
       await store.extendOlder(
         id,
         [

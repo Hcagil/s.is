@@ -1351,3 +1351,61 @@ final class PeekPlainReactionBodyTests: XCTestCase {
     XCTAssertTrue(out.hasPrefix("Ayşe: Reacted 👍 to: \"aaa"))
   }
 }
+
+// The save decision for a chat with no row (first private message). Written from the contract.
+final class PeekSaveRowUnknownChatTests: XCTestCase {
+  let peer = "6f1c2a4e-8b3d-4c5e-9f70-1a2b3c4d5e6f"
+  let sealed = "71722cc5f9acf0dbcd5a3dafeee05b7a4b508564b39edc2914fdf91b8d7a55f7"
+
+  func save(ot: String = "0", si: String?, hasRow: Bool = false, text: String? = "merhaba", storedKey: Bool) -> (peerUserId: String, body: String, sealed: String)? {
+    var u: [AnyHashable: Any] = ["encrypted": "true", "message_id": "m1", "conversation_id": "c1", "user_id": "me", "ct": "AwogQ+/xyz==", "ot": ot]
+    if let si = si { u["si"] = si }
+    let d = PeekData(ownerId: "me", peerUserId: nil, storedBody: nil, account: "ACC", sessions: [], hasChatRow: hasRow)
+    let o: PeekOpened? = text.map { PeekOpened(text: $0, storedKey: storedKey) }
+    return PeekCore.saveRow(push: PeekPush(userInfo: u)!, data: d, opened: o)
+  }
+
+  func testNoRowFirstMessageIsSavedUnderThePushSender() {
+    for k in [false, true] {
+      let r = save(si: peer, storedKey: k)
+      XCTAssertNotNil(r, "k=\(k)")
+      XCTAssertEqual(r?.peerUserId, peer, "k=\(k)")
+      XCTAssertEqual(r?.body, "merhaba", "k=\(k)")
+      XCTAssertEqual(r?.sealed, sealed, "k=\(k)")
+    }
+  }
+
+  func testNoRowWithoutAValidSenderIdIsNil() {
+    for k in [false, true] {
+      for si in [nil, "bob"] as [String?] {
+        let r = save(si: si, storedKey: k)
+        XCTAssertNil(r, "k=\(k), si=\(String(describing: si))")
+      }
+    }
+  }
+
+  func testNoRowUnopenedIsNil() {
+    for k in [false, true] {
+      for ot in ["0", "1"] {
+        let r = save(ot: ot, si: peer, text: nil, storedKey: k)
+        XCTAssertNil(r, "k=\(k), ot=\(ot)")
+      }
+    }
+  }
+
+  func testNoRowNormalMessageIsNil() {
+    for k in [false, true] {
+      let r = save(ot: "1", si: peer, storedKey: k)
+      XCTAssertNil(r, "k=\(k)")
+    }
+  }
+
+  func testAGroupIsNil() {
+    for k in [false, true] {
+      for ot in ["0", "1"] {
+        let r = save(ot: ot, si: peer, hasRow: true, storedKey: k)
+        XCTAssertNil(r, "k=\(k), ot=\(ot)")
+      }
+    }
+  }
+}

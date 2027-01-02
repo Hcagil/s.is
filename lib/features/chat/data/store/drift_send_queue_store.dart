@@ -229,6 +229,9 @@ final class DriftSendQueueStore
     if (own == null) return;
     try {
       final note = await _store.besideStore(_noteName);
+      // Left by a kill while writing: clear-text paths nothing reads.
+      final part = File('${note.path}.part');
+      if (await part.exists()) await part.delete();
       if (!await note.exists()) return;
       final left = <String>[];
       for (final p in await _noted(note)) {

@@ -118,13 +118,14 @@ class Phone {
     String key, [
     List<Override> session = const [],
     MessageStore Function(DriftMessageStore)? wrap,
+    Override? queue,
   ]) {
     chat.conversationsResult = const Ok([chatC1, chatG1]);
     chat.history['c1'] = rows('zebrafish', 120);
     chat.history['g1'] = rows('hiker', 2, conv: 'g1');
     c = ProviderContainer.test(
       overrides: [
-        ...videoOverrides(),
+        ...videoOverrides(queue: queue),
         chatRepositoryProvider.overrideWithValue(chat),
         presenceRepositoryProvider.overrideWithValue(PresenceFake()),
         pushSourceProvider.overrideWithValue(PushSourceFake()),

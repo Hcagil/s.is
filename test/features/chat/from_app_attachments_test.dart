@@ -377,10 +377,18 @@ void main() {
         ),
         findsNWidgets(4),
       );
-      final shown = notices(tester);
-      // One for the refused photo, one for the two over the cap of ten.
-      expect(shown, hasLength(2));
-      expect(shown.where((n) => n.isError), hasLength(1));
+      // One for the refused photo, one for the two over the cap of ten: both
+      // are seen, one after the other.
+      final shown = <String, bool>{};
+      for (var i = 0; i < 100; i++) {
+        for (final n in notices(tester)) {
+          shown[n.message] = n.isError;
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(shown, hasLength(2), reason: '$shown');
+      expect(shown.keys, contains(capNotice));
+      expect(shown.values.where((isError) => isError), hasLength(1));
       expect(
         composerText(tester),
         isEmpty,

@@ -221,12 +221,14 @@ List<Override> videoOverrides({
   VideoPlaybackFactory? playback,
   VideoSharer? sharer,
   StaffRegistryRepository? staff,
+  Override? queue,
 }) => [
   // Every screen may read the staff registry; a normal member has none.
   staffRegistryRepositoryProvider.overrideWithValue(
     staff ?? StaffRegistryFake(),
   ),
-  sendQueueStoreProvider.overrideWithValue(store ?? SendQueueStoreFake()),
+  queue ??
+      sendQueueStoreProvider.overrideWithValue(store ?? SendQueueStoreFake()),
   deviceVideosProvider.overrideWithValue(videos ?? DeviceVideosFake()),
   videoPlaybackFactoryProvider.overrideWithValue(
     playback ?? VideoPlaybackFactoryFake(),

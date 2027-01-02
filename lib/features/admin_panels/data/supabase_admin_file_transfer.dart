@@ -170,7 +170,8 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
           ),
         );
         request.headers.addAll(_client.storage.headers);
-        request.headers['Authorization'] = 'Bearer ${_bearer()}';
+        final bearer = _bearer();
+        request.headers['Authorization'] = 'Bearer $bearer';
 
         final response = await client.send(request).timeout(_stallLimit);
         if (response.statusCode != 200) {
@@ -178,10 +179,12 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
             await sink.close();
           } catch (_) {}
           await _quiet(deleteFile(tmpPath));
+          // Without a token "not found" may only mean "may not see": try again.
+          final gone = bearer.isNotEmpty && await _isGone(response);
           return Err(
             NetworkFailure.localized(
               (s) => s.failFileUnavailable,
-              reason: 'http_${response.statusCode}',
+              reason: gone ? 'gone' : 'http_${response.statusCode}',
             ),
           );
         }
@@ -307,6 +310,23 @@ final class SupabaseAdminFileTransfer implements AdminFileTransfer {
       return;
     } catch (_) {
       throw const SessionStoreFailure();
+    }
+  }
+
+  /// True only for the storage server's "Object not found" (HTTP 400, statusCode 404 inside). The body is never kept or logged.
+  Future<bool> _isGone(http.StreamedResponse response) async {
+    if (response.statusCode != 400) return false;
+    try {
+      final bytes = <int>[];
+      await for (final chunk in response.stream.timeout(_stallLimit)) {
+        bytes.addAll(chunk);
+        if (bytes.length > 4096) return false;
+      }
+      final map = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      return '${map['statusCode']}' == '404' &&
+          (map['error'] == 'not_found' || map['message'] == 'Object not found');
+    } catch (_) {
+      return false;
     }
   }
 

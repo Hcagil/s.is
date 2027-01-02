@@ -19,7 +19,7 @@ final class InboxLine {
   final String sender;
   final String text;
 
-  /// Milliseconds since the epoch, when the push arrived.
+  /// Milliseconds since the epoch, when the message was sent.
   final int at;
 
   /// The push's message id, used to drop a line stored twice.

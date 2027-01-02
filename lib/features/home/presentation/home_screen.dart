@@ -119,6 +119,8 @@ Future<void> openFromNotification(
   if (id.startsWith(_adminTapPrefix)) {
     // A private admin note (Android draws it itself; the iPhone push carries only the kind): Talk, on the conversation when its id has the expected shape. The panels still ask for the unlock.
     final conv = id.substring(_adminTapPrefix.length);
+    // Closed first: a chat left by a tap is not read by leaving it.
+    ref.read(openConversationProvider.notifier).close();
     Navigator.of(context).popUntil((route) => route.isFirst);
     // Only the owner account (the same check as the Admin Panels icon); anyone else gets the home screen and nothing more.
     final isOwner = await ref.read(adminEntryProvider.future);
@@ -137,12 +139,13 @@ Future<void> openFromNotification(
     return;
   }
   if (!isOpenableChatId(id)) {
+    ref.read(openConversationProvider.notifier).close();
     Navigator.of(context).popUntil((route) => route.isFirst);
     return;
   }
   // Already on screen: opening it again would stack a second copy; the same
   // catch-up as coming back to the app instead.
-  if (ref.read(openConversationProvider) == id) {
+  if (ref.read(openConversationProvider.notifier).onScreen?.id == id) {
     ref.read(resumeCatchUpProvider)();
     return;
   }
@@ -163,7 +166,7 @@ Future<void> openFromNotification(
     id,
     title: match == null
         ? null
-        : conversationLabel(AppLocalizations.of(context), match),
+        : chatName(ref, AppLocalizations.of(context), match, listen: false),
     otherUserId: match?.other?.userId,
     group: match?.isGroup ?? false,
   );
@@ -195,7 +198,10 @@ Future<void> _dropIfUnknown(
     await ref.read(conversationListProvider.notifier).reloadQuietly();
   }
   if (_listed(ref, id) != null) return;
-  if (!context.mounted || ref.read(openConversationProvider) != id) return;
+  if (!context.mounted ||
+      ref.read(openConversationProvider.notifier).onScreen?.id != id) {
+    return;
+  }
   ref.read(chatPaneProvider).navigatorFor(context).pop();
 }
 

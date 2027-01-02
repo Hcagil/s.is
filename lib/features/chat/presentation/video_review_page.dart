@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../app/new_theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/video.dart';
 
@@ -10,11 +11,14 @@ import '../domain/video.dart';
 Future<List<VideoSource>?> showVideoReview(
   BuildContext context,
   List<VideoSource> videos,
-) => Navigator.of(context).push(
-  MaterialPageRoute<List<VideoSource>>(
-    builder: (_) => VideoReviewPage(videos: videos),
-  ),
-);
+) {
+  final keep = sisKeepLook(context);
+  return Navigator.of(context).push(
+    MaterialPageRoute<List<VideoSource>>(
+      builder: (_) => keep(VideoReviewPage(videos: videos)),
+    ),
+  );
+}
 
 /// A grid of the picked videos; tap a tile to select or deselect it.
 class VideoReviewPage extends StatefulWidget {

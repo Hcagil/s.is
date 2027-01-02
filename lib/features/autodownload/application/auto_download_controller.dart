@@ -19,6 +19,27 @@ final networkProbeProvider = Provider<NetworkProbe>(
   (_) => throw UnimplementedError('override in main'),
 );
 
+/// Bumped when the network may have changed, so every "download now?" is asked again.
+final networkEpochProvider = NotifierProvider<NetworkEpoch, int>(
+  NetworkEpoch.new,
+);
+
+/// Listens to the probe; [ask] is also called when the app comes back, which sends no event.
+class NetworkEpoch extends Notifier<int> {
+  @override
+  int build() {
+    final sub = ref
+        .watch(networkProbeProvider)
+        .changes
+        .listen((_) => ask(), onError: (Object _) {});
+    ref.onDispose(sub.cancel);
+    return 0;
+  }
+
+  /// Asks every waiting download again. A running one is not cut.
+  void ask() => state++;
+}
+
 final autoDownloadProvider =
     NotifierProvider<AutoDownloadController, AutoDownloadSettings>(
       AutoDownloadController.new,
@@ -28,6 +49,7 @@ final autoDownloadProvider =
 final autoDownloadNowProvider = FutureProvider.autoDispose
     .family<bool, MediaKind>((ref, kind) async {
       final settings = ref.watch(autoDownloadProvider);
+      ref.watch(networkEpochProvider);
       final network = await ref.read(networkProbeProvider).current();
       return network != null && settings.allows(network, kind);
     });

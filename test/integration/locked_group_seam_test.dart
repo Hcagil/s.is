@@ -165,6 +165,10 @@ void main() {
       photo,
     );
 
+    // Only the open chat's messages can be edited.
+    ana.c.read(openConversationProvider.notifier).open(chat);
+    ana.c.listen(messagesProvider, (_, _) {});
+    await ana.c.read(messagesProvider.future);
     final edited = await ana.c
         .read(messagesProvider.notifier)
         .editMessage(await ana.read(chat, first), '$mark one, better');

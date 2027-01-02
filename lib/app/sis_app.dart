@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/failure.dart';
 import '../core/platform_features.dart';
 import '../core/startup_failure.dart';
+import '../features/autodownload/application/auto_download_controller.dart';
 import '../features/admin_panels/application/admin_owner_wipe.dart';
 import '../features/appearance/application/appearance_controller.dart';
 import '../features/appearance/domain/appearance_settings.dart';
@@ -16,6 +17,7 @@ import '../features/auth/data/apple_button.dart';
 import '../features/auth/domain/member.dart';
 import '../features/auth/application/session_controller.dart';
 import '../features/auth/domain/session_state.dart';
+import '../features/backup/application/backup_providers.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/auth/presentation/status_screens.dart';
 import '../features/chat/application/chat_controllers.dart';
@@ -33,7 +35,9 @@ import '../features/home/presentation/home_screen.dart';
 import '../features/notifications/application/badge_controller.dart';
 import '../features/notifications/application/push_controller.dart';
 import '../features/notifications/presentation/notification_explainer_screen.dart';
+import '../features/presence/application/presence_controllers.dart';
 import '../features/profile/application/profile_controller.dart';
+import '../features/profile/application/share_wish.dart';
 import '../features/profile/presentation/onboarding_screen.dart';
 import '../features/device/application/device_report_controller.dart';
 import '../features/update/application/release_notes_controller.dart';
@@ -217,6 +221,7 @@ class _SessionGateState extends ConsumerState<SessionGate> {
         ref.read(appVisibleProvider.notifier).set(true);
         ref.read(draftsProvider.notifier).flush();
         ref.read(resumeCatchUpProvider)();
+        ref.read(backupUploaderProvider)?.poke(fresh: true);
         // The icon number is re-read on every return, never left stale.
         ref.read(badgeSyncProvider)();
       },
@@ -226,6 +231,11 @@ class _SessionGateState extends ConsumerState<SessionGate> {
         ref.read(updateControllerProvider.notifier).recheck();
         unawaited(ref.read(keyDirectoryControllerProvider.notifier).refresh());
         ref.read(sendQueueProvider.notifier).resumeForeground();
+        _retryFailedLoads();
+        // Coming back sends no network event: ask again.
+        if (ref.exists(networkEpochProvider)) {
+          ref.read(networkEpochProvider.notifier).ask();
+        }
       },
       onHide: () {
         ref.read(appVisibleProvider.notifier).set(false);
@@ -239,6 +249,16 @@ class _SessionGateState extends ConsumerState<SessionGate> {
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  /// Offline at start: what could not be loaded then is asked again.
+  void _retryFailedLoads() {
+    if (ref.exists(ownProfileProvider)) {
+      ref.read(ownProfileProvider.notifier).retryIfFailed();
+    }
+    if (ref.exists(onlineMembersProvider)) {
+      ref.read(onlineMembersProvider.notifier).retryIfFailed();
+    }
   }
 
   @override
@@ -256,6 +276,10 @@ class _SessionGateState extends ConsumerState<SessionGate> {
     ref.listen(pendingShareProvider, (_, _) {});
     // Replies typed into private-chat notifications are sent from here.
     ref.watch(encryptedReplySenderProvider);
+    // Saves to the message backup by itself; nothing is shown.
+    ref.watch(backupUploaderProvider);
+    // From the start: a kept "off" is removed when nobody is signed in.
+    ref.watch(shareWishProvider);
     // A Realtime re-join or a push while the app is open fetches what was missed at once.
     ref.watch(liveCatchUpProvider);
     // A reaction push while the app is open shows the top card in another chat.
@@ -270,6 +294,11 @@ class _SessionGateState extends ConsumerState<SessionGate> {
       final v = next.value;
       if (v is Allowed && prev?.value is! Allowed) {
         unawaited(ref.read(storeSyncProvider).run());
+      }
+      // The server confirmed a session that started from the stored marker.
+      final was = prev?.value;
+      if (v is Allowed && v.confirmed && was is Allowed && !was.confirmed) {
+        _retryFailedLoads();
       }
       // What a member was about to share must not wait for the next account: finish it (and delete its files)
       // when the signed-in member signs out or another member signs in. A share that arrived before any
@@ -305,7 +334,9 @@ class _SessionGateState extends ConsumerState<SessionGate> {
                 n = (await store.load(uid)).length;
               } catch (_) {} // no number then; the line is cleared all the same
             }
-            await store.clear();
+            try {
+              await store.clear();
+            } catch (_) {} // not emptied now: the count is still told
             if (n != null) session.noteUnsentDeleted(n);
           } catch (_) {}
           try {

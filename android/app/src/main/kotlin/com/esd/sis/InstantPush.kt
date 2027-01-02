@@ -41,6 +41,9 @@ object InstantPush {
     // One draw or picture update of the stored inbox at a time: the late picture (another thread) must not interleave with a newer push's read-modify-write.
     private val drawLock = Any()
 
+    /** Runs [block] with no draw in between: for a read-modify-write of the inbox and its notification. */
+    fun <T> exclusive(block: () -> T): T = synchronized(drawLock) { block() }
+
     // Real text of peeked encrypted lines by message id: memory only, never the inbox or SharedPreferences; a restarted process shows those lines locked. Guarded by drawLock.
     private val peekedTexts = object : LinkedHashMap<String, String>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 50
@@ -285,6 +288,8 @@ object InstantPush {
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setColor(ContextCompat.getColor(context, R.color.notification_accent))
             .setContentTitle("SIS")
+            .setWhen((0 until inboxChats.length()).maxOf { PushInbox.newestAt(inboxChats.getJSONObject(it)) })
+            .setShowWhen(true)
             .setContentText(summaryText(context, inboxChats))
             .setStyle(
                 NotificationCompat.InboxStyle().also { s ->
@@ -345,6 +350,60 @@ object InstantPush {
         }
     }
 
+    private const val DRAWN_KEY = "flutter.sis.push_drawn"
+    private const val DRAWN_MAX = 200
+
+    private fun wasDrawn(prefs: android.content.SharedPreferences, key: String): Boolean = key in prefs.getString(DRAWN_KEY, "")!!.split(',')
+
+    private fun rememberDrawn(prefs: android.content.SharedPreferences, key: String) {
+        val old = prefs.getString(DRAWN_KEY, "")!!.split(',').filter { it.isNotEmpty() }
+        prefs.edit().putString(DRAWN_KEY, (old + key).takeLast(DRAWN_MAX).joinToString(",")).commit()
+    }
+
+    // Smaller than this is not milliseconds: seconds, zero, negative or nonsense.
+    private const val REAL_MS = 1_000_000_000_000L
+
+    private fun serverSentAt(extras: Bundle): Long? = extras.getString("sent_at")?.toLongOrNull()?.takeIf { it > REAL_MS }
+
+    /** When the message was sent: the server's "sent_at" (millis, text), else Firebase's "google.sent_time" (Long, sometimes text), else now. Never in the future (a wrong phone clock). */
+    fun sentAt(extras: Bundle): Long {
+        val now = System.currentTimeMillis()
+        val sent = serverSentAt(extras)
+            ?: extras.getString("google.sent_time")?.toLongOrNull()?.takeIf { it > REAL_MS }
+            ?: extras.getLong("google.sent_time", 0L).takeIf { it > REAL_MS }
+        return if (sent == null) now else minOf(sent, now)
+    }
+
+    /** Read in the app already: the saved chat list says every message up to this server time was read. Unknown = not read. */
+    private fun wasRead(context: Context, owner: String?, conversationId: String, extras: Bundle): Boolean {
+        if (owner == null) return false
+        val sent = serverSentAt(extras) ?: return false
+        val snapshot = try {
+            File(context.filesDir, "chat_list.json").takeIf { it.exists() }?.readText()
+        } catch (e: Exception) {
+            null
+        }
+        return sent <= (PushInbox.readUpTo(snapshot, owner, conversationId) ?: return false)
+    }
+
+    /** A push that draws nothing may be the one that posts a burst's summary: post it only while a chat notification is still up. */
+    private fun keepSummary(context: Context, prefs: android.content.SharedPreferences, owner: String?, postSummaryNow: Boolean) {
+        val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (postSummaryNow && system.activeNotifications.any { it.notification.group == GROUP }) {
+            postSummary(context, PushInbox.parse(prefs.getString("flutter.sis.push_inbox.$owner", null)))
+        }
+    }
+
+    /** Whether the chat notification that is up still shows the general words for this push's line. */
+    private fun showsGeneralWords(context: Context, prefs: android.content.SharedPreferences, owner: String?, conversationId: String, lineKey: String?): Boolean {
+        val lines = PushInbox.find(PushInbox.parse(prefs.getString("flutter.sis.push_inbox.$owner", null)), conversationId)?.getJSONArray("l") ?: return false
+        val line = (0 until lines.length()).map { lines.getJSONObject(it) }.firstOrNull { it.optString("m") == lineKey } ?: return false
+        val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val posted = system.activeNotifications.firstOrNull { it.id == notificationId(conversationId) } ?: return false
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted.notification) ?: return false
+        return style.messages.any { it.timestamp == line.optLong("a") && it.text?.toString() == context.getString(R.string.notification_fallback) }
+    }
+
     /** [postSummaryNow] false when more pushes are queued behind this one: the last of them posts the group summary, which depends only on the stored inbox. [paced] false skips the pacing sleeps (a big queued burst must not outlast the receiver's time limit). */
     fun show(context: Context, extras: Bundle, postSummaryNow: Boolean = true, paced: Boolean = true, redraw: Boolean = false): Boolean =
         synchronized(drawLock) { drawChat(context, extras, postSummaryNow, paced, redraw) }
@@ -400,6 +459,16 @@ object InstantPush {
 
             val id = notificationId(conversationId)
 
+            // A push delivered twice changes nothing: no new time, no new sound, also after the chat was read. A reaction is keyed by Firebase's own message id (a changed emoji is a new push).
+            val drawnKey = if (reaction) extras.getString("google.message_id") else pushMessageId
+            val repeat = !redraw && drawnKey != null && wasDrawn(prefs, drawnKey)
+            // A repeat is let through only when the posted line has general words and this push may bring the text.
+            val mayBringText = repeat && locked && !reaction && showsGeneralWords(context, prefs, owner, conversationId, pushMessageId)
+            if (!mayBringText && (repeat || (!redraw && !reaction && wasRead(context, owner, conversationId, extras)))) {
+                keepSummary(context, prefs, owner, postSummaryNow)
+                return false
+            }
+
             // The inbox below always gets [text] (locked for an encrypted push); the real text only lives in memory.
             // Older lines of this chat whose text was lost with a dead process: ask the peek to read them back from the phone's store (memory only; max 50; uuid shape).
             val olderIds = if (locked && !reaction && !redraw && owner != null) {
@@ -422,6 +491,13 @@ object InstantPush {
                 }
             } else {
                 null
+            }
+            // Really opened: private from now on, also with the app closed, whatever the push says about a group.
+            if (peeked != null) PrivateChats.add(prefs, conversationId)
+            // Still no text: the repeat changes nothing.
+            if (mayBringText && peeked == null) {
+                keepSummary(context, prefs, owner, postSummaryNow)
+                return false
             }
             if (olderIds.isNotEmpty()) {
                 extras.getString("message_id")?.let { PeekRunner.takeOlder(it) }?.forEach { (id, t) -> if (id in olderIds && t.isNotEmpty()) peekedTexts[id] = t }
@@ -449,7 +525,7 @@ object InstantPush {
 
             val tap = tapIntent(context, id, conversationId) ?: return false
             // As before the native takeover: a high-priority push (once drawn by Dart) alerts only when the shade has been quiet; any other push always alerted.
-            val loud = !redraw && (extras.getString("google.original_priority") != "high" || isLoud())
+            val loud = !redraw && !mayBringText && (extras.getString("google.original_priority") != "high" || isLoud())
 
             val line = body(peeked ?: text, shownSender, !chat.isNullOrEmpty())
             // The unread total the server computed for this member (see the push
@@ -468,7 +544,7 @@ object InstantPush {
                 shownSender,
                 chat,
                 text,
-                System.currentTimeMillis(),
+                sentAt(extras),
                 lineKey,
                 extras.getString("sender_id")?.takeIf { it.isNotEmpty() },
             )
@@ -499,6 +575,7 @@ object InstantPush {
                 NotificationPicture.uri(context, l.optString("i"))?.let { message.setData("image/jpeg", it) }
                 style.addMessage(message)
             }
+            val at = PushInbox.newestAt(entry)
             val notification = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setColor(ContextCompat.getColor(context, R.color.notification_accent))
@@ -511,7 +588,8 @@ object InstantPush {
                 .setGroup(GROUP)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setWhen(System.currentTimeMillis())
+                .setWhen(at)
+                .setShowWhen(true)
                 .apply { if (entry.optInt("n", 0) > 1) setSubText(context.getString(R.string.summary_many, entry.optInt("n"))) }
                 .apply { if (!loud) setSilent(true).setOnlyAlertOnce(true) }
                 .apply { if (badge > 0) setNumber(badge) }
@@ -524,6 +602,8 @@ object InstantPush {
                             .setColor(ContextCompat.getColor(context, R.color.notification_accent))
                             .setContentTitle(context.getString(R.string.notification_public_title))
                             .setContentText(lockedText)
+                            .setWhen(at)
+                            .setShowWhen(true)
                             .build(),
                     )
                 }
@@ -533,11 +613,14 @@ object InstantPush {
                     val url = extras.getString("action_url")
                     val userId = extras.getString("user_id")
                     // A plain push whose token does not allow `reply` is a chat that ever held a private message: the server refuses a plain reply there, so draw the locked Reply instead (the app locks and sends it).
-                    var privateReply = locked
+                    val group = !chat.isNullOrEmpty()
+                    val listed = PrivateChats.isPrivate(prefs, conversationId, group)
+                    // Without a token a group gets the private Reply only when its own id is listed: a list that is not full adds no button, it only replaces the direct Reply.
+                    var privateReply = locked || if (group) PrivateChats.refuses(prefs, conversationId, true) else listed
                     // A private chat's push gets the same Mark as read (its token signs mark_read only); no token, no button.
                     if (locked && !token.isNullOrEmpty() && url != null && url.startsWith("https://")) addMarkAsRead(context, this, conversationId, id, token, url)
                     if (!locked && !token.isNullOrEmpty() && url != null && url.startsWith("https://")) {
-                        val canReply = tokenAllowsReply(token)
+                        val canReply = !listed && tokenAllowsReply(token)
                         addActions(context, this, conversationId, id, token, url, canReply)
                         privateReply = !canReply
                     }
@@ -548,6 +631,7 @@ object InstantPush {
 
             if (paced) pace()
             NotificationManagerCompat.from(context).notify(id, notification)
+            if (!redraw && drawnKey != null) rememberDrawn(prefs, drawnKey)
 
             if (postSummaryNow) {
                 if (paced) pace()

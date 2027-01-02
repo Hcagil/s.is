@@ -4,7 +4,7 @@
 // a column rename in tables.dart must break these tests.
 // Written from the contract (t_0f04c69ee7 design 1 and 4, t_428ad7c883 QA
 // contract), never from the implementation. Codes: saved, inbox_budget
-// (< 500 ms), inbox_old_schema (user_version < 5, or < 7 with a content), inbox_busy (cap
+// (< 500 ms), inbox_old_schema (user_version < 5, or < 8 with a content), inbox_busy (cap
 // min(500, budget - 250) ms), inbox_skip (messages row exists or no
 // conversations row), inbox_error. Never creates a file or table, never
 // deletes or recreates anything, closes its connection.
@@ -20,6 +20,7 @@ import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/conversation.dart';
 import 'package:sis/features/chat/domain/push_inbox_store.dart';
 import 'package:sis/features/crypto/data/push_inbox_writer.dart';
+import 'package:sis/features/crypto/domain/security_code_store.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 import '../../chat/data/store/store_harness.dart';
@@ -49,6 +50,7 @@ void main() {
     String body = 'merhaba',
     String? content,
     int budget = 3000,
+    bool group = false,
   }) => writePushInbox(
     path: path ?? h.file.path,
     keyHex: keyHex ?? key,
@@ -60,6 +62,7 @@ void main() {
     sealed: _sealed,
     receivedAtMicros: _rx,
     budgetMs: budget,
+    group: group,
   );
 
   Future<List<String>> inbox([DriftMessageStore? s]) async =>
@@ -318,19 +321,36 @@ void main() {
       expect(await inbox(s), ['n1']);
     });
 
+    test('a group message marks its chat as locked and as a group', () async {
+      await app.close();
+      expect(write(group: true), 'saved');
+      expect(write(id: 'n2', conv: 'g9', group: true), 'inbox_skip');
+      final meta = await open().run<Map<String, String>>(
+        {},
+        (db) async => {
+          for (final r in await db.select(db.meta).get()) r.key: r.value,
+        },
+      );
+      final far = '${DateTime.utc(9999).microsecondsSinceEpoch}';
+      for (final chat in ['c1', 'g9']) {
+        expect(meta['held:$chat'], far);
+        expect(meta['held:${groupHeldSlot(chat)}'], far);
+      }
+    });
+
     test('a photo is saved with its whole envelope and read back as a photo; '
-        'before schema 7 it is not saved and a text still is', () async {
+        'before schema 8 it is not saved and a text still is', () async {
       const id = '44444444-4444-4444-8444-444444444444';
       final key = 'A' * 43;
       final content = '{"v":2,"i":"$id","t":"look","k":"$key="}';
       await app.run<void>(null, (db) async {
         await db.customStatement('ALTER TABLE push_inbox DROP COLUMN content');
-        await db.customStatement('PRAGMA user_version = 6');
+        await db.customStatement('PRAGMA user_version = 7');
       }, write: true);
       await app.close();
       expect(write(id: id, body: 'look', content: content), 'inbox_old_schema');
       expect(write(), 'saved');
-      final s = open(); // the app opens: schema 7
+      final s = open(); // the app opens: schema 8
       expect(await inbox(s), ['n1']);
       expect(write(id: id, body: 'look', content: content), 'saved');
       final m = (await (s as PushInboxStore).pushInbox()).last;

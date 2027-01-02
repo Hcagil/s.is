@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/admin_files_controller.dart';
 import '../application/admin_mock_request.dart';
@@ -9,6 +10,7 @@ import '../application/admin_panels_controller.dart';
 import '../domain/admin_file_entry.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_number.dart';
 
 /// Opens the mock of a card; a replaced card opens the newest version.
 void openAdminMockCard(WidgetRef ref, AdminFileEntry entry) {
@@ -119,7 +121,9 @@ class AdminMockRow extends ConsumerWidget {
           Semantics(
             button: true,
             label: adminPlainTitle(
-              replaced ? l.adminFileReplacedA11y(entry.mockName!) : text,
+              replaced
+                  ? l.adminFileReplacedA11y(entry.mockName!)
+                  : entry.mockName!,
             ),
             excludeSemantics: true,
             onTap: onTap,
@@ -132,7 +136,7 @@ class AdminMockRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    adminPlainTitle(text),
+                    adminPlainTitle(entry.mockName!),
                     style: Theme.of(context).textTheme.bodyLarge
                         ?.copyWith(color: t.onTheirs),
                   ),
@@ -163,16 +167,23 @@ class AdminMockRow extends ConsumerWidget {
                         l.adminMockLabel(adminMockNumber(entry.mock!)),
                       ),
                 excludeSemantics: true,
-                child: FilledButton(
-                  key: ValueKey('admin-mock-open-${entry.id}'),
-                  onPressed: onTap,
-                  child: Text(l.adminMockOpen),
+                // Clipped to its shape: no glow inside a card.
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(SisSizes.radiusButton),
+                  child: FilledButton(
+                    key: ValueKey('admin-mock-open-${entry.id}'),
+                    onPressed: onTap,
+                    child: Text(l.adminMockOpen),
+                  ),
                 ),
               ),
             ),
             _ApprovedMark(entryId: entry.id, approved: approved),
           ],
         ),
+        // Clear of the button's glow.
+        const SizedBox(height: 12),
+        AdminNumber(l.adminMockLabel(adminMockNumber(entry.mock!))),
       ],
     );
     final key = ValueKey('admin-mock-row-${entry.id}');
@@ -193,14 +204,18 @@ class AdminMockRow extends ConsumerWidget {
       child: tapAll(
         Container(
           key: key,
-          margin: const EdgeInsets.symmetric(vertical: 3),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           constraints: BoxConstraints(
             maxWidth: 0.78 * MediaQuery.sizeOf(context).width,
           ),
           decoration: BoxDecoration(
             color: t.theirs,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(SisSizes.radiusCard),
+            border: Border.all(
+              width: 1.5,
+              color: t.theirsStroke ?? Colors.transparent,
+            ),
           ),
           child: content,
         ),

@@ -285,6 +285,7 @@ Future<List<int>?> _openGroup({
 /// When [budgetLeftMs] is given (Android: the push time left, read at write time) and the text was opened by an stored session or by the push's own sender key after the shape, peer and key checks (the app re-opens the message and replaces the saved text), the text is also saved into push_inbox of the store; [onInbox] gets the fixed result code of that write (see writePushInbox).
 /// The saved sender is the chat's peer from the store, never the push's sender; in a group it is [senderId], whose session opened the message.
 /// The returned text is what the notification says (see noticeText), in Turkish with [turkish]; [onPicture] gets the key of the small picture a photo or video has. A message that is not a text is saved with its whole envelope.
+/// A chat with no row on this phone saves nothing readable; an opened olmType 0 or group push only leaves its private mark there (an olmType 0 one in a chat with a row and no partner, a group, gets nothing).
 /// [olderIds] (message ids of the chat's older notification lines) get their text from the store into [onOlder]; nothing is decrypted or written for them.
 Future<String?> peekEncryptedText({
   required String storePath,
@@ -398,6 +399,26 @@ Future<String?> peekEncryptedText({
       sealed: sha256.convert(utf8.encode(ciphertext)).toString(),
       receivedAtMicros: DateTime.now().microsecondsSinceEpoch,
       budgetMs: budgetLeftMs(),
+      group: olmType == groupOlmType,
+    );
+    onInbox?.call(code);
+  } else if (text != null &&
+      olmType == 0 &&
+      budgetLeftMs != null &&
+      rows.peerUserId == null &&
+      senderId != null &&
+      _uuidShape.hasMatch(senderId)) {
+    final code = writePushInbox(
+      path: storePath,
+      keyHex: storeKeyHex,
+      conversationId: conversationId,
+      messageId: messageId,
+      peerUserId: senderId,
+      body: '',
+      sealed: '',
+      receivedAtMicros: 0,
+      budgetMs: budgetLeftMs(),
+      peerKnown: false,
     );
     onInbox?.call(code);
   }

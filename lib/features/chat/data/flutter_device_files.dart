@@ -6,12 +6,14 @@ import 'package:mime/mime.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../notifications/domain/notification_inbox.dart' show isUuidShape;
+
 import '../domain/file_attachment.dart';
 import '../domain/file_repository.dart';
 import '../domain/message.dart';
 
 /// Files kept in the app's documents directory, organized by message ID.
-final class FlutterDeviceFiles implements DeviceFiles {
+final class FlutterDeviceFiles implements DeviceFiles, ErasableFiles {
   /// Creates a file manager with an optional root directory; [folder] is where
   /// below it the files are kept.
   FlutterDeviceFiles({
@@ -93,6 +95,20 @@ final class FlutterDeviceFiles implements DeviceFiles {
     } catch (_) {
       return false;
     }
+  }
+
+  @override
+  Future<void> remove(String messageId) async {
+    // An id that is no plain folder name could reach outside its folder.
+    if (!RegExp(r'^[\w-]+$').hasMatch(messageId)) return;
+    final d = Directory('${(await _dir()).path}/$messageId');
+    if (await d.exists()) await d.delete(recursive: true);
+    // The small picture of its Android notification (NotificationPicture.kt).
+    if (!isUuidShape(messageId)) return;
+    final p = File(
+      '${(await getTemporaryDirectory()).path}/notif/$messageId.jpg',
+    );
+    if (await p.exists()) await p.delete();
   }
 
   @override

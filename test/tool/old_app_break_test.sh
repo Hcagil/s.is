@@ -217,5 +217,42 @@ eqv m13-code "$code" 1
 has m13-t "EXPECTED BREAK v1.0.101+101"
 has m13-late "FAIL v1.0.130+130"
 
+# a failed git call in the excuse lookup never excuses a real failure
+gitreal=$(command -v git)
+mkdir -p "$tmp/shim"
+for cond in '"$1" == log' '"$1 $2" == "rev-parse v1.0.101+101^{commit}"'; do
+  printf '#!/usr/bin/env bash\nif [[ %s ]]; then exit 2; fi\nexec %s "$@"\n' "$cond" "$gitreal" > "$tmp/shim/git"; chmod +x "$tmp/shim/git"
+  mkrepo 101 120; mkstub
+  addmig 20260101000000_a.sql "$MARK"
+  setout v1.0.101+101 1 "$(efail x_test.dart)"
+  run OLD_APP_MIN=1 PATH="$tmp/shim:$PATH"
+  eqv "gitfail-code ($cond)" "$code" 1
+  has "gitfail-fail ($cond)" "FAIL v1.0.101+101"
+  [[ "$out" != *"EXPECTED BREAK"* ]] || fail "gitfail excused ($cond)"
+done
+
+# every [E] line counts, also the 41st (the script's own replay)
+cat > "$tmp/compose_e.sh" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *"supabase status"*) echo 'SECRET_KEY="k"' ;;
+  *"flutter test"*)
+    for i in $(seq 1 40); do echo "00:05 +0 -$i: /workspace/test/integration/x_test.dart: t$i [E]"; done
+    echo "00:05 +0 -41: /workspace/test/integration/$LAST: t41 [E]"
+    echo '00:05 +0 -41: Some tests failed.'
+    exit 1 ;;
+esac
+exit 0
+EOF
+chmod +x "$tmp/compose_e.sh"
+WITH_INTEG=1 mkrepo 101 120
+addmig 20260101000000_a.sql "$MARK"
+runreal OLD_APP_MIN=1 OLD_APP_HEAD=v1.0.120+120 OLD_APP_COMPOSE="$tmp/compose_e.sh" LAST=y_test.dart
+eqv e41-code "$code" 1
+has e41-fail "FAIL v1.0.101+101"
+runreal OLD_APP_MIN=1 OLD_APP_HEAD=v1.0.120+120 OLD_APP_COMPOSE="$tmp/compose_e.sh" LAST=x_test.dart
+eqv e41-control-code "$code" 0
+has e41-control "EXPECTED BREAK v1.0.101+101"
+
 [ "$fails" -eq 0 ] || { echo "old_app_break_test: $fails failed"; exit 1; }
 echo "old_app_break_test: OK"

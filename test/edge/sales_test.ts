@@ -293,7 +293,7 @@ Deno.test({ ...opts, name: 'amount rule (<= 25 chars, strict number shape): acce
 
 // A fake the sales source on 127.0.0.1 for the real reader (index.ts + source.ts together).
 let sourceDurum: string[] = [];
-let sourceTotal = '8.642.097,31';
+let sourceCiro = 8642097.31;
 const issuedTokens: { cookie: string; field: string }[] = [];
 const fakeSource = realServe({ hostname: '127.0.0.1', port: 0, onListen: () => {} }, async (req) => {
   const u = new URL(req.url);
@@ -312,9 +312,22 @@ const fakeSource = realServe({ hostname: '127.0.0.1', port: 0, onListen: () => {
     if (!ok) return new Response('error', { status: 500 });
     return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'ASP.NET_SessionId=qa; path=/' } });
   }
-  sourceDurum.push(u.searchParams.get('durum') ?? '');
-  return new Response(`<div class="dash-stat-label">Toplam Ciro</div>
-    <a class="tarihLink dash-stat-value" href="/CiroRaporlar/List">${sourceTotal}</a>`);
+  if (u.pathname === '/OzetRaporlar/List') {
+    sourceDurum.push(u.searchParams.get('durum') ?? '');
+    return new Response(`<script>var x = { branches: [{"id":"25","name":"Test Shop A"}], other: 1 };</script>`);
+  }
+  if (u.pathname === '/BranchReportData/SummaryBranch') {
+    const durum = u.searchParams.get('durum') ?? '';
+    sourceDurum.push(durum);
+    return new Response(JSON.stringify({
+      id: u.searchParams.get('branchId'),
+      name: 'Test Shop A',
+      ok: true,
+      error: null,
+      ciro: sourceCiro
+    }), { headers: { 'content-type': 'application/json; charset=utf-8' } });
+  }
+  return new Response('404', { status: 404 });
 });
 function sourceEnv(base: string) {
   Deno.env.set('SALES_SOURCE_URL', base);
@@ -335,7 +348,7 @@ Deno.test({ ...opts, name: 'the real reader against a fake sales source: prev jo
       const id = await job(prev);
       const r = await post(real, id);
       assertEquals(JSON.parse(r.text), { ok: true, ran: true, result: 'ok' }, r.text);
-      assertEquals(sourceDurum, [durum]);
+      assertEquals(sourceDurum, [durum, durum]);
       assertEquals(await jobState(id), 'done');
       const m = (await lastReply()).admin_msg;
       assertEquals([m.k, m.amt], [prev ? 'salesTotalPrev' : 'salesTotal', '8.642.097,31']);
@@ -383,15 +396,14 @@ Deno.test({ ...opts, name: 'the real reader with no sales source config fails th
   assertEquals([st.fail_count, st.off], [0, false]);
 } });
 
-// Real page shapes (t_7c0a1a1920): today can be a whole number with no
-// separators ("7"); yesterday looked like "99.999,99". Page -> parse -> reply.
-Deno.test({ ...opts, name: 'the real reader: a whole-number total ("7", "12345") and a dotted one ("99.999,99") are answered exactly as on the page', fn: async () => {
+// Today can be a whole number; every total is answered in one form.
+Deno.test({ ...opts, name: 'the real reader: a whole-number total and one with a fraction are answered in one form', fn: async () => {
   sourceEnv(`http://127.0.0.1:${fakeSource.addr.port}`);
   try {
-    for (const total of ['7', '12345', '99.999,99']) {
+    for (const [ciro, total] of [[7, '7,00'], [12345, '12.345,00'], [99999.99, '99.999,99']] as const) {
       for (const prev of [false, true]) {
         await resetState();
-        sourceTotal = total;
+        sourceCiro = ciro;
         const id = await job(prev);
         const r = await post(real, id);
         assertEquals(JSON.parse(r.text), { ok: true, ran: true, result: 'ok' }, `${total} prev=${prev}: ${r.text}`);
@@ -401,7 +413,7 @@ Deno.test({ ...opts, name: 'the real reader: a whole-number total ("7", "12345")
       }
     }
   } finally {
-    sourceTotal = '8.642.097,31';
+    sourceCiro = 8642097.31;
     clearsourceEnv();
   }
 } });

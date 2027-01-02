@@ -64,8 +64,8 @@ String kindsHeldSlot(String conversationId) => 'kinds:$conversationId';
 /// Where [CipherChatMemory] keeps how far this phone had read [conversationId] when its first locked message came: what was said between the two was said before the locking, however late it arrives.
 String readUpToSlot(String conversationId) => 'upto:$conversationId';
 
-/// Where [CipherChatMemory] keeps since when this phone itself locks what it sends to the chat of [slot] (a chat id or its [groupHeldSlot]). By this phone's own clock, so it only decides about sending, never about what is shown.
-String sentLockedSlot(String slot) => 'sent:$slot';
+/// The time of a mark made before the server's time is known: by this phone's own locked send, or by a notification. Never the phone's clock, which must not decide what is shown; the first locked message read from the server brings it down to the real one.
+final heldTimeUnknown = DateTime.utc(9999);
 
 /// Remembers per chat that it has held a locked (encrypted) text.
 abstract interface class CipherChatMemory {

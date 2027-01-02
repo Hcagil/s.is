@@ -48,7 +48,14 @@ class ChatPane {
     navigator?.popUntil((r) => r == chat || r.isFirst);
   }
 
+  /// The pages in the pane, the empty one first.
+  List<Route<dynamic>> get routes => List.unmodifiable(_routes);
+
+  /// Called when a page came or went (RouteStack listens).
+  VoidCallback? onRoutes;
+
   void _changed() {
+    onRoutes?.call();
     final n = _routes.isEmpty ? 0 : _routes.length - 1;
     if (depth.value == n) return;
     // A page can be pushed or removed while the tree builds.
@@ -125,7 +132,7 @@ class ChatPaneScope extends InheritedWidget {
 /// The page of a chat opened beside the list: it is simply there, with no
 /// slide, the way a computer app switches between chats.
 class ChatPaneRoute<T> extends PageRouteBuilder<T> {
-  ChatPaneRoute({required WidgetBuilder builder})
+  ChatPaneRoute({super.settings, required WidgetBuilder builder})
     : super(
         pageBuilder: (context, _, _) => builder(context),
         transitionDuration: Duration.zero,

@@ -11,6 +11,7 @@ import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/data/store/drift_reaction_store.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 void main() {
   late StoreHarness h;
@@ -87,19 +88,19 @@ void main() {
     },
   );
 
-  test('a closed store: reads are null / empty, writes are skipped, '
-      'nothing throws', () async {
+  test('a closed store: reads are null / empty, a write throws and keeps '
+      'nothing', () async {
     final store = open();
     final s = DriftReactionStore(store);
     await s.put('m1', 'bob', 'h1', '🦊');
     await store.close();
     expect(await s.emojiOf('m1', 'bob', 'h1'), isNull);
     expect(await s.usageOf('bob'), isEmpty);
-    await s.put('m2', 'bob', 'h2', '🐝');
+    await expectLater(s.put('m2', 'bob', 'h2', '🐝'), throwsA(anything));
     expect(
       await DriftReactionStore(open()).emojiOf('m2', 'bob', 'h2'),
       isNull,
-      reason: 'the write after close was skipped',
+      reason: 'nothing was written after close',
     );
   });
 
@@ -107,9 +108,12 @@ void main() {
     'a v3 file (no reaction_plains) is upgraded and keeps its messages',
     () async {
       final v3 = open();
-      await v3.reconcilePage('c1', [
-        msg('m1', t: 1, body: 'hello'),
-      ], reachedStart: true);
+      await v3.reconcilePage(
+        'c1',
+        [msg('m1', t: 1, body: 'hello')],
+        asked: await v3.heldIds('c1'),
+        reachedStart: true,
+      );
       await v3.run<void>(null, (db) async {
         await db.customStatement('DROP TABLE reaction_plains');
         await db.customStatement('PRAGMA user_version = 3');

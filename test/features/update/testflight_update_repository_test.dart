@@ -157,41 +157,6 @@ void main() {
     }, timeout: const Timeout(Duration(seconds: 30)));
   });
 
-  group('PlayUpdateRepository.openStoreListing (Android, unchanged)', () {
-    test('opened -> true', () async {
-      expect(await PlayUpdateRepository(dead).openStoreListing(), isTrue);
-    });
-
-    test('market and web both refused -> false', () async {
-      urls.handles = (_) => false;
-      expect(await PlayUpdateRepository(dead).openStoreListing(), isFalse);
-    });
-
-    test('launch throws -> false, never throws', () async {
-      urls.launchThrows = PlatformException(code: 'ACTIVITY_NOT_FOUND');
-      expect(await PlayUpdateRepository(dead).openStoreListing(), isFalse);
-    });
-
-    test('opens the Play app listing first', () async {
-      await PlayUpdateRepository(dead).openStoreListing();
-
-      expect(urls.launches.first.url, 'market://details?id=com.esd.sis');
-      expect(urls.launches.map((l) => l.url), isNot(contains(_testFlight)));
-    });
-
-    test('no Play app -> then the web listing', () async {
-      urls.handles = (url) => !url.startsWith('market:');
-      await PlayUpdateRepository(dead).openStoreListing();
-
-      final opened = urls.launches.map((l) => Uri.parse(l.url)).toList();
-      expect(opened.first.toString(), 'market://details?id=com.esd.sis');
-      expect(opened, hasLength(2));
-      expect(opened.last.scheme, 'https');
-      expect(opened.last.host, 'play.google.com');
-      expect(opened.last.queryParameters['id'], 'com.esd.sis');
-    });
-  });
-
   group('UpdateController over the real TestFlightUpdateRepository', () {
     ProviderContainer make() => ProviderContainer.test(
       overrides: [

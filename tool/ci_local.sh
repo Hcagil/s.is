@@ -76,7 +76,7 @@ service_key() {
   "${CI[@]}" run --rm supabase status -o env | sed -n 's/^SECRET_KEY="\(.*\)"/\1/p'
 }
 
-layer_rules() { tool/check_pattern.sh && tool/check_release_clean.sh && tool/check_vmservice_list.sh && test/tool/check_pattern_test.sh && test/tool/whats_new_note_test.sh && test/tool/ios_release_test.sh && test/tool/workflow_pipes_test.sh && test/tool/asc_signing_test.py && test/tool/ios_signing_bootstrap_test.py && test/tool/asc_tester_test.py && test/tool/vault_names_test.py && test/tool/admin_apple_workflow_test.sh && test/tool/sis_bot_watch_test.sh && test/tool/sis_bot_length_test.sh && test/tool/check_pr_body_test.py && test/tool/release_scope_test.sh && test/tool/release_kind_test.sh && test/tool/release_kind_l10n_test.sh && test/tool/workflow_quiet_test.sh && test/tool/check_release_clean_test.sh && test/tool/sis_test_send_test.sh && test/tool/private_install_db_test.sh && test/tool/ci_local_cache_test.sh && test/tool/ci_local_isolation_test.sh && test/tool/ci_local_gradle_test.sh && test/tool/check_migration_versions_test.sh && test/tool/old_app_check_test.sh && test/tool/old_app_break_test.sh && test/tool/old_app_raise_test.sh && test/tool/old_app_workflow_test.sh && test/tool/old_app_force_test.sh && test/tool/old_app_release_gates_test.sh && test/tool/ci_test_lists_test.sh && test/tool/no_mac_retry_test.sh && test/tool/ci_final_jobs_test.sh && test/tool/ci_test_split_test.sh && test/tool/check_vmservice_list_test.sh && test/tool/workflow_hold_test.sh; }
+layer_rules() { tool/check_pattern.sh && tool/check_release_clean.sh && tool/check_vmservice_list.sh && test/tool/check_pattern_test.sh && test/tool/whats_new_note_test.sh && test/tool/ios_release_test.sh && test/tool/workflow_pipes_test.sh && test/tool/asc_signing_test.py && test/tool/ios_signing_bootstrap_test.py && test/tool/asc_tester_test.py && test/tool/vault_names_test.py && test/tool/admin_apple_workflow_test.sh && test/tool/sis_bot_watch_test.sh && test/tool/sis_bot_length_test.sh && test/tool/check_pr_body_test.py && test/tool/release_scope_test.sh && test/tool/release_kind_test.sh && test/tool/release_kind_l10n_test.sh && test/tool/workflow_quiet_test.sh && test/tool/check_release_clean_test.sh && test/tool/sis_test_send_test.sh && test/tool/private_install_db_test.sh && test/tool/ci_local_cache_test.sh && test/tool/ci_local_isolation_test.sh && test/tool/ci_local_gradle_test.sh && test/tool/check_migration_versions_test.sh && test/tool/old_app_check_test.sh && test/tool/old_app_break_test.sh && test/tool/old_app_raise_test.sh && test/tool/old_app_workflow_test.sh && test/tool/old_app_force_test.sh && test/tool/old_app_release_gates_test.sh && test/tool/ci_test_lists_test.sh && test/tool/no_mac_retry_test.sh && test/tool/ci_final_jobs_test.sh && test/tool/ci_test_split_test.sh && test/tool/check_vmservice_list_test.sh && test/tool/workflow_hold_test.sh && test/tool/old_app_veto_test.sh && test/tool/old_app_health_test.sh && test/tool/old_app_no_lockout_workflow_test.sh; }
 
 bundle() {
   test -f android/app/google-services.json \
@@ -158,6 +158,20 @@ private_hashes() {
   rm -f "$f"
 }
 
+# A local guard reads the test result. Its start file lives in the main checkout's .private/ops (like the private
+# pack). Without it the step only runs the tests; with the marker EXPECT_GUARD there, a missing guard fails.
+local_test() {
+  local ops guard rc=0
+  ops="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.private/ops"
+  guard="${SIS_LOCAL_GUARD:-$ops/local-guard.sh}"
+  rm -f .ci-cache/test-results.json
+  "${CI[@]}" run --rm -e TZ=JST-9 flutter flutter test --file-reporter json:.ci-cache/test-results.json || rc=$?
+  if [ -f "$guard" ]; then bash "$guard" . || rc=1
+  elif [ -f "$ops/EXPECT_GUARD" ]; then echo 'local guard expected but missing' >&2; rc=1
+  else echo 'local guard not on this machine: not checked'; fi
+  return "$rc"
+}
+
 job_android() {
   step "Migration versions are unique" tool/check_migration_versions.sh || return 1
   step "Build development image" "${CI[@]}" build || return 1
@@ -170,7 +184,7 @@ job_android() {
   step "Rust advisories" "${CI[@]}" run --rm flutter cargo deny --manifest-path rust/Cargo.toml check -W unmaintained advisories || return 1
   step "Rust licences" "${CI[@]}" run --rm flutter cargo deny --manifest-path rust/Cargo.toml check licenses || return 1
   step "Cargokit build tool tests" "${CI[@]}" run --rm flutter sh -c 'cd rust_builder/cargokit/build_tool && dart pub get && for t in test/*_test.dart; do dart run "$t" || exit 1; done' || return 1
-  step "Test" "${CI[@]}" run --rm -e TZ=JST-9 flutter flutter test || return 1
+  step "Test" local_test || return 1
   step "Test (VM service)" "${CI[@]}" run --rm -e TZ=JST-9 flutter flutter test --enable-vmservice --run-skipped --tags vmservice $(cat tool/vmservice_tests.txt) || return 1
   step "Firebase config present" test -f android/app/google-services.json || return 1
   step "Android unit tests" "${CI[@]}" run --rm flutter sh -c 'flutter build apk --config-only && cd android && ./gradlew --no-daemon :app:testDebugUnitTest' || return 1
@@ -181,7 +195,7 @@ job_android() {
 # Globals: SB_ID SB_DIR SB_API SB_DB SB_COMPOSE.
 sb_isolate() {
   local name slot base found=0
-  name=$(basename "$PWD" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | cut -c1-30)
+  name=$(basename "$PWD" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | cut -c1-28)  # Supabase cuts the project id at 40 characters: 3 + 28 + 1 + a 7-digit pid fit
   SB_ID="ci-$name-$$"
   for slot in 0 1 2 3 4 5 6 7; do
     exec 9>"${XDG_RUNTIME_DIR:-/tmp}/sis-ci-slot-$slot.lock"

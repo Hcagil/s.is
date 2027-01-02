@@ -19,3 +19,9 @@ abstract interface class MessageOpener {
   /// Opens the group messages that waited for a key now. Rows that open come out on [reopened]. Never throws.
   Future<void> openGroups();
 }
+
+/// The private marks an opener saw and could not write yet: they count as private.
+abstract interface class UnwrittenMarks {
+  /// Whether [conversationId] has such a mark.
+  bool unwritten(String conversationId);
+}

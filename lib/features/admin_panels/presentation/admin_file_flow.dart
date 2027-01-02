@@ -1,15 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/new_theme.dart';
 import '../../../app/notice.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/application/chat_controllers.dart';
 import '../../chat/domain/file_attachment.dart';
+import '../../chat/presentation/video_player_page.dart';
 import '../application/admin_files_controller.dart';
 import '../domain/admin_file_rules.dart';
 import '../domain/admin_file_entry.dart';
 import '../application/admin_chat_message.dart';
+import 'admin_english.dart';
 import 'admin_file_menu.dart';
 import 'admin_photo_viewer.dart';
 import 'admin_text_viewer.dart';
@@ -22,9 +25,15 @@ Future<void> retryAdminFile(
 ) async {
   final l = AppLocalizations.of(context);
   final overlay = Overlay.of(context, rootOverlay: true);
+  final keep = sisKeepLook(context);
   final failure = await ref.read(adminFilesProvider.notifier).retry(id);
   if (failure is VideoTooBigFailure && overlay.mounted) {
-    showSisNoticeOn(overlay, l.adminTalkFileTooBig(1), isError: true);
+    showSisNoticeOn(
+      overlay,
+      l.adminTalkFileTooBig(1),
+      isError: true,
+      keep: keep,
+    );
   }
 }
 
@@ -60,6 +69,9 @@ Future<void> openAdminFile(
     } else {
       await holdAdminFile(context, ref, entry);
     }
+  } else if (adminChatMessage(entry).file!.mime.startsWith('video/')) {
+    // The chat's own player, not a phone app (card R-160).
+    await openVideoPlayer(context, path, wrap: adminEnglish);
   } else {
     final ok = await ref.read(deviceFilesProvider).open(path);
     if (!ok && context.mounted) {

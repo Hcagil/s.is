@@ -50,6 +50,19 @@ import UserNotifications
       return true
     }
     guard action == AppDelegate.markReadAction || action == AppDelegate.replyAction else { return false }
+    // A private chat, also one listed after this push was drawn: never a direct post. Only the "Not sent" line, as after the server's refusal: the text is not kept and never sent later.
+    if action == AppDelegate.replyAction, let input = response as? UNTextInputNotificationResponse, let chat = response.notification.request.content.userInfo["conversation_id"] as? String, let refused = NotificationActionResult.refusedReply(chat: chat, group: response.notification.request.content.userInfo["chat"] != nil, stored: PrivateChats.stored(), text: input.userText, turkish: Locale.preferredLanguages.first?.hasPrefix("tr") ?? false) {
+      if let line = refused.post {
+        let note = UNMutableNotificationContent()
+        note.title = response.notification.request.content.title
+        note.body = line
+        note.threadIdentifier = chat
+        note.userInfo = ["conversation_id": chat]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: note, trigger: nil))
+      }
+      completion()
+      return true
+    }
     let content = response.notification.request.content
     let info = content.userInfo
     guard let token = info["action_token"] as? String, !token.isEmpty,
@@ -75,35 +88,41 @@ import UserNotifications
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = data
     NotificationActionRun.run(time: ApplicationBackgroundTime(), work: { done in
-      func finish(_ ok: Bool) {
-        if ok {
-          // Reading from here clears the chat's other delivered pushes too (matched by thread id, as the clearThread channel does).
-          let center = UNUserNotificationCenter.current()
-          center.getDeliveredNotifications { delivered in
-            let ids = delivered.filter { $0.request.content.threadIdentifier == conversation }.map { $0.request.identifier }
-            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
-          }
-        } else if let reply = reply {
-          // The system dismissed the notification when the reply was sent; say so if it did not go through.
+      func finish(_ ok: Bool, _ idsAtTap: [String]) {
+        let turkish = Locale.preferredLanguages.first?.hasPrefix("tr") ?? false
+        let out = NotificationActionResult.after(ok: ok, reply: reply, idsAtTap: idsAtTap, turkish: turkish)
+        let center = UNUserNotificationCenter.current()
+        if !out.remove.isEmpty { center.removeDeliveredNotifications(withIdentifiers: out.remove) }
+        if let line = out.post {
+          // The system dismissed the notification at the tap; say what did not go through.
           let note = UNMutableNotificationContent()
           note.title = content.title
-          note.body = (Locale.preferredLanguages.first?.hasPrefix("tr") ?? false ? "Gönderilemedi: " : "Not sent: ") + reply
+          note.body = line
           note.threadIdentifier = conversation
           note.userInfo = ["conversation_id": conversation]
-          UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: note, trigger: nil))
+          // A failed Mark as read keeps its buttons for another try.
+          if reply == nil {
+            note.categoryIdentifier = content.categoryIdentifier
+            note.userInfo = content.userInfo
+          }
+          center.add(UNNotificationRequest(identifier: UUID().uuidString, content: note, trigger: nil))
         }
         done(ok)
       }
-      func send(retry: Bool) {
+      func send(retry: Bool, idsAtTap: [String]) {
         URLSession.shared.dataTask(with: request) { _, response, error in
           let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-          if error == nil && status == 200 { return finish(true) }
+          if error == nil && status == 200 { return finish(true, idsAtTap) }
           // 429, 5xx and no answer are passing failures: try once more.
-          if retry && (error != nil || status == 429 || status >= 500) { return send(retry: false) }
-          finish(false)
+          if retry && (error != nil || status == 429 || status >= 500) { return send(retry: false, idsAtTap: idsAtTap) }
+          finish(false, idsAtTap)
         }.resume()
       }
-      send(retry: true)
+      // Reading from here clears the chat's other delivered pushes too (matched by thread id), but only those there at the tap.
+      UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
+        let idsAtTap = delivered.filter { $0.request.content.threadIdentifier == conversation }.map { $0.request.identifier }
+        send(retry: true, idsAtTap: idsAtTap)
+      }
     }, completion: completion)
     return true
   }
@@ -184,6 +203,10 @@ import UserNotifications
       let channel = FlutterMethodChannel(
         name: "sis/notifications", binaryMessenger: registrar.messenger())
       channel.setMethodCallHandler { call, result in
+        if call.method == "addPrivateChats" { PrivateChats.add((call.arguments as? [String]) ?? [], heal: true); result(nil); return }
+        if call.method == "wipePrivateChats" { PrivateChats.wipe(); result(nil); return }
+        // The app asks the list the notification side writes; anything not text reads as unreadable, never as empty.
+        if call.method == "privateChats" { result(PrivateChats.answer(PrivateChats.stored())); return }
         // The app-icon number, set from Dart (unread total) whenever it changes.
         if call.method == "setBadge" {
           let count = (call.arguments as? Int) ?? 0

@@ -22,6 +22,7 @@ Future<MockListHost> two(WidgetTester t) async {
 }
 
 Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
+  await showChip(t, f);
   await t.tap(f);
   await h.go(t);
 }
@@ -58,18 +59,20 @@ void main() {
     },
   );
 
-  // Test B
+  // Test B. Point 25 of the approved list (Mock-M-00015); before: the mock
+  // stayed open with a notice.
   testWidgets(
-    'point 5: when sending fails it stays in To check, with the notice',
+    'look 25: when sending fails the mock closes, the row stays in To check with Not sent and Resend',
     (t) async {
       final h = await two(t);
       await h.openMock(t, 'f1');
       h.repo.sendResult = const Err(NetworkFailure('x'));
       await h.tap(t, 'admin-preview-approve');
-      expect(k('admin-preview-notice'), findsOneWidget);
-      await leave(t, h);
+      await closedItself(t, h);
       expect(label(toCheck, ids.toCheck(2)), findsOneWidget);
       expect(mockRow('f1'), findsOneWidget);
+      expect(find.text('Not sent'), findsOneWidget);
+      expect(find.text('Resend'), findsOneWidget);
       await press(t, h, approvedChip);
       expect(mockRow('f1'), findsNothing);
       await h.close(t);

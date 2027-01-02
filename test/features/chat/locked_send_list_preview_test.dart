@@ -163,6 +163,23 @@ void main() {
     await t.pump(const Duration(seconds: 30));
   });
 
+  // The saved list turns a read chat's newest time into "read up to here"
+  // for the push receiver: a time from this phone's clock would swallow a
+  // reply the server stamps earlier.
+  testWidgets('while the send waits, the row keeps the server time of the last '
+      'message', (t) async {
+    final a = await ready(t);
+    a.enc.gate = Completer<void>();
+    a.q.enqueue('c1', body: 'meet at 6');
+    await hop(t);
+    expect(a.enc.sends, hasLength(1), reason: 'setup: on its way');
+    expect(a.row().lastMessageAt, DateTime.utc(2026, 3, 1, 9));
+    a.enc.answer();
+    await hop(t);
+    expect(a.row().lastMessageAt, a.enc.rows.values.single.createdAt);
+    await t.pump(const Duration(seconds: 30));
+  });
+
   testWidgets('the placeholder echo arrives AFTER the send answer: the text '
       'stays', (t) async {
     final a = await ready(t);

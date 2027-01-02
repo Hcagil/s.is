@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/app/sis_app.dart';
 import 'package:sis/core/failure.dart';
@@ -88,6 +89,45 @@ Future<void> hop(WidgetTester t) async {
   }
 }
 
+/// Waits for the list's first answer. Cut the network only after it: a first
+/// read that meets the dead [Net] is never answered, and the list stays empty.
+Future<void> listShown(WidgetTester t) async {
+  for (var i = 0; i < 100; i++) {
+    await hop(t);
+    final finder = find.byKey(const ValueKey('conversation-c1'));
+    if (finder.evaluate().isNotEmpty) {
+      return;
+    }
+  }
+  fail('the chat list did not come within 100 rounds');
+}
+
+/// Waits for [ok] with the app running; [what] names it when it never comes.
+Future<void> until(
+  WidgetTester t,
+  String what,
+  Future<bool> Function() ok,
+) async {
+  var there = false;
+  for (var i = 0; i < 100; i++) {
+    unawaited(ok().then((yes) => there = there || yes));
+    await hop(t);
+    if (there) return;
+  }
+  fail('$what did not come within 100 rounds');
+}
+
+/// Waits until the server's first list is on the phone, not only on the screen:
+/// what a test saves before it is judged by that answer, and a restart needs it.
+Future<void> listStored(WidgetTester t) async {
+  await listShown(t);
+  final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));
+  await until(t, 'the chat list on the phone', () async {
+    final list = await c.read(chatListSnapshotStoreProvider).load('u1');
+    return list != null && list.isNotEmpty;
+  });
+}
+
 Future<NetChat> startApp(
   WidgetTester t, {
   required Net net,
@@ -101,6 +141,9 @@ Future<NetChat> startApp(
   SharedVideoImporter? importer,
   Gallery? gallery,
   NetChat Function(Net net)? chatOf,
+  Stream<void>? rejoined,
+  List<Override> extra = const [],
+  PushSourceFake? push,
 }) async {
   // locale lines from pumpList
   t.platformDispatcher.localesTestValue = [const Locale('tr')];
@@ -123,6 +166,8 @@ Future<NetChat> startApp(
         ),
         updateRepositoryProvider.overrideWithValue(FakeUpdate()),
         chatRepositoryProvider.overrideWithValue(chat),
+        if (rejoined != null)
+          realtimeRejoinedProvider.overrideWithValue(rejoined),
         presenceRepositoryProvider.overrideWithValue(PresenceFake()),
         profileRepositoryProvider.overrideWithValue(
           ProfileFake(
@@ -138,7 +183,7 @@ Future<NetChat> startApp(
           NotificationSettingsFake(),
         ),
         chatArchiveRepositoryProvider.overrideWithValue(ChatArchiveFake()),
-        pushSourceProvider.overrideWithValue(PushSourceFake()),
+        pushSourceProvider.overrideWithValue(push ?? PushSourceFake()),
         pushRegistryProvider.overrideWithValue(PushRegistryFake()),
         notificationExplainerStoreProvider.overrideWithValue(
           NotificationExplainerStoreFake(shown: true),
@@ -185,6 +230,7 @@ Future<NetChat> startApp(
         chatFileRepositoryProvider.overrideWithValue(NetFiles(net)),
         stickerRepositoryProvider.overrideWithValue(NetStickers(net)),
         recentStickerStoreProvider.overrideWithValue(RecentStickerStoreFake()),
+        ...extra,
       ],
       child: const SisApp(),
     ),

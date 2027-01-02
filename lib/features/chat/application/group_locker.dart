@@ -11,6 +11,7 @@ import '../../crypto/domain/group_key_server.dart';
 import '../../crypto/domain/key_directory.dart';
 import '../../crypto/domain/security_code_store.dart';
 import '../../crypto/domain/session_engine.dart';
+import '../domain/message_opener.dart';
 import '../domain/send_queue_store.dart';
 import 'catch_up_mark.dart';
 import 'chat_controllers.dart';
@@ -116,7 +117,7 @@ class GroupLocker {
         _ref.read(groupKeyServerProvider) == null) {
       return const Ok(false);
     }
-    DateTime? held;
+    var held = false;
     for (var again = false; ; again = true) {
       switch (await _roster(conversationId)) {
         case Err(:final failure):
@@ -126,12 +127,25 @@ class GroupLocker {
         case Ok():
       }
       final memory = _ref.read(cipherChatMemoryProvider);
-      held ??=
-          await memory?.heldSince(conversationId) ??
-          await memory?.heldSince(
-            sentLockedSlot(groupHeldSlot(conversationId)),
-          );
-      if (held == null) return const Ok(false);
+      final Object opener = _ref.read(messageOpenerProvider);
+      bool unwritten() =>
+          opener is UnwrittenMarks && opener.unwritten(conversationId);
+      try {
+        held =
+            held ||
+            unwritten() ||
+            await memory?.heldSince(conversationId) != null ||
+            await memory?.heldSince(groupHeldSlot(conversationId)) != null ||
+            unwritten();
+      } catch (_) {
+        return Err(
+          NetworkFailure.localized(
+            (s) => s.failEncryptionSetup,
+            retryable: true,
+          ),
+        );
+      }
+      if (!held) return const Ok(false);
       // The server's word alone never opens a locked chat, but it may have been locked since it was asked.
       if (again) return const Err(PeerKeysMissingFailure());
       stale(conversationId);
@@ -181,12 +195,12 @@ class GroupLocker {
     );
     // From now on nothing readable goes there, whatever the server says of it.
     if (!_disposed && locked is Ok<LockedText>) {
-      await _ref
-          .read(cipherChatMemoryProvider)
-          ?.markHeld(
-            sentLockedSlot(groupHeldSlot(conversationId)),
-            DateTime.now(),
-          );
+      await markPrivate(
+        conversationId,
+        _ref.read(cipherChatMemoryProvider),
+        storeOf(_ref),
+        group: true,
+      );
     }
     if (_disposed) return const Err(DeniedFailure());
     return switch (locked) {

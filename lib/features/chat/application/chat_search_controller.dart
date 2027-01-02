@@ -97,7 +97,7 @@ class ChatSearchController extends Notifier<ChatSearchState> {
     // Then the phone's own store: every stored message of this chat, not only
     // the loaded page. Once the whole history is stored the server is not
     // asked at all; before that it stays the fallback for older hits.
-    final store = _storeOf(ref);
+    final store = storeOf(ref);
     var complete = false;
     if (store != null) {
       final stored = await store.search(query, conversationId: conversationId);

@@ -13,6 +13,7 @@ import '../domain/file_repository.dart';
 import '../domain/locked_files.dart';
 import '../domain/message.dart';
 import 'attachment_upload.dart';
+import 'chat_rows.dart';
 import 'rust_chat_file_crypto.dart';
 
 /// [ChatFileRepository] backed by Supabase storage and messages table.
@@ -68,8 +69,10 @@ final class SupabaseChatFileRepository implements ChatFileRepository {
               'reply_to': replyTo,
               if (file.forwarded) 'forwarded': true,
             })
-            .select('id, created_at')
+            .select('id, conversation_id, created_at')
             .single();
+        final foreign = foreignAnswer(conversationId, row);
+        if (foreign != null) return Err(foreign);
         createdAt = DateTime.parse(row['created_at'] as String).toLocal();
       } on PostgrestException catch (e) {
         if (e.code != '23505') rethrow;

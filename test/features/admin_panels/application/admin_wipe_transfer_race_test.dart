@@ -210,11 +210,14 @@ void main() {
     expect(cloud.receives, isEmpty);
   });
 
-  test('guard: without a wipe the cloud takes over', () async {
-    final x = make();
-    verdict.complete(500);
-    final r = await receive(x).timeout(const Duration(seconds: 5));
-    expect(cloud.receives, hasLength(1));
-    expect(r, isA<Ok<String>>());
-  });
+  test(
+    '[m-2731] guard: without a wipe a failed download never takes the cloud',
+    () async {
+      final x = make();
+      verdict.complete(500);
+      final r = await receive(x).timeout(const Duration(seconds: 5));
+      expect(cloud.receives, isEmpty);
+      expect(r, isA<Err<String>>());
+    },
+  );
 }

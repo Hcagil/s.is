@@ -4,14 +4,20 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../domain/admin_design_marks.dart';
 import '../domain/preview_bundle_rules.dart';
 import '../domain/preview_viewer.dart';
 import 'preview_server.dart';
 import 'preview_unpacker.dart';
 
 /// One open preview. Only one exists at a time: opening another closes the first.
-final class PreviewSession implements PreviewHandle {
-  PreviewSession._(this._server, this._dir) : _entryUri = _server.entryUri;
+final class PreviewSession implements PreviewMarksHandle {
+  PreviewSession._(this._server, this._dir, this.subjects)
+    : _entryUri = _server.entryUri;
+  @override
+  final List<AdminDesignSubject>? subjects;
+  @override
+  bool viewerCrashed = false;
   final PreviewServer _server;
   final String _dir;
   final Uri _entryUri;
@@ -27,6 +33,15 @@ final class PreviewSession implements PreviewHandle {
 
   static const Duration _openTimeout = Duration(seconds: 30);
   static Future<void> _queue = Future<void>.value();
+
+  /// The web view's renderer died: the open preview has failed.
+  static void viewerFailed() {
+    final current = _current;
+    if (current != null && !current._failed.isCompleted) {
+      current.viewerCrashed = true;
+      current._failed.complete();
+    }
+  }
 
   /// [zipPath] must be a file inside `<app support>/admin_files/in/` (checked on the real path, symlinks resolved). Calls run one after another, so only one preview is ever open: a later call closes the earlier one once its own open worked. [root] is for tests only.
   static Future<PreviewHandle> open(
@@ -77,6 +92,7 @@ final class PreviewSession implements PreviewHandle {
     );
     PreviewSession? session;
     try {
+      final index = await File(bundle.files['index.html']!).readAsString();
       final server = await PreviewServer.start(
         bundle,
         onError: () {
@@ -85,7 +101,11 @@ final class PreviewSession implements PreviewHandle {
           }
         },
       );
-      session = PreviewSession._(server, bundle.dir);
+      session = PreviewSession._(
+        server,
+        bundle.dir,
+        adminDesignSubjects(index),
+      );
     } catch (_) {
       await deletePreviewDir(bundle.dir);
       rethrow;

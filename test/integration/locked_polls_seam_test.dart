@@ -10,11 +10,13 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 // ignore: depend_on_referenced_packages, the server client logs through it
 import 'package:logging/logging.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
+import 'package:sis/features/auth/data/supabase_auth_repository.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
@@ -182,6 +184,14 @@ class Phone {
         ballotStoreProvider.overrideWithValue(DriftBallotStore(store)),
         presenceRepositoryProvider.overrideWithValue(PresenceFake()),
         pushSourceProvider.overrideWithValue(PushSourceFake()),
+        // The chat list asks it before it believes an empty answer.
+        authRepositoryProvider.overrideWithValue(
+          SupabaseAuthRepository(
+            client,
+            GoogleSignIn.instance,
+            googleWebClientId: '',
+          ),
+        ),
         sessionControllerProvider.overrideWith(
           () => DrivenSession(Allowed(Member(userId: id, displayName: 'lpo'))),
         ),

@@ -133,22 +133,25 @@ class DriftSecurityCodeStore
   }
 
   @override
-  Future<DateTime?> heldSince(String conversationId) {
-    return _store.run<DateTime?>(null, (db) async {
+  Future<DateTime?> heldSince(String conversationId) async {
+    // Wrapped, so "never held" and "the read did not run" stay apart.
+    final read = await _store.run<(DateTime?,)?>(null, (db) async {
       final row =
           await (db.select(db.meta)
                 ..where((m) => m.key.equals(heldMetaKey(conversationId))))
               .getSingleOrNull();
       final micros = row == null ? null : int.tryParse(row.value);
-      return micros == null
-          ? null
-          : DateTime.fromMicrosecondsSinceEpoch(micros);
+      return (
+        micros == null ? null : DateTime.fromMicrosecondsSinceEpoch(micros),
+      );
     });
+    if (read == null) throw StateError('held mark not read');
+    return read.$1;
   }
 
   @override
-  Future<void> markHeld(String conversationId, DateTime at) {
-    return _store.run<void>(null, (db) async {
+  Future<void> markHeld(String conversationId, DateTime at) async {
+    final written = await _store.run<bool>(false, (db) async {
       await db.transaction(() async {
         final row =
             await (db.select(db.meta)
@@ -165,7 +168,9 @@ class DriftSecurityCodeStore
               ),
             );
       });
+      return true;
     });
+    if (!written) throw StateError('held mark not written');
   }
 
   @override

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'panel_look.dart';
 import 'sis_markdown.dart';
 import 'theme.dart';
 
@@ -51,6 +52,7 @@ class SisSettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = SisBrand.of(context);
     final style = Theme.of(context).textTheme.bodyLarge;
+    final space = Theme.of(context).extension<PanelSpace>();
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -58,12 +60,16 @@ class SisSettingsRow extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: BoxConstraints(minHeight: space?.rowMinHeight ?? 48),
           child: Padding(
-            padding: SisTokens.settingsRowPadding,
+            padding:
+                (subtitle == null
+                    ? space?.rowPadding
+                    : space?.twoLineRowPadding) ??
+                SisTokens.settingsRowPadding,
             child: Row(
               children: [
-                Icon(icon, color: iconColor ?? t.muted),
+                Icon(icon, color: iconColor ?? (t.newLook ? t.brand : t.muted)),
                 const SizedBox(width: 16),
                 Expanded(
                   child: subtitle == null

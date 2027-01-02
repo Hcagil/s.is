@@ -24,9 +24,11 @@ class AdminTalkSending extends Notifier<Set<String>> {
     final drafts = ref.read(adminDraftsProvider);
     state = {...state, key};
     try {
-      final f = await ref
-          .read(adminPanelsProvider.notifier)
-          .sendTalk(text, conv: conv, about: about);
+      final f = adminUnshown(
+        await ref
+            .read(adminPanelsProvider.notifier)
+            .sendTalk(text, conv: conv, about: about),
+      );
       // Removed here, not in the box: it may be gone by now. Text typed since then stays.
       if (f == null) await drafts.remove(key, ifText: text);
       return (failure: f);

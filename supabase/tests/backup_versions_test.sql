@@ -175,7 +175,24 @@ select ok((select is_current from public.backup_state() where version = ver('ann
 select is((select version from public.backup_state() limit 1), ver('ann','k2'), 'ann first row is k2');
 
 -- 5. try start('k1', ver k2) = 'BKUP1'.
-select is(try(format('select start(%L, %s)', 'k1', ver('ann','k2'))), 'BKUP1', 'start k1 with ver k2 BKUP1');
+select is(try(format('select start(%L)','k1')), 'BKUP1', 'go back: start with older key without seen returns BKUP1');
+select is(try(format('select start(%L, %s)','k1',999999)), 'BKUP1', 'go back: start with wrong seen returns BKUP1');
+reset role;
+update app_private.backup_versions set erase_at = now() + interval '7 days' where key_id = decode(key('k1'),'base64') and user_id = u('ann');
+select as_('ann');
+select is(try(format('select start(%L, %s)','k1',ver('ann','k2'))), 'BKUP1', 'go back: start with closing key returns BKUP1');
+reset role;
+update app_private.backup_versions set erase_at = null where key_id = decode(key('k1'),'base64') and user_id = u('ann');
+select as_('ann');
+select is(start('k1', ver('ann','k2')), ver('ann','k1'), 'go back: start makes k1 current');
+select is((select count(*) from public.backup_state()), 2::bigint, 'go back: total versions count is 2');
+select is((select version from public.backup_state() where is_current), ver('ann','k1'), 'go back: current version is k1');
+select is((select is_current from public.backup_state() where version = ver('ann','k2')), false, 'go back: k2 is not current');
+select is(start('k2', ver('ann','k1')), ver('ann','k2'), 'go back: start makes k2 current');
+select is(start('k1', ver('ann','k2')), ver('ann','k1'), 'go back: start makes k1 current again');
+select is(start('k2', ver('ann','k1')), ver('ann','k2'), 'go back: start makes k2 current again');
+select is((select count(*) from public.backup_state()), 2::bigint, 'go back: total versions count remains 2');
+select is((select version from public.backup_state() where is_current), ver('ann','k2'), 'go back: current version is k2');
 
 -- 6. '22023' for try(format('select public.backup_start(%L)', encode(decode(repeat('ab',15),'hex'),'base64'))), same with 17, and try('select public.backup_start(null)'); then state count still 2.
 select is(try(format('select public.backup_start(%L)', encode(decode(repeat('ab',15),'hex'),'base64'))), '22023', 'invalid key length 15 BKUP1');
@@ -209,6 +226,11 @@ update app_private.backup_versions set created_at = now() - interval '25 hours' 
 select as_('ann');
 select is(try(format('select start(%L, %s)', 'k6', ver('ann','k5'))), 'RLMT1', 'ann start k6 with ver k5 RLMT1');
 select is((select count(*) from public.backup_state()), 5::bigint, 'ann state count 5');
+select is(start('k1', ver('ann','k5')), ver('ann','k1'), 'limit: go back works at five versions');
+select is((select count(*) from public.backup_state()), 5::bigint, 'limit: go back adds no version');
+select is(try(format('select start(%L, %s)','k3',ver('ann','k1'))), 'ok', 'limit: go back to k3 ok');
+select is(try(format('select start(%L, %s)','k5',ver('ann','k3'))), 'ok', 'limit: go back to k5 ok');
+select is(try(format('select start(%L, %s)','k6',ver('ann','k5'))), 'RLMT1', 'limit: a new key is still refused after going back');
 
 
 -- Test case 1: cat starts two versions and inserts a row directly

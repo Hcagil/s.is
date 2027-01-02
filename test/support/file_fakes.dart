@@ -228,6 +228,11 @@ class ProbeFake implements NetworkProbe {
   bool error;
   int asks = 0;
 
+  // The interface gets this member with the repair.
+  @override
+  // ignore: override_on_non_overriding_member
+  Stream<void> get changes => const Stream<void>.empty();
+
   @override
   Future<NetworkKind?> current() async {
     asks++;

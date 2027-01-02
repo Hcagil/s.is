@@ -66,15 +66,17 @@ class NotificationActionTest {
                 },
             ),
         )
-        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", "member-a").commit()
+        // The app has started once: a full list, no private chat.
+        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", "member-a")
+            .putString(PRIVATE_CHATS_KEY, "[]").commit()
         ShadowLog.clear()
     }
 
-    private fun push(token: String? = TOKEN, url: String? = URL) =
+    private fun push(token: String? = TOKEN, url: String? = URL, id: String = MSG) =
         Intent("com.google.android.c2dm.intent.RECEIVE").apply {
             putExtras(
                 Bundle().apply {
-                    putString("message_id", MSG)
+                    putString("message_id", id)
                     putString("conversation_id", chat)
                     putString("title", "Edge Team")
                     putString("body", "hello there")
@@ -89,8 +91,8 @@ class NotificationActionTest {
             )
         }
 
-    private fun arrives(token: String? = TOKEN, url: String? = URL) =
-        PushArrivalReceiver().onReceive(app, push(token, url))
+    private fun arrives(token: String? = TOKEN, url: String? = URL, id: String = MSG) =
+        PushArrivalReceiver().onReceive(app, push(token, url, id))
 
     private fun posted() = shadowOf(manager).getNotification(chatId)
 
@@ -98,6 +100,32 @@ class NotificationActionTest {
         NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
             ?.messages?.map { it.text.toString() }
             ?: listOf(n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+
+    @Test
+    @Config(sdk = [30])
+    fun `API 30 locked - a Reply never waits for the draw lock`() {
+        arrives()
+        locked(true)
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = kotlin.concurrent.thread {
+            InstantPush.exclusive {
+                held.countDown()
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        assertTrue(held.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        CountingServer().use { server ->
+            val start = System.nanoTime()
+            tapReply(server.url, "typed on the lock screen")
+            val ms = (System.nanoTime() - start) / 1_000_000
+            release.countDown()
+            holder.join()
+            assertTrue("the tap waited $ms ms for the draw lock", ms < 2000)
+            waitFor("a Not sent line") { notSent() }
+            assertEquals("connections made", 0, server.connections.get())
+        }
+    }
 
     // ---- ActionClient: the same status map as the Dart client ----
 
@@ -203,7 +231,8 @@ class NotificationActionTest {
     fun `no ticket, an empty token, or a url that is not https get no buttons`() {
         for ((token, url) in listOf(null to URL, "" to URL, TOKEN to null, TOKEN to "http://project.example/x")) {
             manager.cancelAll()
-            arrives(token, url)
+            // Each pass is its own message: the same one again would be dropped.
+            arrives(token, url, java.util.UUID.randomUUID().toString())
             val n = posted()
             assertNotNull("still drawn ($token, $url)", n)
             assertTrue("no buttons for ($token, $url)", n.actions.isNullOrEmpty())

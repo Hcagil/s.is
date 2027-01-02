@@ -290,3 +290,227 @@ extension URLSessionConfiguration {
     return c
   }
 }
+
+/// The stored list as the app writes it: a JSON array text.
+private func listText(_ ids: [String]) -> String {
+    String(data: try! JSONEncoder().encode(ids), encoding: .utf8)!
+}
+
+/// Contract (red until built): the list is the app group value sis.private_chats, a JSON array string.
+class PrivateChatsTests: XCTestCase {
+    
+    // 1:1 true
+    func testIsPrivateListedOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: "[\"c1\"]"))
+    }
+    
+    // listed group true
+    func testIsPrivateListedGroup() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: true, stored: "[\"c1\"]"))
+    }
+    
+    // "not json" 1:1 true
+    func testIsPrivateNotJsonOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: "not json"))
+    }
+    
+    // "{}" 1:1 true
+    func testIsPrivateEmptyJsonObjectOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: "{}"))
+    }
+    
+    // stored 7, 1:1 true
+    func testIsPrivateStoredSevenOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: 7))
+    }
+    
+    // "not json" group true: the push itself says what is a group, so it is not trusted here
+    func testIsPrivateNotJsonGroup() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: true, stored: "not json"))
+    }
+    
+    // control stored "[\"other\"]" 1:1 false
+    func testIsPrivateControlStoredFalse() {
+        XCTAssertFalse(PrivateChats.isPrivate(chat: "c1", group: false, stored: "[\"other\"]"))
+    }
+    
+    // control "[]" 1:1 false
+    func testIsPrivateEmptyArrayFalse() {
+        XCTAssertFalse(PrivateChats.isPrivate(chat: "c1", group: false, stored: "[]"))
+    }
+    
+    // category "SIS_MESSAGE" listed -> "SIS_MESSAGE_LOCKED"
+    func testCategoryLockedWhenListed() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: false, stored: "[\"c1\"]"), "SIS_MESSAGE_LOCKED")
+    }
+    
+    // category "SIS_MESSAGE" unlisted stays
+    func testCategoryUnlistedStays() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: false, stored: "[]"), "SIS_MESSAGE")
+    }
+    
+    // category "SIS_MESSAGE_LOCKED" unlisted stays "SIS_MESSAGE_LOCKED"
+    func testCategoryLockedUnlistedStaysLocked() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE_LOCKED", chat: "c1", group: false, stored: "[]"), "SIS_MESSAGE_LOCKED")
+    }
+
+    func testIsPrivateMissingListOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: nil))
+    }
+
+    func testIsPrivateMissingListGroup() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: true, stored: nil))
+    }
+
+    func testCategoryMissingListOneToOne() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: false, stored: nil), "SIS_MESSAGE_LOCKED")
+    }
+
+    func testCategoryMissingListGroup() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: true, stored: nil), "SIS_MESSAGE_LOCKED")
+    }
+
+    func testCategoryIncompleteOrUnreadableLocksBoth() {
+        for stored in [listText(["*", "other"]), "not json", "{}"] {
+            for group in [false, true] {
+                XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: group, stored: stored), "SIS_MESSAGE_LOCKED", stored)
+            }
+        }
+    }
+
+    func testCategoryFullListGroupStays() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: true, stored: listText(["other"])), "SIS_MESSAGE")
+    }
+}
+
+/// A list the notification code begins is incomplete: the mark comes first. nil = no change.
+class PrivateChatsAddingTests: XCTestCase {
+    private func added(_ chat: String, _ stored: Any?) throws -> [String] {
+        let text = try XCTUnwrap(PrivateChats.adding(chat: chat, opened: true, stored: stored))
+        return try JSONDecoder().decode([String].self, from: Data(text.utf8))
+    }
+
+    func testMissingListBeginsIncomplete() throws {
+        XCTAssertEqual(try added("c1", nil), ["*", "c1"])
+    }
+
+    func testSecondIdKeepsTheMark() throws {
+        XCTAssertEqual(try added("c2", listText(["*", "c1"])), ["*", "c1", "c2"])
+    }
+
+    func testOrdinaryAddHasNoMark() throws {
+        XCTAssertEqual(try added("c2", listText(["c1"])), ["c1", "c2"])
+        XCTAssertEqual(try added("c1", listText([])), ["c1"])
+    }
+
+    func testNotOpenedChangesNothing() {
+        XCTAssertNil(PrivateChats.adding(chat: "c2", opened: false, stored: nil))
+        XCTAssertNil(PrivateChats.adding(chat: "c2", opened: false, stored: listText(["c1"])))
+    }
+
+    func testAlreadyListedChangesNothing() {
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: listText(["c1"])))
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: listText(["*", "c1"])))
+    }
+
+    func testUnreadableListChangesNothing() {
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: "not json"))
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: "{}"))
+        XCTAssertNil(PrivateChats.adding(chat: "c1", opened: true, stored: 7))
+    }
+
+    func testIncompleteListAtTheTap() {
+        let stored = listText(["*", "other"])
+        XCTAssertFalse(PrivateChats.refuses(chat: "c1", group: false, stored: stored))
+        XCTAssertTrue(PrivateChats.refuses(chat: "other", group: false, stored: stored))
+        XCTAssertFalse(PrivateChats.refuses(chat: "*", group: false, stored: stored))
+    }
+}
+
+/// A reply typed in a notification already on screen, when its chat is private: never sent, one line says so.
+class RefusedReplyTests: XCTestCase {
+    private func refused(_ stored: Any?, group: Bool = false, text: String = "on my way", turkish: Bool = false) -> (remove: [String], post: String?)? {
+        NotificationActionResult.refusedReply(chat: "c1", group: group, stored: stored, text: text, turkish: turkish)
+    }
+
+    func testListedEnglish() {
+        XCTAssertEqual(refused("[\"c1\"]")?.post, "Not sent: on my way")
+    }
+
+    func testListedTurkish() {
+        XCTAssertEqual(refused("[\"c1\"]", turkish: true)?.post, "Gönderilemedi: on my way")
+    }
+
+    func testListedGroup() {
+        XCTAssertEqual(refused("[\"c1\"]", group: true)?.post, "Not sent: on my way")
+    }
+
+    func testNotListedGoesOn() {
+        XCTAssertNil(refused("[\"other\"]"))
+    }
+
+    func testEmptyListGoesOn() {
+        XCTAssertNil(refused("[]"))
+    }
+
+    func testUnreadableOneToOne() {
+        XCTAssertEqual(refused("not json")?.post, "Not sent: on my way")
+    }
+
+    func testUnreadableGroupGoesOn() {
+        XCTAssertNil(refused("not json", group: true))
+    }
+
+    /// Notifications already on screen stay as today.
+    func testMissingListGoesOn() {
+        XCTAssertNil(refused(nil))
+    }
+
+    func testTextIsTrimmed() {
+        XCTAssertEqual(refused("[\"c1\"]", text: "  hi \n")?.post, "Not sent: hi")
+    }
+
+    func testEmptyTextShowsNoBareLine() {
+        for text in ["", "  \n "] {
+            for turkish in [false, true] {
+                let r = refused("[\"c1\"]", text: text, turkish: turkish)
+                XCTAssertNotNil(r?.remove, "still refused")
+                XCTAssertNil(r?.post, "no bare line")
+            }
+        }
+    }
+}
+
+final class PrivateChatsHelperTests: XCTestCase {
+  func testAnswerNothingStored() {
+    let result = PrivateChats.answer(nil)
+    XCTAssertNil(result)
+  }
+
+  func testAnswerTextIsUnchanged() {
+    let stored = "[\"c1\"]"
+    let result = PrivateChats.answer(stored)
+    XCTAssertEqual(result, stored)
+  }
+
+  func testAnswerNotTextIsEmpty() {
+    let resultInt = PrivateChats.answer(7)
+    XCTAssertEqual(resultInt, "")
+    let resultArray = PrivateChats.answer(["c1"])
+    XCTAssertEqual(resultArray, "")
+  }
+
+  func testOpenedReactionOtherText() {
+    let body = "Reacted 👍 to: \"hi\""
+    let generic = "New reaction"
+    let result = PrivateChats.openedReaction(body: body, generic: generic)
+    XCTAssertTrue(result)
+  }
+
+  func testGenericWordsAreNotOpened() {
+    let body = "New reaction"
+    let generic = "New reaction"
+    let result = PrivateChats.openedReaction(body: body, generic: generic)
+    XCTAssertFalse(result)
+  }
+}

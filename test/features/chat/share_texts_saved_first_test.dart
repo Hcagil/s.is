@@ -84,6 +84,7 @@ void main() {
         ],
       );
 
+      await listShown(t);
       // Every upload now hangs: the first photo never finishes.
       net.up = false;
       final c = ProviderScope.containerOf(t.element(find.byType(SisApp)));

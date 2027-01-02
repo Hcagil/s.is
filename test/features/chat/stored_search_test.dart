@@ -24,6 +24,7 @@ import '../../support/fakes.dart';
 import '../../support/store_spy.dart';
 import '../../support/video_fakes.dart';
 import 'data/store/store_harness.dart';
+import '../../support/store_asked.dart';
 
 List<Message> _rows(
   int from,
@@ -104,7 +105,12 @@ void main() {
           bodies: {5: 'İstanbul trip', 90: 'istanbul again'},
         );
         chat.history['c1'] = rows;
-        await real.reconcilePage('c1', rows, reachedStart: false);
+        await real.reconcilePage(
+          'c1',
+          rows,
+          asked: await real.heldIds('c1'),
+          reachedStart: false,
+        );
         await open('c1'); // memory: c1-70..c1-119
 
         final pending = search().search('istanbul');
@@ -133,7 +139,12 @@ void main() {
     test('nothing found in a complete chat: the RPC is not asked', () async {
       final rows = _rows(0, 70);
       chat.history['c1'] = rows;
-      await real.reconcilePage('c1', rows, reachedStart: true);
+      await real.reconcilePage(
+        'c1',
+        rows,
+        asked: await real.heldIds('c1'),
+        reachedStart: true,
+      );
       await open('c1');
 
       await search().search('zebra');
@@ -147,7 +158,12 @@ void main() {
       () async {
         final rows = _rows(0, 70, bodies: {3: 'needle old', 60: 'needle new'});
         chat.history['c1'] = rows;
-        await real.reconcilePage('c1', rows, reachedStart: true);
+        await real.reconcilePage(
+          'c1',
+          rows,
+          asked: await real.heldIds('c1'),
+          reachedStart: true,
+        );
         await open('c1');
 
         await search().search('needle');
@@ -213,11 +229,13 @@ void main() {
         await real.reconcilePage(
           'c1',
           _rows(0, 3, bodies: {1: 'İstanbul one'}),
+          asked: await real.heldIds('c1'),
           reachedStart: true,
         );
         await real.reconcilePage(
           'c2',
           _rows(0, 3, conv: 'c2', bodies: {2: 'to istanbul'}),
+          asked: await real.heldIds('c2'),
           reachedStart: true,
         );
         await listChats();
@@ -234,6 +252,7 @@ void main() {
       await real.reconcilePage(
         'c1',
         _rows(0, 3, bodies: {1: 'xabc one'}),
+        asked: await real.heldIds('c1'),
         reachedStart: true,
       );
       chat.history['c1'] = _rows(0, 3, bodies: {1: 'xabc one'});
@@ -254,6 +273,7 @@ void main() {
       await real.reconcilePage(
         'c1',
         _rows(0, 3, bodies: {1: 'xa xa'}),
+        asked: await real.heldIds('c1'),
         reachedStart: true,
       );
       await listChats();
@@ -274,6 +294,7 @@ void main() {
         bodies: {0: 'see www.old.example', 2: 'see https://locked.example/x'},
       ),
       reachedStart: true,
+      asked: const {},
     );
     chat.sharedLinksResult = Ok(
       _rows(1, 2, bodies: {1: 'https://plain.example'}),
@@ -297,6 +318,7 @@ void main() {
       'c1',
       _rows(0, 2, bodies: {0: 'the secret plan'}),
       reachedStart: true,
+      asked: const {},
     );
     final pins = _Pins(_rows(0, 1, bodies: {0: lockedBodyPlaceholder}).single);
     chat.conversationsResult = const Ok([

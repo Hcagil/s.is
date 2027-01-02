@@ -154,7 +154,10 @@ void main() {
 
   /// Sessions both ways; returns a type 1 message m2 not yet opened by Bob,
   /// stored on his phone as the placeholder row (as the sync writes it).
-  Future<LockedText> normalMessage({String conv = 'c1'}) async {
+  Future<LockedText> normalMessage({
+    String conv = 'c1',
+    bool stored = true,
+  }) async {
     ok(await alice.engine.createOutbound('bob', bob.keys()));
     ok(await bobOpens(await aliceSends('m1', 'first')));
     final reply = ok(
@@ -174,9 +177,11 @@ void main() {
     );
     final m2 = await aliceSends('m2', 'secret words');
     expect(m2.olmType, 1);
-    await bob.store.upsertAll([
-      msg('m2', conv: conv, sender: 'alice', body: lockedBodyPlaceholder),
-    ]);
+    if (stored) {
+      await bob.store.upsertAll([
+        msg('m2', conv: conv, sender: 'alice', body: lockedBodyPlaceholder),
+      ]);
+    }
     return m2;
   }
 
@@ -608,8 +613,8 @@ void main() {
 
     /// normalMessage, but the push came before any sync: no messages row.
     Future<LockedText> pushedFirst({String conv = 'c1'}) async {
-      final m2 = await normalMessage(conv: conv);
-      await bob.store.remove('m2');
+      // No row at all: remove() would mean "deleted for me", for good.
+      final m2 = await normalMessage(conv: conv, stored: false);
       await bob.store.close();
       return m2;
     }

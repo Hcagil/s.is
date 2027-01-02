@@ -145,6 +145,7 @@ void main() {
     final s2 = open();
     await codes(s2).markHeld('c2', at(5));
     await waitListed('c2');
+    expect(calls.where((c) => c.startsWith('addPrivateChats')), isNotEmpty);
     await s2.close();
   });
 }

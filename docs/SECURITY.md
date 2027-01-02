@@ -783,8 +783,8 @@ the truth (DECISIONS 2026-10-17).
   - A message still waiting to be sent stays on the waiting list through a chat
     delete, done or refused, until the server takes or refuses it. For a
     one-to-one chat no longer on the chat list the app asks the server for the
-    other member; the same rules then decide, and a chat marked
-    `held:<chat id>` is never sent in plain.
+    other member, and the text leaves locked or not at all: if that member has
+    no keys it is refused, whether or not the chat is marked `held:<chat id>`.
   - The same erase, also for a chat the list drops, takes the chat's read marks,
     opened reaction emojis, downloaded files and cached photos.
   - One removed message (delete for me, delete for everyone by anyone, vanished,

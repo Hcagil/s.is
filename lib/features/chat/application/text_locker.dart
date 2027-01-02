@@ -207,7 +207,16 @@ class TextLocker {
       case Err(:final failure):
         return Err(failure);
       case Ok(value: null):
-        return _plain(conversationId, gone);
+        final plain = await _plain(conversationId, gone);
+        // A one-to-one chat off the list never sends plain: no keys there is a refusal, mark or no mark.
+        final listed =
+            !gone() &&
+            (_ref
+                    .read(conversationListProvider)
+                    .value
+                    ?.any((c) => c.id == conversationId) ??
+                false);
+        return plain is Ok && !listed ? const Err(DeniedFailure()) : plain;
       case Ok(:final value?):
         known = value;
     }

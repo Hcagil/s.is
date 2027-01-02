@@ -144,7 +144,7 @@ class PrivatePushAddTest {
         b.putString("chat", "Edge Team")
         show(b)
         assertEquals("the locked text was asked for", 1, asked.size)
-        assertEquals("opened locked text must list the chat, whatever the group field says", listOf(CHAT_ID), listed())
+        assertEquals("opened locked text must list the chat, whatever the group field says", listOf("*", CHAT_ID), listed())
     }
 
     @Test
@@ -182,6 +182,28 @@ class PrivatePushAddTest {
         show(b)
         assertEquals(0, asked.size)
         assertTrue(listed().isEmpty())
+    }
+
+    @Test
+    fun `a second opened chat keeps the incomplete mark`() {
+        show(extras(CHAT_ID))
+        show(extras("chat-456"))
+        assertEquals(listOf("*", CHAT_ID, "chat-456"), listed())
+    }
+
+    @Test
+    fun `a full list gets no incomplete mark`() {
+        prefs.edit().putString("flutter.sis.private_chats", "[]").commit()
+        show(extras(CHAT_ID))
+        assertEquals(listOf(CHAT_ID), listed())
+    }
+
+    @Test
+    fun `after a list begun by a notification another 1 to 1 gets the private Reply`() {
+        show(extras(CHAT_ID))
+        val n = show(plain().apply { putString("conversation_id", "chat-789") })
+        assertEquals(listOf("Mark as read"), broadcasts(n))
+        assertEquals(EncryptedReplyActivity::class.java.name, replyActivity(n))
     }
 
     @Test

@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sis/data/private_chat_list.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/crypto/data/drift_security_code_store.dart';
 import 'package:sis/features/crypto/data/olm_key_engine.dart';
@@ -189,6 +192,49 @@ void main() {
       expect(await raw(), isNot('[]'), reason: 'c1 is private, not listed');
       await Future<void>.delayed(const Duration(milliseconds: 25));
     }
+    await s.close();
+  });
+
+  test('a list begun by a notification is made full at the start', () async {
+    await LocalPushDisplay.forUser('member-a');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('sis.private_chats', jsonEncode(['*', 'c-native']));
+    final s = await start('member-a');
+    await waitRaw(
+      (v) => v != null && !v.contains('*'),
+      'the incomplete mark stays',
+    );
+    expect(jsonDecode((await raw())!), ['c-native']);
+    await s.close();
+  });
+
+  test('adding ids drops the incomplete mark and keeps the ids', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('sis.private_chats', jsonEncode(['*', 'c1']));
+    await addPrivateChats(['c2']);
+    expect(jsonDecode((await raw())!), unorderedEquals(['c1', 'c2']));
+  });
+
+  test('the incomplete mark is never a listed chat', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('sis.private_chats', jsonEncode(['*', 'c1']));
+    expect(await isPrivateChatListed('*'), isFalse);
+    expect(await isPrivateChatListed('c2'), isFalse);
+    expect(await isPrivateChatListed('c1'), isTrue);
+  });
+
+  test('another member, the store opened before the wipe: only own private '
+      'chats are listed again', () async {
+    await LocalPushDisplay.forUser('member-a');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('sis.private_chats', jsonEncode(['*', 'c-old']));
+    final s = open(owner: 'member-b');
+    await codes(s).markHeld('c1', at(5));
+    await waitRaw((v) => v != null && v.contains('c1'), 'setup: c1 listed');
+    await LocalPushDisplay.forUser('member-b');
+    await waitRaw((v) => v != null && v.contains('c1'), 'c1 not listed again');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(jsonDecode((await raw())!), ['c1']);
     await s.close();
   });
 

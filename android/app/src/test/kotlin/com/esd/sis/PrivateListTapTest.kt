@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.core.app.RemoteInput
 import androidx.core.app.NotificationCompat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -220,6 +221,36 @@ class PrivateListTapTest {
             val got = outcome(server)
             assertDirect(got, server)
         }
+    }
+
+    @Test
+    fun `incomplete list, 1 to 1 not listed, already on screen posts directly`() {
+        CountingServer().use { server ->
+            list("other")
+            draw("direct_full", "c-tp-20", TOK)
+            list("*", "other")
+            tapReply("c-tp-20", server.url, "typed words")
+            assertDirect(outcome(server), server)
+        }
+    }
+
+    @Test
+    fun `incomplete list, 1 to 1 listed, private road`() {
+        CountingServer().use { server ->
+            list("other")
+            draw("direct_full", "c-tp-21", TOK)
+            list("*", "c-tp-21")
+            tapReply("c-tp-21", server.url, "typed words")
+            assertPrivateRoad(outcome(server), server, "c-tp-21")
+        }
+    }
+
+    @Test
+    fun `the incomplete mark is not a chat id at the tap`() {
+        list("*", "other")
+        assertFalse(PrivateChats.refuses(prefs, "*", false))
+        assertFalse(PrivateChats.refuses(prefs, "*", true))
+        assertTrue(PrivateChats.refuses(prefs, "other", false))
     }
 
     @Test

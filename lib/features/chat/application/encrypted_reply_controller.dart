@@ -41,8 +41,8 @@ Future<bool> _markListed(Ref ref, String conversationId) async {
     return true; // no store wired: there is no list to ask
   }
   if (store is! ListedPrivateChats) return true;
-  if (!await store.isListedPrivate(conversationId)) return true;
   try {
+    if (!await store.isListedPrivate(conversationId)) return true;
     final memory = ref.read(cipherChatMemoryProvider);
     if (memory == null) return false;
     if (await memory.heldSince(conversationId) == null) {

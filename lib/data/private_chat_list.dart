@@ -50,8 +50,15 @@ final _wiped = StreamController<String?>.broadcast();
 /// Fires after a wipe with the next member, whose open store writes its marks again.
 Stream<String?> get privateChatsWiped => _wiped.stream;
 
-// shortcut: a missing or unreadable list answers false (a wrong true would mark a group); the app rewrites it at store open.
+/// On iPhone the notification code writes its own list (app group), so that one is asked; an error there is thrown and the caller must not send.
+// shortcut: on Android a missing or unreadable list answers false (a wrong true would mark a group); the app rewrites it at store open.
 Future<bool> isPrivateChatListed(String id) async {
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    final json = await _channel.invokeMethod<String>('privateChats');
+    if (json == null) return false;
+    final list = (jsonDecode(json) as List).cast<String>().toList();
+    return id != _incomplete && list.contains(id);
+  }
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();

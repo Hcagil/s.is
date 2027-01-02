@@ -32,10 +32,10 @@ enum PrivateChats {
     return chat != incomplete && list.contains(chat)
   }
 
-  /// At draw time. Missing, incomplete or unreadable list: private for a one-to-one chat.
+  /// At draw time. A missing, incomplete or unreadable list counts every chat, groups too, as private.
   static func isPrivate(chat: String, group: Bool, stored: Any?) -> Bool {
-    guard let list = ids(stored) else { return !group }
-    return list.contains(chat) || (!group && list.contains(incomplete))
+    guard let list = ids(stored) else { return true }
+    return list.contains(chat) || list.contains(incomplete)
   }
 
   static func category(_ current: String, chat: String, group: Bool, stored: Any?) -> String {

@@ -33,15 +33,12 @@ object PrivateChats {
         return chat != INCOMPLETE && chat in list
     }
 
-    /** At draw time: a missing or incomplete list counts every one-to-one chat as private. */
+    /** At draw time: a missing, incomplete or unreadable list counts every chat, groups too, as private. */
+    @Suppress("UNUSED_PARAMETER")
     fun isPrivate(prefs: SharedPreferences, chat: String, group: Boolean): Boolean {
-        if (!prefs.contains(KEY)) return !group
-        val list = ids(prefs)
-        return if (list != null) {
-            chat in list || (!group && INCOMPLETE in list)
-        } else {
-            !group
-        }
+        if (!prefs.contains(KEY)) return true
+        val list = ids(prefs) ?: return true
+        return chat in list || INCOMPLETE in list
     }
 
     @Synchronized

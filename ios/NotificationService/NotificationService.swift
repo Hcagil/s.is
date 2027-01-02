@@ -21,6 +21,11 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
       // A reaction push (kind "reaction"): text built on this phone; see PushPeek.reactionContent.
       if let title = reaction.title { mutable.title = title }
       mutable.body = reaction.body
+      // Not the generic words: really opened, so the chat is private from now on, as on Android.
+      let generic = PeekCore.reactionText(emoji: nil, quote: nil, quoteKind: nil, turkish: Locale.preferredLanguages.first?.hasPrefix("tr") ?? false)
+      if reaction.body != generic, let chat = mutable.userInfo["conversation_id"] as? String, let list = PrivateChats.adding(chat: chat, opened: (mutable.userInfo["encrypted"] as? String) == "true", stored: PrivateChats.stored()) {
+        PrivateChats.save(list)
+      }
     } else {
     // An encrypted chat's push: the real text from this phone's own store when it can be read (PushPeek.swift), else the locked text the server sent.
     // A plain push with the real text is saved too (PushPeek.savePlain), so the app has it when it opens; the notification itself is unchanged.

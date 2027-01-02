@@ -1,7 +1,6 @@
 @Timeout(Duration(minutes: 3))
 library;
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -10,7 +9,6 @@ import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/data/file_attachment_cache.dart';
 import 'package:sis/features/chat/data/flutter_device_files.dart';
-import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
@@ -135,7 +133,12 @@ Future<void> hideOne(Phone p, Message m, {required bool close}) async {
   await quiet();
 }
 
-Future<Phone> restart(Phone p, Directory dir, String key, FileAttachmentCache cache) async {
+Future<Phone> restart(
+  Phone p,
+  Directory dir,
+  String key,
+  FileAttachmentCache cache,
+) async {
   await quit(p.c);
   final q = Phone(dir, key, [
     sessionControllerProvider.overrideWith(Session.new),
@@ -169,30 +172,38 @@ void main() {
 
   test('control: delete for me with the chat open removes the text', () async {
     final (p, _, _, cache) = await boot();
-    final text = p.chat.history['c1']!
-        .firstWhere((m) => m.id == 'zebrafish119');
+    final text = p.chat.history['c1']!.firstWhere(
+      (m) => m.id == 'zebrafish119',
+    );
     await hideOne(p, text, close: false);
     expect(await p.stored('c1'), isNot(contains('zebrafish 119')));
   });
 
-  test('delete for me, chat closed before the yes: the text leaves the phone', () async {
-    final (p, _, _, cache) = await boot();
-    final text = p.chat.history['c1']!
-        .firstWhere((m) => m.id == 'zebrafish119');
-    await hideOne(p, text, close: true);
-    expect(await p.stored('c1'), isNot(contains('zebrafish 119')));
-    expect(await p.store.messageIds('c1'), isNot(contains('zebrafish119')));
-  });
+  test(
+    'delete for me, chat closed before the yes: the text leaves the phone',
+    () async {
+      final (p, _, _, cache) = await boot();
+      final text = p.chat.history['c1']!.firstWhere(
+        (m) => m.id == 'zebrafish119',
+      );
+      await hideOne(p, text, close: true);
+      expect(await p.stored('c1'), isNot(contains('zebrafish 119')));
+      expect(await p.store.messageIds('c1'), isNot(contains('zebrafish119')));
+    },
+  );
 
-  test('control: delete for me with the chat open removes the photo files', () async {
-    final (p, _, _, cache) = await boot();
-    final m = p.chat.history['c1']!.firstWhere((m) => m.id == 'ph');
-    await hideOne(p, m, close: false);
-    for (final path in ['c1/only.png', 'c1/only.png.s', 'c1/only.png.t']) {
-      expect(await cache.read(path), isNull, reason: path);
-    }
-    expect(await cache.read('c1/keep.png'), isNotNull);
-  });
+  test(
+    'control: delete for me with the chat open removes the photo files',
+    () async {
+      final (p, _, _, cache) = await boot();
+      final m = p.chat.history['c1']!.firstWhere((m) => m.id == 'ph');
+      await hideOne(p, m, close: false);
+      for (final path in ['c1/only.png', 'c1/only.png.s', 'c1/only.png.t']) {
+        expect(await cache.read(path), isNull, reason: path);
+      }
+      expect(await cache.read('c1/keep.png'), isNotNull);
+    },
+  );
 
   test('delete for me, chat closed before the yes: the photo files leave the phone', () async {
     final (p, _, _, cache) = await boot();
@@ -206,8 +217,9 @@ void main() {
 
   test('delete for me, chat closed, then SIS closed and started again: the text is gone', () async {
     final (p, dir, key, cache) = await boot();
-    final text = p.chat.history['c1']!
-        .firstWhere((m) => m.id == 'zebrafish119');
+    final text = p.chat.history['c1']!.firstWhere(
+      (m) => m.id == 'zebrafish119',
+    );
     await hideOne(p, text, close: true);
     final q = await restart(p, dir, key, cache);
     expect(await q.stored('c1'), isNot(contains('zebrafish 119')));

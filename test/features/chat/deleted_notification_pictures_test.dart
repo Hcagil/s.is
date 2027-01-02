@@ -1,7 +1,6 @@
 @Timeout(Duration(minutes: 3))
 library;
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -10,27 +9,22 @@ import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
 import 'package:sis/features/chat/data/file_attachment_cache.dart';
 import 'package:sis/features/chat/data/flutter_device_files.dart';
-import 'package:sis/features/chat/data/store/drift_message_store.dart';
-import 'package:sis/features/chat/data/store/drift_send_queue_store.dart';
-import 'package:sis/features/chat/domain/attachment.dart';
-import 'package:sis/features/chat/domain/link_preview.dart';
 import 'package:sis/features/chat/domain/message.dart';
 
 import '../../support/deleted_chat_rig.dart';
 import '../../support/drift_stores.dart';
-import '../../support/file_fakes.dart';
 import 'data/store/store_harness.dart';
 
 late Directory app;
 
 Message photo(String id, String senderId, DateTime at) => Message(
-      id: id,
-      conversationId: 'c1',
-      senderId: senderId,
-      body: '',
-      createdAt: at,
-      attachmentPath: 'c1/$id.png',
-    );
+  id: id,
+  conversationId: 'c1',
+  senderId: senderId,
+  body: '',
+  createdAt: at,
+  attachmentPath: 'c1/$id.png',
+);
 
 Future<Phone> boot({
   String senderId = 'u2',
@@ -106,9 +100,10 @@ void main() {
       await quiet();
       await quiet();
       expect(
-        (await p.store.newest('c1', limit: 500)).where(
-          (m) => m.id == gone && m.attachmentPath != null,
-        ),
+        (await p.store.newest(
+          'c1',
+          limit: 500,
+        )).where((m) => m.id == gone && m.attachmentPath != null),
         isEmpty,
         reason: 'the message itself was not deleted',
       );
@@ -131,16 +126,38 @@ void main() {
     await p.messages.hideForMe(t);
   });
 
-  way('sender deletes for everyone, SIS open, chat open, grey line', (p, t) async {
-    p.chat.deliver(
-        Message(id: t.id, conversationId: t.conversationId, senderId: t.senderId,
-            body: '', createdAt: t.createdAt, deletion: MessageDeletion.placeholder));
-  }, senderId: 'u1', age: const Duration(hours: 1));
+  way(
+    'sender deletes for everyone, SIS open, chat open, grey line',
+    (p, t) async {
+      p.chat.deliver(
+        Message(
+          id: t.id,
+          conversationId: t.conversationId,
+          senderId: t.senderId,
+          body: '',
+          createdAt: t.createdAt,
+          deletion: MessageDeletion.placeholder,
+        ),
+      );
+    },
+    senderId: 'u1',
+    age: const Duration(hours: 1),
+  );
 
-  way('sender deletes for everyone, SIS open, chat open, vanished', (p, t) async {
+  way('sender deletes for everyone, SIS open, chat open, vanished', (
+    p,
+    t,
+  ) async {
     p.chat.deliver(
-        Message(id: t.id, conversationId: t.conversationId, senderId: t.senderId,
-            body: '', createdAt: t.createdAt, deletion: MessageDeletion.vanished));
+      Message(
+        id: t.id,
+        conversationId: t.conversationId,
+        senderId: t.senderId,
+        body: '',
+        createdAt: t.createdAt,
+        deletion: MessageDeletion.vanished,
+      ),
+    );
   });
 
   way('deleted while SIS was away, learned by catch-up', (p, t) async {
@@ -148,8 +165,14 @@ void main() {
     await quiet();
     await p.c.read(storeSyncProvider).run();
     p.chat.feed = [
-      Message(id: t.id, conversationId: t.conversationId, senderId: t.senderId,
-          body: '', createdAt: t.createdAt, deletion: MessageDeletion.vanished)
+      Message(
+        id: t.id,
+        conversationId: t.conversationId,
+        senderId: t.senderId,
+        body: '',
+        createdAt: t.createdAt,
+        deletion: MessageDeletion.vanished,
+      ),
     ];
     await p.c.read(storeSyncProvider).run();
   });
@@ -159,9 +182,10 @@ void main() {
     await p.deleteC1();
     await quiet();
     expect(
-      (await p.store.newest('c1', limit: 500)).where(
-        (m) => m.id == gone && m.attachmentPath != null,
-      ),
+      (await p.store.newest(
+        'c1',
+        limit: 500,
+      )).where((m) => m.id == gone && m.attachmentPath != null),
       isEmpty,
       reason: 'the message itself was not deleted',
     );

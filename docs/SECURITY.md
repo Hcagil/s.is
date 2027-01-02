@@ -781,8 +781,8 @@ the truth (DECISIONS 2026-10-17).
     a counter, no text) until the store is erased: a page asked before the
     delete is not saved after it.
   - A message still waiting to be sent stays on the waiting list through a chat
-    delete, done or refused, until the server takes or refuses it. For a
-    one-to-one chat no longer on the chat list the app asks the server for the
+    delete, done or refused, until the server takes it, or the server or the
+    phone refuses it. For a one-to-one chat no longer on the chat list the app asks the server for the
     other member, and the text leaves locked or not at all: if that member has
     no keys it is refused, whether or not the chat is marked `held:<chat id>`.
   - The same erase, also for a chat the list drops, takes the chat's read marks,

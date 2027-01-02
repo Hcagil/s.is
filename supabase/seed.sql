@@ -374,6 +374,13 @@ insert into app_private.allowlist(email) values
   ('sis-destek-bot@example.com')
 on conflict do nothing;
 
+-- test/integration/waiting_message_chat_delete_seam_test.dart: one pair per
+-- case that claims keys, and a new keyless member per case that needs one.
+insert into app_private.allowlist(email)
+  select 'wm-' || role || n || '@mail.test'
+  from unnest(array['ash', 'bea', 'peer']) role, generate_series(1, 20) n
+on conflict do nothing;
+
 -- test/integration/file_retry_edge_test.dart: own-chat file retries (one pair plus a third member).
 insert into app_private.allowlist(email) values
   ('fre-ann@mail.test'),

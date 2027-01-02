@@ -198,7 +198,7 @@ class GroupLocker {
       await markPrivate(
         conversationId,
         _ref.read(cipherChatMemoryProvider),
-        storeOf(_ref),
+        phoneStoreOf(_ref),
         group: true,
       );
     }

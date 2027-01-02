@@ -56,7 +56,7 @@ class ChatListSearchController extends Notifier<ChatListSearchState> {
     _debounce = Timer(const Duration(milliseconds: 300), () async {
       // The phone first: instant, and the only source once every chat is
       // fully stored; before that the server stays the fallback for older hits.
-      final store = storeOf(ref);
+      final store = phoneStoreOf(ref);
       var local = const <Message>[];
       if (store != null) {
         local = await store.search(query);

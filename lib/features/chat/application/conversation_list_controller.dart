@@ -34,7 +34,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     final ownerId = ref.read(currentUserIdProvider);
     final gen = ++_gen;
     // An erase the app was killed in the middle of is finished now.
-    final opened = ownerId == null ? null : storeOf(ref);
+    final opened = ownerId == null ? null : phoneStoreOf(ref);
     if (opened != null) unawaited(_eraseLeftovers(ref, opened));
     // And at once after any removal that leaves a note.
     if (opened is LeftoverStore) {
@@ -291,7 +291,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     try {
       final lines = await _pendingLines(ref, ownerId, known);
       if (lines.isEmpty) return list;
-      final store = storeOf(ref);
+      final store = phoneStoreOf(ref);
       final stored = <String>{};
       if (store != null) {
         for (final c in {for (final m in lines) m.conversationId}) {
@@ -332,7 +332,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// Writes a live [message] to the on-phone store (best effort), so chats
   /// that are not open stay current; a legacy `vanished` row leaves it.
   void _persist(Message message) {
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     if (store == null) return;
     storeWrite(
       message.deletion == MessageDeletion.vanished
@@ -343,7 +343,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
 
   /// The server accepted the member's delete of [id]: the phone's copy goes now, by the same erase as a chat the list dropped.
   void eraseDeleted(String id) {
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     if (store != null) _eraseChat(store, id);
   }
 
@@ -372,7 +372,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     required Future<Set<String>>? stored,
   }) {
     final account = ref.read(currentUserIdProvider);
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     if (store == null || stored == null) return;
     final now = {for (final c in list) c.id};
     _answeredIds = now;
@@ -636,7 +636,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
         for (final c in state.value ?? const <Conversation>[]) c.id,
       };
       final kept = {..._hidden};
-      final stored = storeOf(ref)
+      final stored = phoneStoreOf(ref)
           ?.conversationIds()
           .catchError((Object _) => <String>{});
       final result = await ref.read(chatRepositoryProvider).conversations();
@@ -698,7 +698,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
 
   /// [list] where a preview that is only the locked placeholder shows the readable text this phone holds for that message (own sent text, or a received one already opened). The placeholder stays when the phone has no readable copy. Local reads only; never throws.
   Future<List<Conversation>> _unlock(List<Conversation> list) async {
-    final store = storeOf(ref);
+    final store = phoneStoreOf(ref);
     final at = <String, DateTime>{};
     for (var i = 0; i < list.length; i++) {
       final c = list[i];

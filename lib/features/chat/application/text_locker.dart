@@ -9,6 +9,7 @@ import '../../crypto/domain/group_engine.dart';
 import '../../crypto/domain/key_directory.dart';
 import '../../crypto/domain/security_code_store.dart';
 import '../../crypto/domain/session_engine.dart';
+import '../domain/chat_repository.dart';
 import '../domain/conversation.dart';
 import '../domain/encrypted_message_repository.dart';
 import '../domain/link_preview.dart';
@@ -145,7 +146,7 @@ class TextLocker {
     };
   }
 
-  /// The one other member of a direct human chat [conversationId], or that it is a group; neither for the system chat and an admin chat; Err when the chat is not in the list, even after one re-read (a chat just started may not be in it yet).
+  /// The one other member of a direct human chat [conversationId], or that it is a group; neither for the system chat and an admin chat; Err when the chat is not in the list, even after one re-read (a chat just started may not be in it yet), and the server does not name its other member.
   Future<Result<_Readers>> _listed(String conversationId) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       if (attempt == 1) {
@@ -176,8 +177,22 @@ class TextLocker {
             : Ok((peer: other.userId, group: false));
       }
     }
+    // A chat deleted while a message waits is off the list: the server names the other member.
+    if (_ref.read(chatRepositoryProvider) case final DirectPeerRepository r) {
+      return switch (await r.directPeer(conversationId)) {
+        Ok(:final value) => Ok((peer: value, group: false)),
+        Err(:final failure) => Err(failure),
+      };
+    }
     return const Err(DeniedFailure());
   }
+
+  bool _onList(String conversationId) =>
+      _ref
+          .read(conversationListProvider)
+          .value
+          ?.any((c) => c.id == conversationId) ??
+      false;
 
   /// False: a chat whose messages are never locked (a system, admin or bot chat, a group that is not locked, or locking is not wired), so a send there needs nothing from here. True says only that it may be locked: [lock] decides.
   Future<Result<bool>> mayLock(String conversationId) async {
@@ -279,7 +294,7 @@ class TextLocker {
       await markPrivate(
         conversationId,
         _ref.read(cipherChatMemoryProvider),
-        storeOf(_ref),
+        phoneStoreOf(_ref),
         group: group,
       );
       return gone() ? const Err(DeniedFailure()) : Ok(value);
@@ -347,6 +362,8 @@ class TextLocker {
         return switch (ever) {
           Err(:final failure) => Err(failure),
           Ok(value: true) => const Err(PeerKeysMissingFailure()),
+          // A one-to-one chat off the list never sends plain: no keys there is a refusal, mark or no mark.
+          Ok() when !_onList(conversationId) => const Err(DeniedFailure()),
           Ok() => const Ok(null),
         };
       case Ok(:final value?):

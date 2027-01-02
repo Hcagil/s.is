@@ -28,7 +28,7 @@ class StoreSyncController {
   /// True when work on [store] must stop: the account or store changed, or a
   /// newer [run] asked for a fresh pass (the loops resume from stored state).
   bool _halted(MessageStore store) =>
-      !_ref.mounted || _again || !identical(storeOf(_ref), store);
+      !_ref.mounted || _again || !identical(phoneStoreOf(_ref), store);
 
   void _note(Result<Object?> r) {
     if (r case Err(:final failure) when failure is! DeniedFailure) _lost = true;
@@ -45,7 +45,7 @@ class StoreSyncController {
     try {
       do {
         _again = false;
-        final store = storeOf(_ref);
+        final store = phoneStoreOf(_ref);
         if (store == null) return;
         await _once(store);
       } while (_again && _ref.mounted);
@@ -216,7 +216,7 @@ class StoreSyncController {
       // The list shows the new previews and unread counts at once, not after its own server read.
       // The store is one per account: another account's rows never reach the list.
       if (_ref.mounted &&
-          identical(storeOf(_ref), store) &&
+          identical(phoneStoreOf(_ref), store) &&
           _ref.exists(conversationListProvider)) {
         _ref.read(conversationListProvider.notifier).applyFromStore(kept);
       }

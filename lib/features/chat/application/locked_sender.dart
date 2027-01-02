@@ -179,7 +179,7 @@ class LockedSender {
     String body = '',
     String? replyTo,
   }) async {
-    final store = storeOf(_ref);
+    final store = phoneStoreOf(_ref);
     // A chat deleted on this phone while it goes out keeps nothing of it.
     DeleteStamp? asked;
     try {

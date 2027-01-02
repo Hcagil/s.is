@@ -4,15 +4,33 @@ import 'package:flutter/material.dart' hide runApp;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
 import 'package:sis/features/chat/presentation/profile_pages.dart';
 import 'package:sis/features/chat/presentation/message_screen.dart';
 
-import '../../support/offline_app.dart' show hop, listStored, startApp;
+import '../../support/offline_app.dart' show hop, listStored, startApp, until;
 import '../../support/offline_net.dart' show Net;
 import '../../support/mark_fakes.dart' show MarkFake;
 import 'read_above_rig.dart';
 import 'read_marks_covered_test.dart' show FeedChat;
+
+/// The on-phone store the app uses now.
+DriftMessageStore storeOf(WidgetTester t) =>
+    app(t).read(messageStoreProvider) as DriftMessageStore;
+
+/// [endApp], then waits (bounded) until the store work the test started is
+/// done, so no retry timer of the store is left over. [earlier] is the store of
+/// a member who was signed in before.
+Future<void> endClean(WidgetTester t, [DriftMessageStore? earlier]) async {
+  final stores = [?earlier, storeOf(t)];
+  await endApp(t);
+  for (final s in stores) {
+    var closed = false;
+    unawaited(s.close().then((_) => closed = true));
+    await until(t, 'the store closed', () async => closed);
+  }
+}
 
 class Again extends FeedChat {
   Again(super.net, super.server);
@@ -139,7 +157,7 @@ void main() {
         await wait(t, 40);
         expect(server.told, told + 1);
         expect(server.unread, 0);
-        await endApp(t);
+        await endClean(t);
       },
     );
   }

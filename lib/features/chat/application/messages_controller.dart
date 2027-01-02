@@ -796,16 +796,19 @@ class MessagesController extends AsyncNotifier<List<Message>> {
     final store = ticket?.store ?? _storeOf(ref);
     if (store == null) return;
     final keep = <Message>[];
+    final gone = <Message>[];
     for (final m in list) {
       if (_isHidden(m.id)) continue;
       if (m.deletion == MessageDeletion.vanished) {
-        storeWrite(_removeVanished(ref, store, m));
+        gone.add(m);
       } else {
         keep.add(m);
       }
     }
-    if (keep.isNotEmpty && !(ticket != null && ticket.stamp == null)) {
-      storeWrite(store.upsertAll(keep, askedAt: ticket?.stamp));
+    // No stamp: the rows are not saved; the vanished ones still go.
+    if (ticket != null && ticket.stamp == null) keep.clear();
+    if (gone.isNotEmpty || keep.isNotEmpty) {
+      storeWrite(_writePage(ref, store, gone, keep, ticket?.stamp));
     }
   }
 

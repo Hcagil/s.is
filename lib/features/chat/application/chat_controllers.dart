@@ -354,7 +354,7 @@ Future<Set<String>> _writePage(
   MessageStore store,
   List<Message> gone,
   List<Message> keep,
-  DeleteStamp askedAt,
+  DeleteStamp? askedAt,
 ) async {
   if (store is VanishedPageStore) {
     final written = await (store as VanishedPageStore).writePage(

@@ -9,13 +9,18 @@ class DriftOlmPickleStore implements OlmPickleStore {
   final DriftMessageStore _store;
 
   @override
-  Future<String?> load() {
-    return _store.run<String?>(
+  Future<String?> load() async {
+    // Wrapped, so "no account" and "the read did not run" stay apart.
+    final read = await _store.run<(String?,)?>(
       null,
-      (db) async => (await (db.select(
-        db.meta,
-      )..where((m) => m.key.equals('olm_account'))).getSingleOrNull())?.value,
+      (db) async => (
+        (await (db.select(
+          db.meta,
+        )..where((m) => m.key.equals('olm_account'))).getSingleOrNull())?.value,
+      ),
     );
+    if (read == null) throw StateError('account not read');
+    return read.$1;
   }
 
   @override

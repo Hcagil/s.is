@@ -34,11 +34,11 @@ final sendQueueStoreProvider = Provider<SendQueueStore>(
 /// (owner decision pending): they stay stored on the phone and go out after
 /// the next sign-in.
 final sendQueueOwnerProvider = Provider<void>((ref) {
-  _onSessionEnd(
-    ref,
-    () => ref.read(sendQueueStoreProvider).clear(),
-    onReplaced: false,
-  );
+  _onSessionEnd(ref, () async {
+    try {
+      await ref.read(sendQueueStoreProvider).clear();
+    } catch (_) {} // not emptied: it stays; sign-out goes on
+  }, onReplaced: false);
 });
 
 /// Message id -> stage and fraction for every video send running or waiting

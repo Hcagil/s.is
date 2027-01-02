@@ -27,20 +27,7 @@ List<String> kindFaults(
         final lineHeight = style.height != null
             ? fontSize * style.height!
             : fontSize; // fallback if height not set
-        final allowed = [
-          _StyleSpec(18, FontWeight.w700, 24),
-          _StyleSpec(16, FontWeight.w700, 24),
-          _StyleSpec(16, FontWeight.w400, 24),
-          _StyleSpec(14, FontWeight.w400, 20),
-          _StyleSpec(14, FontWeight.w500, 20),
-          _StyleSpec(13, FontWeight.w400, 16),
-        ];
-        final matches = allowed.any(
-          (spec) =>
-              spec.fontSize == fontSize &&
-              spec.fontWeight == fontWeight &&
-              (spec.lineHeight - lineHeight).abs() <= 0.2,
-        );
+        final matches = _isTextKind(fontSize, fontWeight, lineHeight);
         if (!matches && (allow == null || !allow(text, style))) {
           faults.add(
             'kind: "$text" is ${fontSize.toInt()}/$fontWeight/${lineHeight.toInt()}',
@@ -73,20 +60,7 @@ List<String> kindFaults(
       final lineHeight = style.height != null
           ? fontSize * style.height!
           : fontSize;
-      final allowed = [
-        _StyleSpec(18, FontWeight.w700, 24),
-        _StyleSpec(16, FontWeight.w700, 24),
-        _StyleSpec(16, FontWeight.w400, 24),
-        _StyleSpec(14, FontWeight.w400, 20),
-        _StyleSpec(14, FontWeight.w500, 20),
-        _StyleSpec(13, FontWeight.w400, 16),
-      ];
-      final matches = allowed.any(
-        (spec) =>
-            spec.fontSize == fontSize &&
-            spec.fontWeight == fontWeight &&
-            (spec.lineHeight - lineHeight).abs() <= 0.2,
-      );
+      final matches = _isTextKind(fontSize, fontWeight, lineHeight);
       if (!matches && (allow == null || !allow(text, style))) {
         faults.add(
           'kind: "$text" is ${fontSize.toInt()}/$fontWeight/${lineHeight.toInt()}',
@@ -110,6 +84,27 @@ Future<void> loadAppFonts() async {
   }
   await inter.load();
 }
+
+const _textKinds = <_StyleSpec>[
+  _StyleSpec(24, FontWeight.w700, 32), // page name
+  _StyleSpec(20, FontWeight.w700, 24), // heading
+  _StyleSpec(17, FontWeight.w400, 24), // row title
+  _StyleSpec(
+    17,
+    FontWeight.w600,
+    24,
+  ), // row title in the raised group and in Questions, Tasks, Mocks groups
+  _StyleSpec(14, FontWeight.w400, 20), // text
+  _StyleSpec(14, FontWeight.w500, 20), // button
+  _StyleSpec(13, FontWeight.w400, 16), // small note
+];
+
+bool _isTextKind(double size, FontWeight weight, double line) => _textKinds.any(
+  (s) =>
+      s.fontSize == size &&
+      s.fontWeight == weight &&
+      (s.lineHeight - line).abs() <= 0.2,
+);
 
 class _StyleSpec {
   final double fontSize;

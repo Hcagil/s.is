@@ -19,6 +19,9 @@ final class FileAttachmentCache implements AttachmentCache {
   Future<Directory> _dir() async =>
       Directory('${(await _root()).path}/attachments');
 
+  // Removed in this run: a download that ends late must not bring one back.
+  final _removed = <String>{};
+
   // One flat file per storage path; encodeComponent keeps '/' out of the name.
   Future<File> _file(String path) async =>
       File('${(await _dir()).path}/${Uri.encodeComponent(path)}');
@@ -43,6 +46,8 @@ final class FileAttachmentCache implements AttachmentCache {
       final part = File('${file.path}.part');
       await part.writeAsBytes(bytes);
       await part.rename(file.path);
+      // Asked after the rename: a remove() before this line is seen here, a later one deletes the file itself.
+      if (_removed.contains(path)) await file.delete();
     } on FileSystemException {
       // A full disk only costs the cache.
     }
@@ -50,15 +55,21 @@ final class FileAttachmentCache implements AttachmentCache {
 
   @override
   Future<void> remove(String path) async {
-    try {
-      await (await _file(path)).delete();
-    } on FileSystemException {
-      // Not cached here: nothing to forget.
+    _removed.add(path);
+    final file = await _file(path);
+    // The .part is what a kill in the middle of a write left.
+    for (final f in [file, File('${file.path}.part')]) {
+      try {
+        await f.delete();
+      } on FileSystemException {
+        // Not cached here: nothing to forget.
+      }
     }
   }
 
   @override
   Future<void> clear() async {
+    _removed.clear();
     try {
       final d = await _dir();
       if (await d.exists()) await d.delete(recursive: true);

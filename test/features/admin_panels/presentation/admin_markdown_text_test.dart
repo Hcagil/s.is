@@ -364,7 +364,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('All tasks').first);
+    await tester.tap(find.textContaining('Other tasks').first);
     await tester.pumpAndSettle();
     expect(
       find.textContaining('goal bold and code', findRichText: true),

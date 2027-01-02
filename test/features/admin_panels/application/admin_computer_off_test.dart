@@ -39,12 +39,16 @@ void main() {
     final cloud = s.rig.cloudHttp.count(send);
     final door = s.rig.doorHttp.count(send);
     final sealed = talks().length;
+    // The app's own "resync" questions go out by the same road: not counted.
+    int others() =>
+        LinkRustApi.current.sealed.where((m) => m['kind'] != 'talk').length;
+    final before = others();
     await s.ctrl.sendTalk(text, conv: 'c:1');
     await s.sec(8);
     expect(talks().length, sealed + 1, reason: 'made once');
     expect(talks().last['text'], text);
     expect(
-      s.rig.cloudHttp.count(send),
+      s.rig.cloudHttp.count(send) - (others() - before),
       cloud + 1,
       reason: 'the cloud got it once',
     );
@@ -69,7 +73,9 @@ void main() {
       },
     );
 
-    test('${e.key}: a text sent at that moment is not lost and not sent twice', () async {
+    // Before: he was told that it was not sent. Now (Q-M-00695, m-2735) it
+    // waits and goes by itself, every try with the same id.
+    test('${e.key}: a text sent at that moment waits and the cloud gets it once', () async {
       await fast(() async {
         final s = await DoorScene.onDirect(
           probeLimit: const Duration(seconds: 3),
@@ -88,17 +94,25 @@ void main() {
         debugPrint(
           'MEASURED send, ${e.key}: the send ended after $n s, on the cloud after ${n + m} s',
         );
-        await s.sec(12);
+        await s.sec(60);
         expect(
-          talks().length,
-          lessThanOrEqualTo(1),
-          reason: 'not sent again by itself',
+          talks().map((m) => m['answer_id']).toSet(),
+          hasLength(1),
+          reason: 'every try has the same id',
         );
         expect(
-          told,
-          isA<Failure>(),
-          reason: 'the owner is told that it was not sent',
+          s.rig.cloudHttp.count(send),
+          greaterThan(0),
+          reason: 'it went by itself',
         );
+        final tries = talks().length;
+        await s.sec(60);
+        expect(
+          talks(),
+          hasLength(tries),
+          reason: 'the cloud took it: no more tries',
+        );
+        expect(told, isNull, reason: 'it waits: no failure is shown');
         expect(
           s.state.answers.where((a) => a.status == AdminAnswerStatus.sent),
           isEmpty,
@@ -108,7 +122,7 @@ void main() {
           s.state.failure == null || s.state.failure is! DeniedFailure,
           isTrue,
         );
-        await byCloudOnce(s, 'one');
+        await byCloudOnce(s, 'two');
       });
     });
   }

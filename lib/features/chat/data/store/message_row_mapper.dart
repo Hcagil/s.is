@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 
 import '../../domain/file_attachment.dart';
@@ -7,6 +8,12 @@ import '../../domain/link_preview.dart';
 import '../../domain/message.dart';
 import '../../domain/shared_location.dart';
 import 'store_database.dart';
+
+/// SHA-256 (hex) of what a locked text holds: the text and its link card. The
+/// one definition: written at send and recomputed from the stored row.
+String backupContentHash(Message m) => sha256
+    .convert(utf8.encode(jsonEncode([m.body, m.linkPreview?.toJson()])))
+    .toString();
 
 /// Maps a domain [Message] to a [MessagesCompanion].
 MessagesCompanion messageToCompanion(Message m) {

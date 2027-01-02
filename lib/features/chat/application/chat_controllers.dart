@@ -17,6 +17,7 @@ import '../../notifications/application/push_controller.dart';
 import '../../profile/application/profile_controller.dart';
 import '../domain/admin_chat_repository.dart';
 import '../domain/attachment.dart';
+import '../domain/busy_aware_store.dart';
 import '../domain/chat_archive_repository.dart';
 import '../domain/chat_delete_repository.dart';
 import '../domain/chat_list_snapshot_store.dart';
@@ -345,6 +346,34 @@ Future<void> _removeVanished(
   } else {
     await store.remove(message.id);
   }
+}
+
+/// [_removeVanished] for every row of [gone] and an upsert of [keep]; a store that can does both in one step. Returns the ids of [keep] written.
+Future<Set<String>> _writePage(
+  Ref ref,
+  MessageStore store,
+  List<Message> gone,
+  List<Message> keep,
+  DeleteStamp? askedAt,
+) async {
+  if (store is VanishedPageStore) {
+    final written = await (store as VanishedPageStore).writePage(
+      gone,
+      keep,
+      askedAt: askedAt,
+    );
+    if (ref.mounted) {
+      for (final c in gone.map((m) => m.conversationId).toSet()) {
+        ref.invalidate(vanishedIdsProvider(c));
+      }
+    }
+    return written;
+  }
+  for (final m in gone) {
+    await _removeVanished(ref, store, m);
+  }
+  if (keep.isEmpty) return const {};
+  return store.upsertAll(keep, askedAt: askedAt);
 }
 
 /// Ids of the vanished messages of a chat, for a reply quote that points at one. Empty when no store is configured or it keeps no tombstones.

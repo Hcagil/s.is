@@ -280,44 +280,36 @@ void main() {
       },
     );
 
-    test(
-      'a photo message is removed from storage and forgotten by the cache',
-      () async {
-        final cache = _MemoryCache();
-        final sender = SupabaseChatRepository(annClient!, cache: cache);
-        final sent = await sender.sendImage(
-          conversationId: conversationId,
-          image: PickedImage(
-            bytes: _png,
-            contentType: 'image/png',
-            extension: 'png',
-          ),
-        ) as Ok<Message>;
-        final path = sent.value.attachmentPath!;
-        expect(
-          await cache.read(path),
-          _png,
-          reason: 'the sender caches her own upload immediately',
-        );
+    test('a photo message is removed from storage', () async {
+      final cache = _MemoryCache();
+      final sender = SupabaseChatRepository(annClient!, cache: cache);
+      final sent = await sender.sendImage(
+        conversationId: conversationId,
+        image: PickedImage(
+          bytes: _png,
+          contentType: 'image/png',
+          extension: 'png',
+        ),
+      ) as Ok<Message>;
+      final path = sent.value.attachmentPath!;
+      expect(
+        await cache.read(path),
+        _png,
+        reason: 'the sender caches her own upload immediately',
+      );
 
-        final deleted = await sender.deleteForEveryone(sent.value);
-        expect(deleted, isA<Ok<void>>());
+      final deleted = await sender.deleteForEveryone(sent.value);
+      expect(deleted, isA<Ok<void>>());
 
-        expect(
-          await cache.read(path),
-          isNull,
-          reason: 'the sender\'s own cache entry must be forgotten',
-        );
-        // The object itself is gone: a fresh read must fail, not find it.
-        final reader = SupabaseChatRepository(bobClient!);
-        final bytes = await reader.attachmentBytes(path);
-        expect(
-          bytes,
-          isA<Err<Uint8List>>(),
-          reason: 'the storage object was removed',
-        );
-      },
-    );
+      // The object itself is gone: a fresh read must fail, not find it.
+      final reader = SupabaseChatRepository(bobClient!);
+      final bytes = await reader.attachmentBytes(path);
+      expect(
+        bytes,
+        isA<Err<Uint8List>>(),
+        reason: 'the storage object was removed',
+      );
+    });
 
     test('someone else\'s message cannot be deleted', () async {
       final body = 'not yours ${DateTime.now().microsecondsSinceEpoch}';

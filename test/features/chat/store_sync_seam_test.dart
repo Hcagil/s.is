@@ -46,6 +46,7 @@ import '../../support/opener_fakes.dart' show ForgetSpyOpener;
 import '../../support/store_spy.dart';
 import '../../support/video_fakes.dart';
 import 'data/store/store_harness.dart';
+import '../../support/store_asked.dart';
 
 const _nil = '00000000-0000-0000-0000-000000000000';
 
@@ -189,13 +190,16 @@ class _Spy extends SpyStore {
   int failUpserts = 0;
 
   @override
-  Future<void> upsertAll(List<Message> messages) async {
+  Future<Set<String>> upsertAll(
+    List<Message> messages, {
+    DeleteStamp? askedAt,
+  }) async {
     if (failUpserts > 0) {
       failUpserts--;
       calls.add('upsert-failed');
       throw const StoreWriteException();
     }
-    final f = super.upsertAll(messages);
+    final f = super.upsertAll(messages, askedAt: askedAt);
     if (holdUpsert case final g?) await g.future;
     return f;
   }
@@ -412,9 +416,12 @@ void main() {
       final c = await boot(more: more);
       final store = storeOf(c);
       for (final id in listed) {
-        await store.reconcilePage(id, [
-          msg('$id-seed', conv: id, t: 1),
-        ], reachedStart: true);
+        await store.reconcilePage(
+          id,
+          [msg('$id-seed', conv: id, t: 1)],
+          asked: await store.heldIds(id),
+          reachedStart: true,
+        );
       }
       await store.saveCursor(cursor);
       store.saved.clear();
@@ -575,6 +582,31 @@ void main() {
 
     // Slice 1: the server's RLS already limits feed rows to the member's
     // chats, so a row of a chat the list does not show yet is stored.
+    test(
+      'the catch-up with an older edit does not overwrite a newer stored edit',
+      () async {
+        final (c, store) = await withCursor();
+        Message v(String id, String body, int edited) => Message(
+          id: id,
+          conversationId: 'c1',
+          senderId: 'u1',
+          body: body,
+          createdAt: at(50),
+          editedAt: at(edited),
+        );
+        await store.upsertAll([
+          v('c1-e', 'new words', 300),
+          v('c1-f', 'old words', 150),
+        ]);
+        feed.change(v('c1-e', 'older words', 200), at: at(210));
+        feed.change(v('c1-f', 'newer words', 250), at: at(211));
+        await run(c);
+        final stored = await store.newest('c1', limit: 100);
+        expect(stored.firstWhere((m) => m.id == 'c1-e').body, 'new words');
+        expect(stored.firstWhere((m) => m.id == 'c1-f').body, 'newer words');
+      },
+    );
+
     test('rows of chats not in the list are stored too', () async {
       feed.change(msg('c1-new', t: 200));
       feed.change(msg('cx-new', conv: 'cx', t: 201));
@@ -1018,9 +1050,12 @@ void main() {
       feed.conversationsResult = Ok([_chat('c1', 300)]);
       final c = await boot(withStore: false, more: [openStores()]);
       final s = storeOf(c);
-      await s.reconcilePage('c1', [
-        msg('c1-seed', conv: 'c1', t: 1),
-      ], reachedStart: true);
+      await s.reconcilePage(
+        'c1',
+        [msg('c1-seed', conv: 'c1', t: 1)],
+        asked: await s.heldIds('c1'),
+        reachedStart: true,
+      );
       await s.saveCursor(ChangeCursor(at(100), 'c1-seed'));
       for (var i = 0; i < 3; i++) {
         feed.change(msg('c1-n$i', t: 200 + i));
@@ -1200,9 +1235,12 @@ void main() {
       );
       addTearDown(() => quit(c));
       final store = c.read(messageStoreProvider) as DriftMessageStore;
-      await store.reconcilePage('c1', [
-        msg('c1-seed', t: 1),
-      ], reachedStart: true);
+      await store.reconcilePage(
+        'c1',
+        [msg('c1-seed', t: 1)],
+        asked: await store.heldIds('c1'),
+        reachedStart: true,
+      );
       if (withCursor) await store.saveCursor(cursor);
       for (final (id, rx) in inboxRows ?? [('old', past), ('new', future)]) {
         await store.run<void>(null, (db) async {

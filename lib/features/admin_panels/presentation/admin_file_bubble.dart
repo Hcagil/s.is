@@ -4,9 +4,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/bubble_box.dart';
 import '../../../app/delivery_tick.dart';
 import '../../../app/sis_markdown.dart';
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/domain/delivery.dart';
 import '../../chat/domain/message.dart';
@@ -22,6 +24,7 @@ import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_cut_name.dart';
 import 'admin_id_link_open.dart';
 import 'admin_file_flow.dart';
 import 'admin_photo_viewer.dart';
@@ -59,7 +62,7 @@ Widget? adminPhoto(AdminFileEntry entry, String? path, WidgetRef ref) {
           gaplessPlayback: true,
         );
   return ClipRRect(
-    borderRadius: BorderRadius.circular(6),
+    borderRadius: BorderRadius.circular(SisSizes.radiusBubbleTail),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 260, maxWidth: 280),
       child: w != null && h != null
@@ -98,11 +101,10 @@ class AdminFileBubble extends ConsumerWidget {
     final t = SisBrand.of(context);
     final mine = entry.dir == AdminFileDir.up;
     final failed = mine && entry.state == AdminFileState.failed;
-    final bg = mine ? (t.mine ?? t.brand) : t.theirs;
     final fg = mine ? t.onMine : t.onTheirs;
     final m = adminChatMessage(entry, caption: caption);
     final timeStyle = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: fg.withValues(alpha: 0.7));
+        ?.copyWith(color: SisBubbleBox.timeInk(t, mine: mine));
     final words = captionAbove ? '' : m.body;
     final clock = Text(clockTime(at ?? m.createdAt), style: timeStyle);
     // Like the normal chat: the pending tick while our file goes up.
@@ -183,7 +185,7 @@ class AdminFileBubble extends ConsumerWidget {
                                   color: Colors.white,
                                   size: 18,
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
                                     AppLocalizations.of(context)
@@ -229,7 +231,7 @@ class AdminFileBubble extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               card,
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(plain, style: TextStyle(color: fg)),
             ],
           )
@@ -267,40 +269,30 @@ class AdminFileBubble extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               body,
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               SisMarkdown(
                 linked,
                 color: fg,
+                keepBreaks: true,
                 onOtherLink: (id) => openAdminIdLink(context, ref, id),
               ),
             ],
           );
 
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        key: ValueKey('admin-file-bubble-${entry.id}'),
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+    return SisBubbleBox(
+      mine: mine,
+      boxKey: ValueKey('admin-file-bubble-${entry.id}'),
+      child: switch (entry.meta?.about ?? caption?.about) {
+        final about? when mine => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            AdminAboutLine(about, color: fg),
+            content,
+          ],
         ),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: switch (entry.meta?.about ?? caption?.about) {
-          final about? when mine => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              AdminAboutLine(about, color: fg),
-              content,
-            ],
-          ),
-          _ => content,
-        },
-      ),
+        _ => content,
+      },
     );
   }
 }
@@ -315,11 +307,12 @@ class AdminAboutLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return Text(
+    return AdminCutName(
       l.adminTalkAboutLine(
         l.adminMockLabel(adminMockNumber(about.mock)),
         adminPlainTitle(about.name),
       ),
+      name: adminPlainTitle(about.name),
       style: Theme.of(context).textTheme.bodySmall
           ?.copyWith(color: color.withValues(alpha: SisTokens.timeOpacity)),
     );

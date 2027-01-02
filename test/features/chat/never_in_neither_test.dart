@@ -182,6 +182,9 @@ void main() {
     ..up = false
     ..failAfter = const Duration(seconds: 1);
 
+  /// The waiting line of the last [offlineChat].
+  FaultyStore? line;
+
   Future<void> offlineChat(
     WidgetTester t, {
     void Function(FaultyStore)? fault,
@@ -194,12 +197,13 @@ void main() {
       t,
       net,
       wrapQueue: (s) {
-        final f = FaultyStore(s);
+        final f = line = FaultyStore(s);
         fault?.call(f);
         return f;
       },
       wrapDrafts: drafts,
     );
+    await listShown(t);
     net.up = false;
     await open(t);
     await wait(t, 3);
@@ -210,6 +214,38 @@ void main() {
     await wait(t, 2);
     await t.tap(byKey('composer-send'));
     await hop(t);
+  }
+
+  /// Waits, with a limit, until the saved line holds [body]: a close right
+  /// after the tap would come before the save on a slow store.
+  Future<void> lineHolds(WidgetTester t, String body) async {
+    var rows = <QueuedRecord>[];
+    bool there() => rows.any((r) => r.body == body);
+    for (var i = 0; i < 100 && !there(); i++) {
+      line!.inner.load('u1').then((r) => rows = r);
+      await hop(t);
+    }
+    expect(there(), isTrue, reason: 'setup: "$body" is in the saved line');
+  }
+
+  /// Waits, with a limit, until the box's text [want] is saved: until then the
+  /// text stands in the waiting line, and a close shows it there.
+  Future<void> boxSaved(WidgetTester t, DraftStore store, String want) async {
+    String? saved;
+    for (var i = 0; i < 100 && saved != want; i++) {
+      store.load('u1', 'c1').then((d) => saved = d?.text);
+      await hop(t);
+    }
+    expect(saved, want, reason: 'setup: the box is saved');
+  }
+
+  /// Waits, with a limit, until the box holds [want]; a slow store may need it.
+  Future<void> boxHolds(WidgetTester t, String want) async {
+    String box() =>
+        t.widget<TextField>(byKey('composer-field')).controller!.text;
+    for (var i = 0; i < 100 && box() != want; i++) {
+      await hop(t);
+    }
   }
 
   Future<void> restartAndCheck(
@@ -303,6 +339,7 @@ void main() {
   }) async {
     await offlineChat(t);
     await send(t, 'old waiting');
+    await lineHolds(t, 'old waiting');
     await close(t);
     FaultyStore? store;
     final net = dead();
@@ -551,6 +588,7 @@ void main() {
     (t) async {
       await offlineChat(t);
       await send(t, 'old waiting');
+      await lineHolds(t, 'old waiting');
       await close(t);
       FaultyStore? store;
       final net = Net();
@@ -610,6 +648,7 @@ void main() {
         online,
         wrapQueue: (s) => FaultyStore(s)..failAllLoads = true,
       );
+      await listShown(t);
       online.up = false;
       online.failAfter = const Duration(seconds: 1);
       await open(t);
@@ -650,7 +689,8 @@ void main() {
     'sent then refused: the text is back in the box, also after a restart',
     (t) async {
       final net = Net()..refuseText = true;
-      await start(t, net);
+      HeldDrafts? drafts;
+      await start(t, net, wrapDrafts: (s) => drafts = HeldDrafts(s));
       await open(t);
       await wait(t, 3);
       await send(t, 'refused words');
@@ -659,10 +699,13 @@ void main() {
       String box() =>
           t.widget<TextField>(byKey('composer-field')).controller!.text;
       expect(net.rows, isEmpty);
+      await boxHolds(t, 'refused words');
       expect(box(), 'refused words');
+      await boxSaved(t, drafts!.inner, 'refused words');
       await close(t);
       await offlineChat(t, later: true);
       await hop(t);
+      await boxHolds(t, 'refused words');
       expect(box(), 'refused words');
       await close(t);
     },
@@ -672,10 +715,12 @@ void main() {
     'refused while the line cannot be read: the text is in the box once, also after a restart',
     (t) async {
       final net = Net()..refuseText = true;
+      HeldDrafts? drafts;
       await start(
         t,
         net,
         wrapQueue: (s) => FaultyStore(s)..failAllLoads = true,
+        wrapDrafts: (s) => drafts = HeldDrafts(s),
       );
       await open(t);
       await wait(t, 3);
@@ -685,10 +730,13 @@ void main() {
       String box() =>
           t.widget<TextField>(byKey('composer-field')).controller!.text;
       expect(net.rows, isEmpty);
+      await boxHolds(t, 'refused words');
       expect(box(), 'refused words');
+      await boxSaved(t, drafts!.inner, 'refused words');
       await close(t);
       await offlineChat(t, later: true);
       await hop(t);
+      await boxHolds(t, 'refused words');
       expect(box(), 'refused words');
       await close(t);
     },
@@ -769,6 +817,7 @@ void main() {
       gallery: gallery,
       wrapQueue: (s) => FaultyStore(s)..failSaves = 100000,
     );
+    await listShown(t);
     net.up = false;
     net.failAfter = const Duration(seconds: 1);
     await open(t);
@@ -824,6 +873,7 @@ void main() {
   ) async {
     await offlineChat(t);
     await send(t, 'old waiting');
+    await lineHolds(t, 'old waiting');
     await close(t);
     await offlineChat(t, later: true);
     await send(t, 'new one');
@@ -839,6 +889,10 @@ void main() {
       // Every try of the write fails until the app is closed.
       store!.failSaves = 1000;
       await send(t, 'save fails');
+      // The save follows the box's write: wait for the try, not for a time.
+      for (var i = 0; i < 100 && store!.failSaves == 1000; i++) {
+        await hop(t);
+      }
       expect(
         store!.failSaves,
         lessThan(1000),
@@ -856,6 +910,10 @@ void main() {
     await offlineChat(t, fault: (f) => store = f);
     store!.holdNextSave = true;
     await send(t, 'first text');
+    for (var i = 0; i < 100 && store!.holdNextSave; i++) {
+      await hop(t);
+    }
+    expect(store!.holdNextSave, isFalse, reason: 'setup: a save is held');
     await send(t, 'second text');
     store!.release.complete();
     await hop(t);
@@ -869,6 +927,7 @@ void main() {
     (t) async {
       await offlineChat(t);
       await send(t, 'old waiting');
+      await lineHolds(t, 'old waiting');
       await close(t);
       await offlineChat(t, later: true, fault: (f) => f.holdLoad = true);
       await send(t, 'new one');
@@ -880,6 +939,7 @@ void main() {
   testWidgets('the line fails to load once: nothing saved is wiped', (t) async {
     await offlineChat(t);
     await send(t, 'old waiting');
+    await lineHolds(t, 'old waiting');
     await close(t);
     await offlineChat(t, later: true, fault: (f) => f.failNextLoad = true);
     await send(t, 'new one');
@@ -891,31 +951,21 @@ void main() {
     'a kill before the unsent text is removed: not in the box again, sent once',
     (t) async {
       HeldDrafts? held;
-      FaultyStore? store;
-      await offlineChat(
-        t,
-        drafts: (s) => held = HeldDrafts(s),
-        fault: (f) => store = f,
-      );
+      await offlineChat(t, drafts: (s) => held = HeldDrafts(s));
       await t.enterText(byKey('composer-field'), 'only once');
       await wait(t, 2);
       await hop(t);
       StoredDraft? saved;
-      held!.inner.load('u1', 'c1').then((d) => saved = d);
-      await hop(t);
+      for (var i = 0; i < 100 && saved?.text != 'only once'; i++) {
+        held!.inner.load('u1', 'c1').then((d) => saved = d);
+        await hop(t);
+      }
       expect(saved?.text, 'only once', reason: 'setup: the text is on disk');
       held!.holdRemove = true;
       await t.tap(byKey('composer-send'));
       await hop(t);
       debugPrint('setup held removals=${held!.held}');
-      var rows = <QueuedRecord>[];
-      store!.inner.load('u1').then((r) => rows = r);
-      await hop(t);
-      expect(
-        rows.map((r) => r.body),
-        contains('only once'),
-        reason: 'setup: the row is in the line',
-      );
+      await lineHolds(t, 'only once');
       await close(t);
       await restartAndCheck(t, ['only once'], sent: true);
     },

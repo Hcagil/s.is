@@ -45,7 +45,8 @@ class AdminCardsFilterSheet extends StatelessWidget {
     final l = AppLocalizations.of(context);
     return SafeArea(
       child: SingleChildScrollView(
-        child: Padding(
+        child: Container(
+          width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             key: const ValueKey('admin-cards-filter-sheet'),

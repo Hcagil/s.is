@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -22,10 +23,12 @@ void main() {
 
   test('a stored row newer than the page survives reconcile', () async {
     await s.upsertAll([msg('a', t: 1), msg('b', t: 2), msg('live', t: 10)]);
-    await s.reconcilePage('c1', [
-      msg('a', t: 1),
-      msg('b', t: 2),
-    ], reachedStart: false);
+    await s.reconcilePage(
+      'c1',
+      [msg('a', t: 1), msg('b', t: 2)],
+      asked: await s.heldIds('c1'),
+      reachedStart: false,
+    );
     expect(ids(await s.newest('c1')), ['a', 'b', 'live']);
   });
 
@@ -35,17 +38,24 @@ void main() {
     'a row inside the page range that the server dropped is deleted',
     () async {
       await s.upsertAll([msg('a', t: 1), msg('gone', t: 2), msg('b', t: 3)]);
-      await s.reconcilePage('c1', [
-        msg('a', t: 1),
-        msg('b', t: 3),
-      ], reachedStart: false);
+      await s.reconcilePage(
+        'c1',
+        [msg('a', t: 1), msg('b', t: 3)],
+        asked: await s.heldIds('c1'),
+        reachedStart: false,
+      );
       expect(ids(await s.newest('c1')), ['a', 'b']);
     },
   );
 
   test('an empty page that is not the final page deletes nothing', () async {
     await s.upsertAll([msg('a', t: 1), msg('b', t: 2)]);
-    await s.reconcilePage('c1', const [], reachedStart: false);
+    await s.reconcilePage(
+      'c1',
+      const [],
+      asked: await s.heldIds('c1'),
+      reachedStart: false,
+    );
     expect(ids(await s.newest('c1')), ['a', 'b']);
   });
 }

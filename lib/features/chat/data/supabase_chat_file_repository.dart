@@ -11,6 +11,7 @@ import '../../../data/sis_http_client.dart';
 import '../domain/file_attachment.dart';
 import '../domain/file_repository.dart';
 import '../domain/message.dart';
+import 'chat_rows.dart';
 
 /// [ChatFileRepository] backed by Supabase storage and messages table.
 final class SupabaseChatFileRepository implements ChatFileRepository {
@@ -58,8 +59,10 @@ final class SupabaseChatFileRepository implements ChatFileRepository {
               if (file.transcript != null) 'voice_transcript': file.transcript,
               'reply_to': replyTo,
             })
-            .select('id, created_at')
+            .select('id, conversation_id, created_at')
             .single();
+        final foreign = foreignAnswer(conversationId, row);
+        if (foreign != null) return Err(foreign);
         createdAt = DateTime.parse(row['created_at'] as String).toLocal();
       } on PostgrestException catch (e) {
         if (e.code != '23505') rethrow;

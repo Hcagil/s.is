@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
+import '../../../app/tokens.dart';
 
 /// A Talk row that scrolls itself into the middle of the list once when it
 /// is first built and lights up for a moment (an id link opened the
@@ -30,13 +32,28 @@ class _AdminAnchorFlashState extends State<AdminAnchorFlash>
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(
-          Scrollable.ensureVisible(
-            context,
-            alignment: 0.5,
+        unawaited(() async {
+          // One frame more: the glass header's real height is measured then.
+          WidgetsBinding.instance.scheduleFrame();
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted) return;
+          final list = Scrollable.of(context);
+          final position = list.position;
+          final row = context.findRenderObject()! as RenderBox;
+          final view = list.context.findRenderObject()! as RenderBox;
+          final top = row.localToGlobal(Offset.zero, ancestor: view).dy;
+          final covered = MediaQuery.paddingOf(context);
+          final free = view.size.height - covered.bottom;
+          // Reversed list: more pixels moves the rows down.
+          // A message too tall for the free room starts right below the header.
+          final at = math.max(covered.top, (free - row.size.height) / 2);
+          final to = position.pixels + at - top;
+          await position.animateTo(
+            to.clamp(position.minScrollExtent, position.maxScrollExtent),
             duration: const Duration(milliseconds: 300),
-          ),
-        );
+            curve: Curves.ease,
+          );
+        }());
       }
     });
     _timer = Timer(const Duration(milliseconds: 1500), () {
@@ -59,7 +76,7 @@ class _AdminAnchorFlashState extends State<AdminAnchorFlash>
         color: _lit
             ? SisBrand.of(context).brand.withValues(alpha: 0.25)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(SisSizes.radiusCard),
       ),
       child: widget.child,
     );

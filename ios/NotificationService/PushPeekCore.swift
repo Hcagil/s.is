@@ -78,6 +78,8 @@ struct PeekData: Equatable {
   var storedSenderId: String? = nil
   /// True when the stored row is a poll, a contact or a shared place: its body holds a phone number or address, so a reaction alert never quotes it.
   var storedSpecial = false
+  /// False only when the chat has no row on this phone (a known group has a row and no peer).
+  var hasChatRow = true
 }
 
 /// A text a push opened, and whether it may be saved into push_inbox: opened by a stored session, or by an inbound session built with a stored peer key or with the push's own sender key after the shape, peer and key checks (first contact). Only an already stored body never qualifies.
@@ -133,10 +135,15 @@ enum PeekCore {
     return PeekOpened(text: text, storedKey: storedKey)
   }
 
-  /// What the extension may save into push_inbox, or nil. Only a text that was opened (opened.storedKey, which also covers the first-contact sk path) for a chat partner the store knows (data.peerUserId non-nil) is saved; the sender is that store peer, never the push's senderId.
+  /// What the extension may hand to the store, or nil. For a chat partner the store knows: only a text that was opened (opened.storedKey). For a chat with no row on this phone: an opened olmType 0 text with a valid push sender id, so that the store writes the chat's private mark (it inserts no row for a chat that has none). A chat with a row and no partner (a group): nil.
   static func saveRow(push: PeekPush, data: PeekData, opened: PeekOpened?) -> (peerUserId: String, body: String, sealed: String)? {
-    guard let opened = opened, opened.storedKey, let peer = data.peerUserId else { return nil }
-    return (peer, opened.text, sealedHash(push.ct))
+    guard let opened = opened else { return nil }
+    if let peer = data.peerUserId {
+      guard opened.storedKey else { return nil }
+      return (peer, opened.text, sealedHash(push.ct))
+    }
+    guard !data.hasChatRow, push.olmType == 0, let senderId = push.senderId, isUuid(senderId) else { return nil }
+    return (senderId, opened.text, sealedHash(push.ct))
   }
 
   /// The same hash the app's opener keeps in `sealed`: SHA-256 of the ciphertext string's UTF-8 bytes, lowercase hex.

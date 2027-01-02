@@ -44,3 +44,22 @@ enum NotificationActionRun {
     work { _ in finishOnce() }
   }
 }
+
+/// What to do once notification-action answered: which delivered notifications to take away (only those
+/// that were there at the tap) and which line to post, if any.
+enum NotificationActionResult {
+  static func after(ok: Bool, reply: String?, idsAtTap: [String], turkish: Bool) -> (remove: [String], post: String?) {
+    if ok { return (idsAtTap, nil) }
+    if let reply = reply { return ([], (turkish ? "Gönderilemedi: " : "Not sent: ") + reply) }
+    return ([], turkish ? "Okundu olarak işaretlenemedi" : "Not marked as read")
+  }
+
+  /// A tap on Reply for a private chat: never posted, nothing kept; `post` is the line to show. Nil: not private, go on as before.
+  static func refusedReply(chat: String, group: Bool, stored: Any?, text: String, turkish: Bool) -> (remove: [String], post: String?)? {
+    guard PrivateChats.refuses(chat: chat, group: group, stored: stored) else { return nil }
+    let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    // Empty or too long: refused all the same, with no line.
+    if reply.isEmpty || reply.utf16.count > 4000 { return ([], nil) }
+    return after(ok: false, reply: reply, idsAtTap: [], turkish: turkish)
+  }
+}

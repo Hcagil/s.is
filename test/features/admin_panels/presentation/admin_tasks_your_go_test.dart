@@ -16,7 +16,7 @@ void main() {
     removed: false,
     fields: {'id': id, 'name': name, 'change': 'change of $name'},
   );
-  AdminItem dash({bool stale = false}) => AdminItem(
+  AdminItem dash({bool stale = false, bool waiting = true}) => AdminItem(
     id: 'dashboard',
     kind: 'dashboard',
     seq: 1,
@@ -32,12 +32,19 @@ void main() {
           'todo': [],
           'rows': [
             {
-              'state': 'review',
-              'goal': 'waiting row',
-              'name': 'waiting row',
-              'about': 'x',
-              'waits': 'you',
+              'state': 'pending',
+              'goal': 'other row',
+              'name': 'other row',
+              'about': 'y',
             },
+            if (waiting)
+              {
+                'state': 'review',
+                'goal': 'waiting row',
+                'name': 'waiting row',
+                'about': 'x',
+                'waits': 'you',
+              },
           ],
         },
       ],
@@ -64,18 +71,22 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  rig.scene('first opening: Your go when something waits', (tester) async {
+  rig.scene('[m-3100] first opening: Your go when something waits', (
+    tester,
+  ) async {
     await begin(tester, [task('T-M-001', 'first task')]);
     expect(key('admin-tasks-list'), findsOneWidget);
   });
 
-  rig.scene('first opening: All tasks when nothing waits', (tester) async {
-    await begin(tester, [dash()]);
+  rig.scene('[m-3100] first opening: All tasks when nothing waits', (
+    tester,
+  ) async {
+    await begin(tester, [dash(waiting: false)]);
     expect(key('admin-tasks-all-list'), findsOneWidget);
   });
 
   rig.scene('seen items: stays on the part he left', (tester) async {
-    await begin(tester, [task('T-M-001', 'first task')]);
+    await begin(tester, [task('T-M-001', 'first task'), dash(waiting: false)]);
     await tapKey(tester, 'admin-tasks-part-all');
     await rig.tapTab(tester, 'Questions');
     await rig.tapTab(tester, 'Tasks');
@@ -83,12 +94,13 @@ void main() {
   });
 
   rig.scene('a new unseen item opens Your go again', (tester) async {
-    await begin(tester, [task('T-M-001', 'first task')]);
+    await begin(tester, [task('T-M-001', 'first task'), dash(waiting: false)]);
     await tapKey(tester, 'admin-tasks-part-all');
     await rig.tapTab(tester, 'Questions');
     await arrive(tester, [
       task('T-M-001', 'first task'),
       task('T-M-002', 'second task'),
+      dash(waiting: false),
     ]);
     await rig.tapTab(tester, 'Tasks');
     expect(key('admin-tasks-list'), findsOneWidget);
@@ -98,14 +110,18 @@ void main() {
   rig.scene(
     'an item arriving while the page is open does not switch the part',
     (tester) async {
-      await begin(tester, [task('T-M-001', 'first task')]);
+      await begin(tester, [
+        task('T-M-001', 'first task'),
+        dash(waiting: false),
+      ]);
       await tapKey(tester, 'admin-tasks-part-all');
       await arrive(tester, [
         task('T-M-001', 'first task'),
         task('T-M-002', 'second task'),
+        dash(waiting: false),
       ]);
       expect(key('admin-tasks-all-list'), findsOneWidget);
-      expect(find.text('Your go 2'), findsOneWidget);
+      expect(find.text('Waits for you 2'), findsOneWidget);
     },
   );
 
@@ -152,27 +168,27 @@ void main() {
     expect(key('admin-task-go-T-M-002'), findsOneWidget);
   });
 
-  rig.scene('the review row shows All tasks at that group', (tester) async {
+  rig.scene('[m-3100] what waits for his review stands in part 1 only', (
+    tester,
+  ) async {
     await begin(tester, [task('T-M-001', 'first task'), dash()]);
     expect(
-      find.byKey(const ValueKey('admin-tasks-review-more')),
+      find.byKey(const ValueKey('admin-tasks-group-waitsYou')),
       findsOneWidget,
     );
-    expect(find.textContaining('1 task'), findsWidgets);
-    await tapKey(tester, 'admin-tasks-review-more');
-    expect(key('admin-tasks-all-list'), findsOneWidget);
     expect(find.text('waiting row'), findsOneWidget);
+    expect(find.text('Waits for you 2'), findsOneWidget);
+    expect(find.text('Other tasks 1'), findsOneWidget);
+    await tapKey(tester, 'admin-tasks-part-all');
+    expect(find.text('waiting row'), findsNothing);
+    expect(find.text('other row'), findsOneWidget);
   });
 
-  rig.scene('no review row when the computer data is old', (tester) async {
+  rig.scene('[m-3100] old data keeps both lists', (tester) async {
     await begin(tester, [task('T-M-001', 'first task'), dash(stale: true)]);
-    expect(find.byKey(const ValueKey('admin-tasks-review-more')), findsNothing);
     expect(find.text('first task'), findsOneWidget);
-  });
-
-  rig.scene('no review row when the group is empty', (tester) async {
-    await begin(tester, [task('T-M-001', 'first task')]);
-    expect(find.byKey(const ValueKey('admin-tasks-review-more')), findsNothing);
+    expect(find.text('waiting row'), findsOneWidget);
+    expect(find.text('Nothing waits for you'), findsNothing);
   });
 
   rig.scene('each part keeps its scroll place after another panel', (
@@ -188,17 +204,5 @@ void main() {
     await rig.tapTab(tester, 'Questions');
     await rig.tapTab(tester, 'Tasks');
     expect(tester.getTopLeft(find.text('task 20')).dy, y);
-  });
-  rig.scene('review row also when Your go is empty', (tester) async {
-    await begin(tester, [dash()]);
-    await tapKey(tester, 'admin-tasks-part-go');
-    expect(find.text('No task needs your go right now'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('admin-tasks-review-more')),
-      findsOneWidget,
-    );
-    await tapKey(tester, 'admin-tasks-review-more');
-    expect(key('admin-tasks-all-list'), findsOneWidget);
-    expect(find.text('waiting row'), findsOneWidget);
   });
 }

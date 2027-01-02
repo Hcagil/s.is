@@ -7,7 +7,8 @@
 //   its toString is just 'StoreWriteException' (no SQL text, no row data);
 // - a closed, erased or owner-less store, and a write that loses the race
 //   against an erase, return normally;
-// - reads still fall back and never throw;
+// - reads still fall back and never throw, except cursor(): it throws when
+//   it could not read (a wrong start position loses deletions);
 // - run(fallback, body) without write is unchanged: a failing body gives the
 //   fallback.
 // The failure is real: another connection holds the database file in an
@@ -22,6 +23,7 @@ import 'package:sis/features/chat/domain/send_queue_store.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 const _secret = 'meet at the old bridge at 6';
 const _bound = Duration(seconds: 40);
@@ -80,8 +82,12 @@ void main() {
   /// Every write path of the contract, on [s].
   Map<String, Future<void> Function()> writes(DriftMessageStore s) => {
     'upsertAll': () => s.upsertAll([msg('w1', t: 10, body: _secret)]),
-    'reconcilePage': () =>
-        s.reconcilePage('c1', [msg('w2', t: 11)], reachedStart: false),
+    'reconcilePage': () async => s.reconcilePage(
+      'c1',
+      [msg('w2', t: 11)],
+      asked: await s.heldIds('c1'),
+      reachedStart: false,
+    ),
     'extendOlder': () =>
         s.extendOlder('c1', [msg('w0', t: 0)], reachedStart: true),
     'remove': () => s.remove('seed-2'),
@@ -94,10 +100,12 @@ void main() {
   /// A store with c1 reconciled (so extendOlder has a sync state to lower).
   Future<DriftMessageStore> seeded() async {
     final s = open();
-    await s.reconcilePage('c1', [
-      msg('seed-1', t: 2),
-      msg('seed-2', t: 3),
-    ], reachedStart: false);
+    await s.reconcilePage(
+      'c1',
+      [msg('seed-1', t: 2), msg('seed-2', t: 3)],
+      asked: await s.heldIds('c1'),
+      reachedStart: false,
+    );
     return s;
   }
 
@@ -144,9 +152,32 @@ void main() {
       final s = await seeded();
       lockFile();
       await expectLater(s.newest('c1').timeout(_bound), completes);
-      await expectLater(s.cursor().timeout(_bound), completes);
       await expectLater(s.syncState('c1').timeout(_bound), completes);
       await expectLater(s.search('hello').timeout(_bound), completes);
+    });
+
+    test('the catch-up position under the same lock: the read fails, '
+        'never "no position"', () async {
+      final s = await seeded();
+      lockFile();
+      await expectLater(s.cursor().timeout(_bound), _throwsWrite);
+    });
+
+    test('a stored catch-up position that cannot be read as a number '
+        'is no position', () async {
+      final s = await seeded();
+      await s.saveCursor(ChangeCursor(at(20), 'w9'));
+      await s.close();
+      final raw = sql.sqlite3.open(h.file.path);
+      raw.execute("PRAGMA key = \"x'$key'\";");
+      raw.execute(
+        "UPDATE meta SET value = 'abc|w9' WHERE key = 'change_cursor'",
+      );
+      expect(raw.updatedRows, 1, reason: 'fixture');
+      raw.close();
+      final again = open();
+      expect(await again.cursor().timeout(_bound), isNull);
+      expect(await again.cursor().timeout(_bound), isNull);
     });
 
     test(
@@ -175,11 +206,15 @@ void main() {
   });
 
   group('skipped on purpose: returns normally', () {
-    test('a closed store', () async {
+    test('a closed store is NOT skipped: every write throws', () async {
       final s = await seeded();
       await s.close();
       for (final MapEntry(:key, :value) in writes(s).entries) {
-        await expectLater(value().timeout(_bound), completes, reason: key);
+        await expectLater(
+          value().timeout(_bound),
+          throwsA(anything),
+          reason: key,
+        );
       }
     });
 

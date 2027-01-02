@@ -7,7 +7,9 @@ import '../../../l10n/app_localizations.dart';
 import '../application/admin_panels_controller.dart';
 import '../domain/admin_models.dart';
 import '../domain/admin_plain_title.dart';
+import '../domain/admin_id_links.dart';
 import 'admin_answer_status.dart';
+import 'admin_number.dart';
 import 'admin_tasks_left.dart';
 
 /// One card of tasks that wait for the owner's Go or Discard; a tap on a row
@@ -22,6 +24,7 @@ class AdminGoCard extends ConsumerWidget {
     required this.onToggle,
     required this.onDecide,
     this.headerKey,
+    this.raised = false,
   });
 
   final String title;
@@ -33,6 +36,9 @@ class AdminGoCard extends ConsumerWidget {
   final ValueChanged<String> onToggle;
   final void Function(String id, bool go) onDecide;
   final Key? headerKey;
+
+  /// The first card of the page.
+  final bool raised;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,6 +57,7 @@ class AdminGoCard extends ConsumerWidget {
       l.adminTasksGoLine,
       body,
       headerKey: headerKey,
+      raised: raised,
     );
   }
 
@@ -115,14 +122,20 @@ class AdminGoCard extends ConsumerWidget {
           ),
         if (isOpen)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              t.id.startsWith('T-') ? 0 : 12,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (t.basis.isNotEmpty)
                   Text(
-                    '${l.adminBasis}: ${t.basis.join(', ')}',
+                    '${l.adminBasis}: ${t.basis.map(adminWholeId).join(', ')}',
                     style: Theme.of(context).textTheme.bodySmall,
+                    semanticsLabel: '${l.adminBasis}: ${t.basis.join(', ')}',
                   ),
                 const SizedBox(height: 8),
                 Row(
@@ -151,6 +164,13 @@ class AdminGoCard extends ConsumerWidget {
                     ),
                   ],
                 ),
+                // The task's own number, small at the end.
+                if (t.id.startsWith('T-')) ...[
+                  // The gap keeps a tap meant for Go or Discard off the number.
+                  const SizedBox(height: 8),
+                  AdminNumber(t.id, below: 32),
+                  const SizedBox(height: 32),
+                ],
               ],
             ),
           ),

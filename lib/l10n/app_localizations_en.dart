@@ -561,6 +561,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'While this is off, you can\'t see when others read yours.';
 
   @override
+  String get settingsSwitchOffNotSent =>
+      'It\'s off on this phone, and SIS keeps trying to turn it off for others too.';
+
+  @override
+  String get shareOffNotKept =>
+      'This setting couldn\'t be saved on this phone. Check later that it\'s still off.';
+
+  @override
+  String settingsSwitchOffRefused(String setting) {
+    return '\"$setting\" couldn\'t be turned off, so others can see it. Try again.';
+  }
+
+  @override
   String get settingsAvatarVisibility => 'Who can see my profile photo';
 
   @override
@@ -972,6 +985,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get shareFailed => 'Could not share';
+
+  @override
+  String get shareFirstTen => 'Only the first 10 were added';
+
+  @override
+  String get shareSomeFailed => 'Some were not added';
+
+  @override
   String get avatarTakePhoto => 'Take photo';
 
   @override
@@ -1141,6 +1163,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get attachLoadMoreFailed => 'Could not load more photos.';
+
+  @override
+  String adminSendTo(String name) {
+    return 'To: $name';
+  }
+
+  @override
+  String get adminSendToNew => 'To a new conversation';
 
   @override
   String attachLimit(int count) {
@@ -1327,6 +1357,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get updateTestFlightOpenFailed =>
       'Could not open TestFlight. Open the TestFlight app and tap Update.';
+
+  @override
+  String get updatePlayOpenFailed =>
+      'Could not open Google Play. To update SIS, tap your profile icon in Google Play.';
 
   @override
   String get updateTestFlightHint =>
@@ -3117,23 +3151,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDecided => 'Decision saved';
 
   @override
-  String get adminTasksEmpty => 'No task needs your go right now';
+  String get adminTasksEmpty => 'Nothing waits for you';
 
   @override
-  String adminTasksYourGo(int n) {
-    return 'Your go $n';
+  String adminTasksWaitYou(int n) {
+    return 'Waits for you $n';
   }
 
   @override
-  String adminTasksAll(int n) {
-    return 'All tasks $n';
+  String adminTasksOther(int n) {
+    return 'Other tasks $n';
   }
 
   @override
-  String get adminTasksAllEmpty => 'There are no tasks right now';
-
-  @override
-  String get adminTasksGoTitle => 'Your go';
+  String get adminTasksAllEmpty => 'No other tasks';
 
   @override
   String get adminTasksGoLine => 'Tap a task, then Go or Discard';
@@ -3144,14 +3175,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String adminTasksReviewMore(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n tasks to review',
-      one: '1 task to review',
-    );
-    return '$_temp0';
+  String adminTasksShowAll(int n) {
+    return 'Show all $n';
   }
 
   @override
@@ -3290,8 +3315,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksWaitYou => 'Your review';
 
   @override
-  String get adminDashTasksWaitYouLine =>
-      'Needs your check, answer or next step';
+  String get adminDashTasksWaitYouLine => 'You look, answer or do a step';
 
   @override
   String get adminDashTasksTesters => 'Tester review';
@@ -3300,10 +3324,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksTestersLine => 'Testers try it on their phones';
 
   @override
-  String get adminDashTasksDesigner => 'Designer';
+  String get adminDashTasksDesigner => 'Human designer';
 
   @override
-  String get adminDashTasksDesignerLine => 'Waits for a drawing or an answer';
+  String get adminDashTasksDesignerLine =>
+      'Waits for the human designer\'s drawing or answer';
 
   @override
   String get adminDashTasksWorking => 'In progress';
@@ -3315,8 +3340,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksReady => 'Ready';
 
   @override
-  String get adminDashTasksReadyLine =>
-      'Finished; goes out with the next release';
+  String get adminDashTasksReadyLine => 'Goes out with the next release';
 
   @override
   String get adminDashTasksNotStarted => 'Not started';
@@ -3328,7 +3352,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminDashTasksLater => 'Later';
 
   @override
-  String get adminDashTasksLaterLine => 'Waits for a date or another job';
+  String get adminDashTasksLaterLine => 'Waits for a date or another task';
 
   @override
   String get adminDashTaskDetails => 'Task details';
@@ -3684,10 +3708,170 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminPreviewTitle => 'Preview';
 
   @override
-  String get adminPreviewError => 'This preview could not be opened.';
+  String adminMarksSend(String name) {
+    return 'Send marks: $name';
+  }
 
   @override
-  String get adminMockTab => 'Mock';
+  String adminMarksSent(String name) {
+    return 'Marks sent: $name';
+  }
+
+  @override
+  String adminMarksSending(String name) {
+    return 'Sending marks: $name';
+  }
+
+  @override
+  String adminMarksNotSent(String name) {
+    return 'Marks not sent: $name';
+  }
+
+  @override
+  String get adminPreviewStopped =>
+      'The preview stopped working. Open it again.';
+
+  @override
+  String get adminReasonTooOld =>
+      'It waited more than 29 days. Tap Resend to send it now.';
+
+  @override
+  String get adminReasonBadConv =>
+      'Your computer doesn\'t know this conversation.';
+
+  @override
+  String get adminPreviewError =>
+      'This preview could not be opened. Close it and open it again.';
+
+  @override
+  String get adminMockTab => 'Mocks';
+
+  @override
+  String adminMockChangingCount(int n) {
+    return 'Being changed $n';
+  }
+
+  @override
+  String adminMockApprovedCount(int n) {
+    return 'Approved $n';
+  }
+
+  @override
+  String adminMockGroupA11y(String group, int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mocks',
+      one: '1 mock',
+    );
+    return '$group, $_temp0';
+  }
+
+  @override
+  String adminMockCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n mocks',
+      one: '1 mock',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminMockRowState(String state, String date, String mockId) {
+    return '$state · $date · $mockId';
+  }
+
+  @override
+  String get adminMockStateToCheck => 'To check';
+
+  @override
+  String get adminMockStateChanging => 'Being changed';
+
+  @override
+  String adminMockRowA11y(
+    String name,
+    String state,
+    String date,
+    String mockId,
+  ) {
+    return '$name, $state, $date, $mockId';
+  }
+
+  @override
+  String get adminMockNewA11y => 'Not opened yet';
+
+  @override
+  String get adminMockChangingEmpty => 'Nothing is being changed';
+
+  @override
+  String get adminMockFileWaits => 'Waiting for the direct connection';
+
+  @override
+  String get adminMockFileGone => 'Not on your computer';
+
+  @override
+  String get adminTalkFileWaits =>
+      'Waiting for the direct connection. Downloads by itself.';
+
+  @override
+  String get adminTalkFileWaitsTap => 'No direct connection';
+
+  @override
+  String get adminTalkFileGone =>
+      'No longer on your computer. Ask for it again in Talk.';
+
+  @override
+  String get adminConnNoDirect => 'No direct connection';
+
+  @override
+  String get adminConnWhyNoKey =>
+      'This phone has no key for it yet. It gets one by itself.';
+
+  @override
+  String get adminConnWhyResting =>
+      'The last tries failed. The next one starts within 5 minutes.';
+
+  @override
+  String get adminConnWhyName =>
+      'The phone cannot find your computer. Check that Tailscale is on.';
+
+  @override
+  String get adminConnWhyNoAnswer =>
+      'Your computer did not answer in time. Check that Tailscale is on.';
+
+  @override
+  String get adminConnWhyRefused =>
+      'Your computer did not accept the key. The phone gets a new one by itself.';
+
+  @override
+  String adminConnLastTry(String reason, String time) {
+    return 'Last try: $reason, $time';
+  }
+
+  @override
+  String get adminConnTryNoKey => 'no key yet';
+
+  @override
+  String get adminConnTryExpired => 'key expired';
+
+  @override
+  String get adminConnTryName => 'computer name not found';
+
+  @override
+  String get adminConnTryNoAnswer => 'no answer in time';
+
+  @override
+  String get adminConnTrySecurity => 'security check failed';
+
+  @override
+  String get adminConnTryRefused => 'refused by the computer';
+
+  @override
+  String adminMockSheetTitle(String name, String mockId) {
+    return '$name · $mockId';
+  }
 
   @override
   String adminMockLabel(String n) {
@@ -3718,22 +3902,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminTalkAboutChip(String mockId, String name, int version) {
-    return 'About $mockId $name v$version';
+    return 'About $name v$version · $mockId';
   }
 
   @override
   String adminTalkAboutChipNoVersion(String mockId, String name) {
-    return 'About $mockId $name';
+    return 'About $name · $mockId';
   }
 
   @override
-  String adminTalkAboutRemove(String mockId) {
-    return 'Send without $mockId';
+  String adminTalkAboutRemove(String name) {
+    return 'Send without $name';
   }
 
   @override
   String adminTalkAboutLine(String mockId, String name) {
-    return 'About $mockId $name';
+    return 'About $name · $mockId';
   }
 
   @override
@@ -3785,4 +3969,162 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminMockMoreA11y => 'More options';
+
+  @override
+  String get adminPcTitle => 'This PC';
+
+  @override
+  String adminPcTime(String time) {
+    return 'at $time';
+  }
+
+  @override
+  String get adminPcProcessor => 'Processor';
+
+  @override
+  String get adminPcMemory => 'Memory';
+
+  @override
+  String adminPcGraphics(String name) {
+    return 'Graphics $name';
+  }
+
+  @override
+  String get adminPcDisks => 'Disks';
+
+  @override
+  String get adminPcNetwork => 'Network';
+
+  @override
+  String get adminPcBusy => 'Busy';
+
+  @override
+  String get adminPcHeat => 'Heat';
+
+  @override
+  String get adminPcUsed => 'Used';
+
+  @override
+  String adminPcCardMemory(String used, String total) {
+    return 'Memory $used of $total GB';
+  }
+
+  @override
+  String get adminPcWarm => 'warm';
+
+  @override
+  String get adminPcTooHot => 'too hot';
+
+  @override
+  String get adminPcNoReading => 'no reading';
+
+  @override
+  String adminPcSignal(String n) {
+    return 'Signal $n%';
+  }
+
+  @override
+  String adminPcSpeed(String down, String up) {
+    return 'Down $down · up $up Mbps';
+  }
+
+  @override
+  String get adminPcCable => 'Cable';
+
+  @override
+  String get adminPcNoNetwork => 'No network';
+
+  @override
+  String get adminPcNotYet => 'Your computer has not sent these numbers yet.';
+
+  @override
+  String adminPcA11yTitle(String time) {
+    return 'This PC, numbers from $time';
+  }
+
+  @override
+  String adminPcA11yBusy(String part, String n) {
+    return '$part, busy $n%';
+  }
+
+  @override
+  String adminPcA11yMemory(String n) {
+    return 'Memory, $n% used';
+  }
+
+  @override
+  String adminPcA11yCardMemory(String part, String used, String total) {
+    return '$part, memory $used of $total gigabytes';
+  }
+
+  @override
+  String adminPcA11yHeat(String part, String n, String level) {
+    return '$part, $n degrees, $level';
+  }
+
+  @override
+  String adminPcA11yDisk(String size) {
+    return '$size disk';
+  }
+
+  @override
+  String adminPcA11yNoBusy(String part) {
+    return '$part, use: no reading';
+  }
+
+  @override
+  String adminPcA11yNoHeat(String part) {
+    return '$part, temperature: no reading';
+  }
+
+  @override
+  String adminPcA11yNetwork(String name, String n) {
+    return 'Network $name, signal $n%';
+  }
+
+  @override
+  String adminPcA11ySpeed(String down, String up) {
+    return 'Download $down, upload $up megabits per second';
+  }
+
+  @override
+  String get adminPcLevelNormal => 'normal';
+
+  @override
+  String adminPcAmount(String used, String total) {
+    return '$used of $total GB';
+  }
+
+  @override
+  String adminPcA11yAmount(String used, String total) {
+    return '$used of $total gigabytes used';
+  }
+
+  @override
+  String adminPcA11yHeatOnly(String part, String n) {
+    return '$part, $n degrees';
+  }
+
+  @override
+  String adminMockNewer(String n) {
+    return 'Version $n is newer.';
+  }
+
+  @override
+  String adminMockNewerWaits(String n) {
+    return 'Version $n is newer. Waiting for the direct connection.';
+  }
+
+  @override
+  String adminMockNewerExpired(String n) {
+    return 'Version $n is newer. It has expired. Ask for it again in Talk.';
+  }
+
+  @override
+  String adminMockNewerFailed(String n) {
+    return 'Version $n is newer. Download failed. Try again on the Mocks page.';
+  }
+
+  @override
+  String get adminMockOpenNewer => 'Open new version';
 }

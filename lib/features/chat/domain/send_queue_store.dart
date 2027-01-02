@@ -287,7 +287,7 @@ final class QueuedCiphertext {
 
 /// The locked form of a queued text send, kept with its queue row so a retry sends the very same ciphertext.
 abstract interface class QueuedCiphertexts {
-  /// The ciphertext saved for the queued send [id] of [userId], or null when none (or unreadable). Never throws.
+  /// The ciphertext saved for the queued send [id] of [userId], or null when none (or unreadable). Throws when the read did not run.
   Future<QueuedCiphertext?> ciphertextOf(String userId, String id);
 }
 

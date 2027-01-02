@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -15,8 +16,6 @@ final class PlayUpdateRepository
 
   @override
   final SupabaseClient client;
-
-  static const _package = 'com.esd.sis';
 
   @override
   Future<Result<PlayUpdateCheck>> checkForUpdate() async {
@@ -41,29 +40,56 @@ final class PlayUpdateRepository
   }
 
   @override
-  Future<void> startFlexibleUpdate() => InAppUpdate.startFlexibleUpdate();
+  Future<void> startFlexibleUpdate() async =>
+      _requireSuccess(await InAppUpdate.startFlexibleUpdate());
 
   @override
   Future<void> completeFlexibleUpdate() => InAppUpdate.completeFlexibleUpdate();
 
+  // Play is asked on every tap: one answer serves one update window. The limit
+  // is on the question only; an open update window may take as long as it takes.
   @override
-  Future<void> startImmediateUpdate() => InAppUpdate.performImmediateUpdate();
+  Future<void> startImmediateUpdate() async {
+    final info = await InAppUpdate.checkForUpdate().timeout(
+      const Duration(milliseconds: 700),
+    );
+    if (info.updateAvailability == UpdateAvailability.updateNotAvailable ||
+        !info.immediateUpdateAllowed) {
+      throw StateError('no immediate update');
+    }
+    _requireSuccess(await InAppUpdate.performImmediateUpdate());
+  }
 
+  /// Play answers a refusal or a failure with a value, not a throw.
+  static void _requireSuccess(AppUpdateResult result) {
+    if (result != AppUpdateResult.success) {
+      throw StateError('update ${result.name}');
+    }
+  }
+
+  // A timeout cannot cancel the native start, so Play is told until when it may
+  // still open. shortcut: a start begun in time but answering after _answerBy
+  // still gets the web page too; closing that means the web fallback in native.
+  static const _startBy = Duration(milliseconds: 500);
+  static const _answerBy = Duration(milliseconds: 900);
+
+  // Play is named natively so no other app can take a market:// link; without Play, the web page.
   @override
   Future<bool> openStoreListing() async {
-    const web = 'https://play.google.com/store/apps/details?id=$_package';
+    const channel = MethodChannel('sis/store');
     try {
-      final opened = await launchUrl(
-        Uri.parse('market://details?id=$_package'),
-        mode: LaunchMode.externalApplication,
-      );
-      if (opened) return true;
+      final opened = await channel
+          .invokeMethod<bool>('openPlayListing', {
+            'before': DateTime.now().add(_startBy).millisecondsSinceEpoch,
+          })
+          .timeout(_answerBy);
+      if (opened ?? false) return true;
     } catch (_) {
-      // No Play app to handle market://; fall through to the web listing.
+      // Play could not be opened; fall through to the web listing.
     }
     try {
       return await launchUrl(
-        Uri.parse(web),
+        Uri.parse('https://play.google.com/store/apps/details?id=com.esd.sis'),
         mode: LaunchMode.externalApplication,
       );
     } catch (_) {

@@ -10,6 +10,7 @@ typedef struct {
   char *account;        /* meta 'olm_account' (account pickle), or NULL */
   char *key_elsewhere;  /* "1" when a stored session with sender_key belongs to a peer other than sender_id, else NULL */
   int session_count;    /* sessions of peer_user_id, newest last_used_at first, at most 16 */
+  int has_chat_row;     /* 1 when conversations has this chat (a group has a row and no peer). Keep it here: it fills the padding, so no other field moves */
   char **session_ids;
   char **session_peer_ids;
   char **session_identity_keys;
@@ -23,6 +24,9 @@ int sis_peek_read(const char *path, const char *key_hex, const char *conversatio
 
 /* Saves one opened message into push_inbox of the store in one short transaction on a read-write connection that is closed before this returns. 0 saved; 1 store older than schema 5 (nothing written); 2 still busy after about 500 ms; 3 skipped (the real message row exists, or the chat is not in the store); 4 any other error or not readable. Never creates a file or table. */
 int sis_peek_save(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros);
+
+/* As sis_peek_save, for a private (locked) text: also writes the chat's 'held:' mark in the same transaction; no row when the mark cannot be written. */
+int sis_peek_save_private(const char *path, const char *key_hex, const char *conversation_id, const char *message_id, const char *peer_user_id, const char *body, const char *sealed, long long received_at_micros);
 
 /* Overwrites every string with zeros, frees all, zeroes the struct. Safe on a zeroed struct. */
 void sis_peek_free(SisPeekRows *rows);

@@ -170,7 +170,7 @@ class _ForwardPageState extends ConsumerState<ForwardPage> {
         if (!c.isSystem &&
             !c.hasLeft &&
             (query.isEmpty ||
-                conversationLabel(l, c).toLowerCase().contains(query)))
+                chatName(ref, l, c).toLowerCase().contains(query)))
           c,
     ];
     final withChat = {
@@ -206,7 +206,7 @@ class _ForwardPageState extends ConsumerState<ForwardPage> {
       for (final c in all)
         if (_chats.contains(c.id))
           (
-            label: conversationLabel(l, c),
+            label: chatName(ref, l, c),
             seed: c.other?.userId ?? c.id,
             avatarPath: c.avatarPath ?? c.other?.avatarPath,
           ),
@@ -290,11 +290,11 @@ class _ForwardPageState extends ConsumerState<ForwardPage> {
                   ListTile(
                     key: ValueKey('forward-${c.id}'),
                     leading: PersonAvatar(
-                      label: conversationLabel(l, c),
+                      label: chatName(ref, l, c),
                       seed: c.other?.userId ?? c.id,
                       avatarPath: c.avatarPath ?? c.other?.avatarPath,
                     ),
-                    title: Text(conversationLabel(l, c)),
+                    title: Text(chatName(ref, l, c)),
                     subtitle: c.isGroup
                         ? Text(l.commonGroup)
                         : c.other?.tag != null

@@ -9,6 +9,9 @@ const Map<String, Color> adminWorkDotColors = {
   'stale': Color(0xFFE83342),
 };
 
+/// The number on the yellow badge.
+const adminOnWorkBadge = Colors.black;
+
 /// One hue per top-level caller family; index 0 is darkest (the manager's direct calls), each deeper call level is lighter.
 const List<List<Color>> adminThreadShades = [
   [Color(0xFF197739), Color(0xFF1D8640), Color(0xFF209547), Color(0xFF22A14D)],
@@ -18,9 +21,11 @@ const List<List<Color>> adminThreadShades = [
 ];
 
 /// The thread colour for a caller [family] (never negative) at call [depth]; depth 1, a direct call, is the darkest, deeper is lighter (clamped at 4 levels).
-Color adminThreadColor(int family, int depth) =>
+///
+/// In [dark] the two darkest shades are under 3:1, so the third is the first used.
+Color adminThreadColor(int family, int depth, {bool dark = false}) =>
     adminThreadShades[family % adminThreadShades.length][(depth - 1).clamp(
-      0,
+      dark ? 2 : 0,
       3,
     )];
 

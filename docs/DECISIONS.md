@@ -376,7 +376,9 @@ attachment sheet shows the phone's own photos" choice ("Photos only": no video
 permission) and, for the video picker, the entry above ("Video uses the system
 picker"). On Android the grid needs `READ_MEDIA_VIDEO`. Play is likely to
 refuse that declaration for a chat app, because the system picker already
-covers the need, and a declaration that is pending blocks all publishing.
+covers the need. While a needed declaration is missing, no change to the app can
+be published, and while it is under review the update waits (Play Console Help,
+answer 9214102, read 2027-01-02).
 
 **Decision.**
 - iPhone: the grid is on now. It lists videos through `photo_manager` (already
@@ -541,6 +543,7 @@ Nothing contacts the site before that tap.
 
 **Consequences.**
 - A user who loses every phone, cannot reach the Google Drive half and kept no spare key loses their encrypted history. A hijacked Google account can open that user's backup; the owner accepted this for zero-action restore. A user who signs in only with Apple and moves to Android needs one QR scan.
+- Before the backup can be removed or switched off from the app, the phone must remember "switched off": once a switched-off version is erased on the server, the phone would otherwise start a new one by itself.
 - Every phone change shows contacts a "security code changed" notice, and a screen compares the codes by QR.
 - Once Private Chats ships, the owner raises the minimum supported build by hand, so older builds must update. This replaces the earlier rule that the minimum is never raised, for this release only. Nothing raises it automatically.
 - Before the first encrypted TestFlight build, the iPhone export answer (`ITSAppUsesNonExemptEncryption`) is re-answered. Before any release beyond friend testers, a Turkish lawyer checks law 5809 Art. 39 and OTT authorisation.
@@ -803,3 +806,39 @@ font is never fetched at run time.
 - On a docs-only change the two checks run for a few seconds and are green, instead of being skipped.
 - The VM-service step runs only the files in `tool/vmservice_tests.txt`; `tool/check_vmservice_list.sh` fails when the list and the tags differ.
 - No check was removed. Each test machine builds its own development image and Rust library. `tool/ci_local.sh` runs the same checks one after another.
+
+## 2026-12-27 — A notification shows the time its message was sent
+
+**Decision.** Every notification carries the message's own time: the server's `sent_at`, else the push service's send time, else the time of arrival, never in the future. A push delivered twice does not post the message again.
+
+## 2026-12-27 — A sharing switch turned off counts at once
+
+**Decision.** Turning off online status, typing or last seen counts on this phone immediately, is kept on it, and is sent again at each settings read that still says "on", until the server says off or refuses. With no connection the person is told calmly, not with an error.
+
+## 2026-12-27 — A chat's list stands still while somebody reads further up
+
+**Decision.** More than 100 px above the newest message nothing is added below; deletions, edits and other changes of shown rows apply, and the person's own message goes to the newest. Back at the newest, what arrived is read in without a hole. Until then the open chat counts those messages as unread everywhere and nothing marks them read; leaving the chat keeps them unread, opening it again marks them read.
+
+**Consequence.** With more than a page missed, coming back while at the newest shows the newest page and loads older rows on scrolling up.
+## 2026-12-26 — A panel for another person has its own server objects
+
+**Context.** A panel for another person (two pages) needs a server part.
+
+**Decision.** It gets its own rights list (person + right) and its own tables beside the owner's. Each person has one bridge account tied to that person only. The cloud is only a gate: payloads are sealed end to end, a file is deleted on receipt, else after 7 days. An hourly job clears what has run out: waiting items and files after 7 days, rate-limit call rows after 24 hours, push notes after 1 hour (a note is not sent after 2 minutes), and it leaves a row another call holds for the next run. Size caps per person and one shared cap for all people's files. Files that wait for deletion don't count for the limits until the sweeper has removed them; files go on a key change, on removal, and when they are above the cap.
+
+**Consequences.**
+- The existing tables stay unchanged (the invite list and the sign-in accounts only get a trigger, file storage and the live channel only get access rules). Four existing functions learn the new accounts and buckets: `has_app_access`, `is_bot`, `admin_cmd_list` and `sweeper_claim`.
+- Some logic exists twice, so a fix may be needed in both.
+- Turning a person on is a database step.
+- A panel right ends when its holder is no longer invited. An hourly job, apart from the cleanup job, ends any right that two events at the same moment, or a lock it would not wait for, left behind. A panel right for an account that is not invited, or whose e-mail is not confirmed, is refused with an error and not stored.
+
+**Rejected.** Reusing the owner's tables, functions and bucket, because they assume exactly one owner, a new phone key there deletes all waiting rows, and whoever is let in can read and delete every file.
+## 2026-12-27 — A send from the admin view waits on the phone and goes by itself
+
+**Decision.** A message, answer or file that gets no answer, no route, a time-out, a 5xx, 408, 429 or rate limit waits from the first try, on the direct road and the cloud road alike. A message or answer keeps its `answer_id`; a file keeps its file id, and one the computer already names is not sent again. A refusal (bad request, a sign-in that cannot be renewed, a missing conversation) is not retried: the text stays in its box, or its line says "not sent". Retries: after 2, 5, 10 and 30 s, then doubling to 5 min, inside the app's own share of the hourly send limit; a retry after the direct road gave no answer takes the cloud road. The waiting text rests encrypted in the phone's secure storage next to the drafts and goes with them on wipe, new link and sign-out; a file waits as the app's private copy. After 29 days it ends as "not sent" instead of going.
+
+**Why.** A lost connection must not lose what was written, and the computer applies one `answer_id` once, so sending again is safe: if the first road took it and only the answer was lost, the second try makes no second message, and the computer's row with that id (`aid`) ends the wait on the phone.
+
+**Consequences.**
+- A computer that does not send `aid` can show a message twice until its result arrives.
+- A waiting item has no remove action; a new answer to the same question or task replaces the older one.

@@ -30,21 +30,45 @@ Widget adminGroupChip(
     child: Stack(
       clipBehavior: Clip.none,
       children: [
-        ChoiceChip(
-          key: ValueKey(key),
-          label: Text(label),
-          selected: selected,
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-          labelPadding: EdgeInsets.zero,
-          // Colour alone shows the choice: a tick would change the width.
-          showCheckmark: false,
-          materialTapTargetSize: MaterialTapTargetSize.padded,
-          onSelected: (_) => onTap(),
+        Builder(
+          builder: (chipContext) {
+            // In a sideways row the chosen chip is brought fully into view.
+            if (selected) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (chipContext.mounted &&
+                    Scrollable.maybeOf(chipContext)?.axisDirection ==
+                        AxisDirection.right) {
+                  Scrollable.ensureVisible(
+                    chipContext,
+                    alignmentPolicy:
+                        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                  );
+                }
+              });
+            }
+            return ChoiceChip(
+              key: ValueKey(key),
+              label: Text(label),
+              selected: selected,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              labelPadding: EdgeInsets.zero,
+              // Colour alone shows the choice: a tick would change the width.
+              showCheckmark: false,
+              materialTapTargetSize: MaterialTapTargetSize.padded,
+              onSelected: (_) => onTap(),
+              selectedColor: Theme.of(chipContext).colorScheme.primary,
+              labelStyle: selected
+                  ? TextStyle(
+                      color: Theme.of(chipContext).colorScheme.onPrimary,
+                    )
+                  : null,
+            );
+          },
         ),
         if (draftLabel != null)
           Positioned(
-            top: _spaceAbove(context) - 6,
-            right: -6,
+            top: _spaceAbove(context) - 10,
+            right: -8,
             child: const IgnorePointer(child: _DraftMark()),
           ),
       ],
@@ -122,7 +146,7 @@ class AdminQuestionFilters extends StatelessWidget {
       // With big letters the arrow needs room above the buttons.
       padding: EdgeInsets.fromLTRB(
         16,
-        math.max(0, 6 - _spaceAbove(context)),
+        math.max(0, 10 - _spaceAbove(context)),
         16,
         0,
       ),

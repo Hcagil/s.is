@@ -21,6 +21,12 @@ final class PendingReply {
   final String text;
 }
 
+/// The phone's private-chat list, asked before a notification Reply is queued. Never throws.
+abstract interface class ListedPrivateChats {
+  /// True when [conversationId] is on the list.
+  Future<bool> isListedPrivate(String conversationId);
+}
+
 /// The door a notification Reply reaches the app through (Android: EncryptedReplyActivity, iPhone: AppDelegate). The host never encrypts or sends; Dart sends it through the normal encrypted send queue.
 abstract interface class EncryptedReplyIntake {
   /// Hands over every waiting reply and forgets them; empty when none. Never throws.

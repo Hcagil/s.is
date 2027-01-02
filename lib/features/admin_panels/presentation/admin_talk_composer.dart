@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/grey_option.dart';
 import '../../../app/notice.dart';
 import '../../../app/theme.dart';
+import '../../../app/writing_box.dart';
 import '../../../core/failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../chat/application/chat_controllers.dart';
@@ -25,11 +27,13 @@ import '../domain/admin_file_rules.dart';
 import '../domain/admin_marks.dart';
 import '../domain/admin_mock_about.dart';
 import '../domain/admin_plain_title.dart';
+import 'admin_cut_name.dart';
 
 class AdminTalkComposer extends ConsumerStatefulWidget {
   const AdminTalkComposer({
     super.key,
     this.conv,
+    this.title,
     this.about,
     this.compact = false,
     this.showChip = true,
@@ -41,6 +45,9 @@ class AdminTalkComposer extends ConsumerStatefulWidget {
   /// False hides the chip only: the message still carries the mock.
   final bool showChip;
   final String? conv;
+
+  /// The name of [conv], as its header shows it.
+  final String? title;
 
   /// The mock this box is about (opened from a mock), or null.
   final AdminMockAbout? about;
@@ -146,57 +153,55 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     );
     // The chip's 48 px tap area reaches down to the box: no gap of its own then.
     final chip = _about != null && widget.showChip;
-    final box = Material(
-      color: t.surface,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            12,
-            chip ? 0 : (widget.compact ? 4 : 8),
-            8,
-            widget.compact ? 4 : 8,
-          ),
-          child: Row(
-            children: [
-              KeyedSubtree(
-                key: _attachKey,
-                child: IconButton(
-                  key: const ValueKey('admin-talk-attach'),
-                  icon: const Icon(Icons.attach_file_rounded),
-                  tooltip: l.adminTalkAttach,
-                  onPressed: sending || !hasBridge ? null : _attach,
-                ),
-              ),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('admin-talk-input'),
-                  controller: _c,
-                  focusNode: _focus,
-                  onChanged: (t) => unawaited(_drafts.write(_key, t)),
-                  inputFormatters: [
-                    LengthLimitingTextInputFormatter(adminDraftMax),
-                  ],
-                  minLines: 1,
-                  maxLines: widget.compact ? 1 : 5,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: l.adminTalkHint,
-                    border: InputBorder.none,
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('admin-talk-send'),
-                icon: const Icon(Icons.send_rounded),
-                tooltip: l.commonSend,
-                onPressed: sending ? null : _send,
-              ),
-            ],
+    // Grey: Talk has no voice messages yet. It gives way to written text and
+    // to very large letters.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13.9;
+    final mic = GreyOption(
+      name: 'talk-voice',
+      label: l.voiceButtonVoice,
+      child: IconButton(
+        icon: const Icon(Icons.mic_none_rounded),
+        onPressed: () {},
+      ),
+    );
+    final box = SisWritingBox(
+      // Under the chip the field keeps off the line; the height stays.
+      topGap: chip ? 3 : (widget.compact ? 4 : 8),
+      bottomGap: (widget.compact ? 4 : 8) - (chip ? 3 : 0),
+      attach: KeyedSubtree(
+        key: _attachKey,
+        child: IconButton(
+          key: const ValueKey('admin-talk-attach'),
+          icon: const Icon(Icons.attach_file_rounded),
+          tooltip: l.adminTalkAttach,
+          onPressed: sending || !hasBridge ? null : _attach,
+        ),
+      ),
+      field: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _c,
+        builder: (context, value, _) => TextField(
+          key: const ValueKey('admin-talk-input'),
+          controller: _c,
+          focusNode: _focus,
+          onChanged: (t) => unawaited(_drafts.write(_key, t)),
+          inputFormatters: [LengthLimitingTextInputFormatter(adminDraftMax)],
+          minLines: 1,
+          maxLines: widget.compact ? 1 : 5,
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.newline,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: SisWritingBox.fieldDecoration(
+            hint: l.adminTalkHint,
+            compact: widget.compact,
+            suffix: value.text.isEmpty && !large ? mic : null,
           ),
         ),
+      ),
+      send: IconButton.filled(
+        key: const ValueKey('admin-talk-send'),
+        icon: const Icon(Icons.arrow_upward_rounded),
+        tooltip: l.commonSend,
+        onPressed: sending ? null : _send,
       ),
     );
     return Column(
@@ -204,7 +209,7 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
       children: [
         if (_about case final a? when widget.showChip)
           Material(
-            color: t.surface,
+            color: Colors.transparent,
             child: Align(
               alignment: Alignment.centerLeft,
               child: Padding(
@@ -227,9 +232,12 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                               materialTapTargetSize:
                                   MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.compact,
-                              label: Text(
+                              label: AdminCutName(
                                 _aboutText(l, a),
-                                overflow: TextOverflow.ellipsis,
+                                name: adminPlainTitle(a.name),
+                                numberStyle: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall,
                               ),
                               onDeleted: () =>
                                   setState(() => _aboutRemoved = true),
@@ -245,14 +253,14 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
                       height: 48,
                       child: Tooltip(
                         message: l.adminTalkAboutRemove(
-                          l.adminMockLabel(adminMockNumber(a.mock)),
+                          adminPlainTitle(a.name),
                         ),
                         excludeFromSemantics: true,
                         child: Semantics(
                           container: true,
                           button: true,
                           label: l.adminTalkAboutRemove(
-                            l.adminMockLabel(adminMockNumber(a.mock)),
+                            adminPlainTitle(a.name),
                           ),
                           onTap: () => setState(() => _aboutRemoved = true),
                           child: GestureDetector(
@@ -269,7 +277,16 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
               ),
             ),
           ),
-        box,
+        // The writing box lets the glass show through.
+        Theme(
+          data: Theme.of(context).copyWith(
+            extensions: [
+              ...Theme.of(context).extensions.values,
+              t.copyWith(surface: Colors.transparent, muted: t.text),
+            ],
+          ),
+          child: box,
+        ),
       ],
     );
   }
@@ -366,6 +383,22 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
     final presses = ref.read(adminSendPressProvider.notifier);
     final conv = widget.conv;
     final about = _about;
+    // Fixed now, with [conv]: the line names where this send goes.
+    final l = AppLocalizations.of(context);
+    final name = widget.title;
+    final to = conv == null
+        ? l.adminSendToNew
+        : name == null || name.isEmpty
+        ? null
+        : l.adminSendTo(name);
+    // The panels' side note size; the colour stays the picker's own.
+    final side = Theme.of(context).textTheme.bodySmall;
+    final toStyle = TextStyle(
+      fontSize: side?.fontSize,
+      fontWeight: side?.fontWeight,
+      height: side?.height,
+      letterSpacing: side?.letterSpacing,
+    );
     final wiped = _wipeWatch(panels, files);
     final textAtSend = _c.text;
     final lockedAt = panels.lockCount;
@@ -383,6 +416,8 @@ class _AdminTalkComposerState extends ConsumerState<AdminTalkComposer> {
         caption: _c.text,
         captionMax: adminDraftMax,
         onCaption: (t) => typed = t,
+        to: to,
+        toStyle: toStyle,
       );
       // Asked before the hold ends: a lock made by ending it keeps the pick.
       gone = panels.lockedSince(lockedAt);

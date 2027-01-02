@@ -127,8 +127,62 @@ void main() {
     final reads = chat.readMarksCalls.length;
     await lifecycle(t, back);
 
+    expect(find.text('body m2'), findsWidgets);
+    expect(
+      chat.markedRead.sublist(marked),
+      isEmpty,
+      reason: 'the mark waits, so that a tapped notification can come first',
+    );
+
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pumpAndSettle();
     expect(chat.markedRead.sublist(marked), ['c1']);
     expect(chat.readMarksCalls.length, reads + 1, reason: 'marks re-read');
-    expect(find.text('body m2'), findsWidgets);
+  });
+
+  testWidgets('back with no chat open: the chat list asks the server at once', (
+    t,
+  ) async {
+    await launchIntoChat(t);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await lifecycle(t, away);
+    int asked() => chat.calls.where((x) => x == 'conversations').length;
+    final before = asked();
+
+    // No pumpAndSettle: no time may pass.
+    for (final state in back) {
+      t.binding.handleAppLifecycleStateChanged(state);
+      await t.pump();
+    }
+    expect(asked(), greaterThan(before), reason: 'the list waited');
+
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('back with a chat open: missing messages come at once, only the '
+      'read mark waits', (t) async {
+    await launchIntoChat(t);
+    await lifecycle(t, away);
+    final marked = chat.markedRead.length;
+    int asked() => chat.calls.where((x) => x == 'messages:c1').length;
+    final before = asked();
+    // On the server only: the app heard nothing of it.
+    chat.history['c1']!.add(msg('m2', 2));
+
+    // No pumpAndSettle: no time may pass.
+    for (final state in back) {
+      t.binding.handleAppLifecycleStateChanged(state);
+      await t.pump();
+    }
+    await t.pump();
+    expect(asked(), greaterThan(before), reason: 'the catch-up waited');
+    expect(find.text('body m2'), findsWidgets, reason: 'not on screen at once');
+    expect(chat.markedRead.sublist(marked), isEmpty, reason: 'mark too early');
+
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pumpAndSettle();
+    expect(chat.markedRead.sublist(marked), ['c1']);
   });
 }

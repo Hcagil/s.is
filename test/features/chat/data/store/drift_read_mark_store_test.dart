@@ -11,6 +11,7 @@ import 'package:sis/features/chat/domain/message_store.dart';
 import 'package:sis/features/chat/domain/read_marks.dart';
 
 import 'store_harness.dart';
+import '../../../../support/store_asked.dart';
 
 /// A mark as what it says; ReadMark promises no value equality.
 List<(String, bool, DateTime?, DateTime?)> rows(List<ReadMark> marks) =>
@@ -167,10 +168,15 @@ void main() {
       // A real file made by the production store, put back in its exact v1
       // shape: v2 added read_marks, v3 olm_sessions and send_queue.
       final v1 = messages();
-      await v1.reconcilePage('c1', [
-        msg('m1', t: 1, body: 'kahvaltı hazır'),
-        msg('m2', t: 2, body: 'geliyorum'),
-      ], reachedStart: true);
+      await v1.reconcilePage(
+        'c1',
+        [
+          msg('m1', t: 1, body: 'kahvaltı hazır'),
+          msg('m2', t: 2, body: 'geliyorum'),
+        ],
+        asked: await v1.heldIds('c1'),
+        reachedStart: true,
+      );
       await v1.saveCursor(ChangeCursor(at(2), 'm2'));
       await DriftChatListSnapshotStore(v1)
           .save('owner-1', const [Conversation(id: 'c1', title: 'Aile')]);
@@ -201,7 +207,7 @@ void main() {
         final r = await db.customSelect('PRAGMA user_version').getSingle();
         return r.read<int>('user_version');
       });
-      expect(version, 6, reason: 'not upgraded to the current schema');
+      expect(version, 7, reason: 'not upgraded to the current schema');
 
       final s = DriftReadMarkStore(v2);
       await s.save('c1', marks);

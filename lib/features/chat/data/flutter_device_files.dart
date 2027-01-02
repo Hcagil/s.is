@@ -11,7 +11,7 @@ import '../domain/file_repository.dart';
 import '../domain/message.dart';
 
 /// Files kept in the app's documents directory, organized by message ID.
-final class FlutterDeviceFiles implements DeviceFiles {
+final class FlutterDeviceFiles implements DeviceFiles, ErasableFiles {
   /// Creates a file manager with an optional root directory; [folder] is where
   /// below it the files are kept.
   FlutterDeviceFiles({
@@ -93,6 +93,14 @@ final class FlutterDeviceFiles implements DeviceFiles {
     } catch (_) {
       return false;
     }
+  }
+
+  @override
+  Future<void> remove(String messageId) async {
+    // An id that is no plain folder name could reach outside its folder.
+    if (!RegExp(r'^[\w-]+$').hasMatch(messageId)) return;
+    final d = Directory('${(await _dir()).path}/$messageId');
+    if (await d.exists()) await d.delete(recursive: true);
   }
 
   @override

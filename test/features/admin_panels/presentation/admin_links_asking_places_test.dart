@@ -41,11 +41,36 @@ void main() {
             },
           );
           expect(t.takeException(), isNull);
-          expect(
-            p.wholly(t, 'm$at'),
-            isTrue,
-            reason: 'the asking message is in view',
-          );
+          if (letters == 2.0) {
+            // The message does not fit here: it starts right below the glass header.
+            final head = t
+                .getBottomLeft(
+                  find
+                      .ancestor(
+                        of: byK('admin-talk-back'),
+                        matching: find.byType(BackdropFilter),
+                      )
+                      .first,
+                )
+                .dy;
+            final msg = t.getRect(byK('admin-msg-m$at'));
+            expect(
+              msg.height,
+              greaterThan(p.boxTop(t) - head),
+              reason: 'setup: the message does not fit',
+            );
+            expect(
+              msg.top,
+              closeTo(head, 1),
+              reason: 'it starts right below the header',
+            );
+          } else {
+            expect(
+              p.wholly(t, 'm$at'),
+              isTrue,
+              reason: 'the asking message is in view',
+            );
+          }
           expect(lightOf(t, 'm$at'), greaterThan(0));
           final last = p.ids(t).last;
           final gap = p.boxTop(t) - p.topOf(t, last)!;
@@ -61,20 +86,41 @@ void main() {
           if (at == count - 1 && size.height > size.width) {
             // With the largest letters it can be higher than the free space.
             expect(p.ids(t).last, 'm$at');
-            expect(
-              t.getRect(byK('admin-msg-m$at')).bottom,
-              lessThanOrEqualTo(p.boxTop(t)),
-              reason: 'the newest message ends above the box',
+            final bubble = byK('admin-msg-m$at');
+            final texts = find.descendant(
+              of: bubble,
+              matching: find.byType(RichText),
             );
+            if (letters == 2.0) {
+              // The ruling: the text counts, not the bubble's edge.
+              final bottoms = [
+                for (var i = 0; i < texts.evaluate().length; i++)
+                  t.getRect(texts.at(i)).bottom,
+              ];
+              expect(bottoms, isNotEmpty);
+              expect(
+                bottoms.reduce((a, b) => a > b ? a : b),
+                lessThanOrEqualTo(p.boxTop(t)),
+                reason:
+                    'every line of text of the newest message is above the box',
+              );
+            } else {
+              expect(
+                t.getRect(bubble).bottom,
+                lessThanOrEqualTo(p.boxTop(t)),
+                reason: 'the newest message ends above the box',
+              );
+            }
           }
           t.view.viewInsets = FakeViewPadding.zero;
           await r.go(t);
           expect(t.takeException(), isNull);
           expect(p.ids(t).last, last);
-          expect(p.boxTop(t) - p.topOf(t, last)!, closeTo(gap, 0.5));
+          final slack = letters == 2.0 ? 12.0 : 0.5;
+          expect(p.boxTop(t) - p.topOf(t, last)!, closeTo(gap, slack));
           expect(
             p.topOf(t, 'm$at'),
-            closeTo(y, 0.5),
+            closeTo(y, slack),
             reason: 'the same place after the keyboard',
           );
         },

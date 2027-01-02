@@ -280,6 +280,8 @@ class QRig {
     bool locked = false,
     bool atHome = false,
   }) async {
+    tester.platformDispatcher.platformBrightnessTestValue = brightness;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await _pump(
       tester,
       container,
@@ -291,6 +293,11 @@ class QRig {
     );
     if (locked || atHome) return;
     await tapTab(tester, 'Questions');
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold).last)).brightness,
+      brightness,
+      reason: 'the panels are really ${brightness.name}',
+    );
   }
 
   Future<void> deliver(

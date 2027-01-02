@@ -161,13 +161,18 @@ class TalkPickerHost {
 
   /// The app at home, the panels closed.
   Future<void> home(WidgetTester t) async {
-    t.view.physicalSize = const Size(411, 891);
+    // a test that asked for its own size keeps it (2400x1800 is the untouched default)
+    if (t.view.physicalSize == const Size(2400, 1800)) {
+      t.view.physicalSize = const Size(411, 891);
+    }
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     addTearDown(() {
       if (root.existsSync()) root.deleteSync(recursive: true);
     });
     await container.read(sessionControllerProvider.future);
+    t.platformDispatcher.platformBrightnessTestValue = brightness;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
     await t.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -262,6 +267,10 @@ class TalkPickerHost {
       );
 
   Future<void> tap(WidgetTester t, String key) async {
+    if (key.startsWith('admin-mock-filter')) {
+      await t.ensureVisible(find.byKey(ValueKey(key)));
+      await t.pump();
+    }
     await t.tap(find.byKey(ValueKey(key)));
     await go(t);
   }

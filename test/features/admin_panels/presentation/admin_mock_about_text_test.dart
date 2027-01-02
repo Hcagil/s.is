@@ -19,7 +19,7 @@ Future<MockListHost> chatOf(WidgetTester t, AdminItem mock) async {
 
 /// The chip's x, by the words a screen reader says.
 Future<void> tapX(WidgetTester t, MockListHost h) async {
-  await t.tap(find.byTooltip('Send without Mock-M-00005'));
+  await t.tap(find.byTooltip('Send without Tag back'));
   await h.go(t);
 }
 
@@ -47,7 +47,11 @@ void main() {
   ) async {
     final h = await chatOf(t, mockItem('f1', 5, version: 3));
     expect(aboutChip, findsOneWidget);
-    expect(find.text('About Mock-M-00005 Tag back v3'), findsOneWidget);
+    expect(find.text('About Tag back'), findsOneWidget);
+    expect(
+      find.text('\u00a0v3\u00a0\u00b7\u00a0Mock\u2011M\u201100005'),
+      findsOneWidget,
+    );
     expect(
       t.getBottomLeft(aboutChip).dy,
       lessThanOrEqualTo(t.getTopLeft(k('admin-talk-input')).dy + 1),
@@ -89,7 +93,11 @@ void main() {
     t,
   ) async {
     final h = await chatOf(t, mockItem('f1', 5));
-    expect(find.text('About Mock-M-00005 Tag back'), findsOneWidget);
+    expect(find.text('About Tag back'), findsOneWidget);
+    expect(
+      find.text('\u00a0\u00b7\u00a0Mock\u2011M\u201100005'),
+      findsOneWidget,
+    );
     await h.send(t, 'hello');
     expect(h.texts.single['about'], {'mock': 5, 'name': 'Tag back'});
     await h.close(t);
@@ -104,9 +112,9 @@ void main() {
       );
       await h.send(t, 'hello');
       expect(
-        find.text('About Mock-M-00005 Tag back x v3'),
-        findsOneWidget,
-        reason: 'chip',
+        find.text('About Tag back x'),
+        findsNWidgets(2),
+        reason: 'chip and line',
       );
       expect(h.texts.single['about'], {
         'mock': 5,
@@ -135,11 +143,8 @@ void main() {
         reason: 'line',
       );
       expect(
-        find.textContaining(
-          'About Mock-M-00005 Tag back x',
-          findRichText: true,
-        ),
-        findsNWidgets(2),
+        find.textContaining('About Tag back x', findRichText: true),
+        findsNWidgets(3), // chip, the sent line, the computer's line
       );
       await h.close(t);
     },
@@ -220,10 +225,10 @@ void main() {
           ownMessage(seq, 'm2', 'an old one'),
         ],
       );
-      expect(find.text('About Mock-M-00005 Tag back'), findsOneWidget);
+      expect(find.text('About Tag back'), findsOneWidget);
       expect(find.textContaining('About '), findsOneWidget);
       expect(
-        t.getTopLeft(find.text('About Mock-M-00005 Tag back')).dy,
+        t.getTopLeft(find.text('About Tag back')).dy,
         lessThan(t.getTopLeft(find.textContaining('with a mock')).dy),
       );
       expect(find.textContaining('an old one'), findsOneWidget);

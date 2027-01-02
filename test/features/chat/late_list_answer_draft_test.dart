@@ -35,6 +35,7 @@ ProviderContainer scope(ChatFake chat, DraftStore drafts) =>
         pushSourceProvider.overrideWithValue(PushSourceFake()),
         draftStoreProvider.overrideWithValue(drafts),
         messageStoreProvider.overrideWithValue(MemoryMessageStore()),
+        authRepositoryProvider.overrideWithValue(CheckingAuth(session: true)),
       ],
     );
 
@@ -98,6 +99,9 @@ Future<void> run({
   c.listen(draftsProvider, (_, _) {});
   await settle(); // first list: empty
 
+  await c.read(sessionControllerProvider.future); // signed in first
+  await c.read(conversationListProvider.future); // first list loaded
+  await settle(); // after first list loaded
   chat.hold = true;
   final list = c.read(conversationListProvider.notifier);
   Future<void> load(String how) => switch (how) {
@@ -153,6 +157,9 @@ void main() {
         c.listen(sessionControllerProvider, (_, _) {});
         c.listen(conversationListProvider, (_, _) {});
         await settle();
+        await c.read(sessionControllerProvider.future); // signed in first
+        await c.read(conversationListProvider.future); // first list loaded
+        await settle(); // after first list loaded
         chat.hold = true;
         final list = c.read(conversationListProvider.notifier);
         unawaited(list.refresh()); // older
@@ -189,6 +196,9 @@ void main() {
         c.listen(sessionControllerProvider, (_, _) {});
         c.listen(conversationListProvider, (_, _) {});
         await settle();
+        await c.read(sessionControllerProvider.future); // signed in first
+        await c.read(conversationListProvider.future); // first list loaded
+        await settle(); // after first list loaded
         chat.hold = true;
         final list = c.read(conversationListProvider.notifier);
         unawaited(list.refresh()); // asked while c1 still existed

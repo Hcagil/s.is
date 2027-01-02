@@ -19,6 +19,10 @@ Future<MockListHost> two(WidgetTester t) async {
 }
 
 Future<void> press(WidgetTester t, MockListHost h, Finder f) async {
+  if (f == toCheck || f == approvedChip) {
+    await t.ensureVisible(f);
+    await t.pump();
+  }
   await t.tap(f);
   await h.go(t);
 }
@@ -30,11 +34,11 @@ Future<void> leave(WidgetTester t, MockListHost h) =>
 void main() {
   // Test A
   testWidgets(
-    'point 1: two chips, To check with its number and Approved; opens on To check',
+    '[m-3098] point 1: two chips, To check with its number and Approved; opens on To check',
     (t) async {
       final h = await two(t);
       expect(label(toCheck, ids.toCheck(2)), findsOneWidget);
-      expect(label(approvedChip, 'Approved'), findsOneWidget);
+      expect(label(approvedChip, 'Approved 0'), findsOneWidget);
       expect(mockRow('f1'), findsOneWidget);
       expect(mockRow('f2'), findsOneWidget);
       await press(t, h, approvedChip);
@@ -116,11 +120,12 @@ void main() {
   });
 
   // Test F
-  testWidgets('point 7: the empty lists say so', (t) async {
+  testWidgets('[m-3098] point 7: the empty lists say so', (t) async {
     final h = MockListHost();
     await h.openPanels(t);
     await h.openTab(t, 'Mock');
     expect(label(toCheck, ids.toCheck(0)), findsOneWidget);
+    await press(t, h, toCheck);
     expect(find.text('Nothing to check'), findsOneWidget);
     expect(find.text('No mocks yet'), findsNothing);
     await press(t, h, approvedChip);

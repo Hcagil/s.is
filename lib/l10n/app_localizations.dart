@@ -1112,6 +1112,24 @@ abstract class AppLocalizations {
   /// **'While this is off, you can\'t see when others read yours.'**
   String get settingsShowReadHint;
 
+  /// Calm notice: a privacy switch is off here, not yet for others
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s off on this phone, and SIS keeps trying to turn it off for others too.'**
+  String get settingsSwitchOffNotSent;
+
+  /// Error: a privacy switch turned off could not be stored on the phone
+  ///
+  /// In en, this message translates to:
+  /// **'This setting couldn\'t be saved on this phone. Check later that it\'s still off.'**
+  String get shareOffNotKept;
+
+  /// Error: the server refused to turn a privacy switch off
+  ///
+  /// In en, this message translates to:
+  /// **'\"{setting}\" couldn\'t be turned off, so others can see it. Try again.'**
+  String settingsSwitchOffRefused(String setting);
+
   /// Heading above the profile picture audience options
   ///
   /// In en, this message translates to:
@@ -1784,6 +1802,24 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 photo could not be read and was not sent.} other{{count} photos could not be read and were not sent.}}'**
   String shareUnreadable(int count);
 
+  /// Notice: nothing shared by another app could be taken
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share'**
+  String get shareFailed;
+
+  /// Notice: another app shared more than 10 files
+  ///
+  /// In en, this message translates to:
+  /// **'Only the first 10 were added'**
+  String get shareFirstTen;
+
+  /// Notice: some shared files could not be taken
+  ///
+  /// In en, this message translates to:
+  /// **'Some were not added'**
+  String get shareSomeFailed;
+
   /// Picture menu: use the camera
   ///
   /// In en, this message translates to:
@@ -2059,6 +2095,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load more photos.'**
   String get attachLoadMoreFailed;
+
+  /// Talk gallery: where the send goes
+  ///
+  /// In en, this message translates to:
+  /// **'To: {name}'**
+  String adminSendTo(String name);
+
+  /// Talk gallery: the send starts a conversation
+  ///
+  /// In en, this message translates to:
+  /// **'To a new conversation'**
+  String get adminSendToNew;
 
   /// Notice when the photo limit is reached
   ///
@@ -2365,6 +2413,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not open TestFlight. Open the TestFlight app and tap Update.'**
   String get updateTestFlightOpenFailed;
+
+  /// Error: notice when Update now cannot open Google Play on Android
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open Google Play. To update SIS, tap your profile icon in Google Play.'**
+  String get updatePlayOpenFailed;
 
   /// Hint under Update now on the iPhone update card
   ///
@@ -5315,32 +5369,26 @@ abstract class AppLocalizations {
   /// Admin tasks, Your go: nothing to decide
   ///
   /// In en, this message translates to:
-  /// **'No task needs your go right now'**
+  /// **'Nothing waits for you'**
   String get adminTasksEmpty;
 
-  /// Admin tasks: button of the part with Go or Discard
+  /// Admin tasks: button of the part that waits for the owner
   ///
   /// In en, this message translates to:
-  /// **'Your go {n}'**
-  String adminTasksYourGo(int n);
+  /// **'Waits for you {n}'**
+  String adminTasksWaitYou(int n);
 
-  /// Admin tasks: button of the part with every task in its groups
+  /// Admin tasks: button of the part with all other tasks
   ///
   /// In en, this message translates to:
-  /// **'All tasks {n}'**
-  String adminTasksAll(int n);
+  /// **'Other tasks {n}'**
+  String adminTasksOther(int n);
 
   /// Admin tasks, All tasks: the list is empty
   ///
   /// In en, this message translates to:
-  /// **'There are no tasks right now'**
+  /// **'No other tasks'**
   String get adminTasksAllEmpty;
-
-  /// Admin tasks, All tasks: title of the first group, the tasks with Go or Discard
-  ///
-  /// In en, this message translates to:
-  /// **'Your go'**
-  String get adminTasksGoTitle;
 
   /// Admin tasks: small line under the title of a group with Go or Discard
   ///
@@ -5354,11 +5402,11 @@ abstract class AppLocalizations {
   /// **'From {who}'**
   String adminTasksFrom(String who);
 
-  /// Admin tasks, Your go: row under the tasks; a tap opens All tasks at the group Your review
+  /// Admin tasks: button under a long group
   ///
   /// In en, this message translates to:
-  /// **'{n, plural, =1{1 task to review} other{{n} tasks to review}}'**
-  String adminTasksReviewMore(int n);
+  /// **'Show all {n}'**
+  String adminTasksShowAll(int n);
 
   /// Admin panels, Cards tab text
   ///
@@ -5597,7 +5645,7 @@ abstract class AppLocalizations {
   /// Admin tasks, All tasks: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Needs your check, answer or next step'**
+  /// **'You look, answer or do a step'**
   String get adminDashTasksWaitYouLine;
 
   /// Admin tasks, All tasks: group title
@@ -5615,13 +5663,13 @@ abstract class AppLocalizations {
   /// Admin tasks, All tasks: group title
   ///
   /// In en, this message translates to:
-  /// **'Designer'**
+  /// **'Human designer'**
   String get adminDashTasksDesigner;
 
   /// Admin tasks, All tasks: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Waits for a drawing or an answer'**
+  /// **'Waits for the human designer\'s drawing or answer'**
   String get adminDashTasksDesignerLine;
 
   /// Admin tasks, All tasks: group title
@@ -5645,7 +5693,7 @@ abstract class AppLocalizations {
   /// Admin tasks, All tasks: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Finished; goes out with the next release'**
+  /// **'Goes out with the next release'**
   String get adminDashTasksReadyLine;
 
   /// Admin tasks, All tasks: group title
@@ -5669,7 +5717,7 @@ abstract class AppLocalizations {
   /// Admin tasks, All tasks: small line under the group title
   ///
   /// In en, this message translates to:
-  /// **'Waits for a date or another job'**
+  /// **'Waits for a date or another task'**
   String get adminDashTasksLaterLine;
 
   /// Admin tasks, task details page title
@@ -6290,17 +6338,238 @@ abstract class AppLocalizations {
   /// **'Preview'**
   String get adminPreviewTitle;
 
+  /// Design preview: sends the marks of one finished subject (copy-lead pending)
+  ///
+  /// In en, this message translates to:
+  /// **'Send marks: {name}'**
+  String adminMarksSend(String name);
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'Marks sent: {name}'**
+  String adminMarksSent(String name);
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'Sending marks: {name}'**
+  String adminMarksSending(String name);
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'Marks not sent: {name}'**
+  String adminMarksNotSent(String name);
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'The preview stopped working. Open it again.'**
+  String get adminPreviewStopped;
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'It waited more than 29 days. Tap Resend to send it now.'**
+  String get adminReasonTooOld;
+
+  /// Admin panels design marks / preview (copy-lead)
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer doesn\'t know this conversation.'**
+  String get adminReasonBadConv;
+
   /// Preview viewer: the preview is broken or too big (copy-lead final)
   ///
   /// In en, this message translates to:
-  /// **'This preview could not be opened.'**
+  /// **'This preview could not be opened. Close it and open it again.'**
   String get adminPreviewError;
 
   /// Admin Panels bottom bar: the tab that lists live mocks (copy-lead final)
   ///
   /// In en, this message translates to:
-  /// **'Mock'**
+  /// **'Mocks'**
   String get adminMockTab;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Being changed {n}'**
+  String adminMockChangingCount(int n);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Approved {n}'**
+  String adminMockApprovedCount(int n);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'{group}, {n, plural, =1{1 mock} other{{n} mocks}}'**
+  String adminMockGroupA11y(String group, int n);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 mock} other{{n} mocks}}'**
+  String adminMockCount(int n);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'{state} · {date} · {mockId}'**
+  String adminMockRowState(String state, String date, String mockId);
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'To check'**
+  String get adminMockStateToCheck;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Being changed'**
+  String get adminMockStateChanging;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {state}, {date}, {mockId}'**
+  String adminMockRowA11y(
+    String name,
+    String state,
+    String date,
+    String mockId,
+  );
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Not opened yet'**
+  String get adminMockNewA11y;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is being changed'**
+  String get adminMockChangingEmpty;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the direct connection'**
+  String get adminMockFileWaits;
+
+  /// Mocks page
+  ///
+  /// In en, this message translates to:
+  /// **'Not on your computer'**
+  String get adminMockFileGone;
+
+  /// Talk page
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the direct connection. Downloads by itself.'**
+  String get adminTalkFileWaits;
+
+  /// Talk page
+  ///
+  /// In en, this message translates to:
+  /// **'No direct connection'**
+  String get adminTalkFileWaitsTap;
+
+  /// Talk page
+  ///
+  /// In en, this message translates to:
+  /// **'No longer on your computer. Ask for it again in Talk.'**
+  String get adminTalkFileGone;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'No direct connection'**
+  String get adminConnNoDirect;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'This phone has no key for it yet. It gets one by itself.'**
+  String get adminConnWhyNoKey;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'The last tries failed. The next one starts within 5 minutes.'**
+  String get adminConnWhyResting;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'The phone cannot find your computer. Check that Tailscale is on.'**
+  String get adminConnWhyName;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer did not answer in time. Check that Tailscale is on.'**
+  String get adminConnWhyNoAnswer;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer did not accept the key. The phone gets a new one by itself.'**
+  String get adminConnWhyRefused;
+
+  /// Connection sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Last try: {reason}, {time}'**
+  String adminConnLastTry(String reason, String time);
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'no key yet'**
+  String get adminConnTryNoKey;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'key expired'**
+  String get adminConnTryExpired;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'computer name not found'**
+  String get adminConnTryName;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'no answer in time'**
+  String get adminConnTryNoAnswer;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'security check failed'**
+  String get adminConnTrySecurity;
+
+  /// Connection sheet: reason of the last try
+  ///
+  /// In en, this message translates to:
+  /// **'refused by the computer'**
+  String get adminConnTryRefused;
+
+  /// Chat sheet title over a mock
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · {mockId}'**
+  String adminMockSheetTitle(String name, String mockId);
 
   /// Name of one live mock, n is its number as 5 digits, e.g. 00001 (owner Q-M-00518)
   ///
@@ -6347,25 +6616,25 @@ abstract class AppLocalizations {
   /// Admin panels, Talk text
   ///
   /// In en, this message translates to:
-  /// **'About {mockId} {name} v{version}'**
+  /// **'About {name} v{version} · {mockId}'**
   String adminTalkAboutChip(String mockId, String name, int version);
 
   /// Admin panels, Talk text
   ///
   /// In en, this message translates to:
-  /// **'About {mockId} {name}'**
+  /// **'About {name} · {mockId}'**
   String adminTalkAboutChipNoVersion(String mockId, String name);
 
   /// Admin panels, Talk text
   ///
   /// In en, this message translates to:
-  /// **'Send without {mockId}'**
-  String adminTalkAboutRemove(String mockId);
+  /// **'Send without {name}'**
+  String adminTalkAboutRemove(String name);
 
   /// Admin panels, Talk text
   ///
   /// In en, this message translates to:
-  /// **'About {mockId} {name}'**
+  /// **'About {name} · {mockId}'**
   String adminTalkAboutLine(String mockId, String name);
 
   /// Open mock: short line when a newer version replaced it
@@ -6463,6 +6732,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'More options'**
   String get adminMockMoreA11y;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'This PC'**
+  String get adminPcTitle;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'at {time}'**
+  String adminPcTime(String time);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Processor'**
+  String get adminPcProcessor;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Memory'**
+  String get adminPcMemory;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Graphics {name}'**
+  String adminPcGraphics(String name);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Disks'**
+  String get adminPcDisks;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get adminPcNetwork;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Busy'**
+  String get adminPcBusy;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Heat'**
+  String get adminPcHeat;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Used'**
+  String get adminPcUsed;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Memory {used} of {total} GB'**
+  String adminPcCardMemory(String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'warm'**
+  String get adminPcWarm;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'too hot'**
+  String get adminPcTooHot;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'no reading'**
+  String get adminPcNoReading;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Signal {n}%'**
+  String adminPcSignal(String n);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Down {down} · up {up} Mbps'**
+  String adminPcSpeed(String down, String up);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Cable'**
+  String get adminPcCable;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'No network'**
+  String get adminPcNoNetwork;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer has not sent these numbers yet.'**
+  String get adminPcNotYet;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'This PC, numbers from {time}'**
+  String adminPcA11yTitle(String time);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, busy {n}%'**
+  String adminPcA11yBusy(String part, String n);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Memory, {n}% used'**
+  String adminPcA11yMemory(String n);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, memory {used} of {total} gigabytes'**
+  String adminPcA11yCardMemory(String part, String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, {n} degrees, {level}'**
+  String adminPcA11yHeat(String part, String n, String level);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{size} disk'**
+  String adminPcA11yDisk(String size);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, use: no reading'**
+  String adminPcA11yNoBusy(String part);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, temperature: no reading'**
+  String adminPcA11yNoHeat(String part);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Network {name}, signal {n}%'**
+  String adminPcA11yNetwork(String name, String n);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Download {down}, upload {up} megabits per second'**
+  String adminPcA11ySpeed(String down, String up);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'normal'**
+  String get adminPcLevelNormal;
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {total} GB'**
+  String adminPcAmount(String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {total} gigabytes used'**
+  String adminPcA11yAmount(String used, String total);
+
+  /// This PC box on the Admin dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'{part}, {n} degrees'**
+  String adminPcA11yHeatOnly(String part, String n);
+
+  /// Mock preview
+  ///
+  /// In en, this message translates to:
+  /// **'Version {n} is newer.'**
+  String adminMockNewer(String n);
+
+  /// Mock preview
+  ///
+  /// In en, this message translates to:
+  /// **'Version {n} is newer. Waiting for the direct connection.'**
+  String adminMockNewerWaits(String n);
+
+  /// Mock preview
+  ///
+  /// In en, this message translates to:
+  /// **'Version {n} is newer. It has expired. Ask for it again in Talk.'**
+  String adminMockNewerExpired(String n);
+
+  /// Mock preview
+  ///
+  /// In en, this message translates to:
+  /// **'Version {n} is newer. Download failed. Try again on the Mocks page.'**
+  String adminMockNewerFailed(String n);
+
+  /// Mock preview: button that opens the newer version
+  ///
+  /// In en, this message translates to:
+  /// **'Open new version'**
+  String get adminMockOpenNewer;
 }
 
 class _AppLocalizationsDelegate

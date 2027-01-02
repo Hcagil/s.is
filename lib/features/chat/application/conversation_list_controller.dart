@@ -33,6 +33,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     ref.watch(currentUserIdProvider);
     final ownerId = ref.read(currentUserIdProvider);
     final gen = ++_gen;
+    // An erase the app was killed in the middle of is finished now.
+    final opened = ownerId == null ? null : _storeOf(ref);
+    if (opened != null) unawaited(_eraseLeftovers(ref, opened));
     _hidden
         .clear(); // a new build is a new owner: nothing of theirs stays hidden
     _pushCounted.clear();
@@ -336,8 +339,13 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// The server accepted the member's delete of [id]: the phone's copy goes now, by the same erase as a chat the list dropped.
   void eraseDeleted(String id) {
     final store = _storeOf(ref);
-    if (store != null) storeWrite(store.deleteConversation(id));
+    if (store != null) _eraseChat(store, id);
   }
+
+  /// The one erase of a chat, for every road: its rows, then what it kept outside the database.
+  void _eraseChat(MessageStore store, String id) => storeWrite(
+    store.deleteConversation(id).then((_) => _eraseLeftovers(ref, store)),
+  );
 
   /// Chats the server dropped and has not listed since.
   final _gone = <String>{};
@@ -377,7 +385,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
         for (final id in {...listed, ...kept, ...ids}.difference(now)) {
           // A newer answer, landed since, holds it.
           if (_answeredIds.contains(id)) continue;
-          storeWrite(store.deleteConversation(id));
+          _eraseChat(store, id);
           if (!_isCurrent(account)) continue;
           // Unsent text goes with a chat gone for good. One the member can still write in (deleted, here or on another device) loses it only at the answer that drops it: a text typed later stays.
           final writable = hidden?.contains(id) ?? false;
@@ -1058,4 +1066,32 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
     GroupSettings next, {
     required String? account,
   }) => _changeRow(account, conversationId, (c) => c.withSettings(next));
+}
+
+/// Erases what deleted chats still have outside the database (the notes of [LeftoverStore]); a note stays until its files are gone.
+Future<void> _eraseLeftovers(Ref ref, MessageStore store) async {
+  if (store is! LeftoverStore) return;
+  final notes = store as LeftoverStore;
+  try {
+    final files = ref.read(deviceFilesProvider);
+    final cache = ref.read(attachmentCacheProvider);
+    for (final e in (await notes.leftovers()).entries) {
+      try {
+        for (final path in e.value.cachePaths) {
+          await cache.remove(path);
+          if (await cache.read(path) != null) {
+            throw StateError('cached file not erased');
+          }
+        }
+        if (files is ErasableFiles) {
+          for (final id in e.value.messageIds) {
+            await (files as ErasableFiles).remove(id);
+          }
+        }
+        await notes.leftoverErased(e.key);
+      } catch (_) {
+        // not erased: the note stays for the next start
+      }
+    }
+  } catch (_) {} // not erased: the note stays for the next start
 }

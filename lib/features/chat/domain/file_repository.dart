@@ -25,6 +25,12 @@ abstract interface class ChatFileRepository {
   });
 }
 
+/// A [DeviceFiles] that can erase one message's kept files.
+abstract interface class ErasableFiles {
+  /// Deletes every kept file of [messageId]; throws when that fails.
+  Future<void> remove(String messageId);
+}
+
 /// The boundary for accessing files on the device. A repository never throws.
 abstract interface class DeviceFiles {
   /// Opens the system file chooser (several files allowed). Each usable file is copied into the app's own folder under this phone and described by a PickedFile; files over maxFileBytes are only counted in FilePick.tooBig. Cancelled or failed: an empty FilePick.

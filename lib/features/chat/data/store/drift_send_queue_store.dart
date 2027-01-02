@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' show log;
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -21,6 +22,7 @@ final class DriftSendQueueStore
   Future<List<QueuedRecord>> load(String userId) {
     return _store.run<List<QueuedRecord>>(const [], (db) async {
       final own = await _ownFolders();
+      await _eraseNoted(own);
       final rows =
           await (db.select(db.sendQueueRows)
                 ..where((r) => r.userId.equals(userId))
@@ -154,31 +156,95 @@ final class DriftSendQueueStore
   @override
   Future<void> clear() {
     return _store.run<void>(null, (db) async {
-      // Files outside the app's own folders are the member's own and are never deleted.
       final own = await _ownFolders();
+      final paths = <String>[];
       for (final row in await db.select(db.sendQueueRows).get()) {
         for (final r in decodeQueue(_rerooted(row.record, own ?? const []))) {
-          for (final p in [
-            r.file?.path,
-            r.file?.thumbPath,
-            r.video?.path,
-            r.video?.thumbPath,
-            r.photo?.file.path,
-          ]) {
-            if (p == null) continue;
-            // Normalised, and a real folder boundary: neither "<app>/../DCIM/x" nor "<app>-gallery/x" counts as inside the app's folders.
-            final clean = path.normalize(p);
-            if (!(own?.any((d) => path.isWithin(d, clean)) ?? false)) continue;
-            try {
-              await File(clean).delete();
-            } catch (_) {}
+          paths.addAll(
+            [
+              r.file?.path,
+              r.file?.thumbPath,
+              r.video?.path,
+              r.video?.thumbPath,
+              r.photo?.file.path,
+            ].nonNulls,
+          );
+        }
+      }
+      if (own == null) {
+        // Which files are the app's own cannot be told now: noted beside the database, finished at the next start.
+        if (paths.isNotEmpty) {
+          try {
+            final note = await _store.besideStore(_noteName);
+            await _writeNote(note, [...await _noted(note), ...paths]);
+          } catch (e) {
+            // The rows go all the same: the next member must not find them.
+            log(
+              'sign-out note not written: ${e.runtimeType}',
+              name: 'sis.store',
+            );
           }
+        }
+      } else {
+        for (final p in paths) {
+          await _deleteOwn(own, p);
         }
       }
       await db.delete(db.sendQueueRows).go();
       // write: an emptying that failed, or on a closed store, throws. With no
       // account or an erased store it returns silently: never proof that the line is empty.
     }, write: true);
+  }
+
+  static const _noteName = 'queue_erase.json';
+
+  /// The paths in the note; empty when it is missing or broken.
+  static Future<List<String>> _noted(File note) async {
+    try {
+      if (!await note.exists()) return const [];
+      return (jsonDecode(await note.readAsString()) as List).cast<String>();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Written aside, then renamed: a kill never leaves half a note.
+  static Future<void> _writeNote(File note, List<String> paths) async {
+    final part = File('${note.path}.part');
+    await part.writeAsString(jsonEncode(paths), flush: true);
+    await part.rename(note.path);
+  }
+
+  /// Files outside the app's own folders are the member's own and are never deleted.
+  static Future<void> _deleteOwn(List<String> own, String p) async {
+    // Normalised, and a real folder boundary: neither "<app>/../DCIM/x" nor "<app>-gallery/x" counts as inside the app's folders.
+    final clean = path.normalize(p);
+    if (!own.any((d) => path.isWithin(d, clean))) return;
+    try {
+      await File(clean).delete();
+    } catch (_) {}
+  }
+
+  Future<void> _eraseNoted(List<String>? own) async {
+    if (own == null) return;
+    try {
+      final note = await _store.besideStore(_noteName);
+      if (!await note.exists()) return;
+      final left = <String>[];
+      for (final p in await _noted(note)) {
+        final at = _rerootOne(p, own);
+        await _deleteOwn(own, at);
+        if (await File(at).exists() &&
+            own.any((d) => path.isWithin(d, path.normalize(at)))) {
+          left.add(p);
+        }
+      }
+      if (left.isEmpty) {
+        await note.delete();
+      } else {
+        await _writeNote(note, left);
+      }
+    } catch (_) {} // the note stays for the next start
   }
 
   static Future<List<String>?> _ownFolders() async {

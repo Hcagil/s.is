@@ -1476,11 +1476,12 @@ class MessagesController extends AsyncNotifier<List<Message>> {
       deletedByAdmin: message.senderId != _me,
     );
     _deleted(placeholder);
+    final keep = _ownAnswer(message.conversationId);
     final result = await ref
         .read(chatRepositoryProvider)
         .deleteForEveryone(message);
     if (result is Err && ref.mounted) _replace(message);
-    if (result is Ok) _persist([placeholder]);
+    if (result is Ok) keep(placeholder);
     return result;
   }
 

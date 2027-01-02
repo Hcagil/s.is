@@ -14,7 +14,6 @@ import 'package:sis/features/chat/data/file_attachment_cache.dart';
 import 'package:sis/features/chat/data/flutter_device_files.dart';
 import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/message.dart';
-import 'package:sis/features/chat/domain/chat_repository.dart';
 import 'package:sis/features/chat/domain/message_store.dart';
 import 'package:sis/features/chat/domain/push_inbox_store.dart';
 
@@ -545,7 +544,6 @@ Future<void> failedFillWrite() async {
     ),
   );
   addTearDown(() => quit(p.c));
-  final at = DateTime.utc(2025, 6, 1);
   final photo = Message(
     id: 'v0',
     conversationId: 'c1',

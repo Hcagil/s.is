@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -92,6 +93,25 @@ void main() {
       expect(await raw(), isNull);
       final s = await start('member-a');
       await waitRaw((v) => v == '[]', 'no empty list written');
+      await s.close();
+    },
+  );
+
+  test(
+    'iPhone: the empty list is also given to the notification side',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final calls = <String>[];
+      setMockMethodCallHandler(channel, (MethodCall call) async {
+        calls.add('${call.method} ${call.arguments}');
+        return null;
+      });
+      final s = await start('member-a');
+      await waitRaw(
+        (_) => calls.contains('addPrivateChats []'),
+        'the iPhone side never got an empty list',
+      );
       await s.close();
     },
   );

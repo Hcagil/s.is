@@ -10,6 +10,7 @@ typedef struct {
   char *account;        /* meta 'olm_account' (account pickle), or NULL */
   char *key_elsewhere;  /* "1" when a stored session with sender_key belongs to a peer other than sender_id, else NULL */
   int session_count;    /* sessions of peer_user_id, newest last_used_at first, at most 16 */
+  int has_chat_row;     /* 1 when conversations has this chat (a group has a row and no peer). Keep it here: it fills the padding, so no other field moves */
   char **session_ids;
   char **session_peer_ids;
   char **session_identity_keys;

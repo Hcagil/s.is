@@ -66,7 +66,9 @@ class NotificationActionTest {
                 },
             ),
         )
-        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", "member-a").commit()
+        // The app has started once: a full list, no private chat.
+        prefs.edit().clear().putString("flutter.sis.push_inbox_owner", "member-a")
+            .putString(PRIVATE_CHATS_KEY, "[]").commit()
         ShadowLog.clear()
     }
 

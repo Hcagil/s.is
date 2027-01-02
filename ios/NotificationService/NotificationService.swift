@@ -21,6 +21,11 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
       // A reaction push (kind "reaction"): text built on this phone; see PushPeek.reactionContent.
       if let title = reaction.title { mutable.title = title }
       mutable.body = reaction.body
+      // Not the generic words: really opened, so the chat is private from now on, as on Android.
+      let generic = PeekCore.reactionText(emoji: nil, quote: nil, quoteKind: nil, turkish: Locale.preferredLanguages.first?.hasPrefix("tr") ?? false)
+      if PrivateChats.openedReaction(body: reaction.body, generic: generic), let chat = mutable.userInfo["conversation_id"] as? String, let list = PrivateChats.adding(chat: chat, opened: (mutable.userInfo["encrypted"] as? String) == "true", stored: PrivateChats.stored()) {
+        PrivateChats.save(list)
+      }
     } else {
     // An encrypted chat's push: the real text from this phone's own store when it can be read (PushPeek.swift), else the locked text the server sent.
     // A plain push with the real text is saved too (PushPeek.savePlain), so the app has it when it opens; the notification itself is unchanged.
@@ -30,11 +35,19 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionDownl
     if let name = peek.name { mutable.title = name }
     if let text = peek.text {
       mutable.body = PushPeek.shownBody(text: text, sender: peek.name ?? (mutable.userInfo["sender"] as? String))
+      // Really opened: private from now on, also with the app closed, whatever the push says about a group.
+      if let chat = mutable.userInfo["conversation_id"] as? String, let list = PrivateChats.adding(chat: chat, opened: (mutable.userInfo["encrypted"] as? String) == "true", stored: PrivateChats.stored()) {
+        PrivateChats.save(list)
+      }
     } else if (mutable.userInfo["encrypted"] as? String) == "true" {
       // The one fallback text, the same words as Android's notification_fallback string (res/values/strings.xml, values-tr).
       let turkish = Locale.preferredLanguages.first?.hasPrefix("tr") ?? false
       mutable.body = turkish ? "Yeni mesaj" : "New message"
     }
+    }
+    // A listed chat gets the private Reply, whatever the push says.
+    if let chat = mutable.userInfo["conversation_id"] as? String {
+      mutable.categoryIdentifier = PrivateChats.category(mutable.categoryIdentifier, chat: chat, group: mutable.userInfo["chat"] != nil, stored: PrivateChats.stored())
     }
     // Marks the message delivered for the sender, before the content goes out; skips and errors just end it.
     PushDelivery.run(userInfo: mutable.userInfo, reader: KeychainDeliveryReader(), caller: caller) { [weak self] in self?.partDone() }

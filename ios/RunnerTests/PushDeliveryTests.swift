@@ -480,3 +480,37 @@ class RefusedReplyTests: XCTestCase {
         }
     }
 }
+
+final class PrivateChatsHelperTests: XCTestCase {
+  func testAnswerNothingStored() {
+    let result = PrivateChats.answer(nil)
+    XCTAssertNil(result)
+  }
+
+  func testAnswerTextIsUnchanged() {
+    let stored = "[\"c1\"]"
+    let result = PrivateChats.answer(stored)
+    XCTAssertEqual(result, stored)
+  }
+
+  func testAnswerNotTextIsEmpty() {
+    let resultInt = PrivateChats.answer(7)
+    XCTAssertEqual(resultInt, "")
+    let resultArray = PrivateChats.answer(["c1"])
+    XCTAssertEqual(resultArray, "")
+  }
+
+  func testOpenedReactionOtherText() {
+    let body = "Reacted 👍 to: \"hi\""
+    let generic = "New reaction"
+    let result = PrivateChats.openedReaction(body: body, generic: generic)
+    XCTAssertTrue(result)
+  }
+
+  func testGenericWordsAreNotOpened() {
+    let body = "New reaction"
+    let generic = "New reaction"
+    let result = PrivateChats.openedReaction(body: body, generic: generic)
+    XCTAssertFalse(result)
+  }
+}

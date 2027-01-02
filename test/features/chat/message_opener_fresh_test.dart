@@ -235,7 +235,7 @@ void main() {
     test('syncState throws on a history path inside the range', () async {
       await real.reconcilePage(
         'c1',
-        [plain('p2', t: 2, body: 'kept'), plain('p4', t: 4, body: 'kept')],
+        [plain('p2', t: 2, body: 'kept')],
         asked: await real.heldIds('c1'),
         reachedStart: false,
       );
@@ -396,6 +396,57 @@ void main() {
       // Not in what the phone had read already, and not after the locking.
       expect(await shown('n2', 1), lockedBodyPlaceholder);
       expect(await shown('n3', 6), lockedBodyPlaceholder);
+    });
+
+    test('but not once the phone holds that time without a gap', () async {
+      await real.reconcilePage(
+        'c1',
+        [plain('p2', t: 2, body: 'kept')],
+        reachedStart: false,
+        asked: const {},
+      );
+      await hold();
+      await real.reconcilePage(
+        'c1',
+        [plain('p2', t: 2, body: 'kept'), locked('l1', t: 5)],
+        reachedStart: false,
+        asked: const {},
+      );
+      for (final fresh in [true, false]) {
+        final res = await make().open([
+          plain('n$fresh', t: 4, body: 'late'),
+        ], fresh: fresh);
+        expect(res.single.body, lockedBodyPlaceholder, reason: '$fresh');
+      }
+    });
+
+    test('a page after a mark without a time waits, and shows once the locked '
+        'message gives the time', () async {
+      await real.reconcilePage(
+        'c1',
+        [plain('p2', t: 2, body: 'kept')],
+        reachedStart: false,
+        asked: const {},
+      );
+      memory.held['c1'] = DateTime.utc(9999);
+      final o = make();
+      final told = <String>[];
+      final sub = o.reopened.listen((m) => told.add('${m.id} ${m.body}'));
+      addTearDown(sub.cancel);
+      final early = plain('n1', t: 4, body: 'before');
+      final late = plain('n2', t: 6, body: 'forged');
+      for (final m in await o.open([early, late])) {
+        expect(m.body, lockedBodyPlaceholder, reason: m.id);
+      }
+      memory.held['c1'] = at(5);
+      memory.held[readUpToSlot('c1')] = at(2);
+      final again = await o.open([early, late]);
+      expect(
+        [for (final m in again) m.body],
+        ['before', lockedBodyPlaceholder],
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(told, contains('n1 before'));
     });
 
     test('a private chat opens nothing of somebody who is not in it', () async {

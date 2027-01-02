@@ -531,7 +531,15 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
         upTo != null &&
         m.createdAt.isAfter(upTo) &&
         m.createdAt.isBefore(first)) {
-      return m;
+      // Unless this phone's copy already covers that time: then nothing of it is still to come.
+      switch (await _covers(m, first)) {
+        case null:
+          return null;
+        case false:
+          return m;
+        case true:
+          break;
+      }
     }
     // One that came with the very first locked message is what was said before it.
     if (!heldBefore) return m;
@@ -541,7 +549,33 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
     return doubted ? _shut(m) : m;
   }
 
-  /// True when a plain message [m] should be doubted for a reason other than its date: its stored copy is the locked placeholder (the guard shut it before); or it is not stored with readable text and lies inside the range of the chat this phone already holds, or before it although it just arrived ([fresh]). One newer than that range may have been sent just before the first locked one and arrive after it: doubted only with [newer]. Store missing: false (the date rule alone decides); store not answering (busy, closed, damaged, any fault): null. A fresh install has no range, so history older than what it holds stays on the date rule.
+  /// Whether this phone's copy of the chat of [m] runs without a gap from before [m] to [first]; null when the store does not say now.
+  Future<bool?> _covers(Message m, DateTime first) async {
+    final store = _store();
+    if (store == null) return false;
+    try {
+      final DateTime? from, to;
+      if (store is RowRangeStore) {
+        final read = await (store as RowRangeStore).rowAndRange(
+          m.conversationId,
+          m.id,
+        );
+        if (read == null) return null;
+        (from, to) = (read.from, read.to);
+      } else {
+        final sync = await store.syncState(m.conversationId);
+        (from, to) = (sync?.contiguousFrom, sync?.newestAt);
+      }
+      return from != null &&
+          to != null &&
+          !m.createdAt.isBefore(from) &&
+          !to.isBefore(first);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// True when a plain message [m] should be doubted for a reason other than its date: its stored copy is the locked placeholder (the guard shut it before); or it is not stored with readable text and lies inside the range of the chat this phone already holds, or before it although it just arrived ([fresh]). One newer than that range may have been sent just before the first locked one and arrive after it: with [newer] (that one's time is not known yet) doubted when it just arrived, else not known until the time is. Store missing: false (the date rule alone decides); store not answering (busy, closed, damaged, any fault): null. A fresh install has no range, so history older than what it holds stays on the date rule.
   Future<bool?> _doubted(Message m, bool fresh, {required bool newer}) async {
     final store = _store();
     if (store == null) return false;
@@ -575,7 +609,7 @@ class StoreMessageOpener implements MessageOpener, UnwrittenMarks {
         return true;
       }
       if (fresh && newer) return true;
-      if (to != null && m.createdAt.isAfter(to)) return false;
+      if (to != null && m.createdAt.isAfter(to)) return newer ? null : false;
       if (fresh) return true;
       return from != null && !m.createdAt.isBefore(from);
     } catch (_) {

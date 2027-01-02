@@ -242,7 +242,11 @@ void main() {
       final r = await c
           .read(textLockerProvider)
           .lock(conversationId: 'c1', messageId: 'x', text: 'secret');
-      expect(failureOf(r), isA<SessionStoreFailure>());
+      // It waits: nothing is known about the chat now.
+      expect(
+        failureOf(r),
+        isA<NetworkFailure>().having((f) => f.retryable, 'retryable', isTrue),
+      );
     });
   });
 

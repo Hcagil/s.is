@@ -8,8 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
+import 'package:sis/features/chat/application/chat_drafts.dart';
 import 'package:sis/features/chat/data/file_attachment_cache.dart';
 import 'package:sis/features/chat/data/flutter_device_files.dart';
+import 'package:sis/features/chat/data/store/drift_draft_store.dart';
+import 'package:sis/features/chat/data/store/drift_message_store.dart';
 import 'package:sis/features/chat/domain/attachment.dart';
 import 'package:sis/features/chat/domain/link_preview.dart';
 import 'package:sis/features/chat/domain/message.dart';
@@ -59,6 +62,10 @@ Future<(Phone, Directory, String, FileAttachmentCache)> boot({
     ),
     deviceFilesProvider.overrideWithValue(FlutterDeviceFiles()),
     authRepositoryProvider.overrideWithValue(auth),
+    draftStoreProvider.overrideWith(
+      (ref) =>
+          DriftDraftStore(ref.watch(messageStoreProvider) as DriftMessageStore),
+    ),
   ]);
   addTearDown(() => quit(p.c));
 
@@ -168,6 +175,35 @@ void main() {
   test('no access and an empty list: nothing is removed', () => check(false));
   test('control: access and an empty list removes', () => check(true));
 
+  test('no access, then access: the next empty list erases the files and the unsent text', () async {
+    final auth = NoAccess(false);
+    final (p, _, _, cache) = await boot(auth: auth);
+    await p.c.read(draftStoreProvider).save('u1', 'c1', 'unsent words', null);
+    expect(
+      (await p.c.read(draftStoreProvider).load('u1', 'c1'))?.text,
+      'unsent words',
+      reason: 'fixture: text saved',
+    );
+    await emptyList(p);
+    expect(await p.store.messageIds('c1'), contains('ph'));
+    expect(await cache.read('c1/only.png'), isNotNull);
+    expect(
+      (await p.c.read(draftStoreProvider).load('u1', 'c1'))?.text,
+      'unsent words',
+      reason: 'nothing is erased without access',
+    );
+    auth.ok = true;
+    await emptyList(p);
+    expect(await p.store.messageIds('c1'), isEmpty);
+    expect(await left(cache), isEmpty, reason: 'files still on the phone');
+    expect(
+      (await p.c.read(draftStoreProvider).load('u1', 'c1'))?.text,
+      isNull,
+      reason: 'unsent text of the erased chat still on the phone',
+    );
+    expect(auth.activations, 0);
+  });
+
   test('access answered for another member: nothing is removed', () async {
     final auth = OtherMember();
     final (p, _, _, cache) = await boot(auth: auth);
@@ -179,7 +215,7 @@ void main() {
 
 class NoAccess extends CheckingAuth {
   NoAccess(this.ok) : super(session: true);
-  final bool ok;
+  bool ok;
   @override
   Future<Result<Member>> currentMember() async =>
       ok ? await super.currentMember() : const Err(DeniedFailure());

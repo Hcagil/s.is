@@ -5,9 +5,11 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:sis/core/failure.dart';
 import 'package:sis/features/auth/application/session_controller.dart';
+import 'package:sis/features/auth/data/supabase_auth_repository.dart';
 import 'package:sis/features/auth/domain/member.dart';
 import 'package:sis/features/auth/domain/session_state.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart';
@@ -182,6 +184,14 @@ class App {
         ),
         presenceRepositoryProvider.overrideWithValue(PresenceFake()),
         pushSourceProvider.overrideWithValue(PushSourceFake()),
+        // The chat list asks it before it believes an empty answer.
+        authRepositoryProvider.overrideWithValue(
+          SupabaseAuthRepository(
+            client,
+            GoogleSignIn.instance,
+            googleWebClientId: '',
+          ),
+        ),
         sessionControllerProvider.overrideWith(
           () => DrivenSession(Allowed(Member(userId: id, displayName: 'lk'))),
         ),

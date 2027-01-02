@@ -54,6 +54,8 @@ Map<String, Object?> _row({
   'created_at': createdAt.toUtc().toIso8601String(),
   'ciphertext': null,
   'olm_type': null,
+  // The photo list keeps photos only.
+  'attachment_path': '$conversationId/$id.jpg',
 };
 
 http.Response _json(http.BaseRequest req, int code, Object body) =>

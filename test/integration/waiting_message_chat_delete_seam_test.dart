@@ -318,6 +318,8 @@ void main() {
         }
         app.delete.start([app.row(conv)]);
         await Future<void>.delayed(const Duration(seconds: 1));
+        // Only what can really leave: tries before this were stopped at the door.
+        app.door.bodies.clear();
         app.door.online = true;
         await wait(() async => app.waiting(conv).isEmpty, 40);
         await Future<void>.delayed(const Duration(seconds: 6));
@@ -334,7 +336,7 @@ void main() {
         expect(
           app.door.carried(body),
           isFalse,
-          reason: 'the text left the phone in plain',
+          reason: 'the text left the phone in plain\n${await app.trace(conv)}',
         );
       },
       timeout: const Timeout(Duration(minutes: 3)),
@@ -560,8 +562,14 @@ void main() {
         app.door.online = true;
         await expectDeleted(conv);
         await expectSentOnce(app, conv, body);
+        // Locked: the send and the delete race; only the new message, or the chat stays gone (Q-M-00809)
         if (kind == 'locked text') {
-          await expectShows(app, conv, [body]);
+          await app.c.read(conversationListProvider.notifier).refresh();
+          if (app.lists(conv)) {
+            await expectShows(app, conv, [body]);
+          } else {
+            await expectStaysGone(app, conv);
+          }
         } else {
           await expectStaysGone(app, conv);
         }

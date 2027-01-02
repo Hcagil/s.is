@@ -56,8 +56,7 @@ enum NotificationActionResult {
 
   /// A tap on Reply for a private chat: never posted, nothing kept; `post` is the line to show. Nil: not private, go on as before.
   static func refusedReply(chat: String, group: Bool, stored: Any?, text: String, turkish: Bool) -> (remove: [String], post: String?)? {
-    // A notification already on screen: a missing list changes nothing.
-    guard stored != nil, PrivateChats.isPrivate(chat: chat, group: group, stored: stored) else { return nil }
+    guard PrivateChats.refuses(chat: chat, group: group, stored: stored) else { return nil }
     let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
     // Empty or too long: refused all the same, with no line.
     if reply.isEmpty || reply.utf16.count > 4000 { return ([], nil) }

@@ -11,6 +11,9 @@ const privateChatsKey = 'sis.private_chats';
 
 const _channel = MethodChannel('sis/notifications');
 
+/// Written by the notification code into a list it created itself: not a chat id.
+const _incomplete = '*';
+
 /// Never throws: the list must not stop a sign-out or a store open.
 Future<void> _run(Future<void> Function() job) async {
   try {
@@ -32,7 +35,8 @@ Future<void> addPrivateChats(Iterable<String> ids) {
     } catch (_) {}
     await prefs.setString(
       privateChatsKey,
-      jsonEncode(<String>{...old, ...added}.toList()),
+      // The app's list is the full one: the notification code's "incomplete" mark goes.
+      jsonEncode((<String>{...old, ...added}..remove(_incomplete)).toList()),
     );
     // The iPhone extension reads the app group, which shared_preferences cannot write.
     if (defaultTargetPlatform == TargetPlatform.iOS) {
@@ -51,8 +55,10 @@ Future<bool> isPrivateChatListed(String id) async {
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    return (jsonDecode(prefs.getString(privateChatsKey) ?? '[]') as List)
-        .contains(id);
+    return id != _incomplete &&
+        (jsonDecode(prefs.getString(privateChatsKey) ?? '[]') as List).contains(
+          id,
+        );
   } catch (_) {
     return false;
   }

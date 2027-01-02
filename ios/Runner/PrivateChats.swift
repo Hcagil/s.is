@@ -5,6 +5,9 @@ enum PrivateChats {
   static let key = "sis.private_chats"
   private static var defaults: UserDefaults? { UserDefaults(suiteName: "group.com.esd.sis") }
 
+  /// In a list a notification created while there was none: incomplete, not a chat id. The app's write drops it.
+  private static let incomplete = "*"
+
   static func stored() -> Any? { defaults?.object(forKey: key) }
 
   private static func ids(_ stored: Any?) -> [String]? {
@@ -16,16 +19,23 @@ enum PrivateChats {
   static func adding(chat: String, opened: Bool, stored: Any?) -> String? {
     let known = ids(stored)
     if !opened || (stored != nil && known == nil) || known?.contains(chat) == true { return nil }
-    guard let data = try? JSONSerialization.data(withJSONObject: (known ?? []) + [chat]) else { return nil }
+    guard let data = try? JSONSerialization.data(withJSONObject: (known ?? [incomplete]) + [chat]) else { return nil }
     return String(data: data, encoding: .utf8)
   }
 
   static func save(_ list: String) { defaults?.set(list, forKey: key) }
 
-  /// At draw time. Missing or unreadable list: private for a one-to-one chat.
+  /// A tap on a notification already drawn: only the ids count; a missing or incomplete list changes nothing.
+  static func refuses(chat: String, group: Bool, stored: Any?) -> Bool {
+    if stored == nil { return false }
+    guard let list = ids(stored) else { return !group }
+    return chat != incomplete && list.contains(chat)
+  }
+
+  /// At draw time. Missing, incomplete or unreadable list: private for a one-to-one chat.
   static func isPrivate(chat: String, group: Bool, stored: Any?) -> Bool {
     guard let list = ids(stored) else { return !group }
-    return list.contains(chat)
+    return list.contains(chat) || (!group && list.contains(incomplete))
   }
 
   static func category(_ current: String, chat: String, group: Bool, stored: Any?) -> String {
@@ -37,7 +47,7 @@ enum PrivateChats {
     let old = stored()
     let known = ids(old)
     if old != nil && known == nil && !heal { return }
-    var list = known ?? []
+    var list = (known ?? []).filter { $0 != incomplete }
     for chat in chats where !list.contains(chat) { list.append(chat) }
     guard let data = try? JSONSerialization.data(withJSONObject: list), let s = String(data: data, encoding: .utf8) else { return }
     defaults?.set(s, forKey: key)

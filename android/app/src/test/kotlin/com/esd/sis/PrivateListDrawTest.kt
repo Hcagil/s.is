@@ -174,10 +174,18 @@ class PrivateListDrawTest {
     }
 
     @Test
-    fun `control - no list at all, direct_full, TOK gives plain Reply`() {
-        prefs.edit().remove(PRIVATE_CHATS_KEY).commit();
-        assertTrue(!prefs.contains(PRIVATE_CHATS_KEY));
-        val n = draw("direct_full", "c-pl-20", fixtureActionToken("mark_read", "reply"));
+    fun `missing list, direct_full, TOK gives private Reply`() {
+        prefs.edit().remove(PRIVATE_CHATS_KEY).commit()
+        assertTrue(!prefs.contains(PRIVATE_CHATS_KEY))
+        val n = draw("direct_full", "c-pl-20", fixtureActionToken("mark_read", "reply"))
+        assertPrivate(n)
+    }
+
+    @Test
+    fun `control - missing list, group_full, TOK gives plain Reply`() {
+        prefs.edit().remove(PRIVATE_CHATS_KEY).commit()
+        assertTrue(!prefs.contains(PRIVATE_CHATS_KEY))
+        val n = draw("group_full", "c-pl-21", fixtureActionToken("mark_read", "reply"))
         assertPlain(n)
     }
 

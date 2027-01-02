@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
  * Tests that a private push conversation id is added to the list stored in
  * FlutterSharedPreferences under key "flutter.sis.private_chats" when a push
  * with private text is REALLY opened (PeekRunner.override returns a text).
- * Only 1:1 pushes add the id; group pushes or non‑encrypted pushes do not.
+ * The group field of the push does not matter; a push not locked or not opened adds nothing.
  */
 private const val OWNER2 = "member-b"
 private const val SECRET2 = "secret message for test"
@@ -106,6 +106,20 @@ class PrivatePushAddTest {
         }
     }
 
+    /** A plain 1 to 1 push whose ticket allows a direct Reply. */
+    private fun plain() = extras(CHAT_ID, encrypted = null, ct = null, ot = null).apply {
+        putString("action_token", fixtureActionToken("mark_read", "reply"))
+    }
+
+    private fun broadcasts(n: Notification) =
+        n.actions.orEmpty().filter { shadowOf(it.actionIntent).isBroadcastIntent }.map { it.title.toString() }
+
+    private fun replyActivity(n: Notification): String? {
+        val pi = shadowOf(n.actions.single { it.title.toString() == "Reply" }.actionIntent)
+        check(pi.isActivityIntent) { "Reply must be an activity PendingIntent" }
+        return pi.savedIntent.component?.className
+    }
+
     @Test
     fun `opened private push of a 1 to 1 adds the chat`() {
         val b = extras(CHAT_ID)
@@ -125,21 +139,49 @@ class PrivatePushAddTest {
     }
 
     @Test
-    fun `encrypted group push adds nothing`() {
-        val b = extras("group-chat")
-        // simulate group by setting chat different from sender
+    fun `opened locked text with the group field adds the chat`() {
+        val b = extras(CHAT_ID)
         b.putString("chat", "Edge Team")
         show(b)
-        assertTrue(listed().isEmpty())
-        assertEquals(1, asked.size)
+        assertEquals("the locked text was asked for", 1, asked.size)
+        assertEquals("opened locked text must list the chat, whatever the group field says", listOf(CHAT_ID), listed())
     }
 
     @Test
-    fun `plain push adds nothing`() {
-        val b = extras(CHAT_ID, encrypted = null, ct = null, ot = null)
+    fun `after an opened locked text with the group field the next plain push gets the private Reply`() {
+        prefs.edit().putString("flutter.sis.private_chats", "[]").commit()
+        val first = extras(CHAT_ID)
+        first.putString("chat", "Edge Team")
+        show(first)
+        val n = show(plain())
+        assertEquals("the plain push must get the private Reply", listOf("Mark as read"), broadcasts(n))
+        assertEquals(EncryptedReplyActivity::class.java.name, replyActivity(n))
+    }
+
+    @Test
+    fun `control - with no locked text before, the plain push gets the direct Reply`() {
+        prefs.edit().putString("flutter.sis.private_chats", "[]").commit()
+        val n = show(plain())
+        assertEquals(listOf("Mark as read", "Reply"), broadcasts(n))
+    }
+
+    @Test
+    fun `group push that only claims to be locked adds nothing`() {
+        peekReturns(null)
+        val b = extras("group-chat")
+        b.putString("chat", "Edge Team")
         show(b)
+        assertEquals(1, asked.size)
         assertTrue(listed().isEmpty())
+    }
+
+    @Test
+    fun `plain group push adds nothing`() {
+        val b = extras("group-chat", encrypted = null, ct = null, ot = null)
+        b.putString("chat", "Edge Team")
+        show(b)
         assertEquals(0, asked.size)
+        assertTrue(listed().isEmpty())
     }
 
     @Test

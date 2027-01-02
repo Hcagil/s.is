@@ -348,4 +348,74 @@ class PrivateChatsTests: XCTestCase {
     func testCategoryLockedUnlistedStaysLocked() {
         XCTAssertEqual(PrivateChats.category("SIS_MESSAGE_LOCKED", chat: "c1", group: false, stored: "[]"), "SIS_MESSAGE_LOCKED")
     }
+
+    func testIsPrivateMissingListOneToOne() {
+        XCTAssertTrue(PrivateChats.isPrivate(chat: "c1", group: false, stored: nil))
+    }
+
+    func testIsPrivateMissingListGroup() {
+        XCTAssertFalse(PrivateChats.isPrivate(chat: "c1", group: true, stored: nil))
+    }
+
+    func testCategoryMissingListOneToOne() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: false, stored: nil), "SIS_MESSAGE_LOCKED")
+    }
+
+    func testCategoryMissingListGroup() {
+        XCTAssertEqual(PrivateChats.category("SIS_MESSAGE", chat: "c1", group: true, stored: nil), "SIS_MESSAGE")
+    }
+}
+
+/// A reply typed in a notification already on screen, when its chat is private: never sent, one line says so.
+class RefusedReplyTests: XCTestCase {
+    private func refused(_ stored: Any?, group: Bool = false, text: String = "on my way", turkish: Bool = false) -> (remove: [String], post: String?)? {
+        NotificationActionResult.refusedReply(chat: "c1", group: group, stored: stored, text: text, turkish: turkish)
+    }
+
+    func testListedEnglish() {
+        XCTAssertEqual(refused("[\"c1\"]")?.post, "Not sent: on my way")
+    }
+
+    func testListedTurkish() {
+        XCTAssertEqual(refused("[\"c1\"]", turkish: true)?.post, "Gönderilemedi: on my way")
+    }
+
+    func testListedGroup() {
+        XCTAssertEqual(refused("[\"c1\"]", group: true)?.post, "Not sent: on my way")
+    }
+
+    func testNotListedGoesOn() {
+        XCTAssertNil(refused("[\"other\"]"))
+    }
+
+    func testEmptyListGoesOn() {
+        XCTAssertNil(refused("[]"))
+    }
+
+    func testUnreadableOneToOne() {
+        XCTAssertEqual(refused("not json")?.post, "Not sent: on my way")
+    }
+
+    func testUnreadableGroupGoesOn() {
+        XCTAssertNil(refused("not json", group: true))
+    }
+
+    /// Notifications already on screen stay as today.
+    func testMissingListGoesOn() {
+        XCTAssertNil(refused(nil))
+    }
+
+    func testTextIsTrimmed() {
+        XCTAssertEqual(refused("[\"c1\"]", text: "  hi \n")?.post, "Not sent: hi")
+    }
+
+    func testEmptyTextShowsNoBareLine() {
+        for text in ["", "  \n "] {
+            for turkish in [false, true] {
+                let r = refused("[\"c1\"]", text: text, turkish: turkish)
+                XCTAssertNotNil(r?.remove, "still refused")
+                XCTAssertNil(r?.post, "no bare line")
+            }
+        }
+    }
 }

@@ -111,12 +111,13 @@ void main() {
         await liveFails(t);
         if (where == 'scrolled up') await readUp(t);
         if (where == 'person page over the chat') await openPersonPage(t);
-        if (where == 'SIS behind')
+        if (where == 'SIS behind') {
           await lifecycle(t, const [
             AppLifecycleState.inactive,
             AppLifecycleState.hidden,
             AppLifecycleState.paused,
           ]);
+        }
 
         phone.failMarks = 0;
         final told = server.told;
@@ -127,12 +128,13 @@ void main() {
 
         if (where == 'scrolled up') await goDown(t);
         if (where == 'person page over the chat') await back(t);
-        if (where == 'SIS behind')
+        if (where == 'SIS behind') {
           await lifecycle(t, const [
             AppLifecycleState.hidden,
             AppLifecycleState.inactive,
             AppLifecycleState.resumed,
           ]);
+        }
 
         await wait(t, 40);
         expect(server.told, told + 1);

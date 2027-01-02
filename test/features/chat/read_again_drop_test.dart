@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide runApp;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis/features/chat/application/chat_controllers.dart'
     show conversationListProvider;

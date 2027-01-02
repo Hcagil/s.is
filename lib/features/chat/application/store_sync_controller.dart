@@ -179,6 +179,16 @@ class StoreSyncController {
     ];
   }
 
+  /// Removes the page's `vanished` rows as every road does (with the erase note).
+  Future<void> _dropVanished(
+    MessageStore store,
+    List<Message> page,
+    DeleteStamp askedAt,
+  ) => _write(store, [
+    for (final m in page)
+      if (m.deletion == MessageDeletion.vanished) m,
+  ], askedAt);
+
   /// Reads the change feed after [from] page by page and writes it; the saved
   /// cursor only moves forward, after each page is written. Returns true when
   /// the feed was read to its end.
@@ -260,6 +270,7 @@ class StoreSyncController {
       if (_halted(store)) return;
       final r = await _ref.read(chatRepositoryProvider).messages(id);
       if (r is! Ok<List<Message>> || _halted(store)) return;
+      await _dropVanished(store, r.value, askedAt);
       await store.reconcilePage(
         id,
         [
@@ -282,6 +293,8 @@ class StoreSyncController {
           .read(chatRepositoryProvider)
           .messagesBefore(id, before, limit: _fillPage);
       if (r is! Ok<List<Message>> || _halted(store)) return;
+      // First: once contiguousFrom is lowered this page is not asked again.
+      await _dropVanished(store, r.value, olderAskedAt);
       await store.extendOlder(
         id,
         [
